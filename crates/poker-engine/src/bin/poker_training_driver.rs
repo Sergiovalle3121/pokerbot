@@ -289,7 +289,11 @@ mod tests {
                     .unwrap_or_else(|error| panic!("seed {seed} failed after {steps}: {error}"));
                 steps += 1;
             }
-            assert_eq!(response.players.len(), 6, "seed {seed} must place six seats");
+            assert_eq!(
+                response.players.len(),
+                6,
+                "seed {seed} must place six seats"
+            );
             assert!(steps > 0, "seed {seed} must take at least one action");
         }
     }

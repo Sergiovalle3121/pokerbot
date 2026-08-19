@@ -1,0 +1,90 @@
+{
+  "plan_sha256": "489051b283d1abe29caa921d2de9f5e2d342ee735f0bc119b5155752f43df170",
+  "plan": {
+    "schema_version": 1,
+    "protocol_id": "pokerlab_sng6_frozen_eval_v1",
+    "plan_id": "baseline-candidate-certification-v1",
+    "config_id": "sng6_regular_65_35_v1",
+    "config_version": 1,
+    "seat_count": 6,
+    "paid_places": 2,
+    "entry_fee": 100.0,
+    "master_seed": 5786926807299932482,
+    "seed_derivation": "splitmix64_by_block.v1",
+    "seed_blocks_per_lineup": 16667,
+    "candidate": {
+      "agent_id": "candidate_baseline_tag_v1",
+      "backend": {
+        "kind": "baseline",
+        "policy_id": "tag"
+      }
+    },
+    "paired_best_baseline": {
+      "agent_id": "best_known_baseline_tag_v1",
+      "policy_id": "tag",
+      "selection_basis": "precommitted_best_known_builtin_v1"
+    },
+    "lineups": [
+      {
+        "lineup_id": "random",
+        "opponent_policy_ids": ["random", "random", "random", "random", "random"]
+      },
+      {
+        "lineup_id": "nit",
+        "opponent_policy_ids": ["nit", "nit", "nit", "nit", "nit"]
+      },
+      {
+        "lineup_id": "tag",
+        "opponent_policy_ids": ["tag", "tag", "tag", "tag", "tag"]
+      },
+      {
+        "lineup_id": "lag",
+        "opponent_policy_ids": ["lag", "lag", "lag", "lag", "lag"]
+      },
+      {
+        "lineup_id": "calling_station",
+        "opponent_policy_ids": [
+          "calling_station",
+          "calling_station",
+          "calling_station",
+          "calling_station",
+          "calling_station"
+        ]
+      },
+      {
+        "lineup_id": "shove_push_fold",
+        "opponent_policy_ids": [
+          "shove_push_fold",
+          "shove_push_fold",
+          "shove_push_fold",
+          "shove_push_fold",
+          "shove_push_fold"
+        ]
+      },
+      {
+        "lineup_id": "mixed",
+        "opponent_policy_ids": [
+          "nit",
+          "tag",
+          "lag",
+          "calling_station",
+          "shove_push_fold"
+        ]
+      }
+    ],
+    "bootstrap": {
+      "iterations": 10000,
+      "confidence": 0.95,
+      "seed": 5786926807299932482
+    },
+    "promotion_rules": {
+      "min_aggregate_roi_ci_lower": 0.0,
+      "min_best_baseline_delta_ci_lower": 0.0,
+      "min_lineup_roi": -0.05,
+      "min_tournaments_per_lineup": 100000,
+      "require_complete_seat_rotation": true
+    },
+    "action_limit_per_tournament": 1000000,
+    "checkpoint_every": 100
+  }
+}

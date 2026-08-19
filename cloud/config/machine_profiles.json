@@ -1,0 +1,14 @@
+{
+  "schema_version": "machine_profiles.v1",
+  "machines": {
+    "g2-standard-16": {
+      "gpu_type": "nvidia-l4",
+      "gpu_count": 1,
+      "gpu_built_in": true,
+      "image_project": "deeplearning-platform-release",
+      "image_family": "common-cu124-ubuntu-2204-nvidia-550",
+      "boot_disk_gb": 100
+    }
+  }
+}
+

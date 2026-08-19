@@ -1,0 +1,4 @@
+-r train.txt
+-r export.txt
+pytest>=8.2,<9
+

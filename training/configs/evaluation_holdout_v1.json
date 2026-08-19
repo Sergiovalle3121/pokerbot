@@ -1,0 +1,15 @@
+{
+  "report_version": "evaluation.v1",
+  "ruleset": "sng6_regular_65_35_v1",
+  "tournaments_per_lineup": 100000,
+  "common_random_seeds": true,
+  "rotate_all_six_seats": true,
+  "lineups": ["random", "nit", "tag", "lag", "calling_station", "shove_push_fold", "mixed"],
+  "strong_label": {
+    "aggregate_roi_ci95_lower_strictly_above": 0.0,
+    "paired_best_baseline_ci95_lower_strictly_above": 0.0,
+    "minimum_holdout_lineup_roi": -0.05,
+    "latency_p99_ms_strictly_below": 2000,
+    "memory_peak_mb_strictly_below": 1536
+  }
+}

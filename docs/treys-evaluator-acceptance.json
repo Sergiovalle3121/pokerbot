@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS",
+  "referenceEvaluator": "treys 0.1.8",
+  "hands": 1000000,
+  "distinctRanksObserved": 4791,
+  "seed": 20260817,
+  "elapsedSeconds": 109.592,
+  "handsPerSecond": 9125,
+  "checks": [
+    "seven-card category agreement",
+    "ordering agreement for every distinct value observed"
+  ],
+  "runner": "crates/poker-engine/tools/validate_evaluator.py",
+  "generatedAt": "2026-08-17"
+}

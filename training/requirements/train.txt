@@ -1,0 +1,4 @@
+-r model.txt
+gymnasium>=0.29,<2
+sample-factory>=2.1,<3
+

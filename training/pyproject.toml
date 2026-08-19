@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pokerlab-training"
+version = "0.1.0"
+description = "Reproducible recurrent PPO training scaffold for PokerLab SNG6"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "Proprietary" }
+dependencies = []
+
+[project.optional-dependencies]
+model = [
+  "numpy>=1.26,<3",
+  "torch>=2.4,<3",
+]
+train = [
+  "numpy>=1.26,<3",
+  "torch>=2.4,<3",
+  "gymnasium>=0.29,<2",
+  "sample-factory>=2.1,<3",
+]
+export = [
+  "numpy>=1.26,<3",
+  "torch>=2.4,<3",
+  "onnx>=1.16,<2",
+  "onnxruntime>=1.18,<2",
+]
+test = [
+  "numpy>=1.26,<3",
+  "torch>=2.4,<3",
+  "onnx>=1.16,<2",
+  "onnxruntime>=1.18,<2",
+  "pytest>=8.2,<9",
+]
+
+[project.scripts]
+pokerlab-train = "pokerlab_training.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pokerlab_training"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"configs" = "pokerlab_training/configs"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

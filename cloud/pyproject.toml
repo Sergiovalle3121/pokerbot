@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pokerlab-cloud"
+version = "0.1.0"
+description = "Fail-closed Google Cloud job planner for PokerLab"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[project.scripts]
+pokerlab-cloud = "pokerlab_cloud.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pokerlab_cloud"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+

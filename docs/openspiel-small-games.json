@@ -1,0 +1,27 @@
+{
+  "checks": [
+    {
+      "algorithm": "CFR+",
+      "elapsedSeconds": 11.183273000000554,
+      "exploitability": 4.3648619373365394e-05,
+      "game": "kuhn_poker",
+      "iterations": 2000,
+      "maximumExploitability": 0.01,
+      "passed": true
+    },
+    {
+      "algorithm": "CFR+",
+      "elapsedSeconds": 179.28763510000044,
+      "exploitability": 0.0049631295504932865,
+      "game": "leduc_poker",
+      "iterations": 200,
+      "maximumExploitability": 0.1,
+      "passed": true
+    }
+  ],
+  "openSpielVersion": "2.0.1",
+  "passed": true,
+  "pythonVersion": "3.14.4",
+  "schemaVersion": 1,
+  "scope": "small_two_player_zero_sum_diagnostic_only"
+}

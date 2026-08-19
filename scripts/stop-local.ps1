@@ -1,0 +1,33 @@
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = "Stop"
+$dataRoot = if ($env:POKERLAB_DATA_ROOT) { $env:POKERLAB_DATA_ROOT } else { "D:\PokerBotData" }
+$dataRoot = [System.IO.Path]::GetFullPath($dataRoot)
+$pidPath = Join-Path (Join-Path $dataRoot "run") "pokerlab-local.json"
+
+if (-not (Test-Path -LiteralPath $pidPath)) {
+    Write-Host "PokerLab no tiene una sesión registrada."
+    exit 0
+}
+
+$session = Get-Content -Raw -LiteralPath $pidPath | ConvertFrom-Json
+$targets = @(
+    @{ Id = [int]$session.webPid; Path = [string]$session.webPath; Started = [datetime]$session.webStartUtc },
+    @{ Id = [int]$session.enginePid; Path = [string]$session.enginePath; Started = [datetime]$session.engineStartUtc }
+)
+foreach ($target in $targets) {
+    $process = Get-Process -Id $target.Id -ErrorAction SilentlyContinue
+    if (-not $process) { continue }
+    $sameExecutable = [System.IO.Path]::GetFullPath($process.Path) -eq [System.IO.Path]::GetFullPath($target.Path)
+    $sameStart = [math]::Abs(($process.StartTime.ToUniversalTime() - $target.Started.ToUniversalTime()).TotalSeconds) -lt 2
+    if (-not ($sameExecutable -and $sameStart)) {
+        throw "El PID $($target.Id) ya no pertenece a la sesión registrada; no se detuvo."
+    }
+    # Compatible with Windows PowerShell 5.1/.NET Framework. Both tracked
+    # services are direct processes and their identity was verified above.
+    Stop-Process -Id $process.Id -Force -ErrorAction Stop
+    $process.WaitForExit(5000) | Out-Null
+}
+Remove-Item -LiteralPath $pidPath -Force
+Write-Host "PokerLab se detuvo." -ForegroundColor Green

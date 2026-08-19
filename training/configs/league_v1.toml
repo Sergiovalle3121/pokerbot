@@ -1,0 +1,17 @@
+[league]
+minimum_snapshots = 8
+maximum_snapshots = 12
+snapshot_interval_decisions = 10000000
+
+[sampling]
+recent = 0.60
+historical_and_attackers = 0.30
+style_baselines = 0.10
+pfsp_hardness_power = 2.0
+exploration_floor = 0.05
+
+[security]
+independent_hidden_state_per_seat = true
+opponent_hole_cards_forbidden = true
+inter_agent_channel_forbidden = true
+

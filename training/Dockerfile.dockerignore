@@ -1,0 +1,14 @@
+**
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/**
+!training/
+!training/**
+training/.venv*
+training/.smoke*
+training/**/__pycache__
+training/**/*.pyc
+training/**/*.pt
+training/**/*.pth
+training/**/*.onnx

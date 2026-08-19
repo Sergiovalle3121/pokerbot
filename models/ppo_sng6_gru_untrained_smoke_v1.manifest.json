@@ -1,0 +1,36 @@
+{
+  "action_schema_version": "discrete_bets.v1",
+  "agent_id": "ppo_sng6_gru_untrained_smoke_v1",
+  "artifact_status": "untrained_smoke",
+  "description": "Deterministically initialized, untrained model for ONNX pipeline validation only. It has no measured poker strength and must not be labeled trained, strong, or production-ready.",
+  "feature_schema_version": "observation.v1",
+  "hidden_size": 256,
+  "manifest_version": "agent_manifest.v1",
+  "model_file": "ppo_sng6_gru_untrained_smoke_v1.onnx",
+  "model_format": "onnx-fp32",
+  "model_sha256": "2928afc063370661ce2480e513701d470e7ded2cc0a20186cfe2e5b49793961b",
+  "parameter_count": 1424657,
+  "quantized": false,
+  "ruleset_id": "sng6_regular_65_35_v1",
+  "stochastic_policy": true,
+  "training": {
+    "artifact_purpose": "untrained_smoke",
+    "initialization_seed": 20260817,
+    "trained": false,
+    "weights": "deterministic_random_initialization"
+  },
+  "verification": {
+    "cpu_execution_provider": "ONNXRuntime",
+    "max_hidden_error": 1.862645149230957e-08,
+    "max_logit_error": 7.450580596923828e-09,
+    "max_place_error": 7.450580596923828e-09,
+    "max_value_error": 3.725290298461914e-09,
+    "maximum_absolute_error": 1.862645149230957e-08,
+    "onnx_opset": 17,
+    "onnx_version": "1.22.0",
+    "onnxruntime_version": "1.28.0",
+    "parity_passed": true,
+    "python_version": "3.12.13",
+    "pytorch_version": "2.13.0"
+  }
+}

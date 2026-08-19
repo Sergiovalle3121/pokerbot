@@ -1,0 +1,34 @@
+[run]
+seed = 20260816
+ruleset = "sng6_regular_65_35_v1"
+device = "cuda"
+precision = "fp32"
+checkpoint_interval_seconds = 300
+
+[model]
+hidden_size = 256
+shared_actor_all_seats = true
+reset_hidden_each_hand = true
+parameter_target_min = 1000000
+parameter_target_max = 3000000
+
+[ppo]
+gamma = 1.0
+gae_lambda = 0.95
+clip_ratio = 0.2
+value_clip = 0.2
+entropy_coefficient = 0.01
+value_coefficient = 0.5
+place_coefficient = 0.1
+learning_rate = 0.00025
+max_gradient_norm = 0.5
+recurrence = 32
+rollout = 64
+batch_size = 4096
+epochs = 2
+
+[reward]
+terminal_prize_centered = true
+icm_potential_between_hands = true
+terminal_potential_zero = true
+

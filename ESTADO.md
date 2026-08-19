@@ -71,12 +71,49 @@ pasada de red por decisión.
 
 Tres cuellos superpuestos: 1 entorno, 1 forward por decisión, 1 round-trip por acción.
 
+### Medición real en esta laptop
+
+`training/tools/benchmark_bridge.py` (añadido el 2026-08-19) aísla el costo del
+protocolo, **sin red neuronal de por medio**:
+
+```json
+{ "decisions_per_second": 2604.2,
+  "latency_ms": { "mean": 0.384, "p50": 0.333, "p99": 0.784 } }
+```
+
+Eso es el **techo absoluto**: 2,604 decisiones/s con solo bots heurísticos.
+El entrenamiento real añade una pasada del GRU por cada decisión, así que la
+cifra efectiva queda muy por debajo.
+
 Para contexto: `training/configs/league_v1.toml` pide
 `snapshot_interval_decisions = 10000000` con mínimo 8 snapshots → **80 millones
-de decisiones** para una liga mínima. A la velocidad actual eso no termina en
-esta laptop.
+de decisiones** para una liga mínima. Ni siquiera al techo teórico (8.5 h) eso
+es viable secuencialmente, y con la red encima es mucho peor.
 
 **Esta es la única cosa que hay que arreglar para que el proyecto avance.**
+
+## 5b. Bug corregido el 2026-08-19
+
+`crates/poker-engine/src/bin/poker_training_driver.rs`
+
+El driver mataba el entrenamiento en **3 de cada 60 torneos (5%)** con
+`engine has no actor while a hand is in progress`.
+
+Causa: cuando las ciegas y antes cubren todos los stacks restantes, el motor
+resuelve la mano completa dentro de `start_next_hand()` —corre el board, paga el
+bote y vuelve a `BetweenHands`— sin exponer nunca un actor. Eso es comportamiento
+correcto del motor y se vuelve común en niveles altos de ciegas. El driver leía
+el estado **una sola vez, antes** de repartir, y luego exigía un actor que
+legítimamente no existía.
+
+El arreglo reparte hasta que un asiento pueda actuar de verdad o el torneo
+termine. Verificado: el repro de 60 torneos pasó de 3 fallos a 0, y la regresión
+`keeps_dealing_through_hands_that_settle_before_anyone_acts` falla sin el parche
+con el error exacto.
+
+Esto importa porque una corrida larga de PPO habría muerto casi con certeza:
+con 5% de mortalidad por torneo, la probabilidad de completar cientos de
+torneos seguidos es prácticamente nula.
 
 ## 6. Distancia real hasta Pluribus
 

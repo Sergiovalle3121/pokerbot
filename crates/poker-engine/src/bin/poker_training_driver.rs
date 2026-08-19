@@ -69,9 +69,14 @@ fn state_response(
     tournament: &mut Tournament,
     mut hand_reset: bool,
 ) -> Result<StateResponse, String> {
-    if tournament.status != TournamentStatus::Complete
-        && tournament.status != TournamentStatus::HandInProgress
-    {
+    // Dealing a hand can also finish it before anybody acts: once the blinds and
+    // antes cover every remaining stack, the engine runs the board out, settles
+    // the pot and returns to `BetweenHands` without ever exposing an actor. That
+    // is correct engine behaviour and it becomes common at high blind levels, so
+    // the driver keeps dealing until a seat can genuinely act or the tournament
+    // ends. Checking the status only once left the caller with no actor and
+    // aborted the run.
+    while tournament.status != TournamentStatus::Complete && tournament.current_actor().is_none() {
         tournament
             .start_next_hand()
             .map_err(|error| error.to_string())?;
@@ -257,4 +262,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A hand can settle inside `start_next_hand`: once the blinds cover every
+    /// remaining stack the engine runs the board out, pays the pot and returns
+    /// to `BetweenHands` without ever exposing an actor.  The driver used to
+    /// read the status only before dealing, so it then demanded an actor that
+    /// legitimately did not exist and aborted the run.  These seeds reach that
+    /// state at high blind levels; without the fix each one panics here.
+    #[test]
+    fn keeps_dealing_through_hands_that_settle_before_anyone_acts() {
+        for seed in [41_260_882_u64, 55_260_924, 66_260_957] {
+            let (mut tournament, mut bots) =
+                reset(seed, default_styles()).expect("tournament must reset");
+            let mut response =
+                state_response(&mut tournament, true).expect("initial state must resolve");
+            let mut steps = 0_u32;
+            while !response.done {
+                assert!(steps < 50_000, "seed {seed} never terminated");
+                apply_baseline(&mut tournament, &mut bots).expect("baseline must act");
+                response = state_response(&mut tournament, false)
+                    .unwrap_or_else(|error| panic!("seed {seed} failed after {steps}: {error}"));
+                steps += 1;
+            }
+            assert_eq!(response.players.len(), 6, "seed {seed} must place six seats");
+            assert!(steps > 0, "seed {seed} must take at least one action");
+        }
+    }
 }

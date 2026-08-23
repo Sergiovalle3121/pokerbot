@@ -11,7 +11,13 @@ WORKSPACE_ROOT = TRAINING_ROOT.parent
 sys.path.insert(0, str(TRAINING_ROOT))
 
 from pokerlab_training.action_masking import ActionId
-from pokerlab_training.engine_bridge import RustEngineBridge, resolve_engine_driver
+from pokerlab_training.engine_bridge import (
+    EngineCommand,
+    ResetRequest,
+    RustEngineBridge,
+    VectorRustEngineBridge,
+    resolve_engine_driver,
+)
 from pokerlab_training.icm import terminal_centered_reward
 from pokerlab_training.reward_shaping import TournamentRewardShaper
 
@@ -117,6 +123,39 @@ class RustEngineBridgeTests(unittest.TestCase):
         expected = terminal_centered_reward(prizes, scale=100)
         for actual, target in zip(accumulated, expected):
             self.assertAlmostEqual(actual, target, places=10)
+
+    def test_vector_pool_matches_scalar_replay_hashes_across_fixed_shards(self) -> None:
+        seeds = (61, 62, 63, 64)
+        scalar_hashes: dict[int, str] = {}
+        for env_id, seed in enumerate(seeds):
+            with RustEngineBridge(self.driver) as bridge:
+                state = bridge.reset(seed)
+                actions = 0
+                while not state.done:
+                    state = bridge.baseline_step()
+                    actions += 1
+                    self.assertLess(actions, 50_000)
+                self.assertIsNotNone(state.replay_hash)
+                scalar_hashes[env_id] = state.replay_hash
+
+        with VectorRustEngineBridge(self.driver, 2, len(seeds)) as bridge:
+            states = bridge.reset_many({
+                env_id: ResetRequest(seed) for env_id, seed in enumerate(seeds)
+            })
+            actions = 0
+            while any(not state.done for state in states.values()):
+                live = {
+                    env_id: EngineCommand.baseline()
+                    for env_id, state in states.items()
+                    if not state.done
+                }
+                states.update(bridge.step_many(live))
+                actions += len(live)
+                self.assertLess(actions, 200_000)
+            self.assertEqual(
+                {env_id: state.replay_hash for env_id, state in states.items()},
+                scalar_hashes,
+            )
 
 
 if __name__ == "__main__":

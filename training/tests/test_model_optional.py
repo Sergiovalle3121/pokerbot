@@ -42,6 +42,75 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(output.hidden.shape, (1, batch, 256))
         self.assertTrue(torch.all(output.logits[~legal] == -1.0e9))
 
+    def test_batched_policy_matches_singletons_and_is_order_invariant(self) -> None:
+        import torch
+        from pokerlab_training.features import EncodedObservation
+        from pokerlab_training.model import RecurrentPokerPolicy
+        from pokerlab_training.trainer import _PolicyRow, _new_generator, _policy_step_batch
+
+        torch.manual_seed(17)
+        model = RecurrentPokerPolicy().cpu().eval()
+        encoded = EncodedObservation(
+            cards=(0, 13, 52, 52, 52, 52, 52),
+            scalars=tuple(index / 32 for index in range(32)),
+            players=tuple(tuple((seat + feature) / 20 for feature in range(8)) for seat in range(6)),
+            legal_mask=(True, True, False, True, False, False, False, False, False, False),
+        )
+
+        def rows(order=(0, 1, 2)):
+            result = []
+            for env_id in order:
+                hidden = model.initial_hidden(1).fill_(env_id / 10)
+                result.append(_PolicyRow(
+                    (env_id, env_id), encoded, hidden, env_id == 1,
+                    _new_generator(torch, 1000 + env_id),
+                ))
+            return result
+
+        batched = _policy_step_batch(model, rows(), torch.device("cpu"), torch)
+        singleton = {}
+        for row in rows():
+            singleton.update(_policy_step_batch(model, (row,), torch.device("cpu"), torch))
+        permuted = _policy_step_batch(model, rows((2, 0, 1)), torch.device("cpu"), torch)
+        for key in sorted(batched):
+            self.assertEqual(batched[key].action, singleton[key].action)
+            self.assertEqual(batched[key].action, permuted[key].action)
+            self.assertAlmostEqual(batched[key].log_probability, singleton[key].log_probability, places=5)
+            self.assertAlmostEqual(batched[key].value, singleton[key].value, places=5)
+            torch.testing.assert_close(batched[key].next_hidden, singleton[key].next_hidden)
+            torch.testing.assert_close(batched[key].next_hidden, permuted[key].next_hidden)
+
+    def test_gae_isolated_by_trajectory_and_padding_is_invalid(self) -> None:
+        import torch
+        from pokerlab_training.features import EncodedObservation
+        from pokerlab_training.ppo import PPOConfig
+        from pokerlab_training.trainer import RolloutBatch, RolloutItem, RolloutTrajectory, _advantages
+
+        encoded = EncodedObservation(
+            cards=(52,) * 7,
+            scalars=(0.0,) * 32,
+            players=tuple((0.0,) * 8 for _ in range(6)),
+            legal_mask=(True,) + (False,) * 9,
+        )
+        item = lambda reward, done=False: RolloutItem(encoded, 0, 0.0, 0.0, reward, done, True)
+        batch = RolloutBatch(
+            trajectories=(
+                RolloutTrajectory(0, (item(1.0), item(2.0)), 3.0),
+                RolloutTrajectory(1, (item(10.0, True),), 99.0),
+            ),
+            tournaments_started=2,
+            engine_actions=2,
+            completed_hand_boundaries=0,
+        )
+        advantages, returns, valid = _advantages(batch, PPOConfig(), torch, torch.device("cpu"))
+        self.assertEqual(tuple(advantages.shape), (2, 2))
+        self.assertAlmostEqual(float(advantages[0, 1]), 5.0)
+        self.assertAlmostEqual(float(advantages[0, 0]), 5.75)
+        self.assertAlmostEqual(float(advantages[1, 0]), 10.0)
+        self.assertEqual(float(advantages[1, 1]), 0.0)
+        self.assertEqual(float(returns[1, 1]), 0.0)
+        self.assertEqual(valid.tolist(), [[True, True], [True, False]])
+
     @unittest.skipUnless(
         importlib.util.find_spec("onnx") is not None and importlib.util.find_spec("onnxruntime") is not None,
         "install the export extra to run ONNX parity",
@@ -89,6 +158,10 @@ class ModelTests(unittest.TestCase):
                 rollout_steps=2,
                 ppo_epochs=1,
                 maximum_engine_actions=5_000,
+                environment_count=2,
+                engine_processes=2,
+                recurrence=2,
+                batch_size=4,
                 device="cpu",
                 engine_driver=driver,
                 build_engine_driver=False,
@@ -184,11 +257,13 @@ class ModelTests(unittest.TestCase):
             ]
             self.assertIn("completed_hand_boundaries", metrics[-1])
             self.assertIn("rollout_reward_sum", metrics[-1])
+            self.assertIn("inference_batch_mean", metrics[-1])
+            self.assertEqual(metrics[-1]["rollout_decisions"], 2)
             league = json.loads((checkpoint / "league.json").read_text(encoding="utf-8"))
             kinds = [member["kind"] for member in league["members"]]
             self.assertEqual(kinds.count("baseline"), 6)
             self.assertEqual(kinds.count("recent"), 1)
-            self.assertEqual(kinds.count("historical"), 1)
+            self.assertEqual(kinds.count("historical"), 0)
 
             resumed = run_training(replace(settings, resume=settings.run_root))
             self.assertTrue(resumed.weights_changed)
@@ -198,6 +273,25 @@ class ModelTests(unittest.TestCase):
                 run_training(replace(settings, resume=settings.run_root, rollout_steps=3))
             replayed = run_training(replace(settings, run_id="training-smoke-replay"))
             self.assertEqual(first.final_model_hash, replayed.final_model_hash)
+            single_process = run_training(replace(
+                settings,
+                run_id="training-smoke-single-process",
+                engine_processes=1,
+            ))
+            self.assertEqual(first.final_model_hash, single_process.final_model_hash)
+            continuous = run_training(replace(
+                settings,
+                run_id="training-smoke-continuous",
+                updates=2,
+            ))
+            self.assertEqual(resumed.final_model_hash, continuous.final_model_hash)
+            with self.assertRaisesRegex(ValueError, "checkpoint contract"):
+                run_training(replace(
+                    settings,
+                    resume=settings.run_root,
+                    environment_count=1,
+                    engine_processes=1,
+                ))
 
 
 if __name__ == "__main__":

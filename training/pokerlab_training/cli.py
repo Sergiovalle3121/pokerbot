@@ -39,7 +39,10 @@ def _training_defaults() -> dict[str, object]:
         "rollout_steps": int(ppo["ppo"]["rollout"]),
         "ppo_epochs": int(ppo["ppo"]["epochs"]),
         "learning_rate": float(ppo["ppo"]["learning_rate"]),
+        "recurrence": int(ppo["ppo"]["recurrence"]),
+        "batch_size": int(ppo["ppo"]["batch_size"]),
         "maximum_snapshots": int(league["league"]["maximum_snapshots"]),
+        "snapshot_interval_decisions": int(league["league"]["snapshot_interval_decisions"]),
     }
 
 
@@ -63,7 +66,7 @@ def _parser() -> ArgumentParser:
     export.add_argument("--agent-id", required=True)
     export.add_argument("--manifest", type=Path)
     train = commands.add_parser(
-        "train-phase", help="run the sequential local Rust/PPO pilot; safe small defaults"
+        "train-phase", help="run the vectorized local Rust/PPO trainer; safe small defaults"
     )
     train.add_argument("--phase", choices=("pilot", "main", "attackers", "evaluation"), required=True)
     train.add_argument(
@@ -79,9 +82,21 @@ def _parser() -> ArgumentParser:
     )
     train.add_argument("--ppo-epochs", type=int, default=int(defaults["ppo_epochs"]))
     train.add_argument("--learning-rate", type=float, default=float(defaults["learning_rate"]))
-    train.add_argument("--snapshot-interval-updates", type=int, default=1)
+    train.add_argument(
+        "--snapshot-interval-decisions",
+        type=int,
+        default=int(defaults["snapshot_interval_decisions"]),
+    )
     train.add_argument("--maximum-snapshots", type=int, default=int(defaults["maximum_snapshots"]))
     train.add_argument("--maximum-engine-actions", type=int, default=100_000)
+    train.add_argument("--environment-count", type=int, default=int(os.environ.get("POKERLAB_ENVS", "4")))
+    train.add_argument(
+        "--engine-processes",
+        type=int,
+        default=(int(os.environ["POKERLAB_ENGINE_PROCESSES"]) if os.environ.get("POKERLAB_ENGINE_PROCESSES") else None),
+    )
+    train.add_argument("--recurrence", type=int, default=int(defaults["recurrence"]))
+    train.add_argument("--batch-size", type=int, default=int(defaults["batch_size"]))
     train.add_argument("--device", default=os.environ.get("POKERLAB_DEVICE", "cpu"))
     train.add_argument("--torch-threads", type=int, default=int(os.environ.get("POKERLAB_TORCH_THREADS", "1")))
     train.add_argument("--engine-driver", type=Path)
@@ -124,9 +139,13 @@ def main(argv: list[str] | None = None) -> int:
             rollout_steps=arguments.rollout_steps,
             ppo_epochs=arguments.ppo_epochs,
             learning_rate=arguments.learning_rate,
-            snapshot_interval_updates=arguments.snapshot_interval_updates,
+            snapshot_interval_decisions=arguments.snapshot_interval_decisions,
             maximum_snapshots=arguments.maximum_snapshots,
             maximum_engine_actions=arguments.maximum_engine_actions,
+            environment_count=arguments.environment_count,
+            engine_processes=arguments.engine_processes or min(2, arguments.environment_count),
+            recurrence=arguments.recurrence,
+            batch_size=arguments.batch_size,
             device=arguments.device,
             engine_driver=arguments.engine_driver,
             build_engine_driver=not arguments.no_build_engine_driver,

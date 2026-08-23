@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 import hashlib
@@ -9,6 +9,7 @@ import math
 import os
 import random
 import shutil
+from time import perf_counter
 
 from .checkpoint_contract import (
     CHECKPOINT_SCHEMA,
@@ -20,13 +21,24 @@ from .checkpoint_contract import (
     RUN_ID,
     model_state_sha256,
 )
-from .engine_bridge import BASELINE_STYLES, BridgeState, RustEngineBridge, resolve_engine_driver
+from .engine_bridge import (
+    BASELINE_STYLES,
+    BridgeState,
+    EngineCommand,
+    ResetRequest,
+    VectorRustEngineBridge,
+    resolve_engine_driver,
+)
 from .features import EncodedObservation, encode_observation
 from .league import League, LeagueMember, MatchupRecord, MemberKind, PFSPConfig
 from .manifest import AgentManifest
 from .model import RecurrentPokerPolicy, require_torch
 from .ppo import PPOConfig, ppo_loss
 from .reward_shaping import TournamentRewardShaper
+
+
+COLLECTOR_VERSION = "vector_v2"
+SAMPLER_VERSION = "per_episode_seat_sha256_v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,9 +52,13 @@ class TrainingSettings:
     rollout_steps: int = 64
     ppo_epochs: int = 2
     learning_rate: float = 2.5e-4
-    snapshot_interval_updates: int = 1
+    snapshot_interval_decisions: int = 10_000_000
     maximum_snapshots: int = 12
     maximum_engine_actions: int = 100_000
+    environment_count: int = 4
+    engine_processes: int = 2
+    recurrence: int = 32
+    batch_size: int = 4096
     device: str = "cpu"
     engine_driver: Path | None = None
     build_engine_driver: bool = True
@@ -61,10 +77,18 @@ class TrainingSettings:
             raise ValueError("updates and PPO epochs must be positive; rollout_steps must be at least two")
         if self.learning_rate <= 0 or not math.isfinite(self.learning_rate):
             raise ValueError("learning_rate must be finite and positive")
-        if self.snapshot_interval_updates < 1 or not 8 <= self.maximum_snapshots <= 12:
+        if self.snapshot_interval_decisions < 1 or not 8 <= self.maximum_snapshots <= 12:
             raise ValueError("snapshot interval must be positive and maximum_snapshots must be in [8, 12]")
         if self.maximum_engine_actions < self.rollout_steps or self.torch_threads < 1:
             raise ValueError("engine action limit and torch thread count are too small")
+        if not 1 <= self.environment_count <= 256:
+            raise ValueError("environment_count must be in [1, 256]")
+        if not 1 <= self.engine_processes <= self.environment_count:
+            raise ValueError("engine_processes must be in [1, environment_count]")
+        if self.recurrence < 1 or self.batch_size < self.recurrence:
+            raise ValueError("batch_size must be at least one recurrent sequence")
+        if self.batch_size % self.recurrence:
+            raise ValueError("batch_size must be divisible by recurrence")
 
     @property
     def run_root(self) -> Path:
@@ -99,15 +123,31 @@ class RolloutItem:
     done: bool
     hand_reset: bool
     place_target: int = -1
+    initial_hidden: tuple[float, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RolloutTrajectory:
+    env_id: int
+    items: tuple[RolloutItem, ...]
+    bootstrap_value: float
 
 
 @dataclass(frozen=True, slots=True)
 class RolloutBatch:
-    items: tuple[RolloutItem, ...]
-    bootstrap_value: float
+    trajectories: tuple[RolloutTrajectory, ...]
     tournaments_started: int
     engine_actions: int
     completed_hand_boundaries: int
+    inference_batch_sizes: tuple[int, ...] = ()
+
+    @property
+    def items(self) -> tuple[RolloutItem, ...]:
+        return tuple(item for trajectory in self.trajectories for item in trajectory.items)
+
+    @property
+    def learner_decisions(self) -> int:
+        return sum(len(trajectory.items) for trajectory in self.trajectories)
 
 
 def _import_torch():
@@ -133,6 +173,14 @@ def _append_metric(path: Path, value: Mapping[str, Any]) -> None:
     with path.open("a", encoding="utf-8", newline="\n") as stream:
         stream.write(json.dumps(dict(value), sort_keys=True, separators=(",", ":")) + "\n")
         stream.flush()
+
+
+def _nearest_rank(values: Sequence[int], quantile: float) -> int:
+    if not values:
+        return 0
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1, math.ceil(quantile * len(ordered)) - 1))
+    return int(ordered[index])
 
 
 def _state_as_tuple(value: Any) -> Any:
@@ -336,8 +384,14 @@ def _resume_contract(settings: TrainingSettings, driver: Path) -> dict[str, Any]
         "rollout_steps": settings.rollout_steps,
         "ppo_epochs": settings.ppo_epochs,
         "learning_rate": settings.learning_rate,
-        "snapshot_interval_updates": settings.snapshot_interval_updates,
+        "snapshot_interval_decisions": settings.snapshot_interval_decisions,
         "maximum_snapshots": settings.maximum_snapshots,
+        "collector_version": COLLECTOR_VERSION,
+        "sampler_version": SAMPLER_VERSION,
+        "environment_count": settings.environment_count,
+        "engine_processes": settings.engine_processes,
+        "recurrence": settings.recurrence,
+        "batch_size": settings.batch_size,
         "device": settings.device,
         "torch_threads": settings.torch_threads,
         "reward_objective": REWARD_OBJECTIVE,
@@ -382,13 +436,14 @@ def _save_checkpoint(
         model_file="model.pt",
         parameter_count=model.parameter_count,
         artifact_status="experimental",
-        description="Sequential Rust/PPO pilot checkpoint; no strength claim.",
+        description="Vectorized Rust/PPO pilot checkpoint; no strength claim.",
         training={
             "phase": settings.phase,
             "seed": settings.seed,
             "updates_completed": generation,
             "decisions_completed": int(state["decisions_completed"]),
-            "engine": "pokerlab_training_driver.v1",
+            "engine": "pokerlab_training_driver.v1+multi_env.v1",
+            "collector": COLLECTOR_VERSION,
             "reward_objective": REWARD_OBJECTIVE,
             "reward_scale": REWARD_SCALE,
             "reward_gamma": 1.0,
@@ -411,6 +466,70 @@ def _tensor_inputs(encoded: EncodedObservation, device: Any, torch: Any) -> tupl
     return cards, scalars, players, legal
 
 
+@dataclass(frozen=True, slots=True)
+class _PolicyRow:
+    key: tuple[int, int]
+    encoded: EncodedObservation
+    hidden: Any | None
+    hand_reset: bool
+    generator: Any | None
+
+
+@dataclass(frozen=True, slots=True)
+class _PolicyResult:
+    action: int | None
+    log_probability: float | None
+    value: float
+    next_hidden: Any
+
+
+def _policy_step_batch(
+    model: Any,
+    rows: Sequence[_PolicyRow],
+    device: Any,
+    torch: Any,
+    *,
+    sample: bool = True,
+) -> dict[tuple[int, int], _PolicyResult]:
+    """Run one recurrent inference call while keeping sampling streams per row."""
+    if not rows:
+        return {}
+    ordered = sorted(rows, key=lambda row: row.key)
+    if len({row.key for row in ordered}) != len(ordered):
+        raise ValueError("policy batches cannot contain duplicate row keys")
+    cards = torch.tensor([row.encoded.cards for row in ordered], dtype=torch.long, device=device)
+    scalars = torch.tensor([row.encoded.scalars for row in ordered], dtype=torch.float32, device=device)
+    players = torch.tensor([row.encoded.players for row in ordered], dtype=torch.float32, device=device)
+    legal = torch.tensor([row.encoded.legal_mask for row in ordered], dtype=torch.bool, device=device)
+    resets = torch.tensor([row.hand_reset for row in ordered], dtype=torch.bool, device=device)
+    hidden_rows = [
+        row.hidden if row.hidden is not None else model.initial_hidden(1, device=device)
+        for row in ordered
+    ]
+    hidden = torch.cat(hidden_rows, dim=1).to(device=device)
+    with torch.inference_mode():
+        logits, values, _, next_hidden = model.forward_step(
+            cards, scalars, players, legal, hidden, resets
+        )
+        probabilities = torch.softmax(logits, dim=-1).cpu()
+    results: dict[tuple[int, int], _PolicyResult] = {}
+    for index, row in enumerate(ordered):
+        action: int | None = None
+        log_probability: float | None = None
+        if sample:
+            if row.generator is None:
+                raise ValueError("sampled policy rows require an independent generator")
+            action = int(torch.multinomial(probabilities[index], 1, generator=row.generator).item())
+            log_probability = float(torch.log(probabilities[index, action].clamp_min(1e-12)).item())
+        results[row.key] = _PolicyResult(
+            action=action,
+            log_probability=log_probability,
+            value=float(values[index].detach().cpu().item()),
+            next_hidden=next_hidden[:, index : index + 1].detach().clone(),
+        )
+    return results
+
+
 def _policy_step(
     model: Any,
     encoded: EncodedObservation,
@@ -420,17 +539,30 @@ def _policy_step(
     device: Any,
     torch: Any,
 ) -> tuple[int, float, float, Any]:
-    if hidden is None:
-        hidden = model.initial_hidden(1, device=device)
-    cards, scalars, players, legal = _tensor_inputs(encoded, device, torch)
-    reset = torch.tensor([hand_reset], dtype=torch.bool, device=device)
-    with torch.inference_mode():
-        logits, values, _, next_hidden = model.forward_step(cards, scalars, players, legal, hidden, reset)
-        probabilities = torch.softmax(logits[0], dim=-1)
-        action = int(torch.multinomial(probabilities.cpu(), 1, generator=generator).item())
-        log_probability = float(torch.log(probabilities[action].clamp_min(1e-12)).item())
-        value = float(values[0].item())
-    return action, log_probability, value, next_hidden.detach()
+    result = _policy_step_batch(
+        model,
+        (_PolicyRow((0, 0), encoded, hidden, hand_reset, generator),),
+        device,
+        torch,
+    )[(0, 0)]
+    assert result.action is not None and result.log_probability is not None
+    return result.action, result.log_probability, result.value, result.next_hidden
+
+
+def _hidden_tuple(hidden: Any | None, model: Any, device: Any) -> tuple[float, ...]:
+    source = hidden if hidden is not None else model.initial_hidden(1, device=device)
+    return tuple(float(value) for value in source[0, 0].detach().cpu().tolist())
+
+
+def _stable_seed(master_seed: int, *parts: object) -> int:
+    payload = "\x1f".join((str(master_seed), *(str(part) for part in parts))).encode("utf-8")
+    return int.from_bytes(hashlib.sha256(payload).digest()[:8], "big") & ((1 << 63) - 1)
+
+
+def _new_generator(torch: Any, seed: int) -> Any:
+    generator = torch.Generator(device="cpu")
+    generator.manual_seed(seed)
+    return generator
 
 
 def _load_frozen_policy(path: str, device: Any, torch: Any) -> Any:
@@ -489,6 +621,122 @@ def _credit_rollout_reward(
     return 0.0
 
 
+@dataclass(slots=True)
+class _EnvSlot:
+    env_id: int
+    target_steps: int
+    items: list[RolloutItem] = field(default_factory=list)
+    state: BridgeState | None = None
+    tournament_index: int = -1
+    learner_seat: int = 0
+    assignments: dict[int, LeagueMember] = field(default_factory=dict)
+    reward_shaper: TournamentRewardShaper | None = None
+    hidden_by_seat: dict[int, Any] = field(default_factory=dict)
+    hand_by_seat: dict[int, int] = field(default_factory=dict)
+    generators_by_seat: dict[int, Any] = field(default_factory=dict)
+    episode_start: int = 0
+    hand_last_learner_index: int | None = None
+    episode_last_learner_index: int | None = None
+    carried_reward: float = 0.0
+    bootstrap_value: float = 0.0
+    frozen: bool = False
+
+
+def _configure_episode(
+    slot: _EnvSlot,
+    *,
+    tournament_index: int,
+    league: League,
+    settings: TrainingSettings,
+    rng: random.Random,
+    torch: Any,
+) -> ResetRequest:
+    learner_seat = tournament_index % 6
+    assignments, styles = _lineup(league, learner_seat, rng)
+    slot.tournament_index = tournament_index
+    slot.learner_seat = learner_seat
+    slot.assignments = assignments
+    slot.reward_shaper = None
+    slot.hidden_by_seat.clear()
+    slot.hand_by_seat.clear()
+    slot.generators_by_seat = {
+        seat: _new_generator(
+            torch,
+            _stable_seed(
+                settings.seed,
+                SAMPLER_VERSION,
+                tournament_index,
+                seat,
+                "learner" if seat == learner_seat else assignments[seat].member_id,
+            ),
+        )
+        for seat in range(6)
+    }
+    slot.episode_start = len(slot.items)
+    slot.hand_last_learner_index = None
+    slot.episode_last_learner_index = None
+    slot.carried_reward = 0.0
+    tournament_seed = (settings.seed + tournament_index * 1_000_003) % (2**64)
+    return ResetRequest(tournament_seed, styles)
+
+
+def _prepare_live_slot(slot: _EnvSlot) -> tuple[EncodedObservation, bool, int, int]:
+    state = slot.state
+    if state is None or state.done or state.observation is None or state.legal_actions is None:
+        raise RuntimeError("cannot prepare a missing or terminal vector environment")
+    observation = state.observation
+    completed_boundaries = 0
+    if slot.reward_shaper is None:
+        slot.reward_shaper = TournamentRewardShaper.from_observation(
+            observation, scale=REWARD_SCALE, gamma=1.0
+        )
+    else:
+        previous_hand = slot.reward_shaper.hand_number
+        shaped = slot.reward_shaper.advance(observation)
+        if observation.hand_number != previous_hand:
+            slot.carried_reward = _credit_rollout_reward(
+                slot.items,
+                slot.carried_reward + shaped[slot.learner_seat],
+                slot.hand_last_learner_index,
+                slot.episode_last_learner_index,
+            )
+            slot.hand_last_learner_index = None
+            completed_boundaries = observation.hand_number - previous_hand
+    seat = observation.acting_seat
+    hand_reset = slot.hand_by_seat.get(seat) != observation.hand_number
+    slot.hand_by_seat[seat] = observation.hand_number
+    return encode_observation(observation, state.legal_actions), hand_reset, seat, completed_boundaries
+
+
+def _finish_slot_episode(
+    slot: _EnvSlot,
+    league_records: list[tuple[int, int, int, str, float]],
+) -> int:
+    state = slot.state
+    if state is None or not state.done:
+        raise RuntimeError("cannot finish a live vector environment")
+    if slot.reward_shaper is None:
+        raise RuntimeError("terminal tournament never exposed a public observation")
+    final_stacks, prizes, place_target = _terminal_outcome(state, slot.learner_seat)
+    shaped = slot.reward_shaper.finish(final_stacks, prizes)
+    if len(slot.items) > slot.episode_start:
+        slot.carried_reward = _credit_rollout_reward(
+            slot.items,
+            slot.carried_reward + shaped[slot.learner_seat],
+            slot.hand_last_learner_index,
+            slot.episode_last_learner_index,
+        )
+        if slot.carried_reward != 0.0:
+            raise AssertionError("terminal reward had no learner transition")
+        assert slot.episode_last_learner_index is not None
+        slot.items[slot.episode_last_learner_index].done = True
+        slot.items[slot.episode_last_learner_index].place_target = place_target
+    score = (5 - place_target) / 5.0
+    for seat, member in sorted(slot.assignments.items()):
+        league_records.append((slot.env_id, slot.tournament_index, seat, member.member_id, score))
+    return 1
+
+
 def _collect_rollout(
     *,
     model: Any,
@@ -496,211 +744,230 @@ def _collect_rollout(
     settings: TrainingSettings,
     driver: Path,
     rng: random.Random,
-    action_generator: Any,
     tournament_counter: int,
     device: Any,
     torch: Any,
 ) -> RolloutBatch:
-    items: list[RolloutItem] = []
     model.eval()
     policy_cache: dict[str, Any] = {}
     engine_actions = 0
     tournaments_started = 0
-    bootstrap_value = 0.0
     completed_hand_boundaries = 0
+    inference_batch_sizes: list[int] = []
+    active_environments = min(settings.environment_count, settings.rollout_steps)
+    base, remainder = divmod(settings.rollout_steps, active_environments)
+    slots = {
+        env_id: _EnvSlot(env_id, base + (1 if env_id < remainder else 0))
+        for env_id in range(active_environments)
+    }
+    next_tournament = tournament_counter
+    league_records: list[tuple[int, int, int, str, float]] = []
 
-    with RustEngineBridge(driver) as bridge:
-        while len(items) < settings.rollout_steps:
-            learner_seat = tournament_counter % 6
-            assignments, styles = _lineup(league, learner_seat, rng)
-            tournament_seed = settings.seed + tournament_counter * 1_000_003
-            state = bridge.reset(tournament_seed, styles)
-            tournament_counter += 1
+    def reset_slots(bridge: VectorRustEngineBridge, env_ids: Sequence[int]) -> None:
+        nonlocal next_tournament, tournaments_started
+        resets: dict[int, ResetRequest] = {}
+        for env_id in sorted(env_ids):
+            resets[env_id] = _configure_episode(
+                slots[env_id],
+                tournament_index=next_tournament,
+                league=league,
+                settings=settings,
+                rng=rng,
+                torch=torch,
+            )
+            next_tournament += 1
             tournaments_started += 1
-            episode_start = len(items)
-            hidden_by_seat: dict[int, Any] = {}
-            hand_by_seat: dict[int, int] = {}
-            reward_shaper: TournamentRewardShaper | None = None
-            hand_last_learner_index: int | None = None
-            episode_last_learner_index: int | None = None
-            carried_reward = 0.0
+        states = bridge.reset_many(resets)
+        for env_id, state in states.items():
+            slots[env_id].state = state
 
-            while True:
-                if engine_actions >= settings.maximum_engine_actions:
-                    raise RuntimeError("Rust rollout exceeded maximum_engine_actions")
-                if state.done:
-                    if reward_shaper is None:
-                        raise RuntimeError("terminal tournament never exposed a public observation")
-                    if len(items) > episode_start:
-                        final_stacks, prizes, place_target = _terminal_outcome(state, learner_seat)
-                        shaped = reward_shaper.finish(final_stacks, prizes)
-                        carried_reward = _credit_rollout_reward(
-                            items,
-                            carried_reward + shaped[learner_seat],
-                            hand_last_learner_index,
-                            episode_last_learner_index,
-                        )
-                        if carried_reward != 0.0:
-                            raise AssertionError("terminal reward had no learner transition")
-                        assert episode_last_learner_index is not None
-                        items[episode_last_learner_index].done = True
-                        items[episode_last_learner_index].place_target = place_target
-                        completed_hand_boundaries += 1
-                        score = (5 - place_target) / 5.0
-                        for member in assignments.values():
-                            league.record("learner", member.member_id, score)
-                    break
-                assert state.observation is not None and state.legal_actions is not None
-                observation = state.observation
-                if reward_shaper is None:
-                    reward_shaper = TournamentRewardShaper.from_observation(
-                        observation, scale=REWARD_SCALE, gamma=1.0
-                    )
+    with VectorRustEngineBridge(
+        driver,
+        process_count=min(settings.engine_processes, active_environments),
+        environment_count=active_environments,
+    ) as bridge:
+        reset_slots(bridge, tuple(slots))
+        while not all(slot.frozen for slot in slots.values()):
+            to_reset: list[int] = []
+            for env_id in sorted(slots):
+                slot = slots[env_id]
+                if slot.frozen or slot.state is None or not slot.state.done:
+                    continue
+                completed_hand_boundaries += _finish_slot_episode(slot, league_records)
+                if len(slot.items) >= slot.target_steps:
+                    slot.bootstrap_value = 0.0
+                    slot.frozen = True
                 else:
-                    previous_hand = reward_shaper.hand_number
-                    shaped = reward_shaper.advance(observation)
-                    if observation.hand_number != previous_hand:
-                        carried_reward = _credit_rollout_reward(
-                            items,
-                            carried_reward + shaped[learner_seat],
-                            hand_last_learner_index,
-                            episode_last_learner_index,
-                        )
-                        hand_last_learner_index = None
-                        completed_hand_boundaries += 1
-                seat = observation.acting_seat
-                reset = hand_by_seat.get(seat) != observation.hand_number
-                hand_by_seat[seat] = observation.hand_number
-                encoded = encode_observation(observation, state.legal_actions)
-                if seat == learner_seat:
-                    action, log_probability, value, hidden = _policy_step(
-                        model, encoded, hidden_by_seat.get(seat), reset,
-                        action_generator, device, torch,
-                    )
-                    hidden_by_seat[seat] = hidden
-                    items.append(
-                        RolloutItem(
-                            encoded,
-                            action,
-                            log_probability,
-                            value,
-                            carried_reward,
-                            False,
-                            reset,
-                        )
-                    )
-                    carried_reward = 0.0
-                    hand_last_learner_index = len(items) - 1
-                    episode_last_learner_index = len(items) - 1
-                    state = bridge.step(action)
-                    engine_actions += 1
-                    if len(items) >= settings.rollout_steps:
-                        while not state.done:
-                            assert state.observation is not None and state.legal_actions is not None
-                            next_observation = state.observation
-                            assert reward_shaper is not None
-                            previous_hand = reward_shaper.hand_number
-                            shaped = reward_shaper.advance(next_observation)
-                            if next_observation.hand_number != previous_hand:
-                                carried_reward = _credit_rollout_reward(
-                                    items,
-                                    carried_reward + shaped[learner_seat],
-                                    hand_last_learner_index,
-                                    episode_last_learner_index,
-                                )
-                                hand_last_learner_index = None
-                                completed_hand_boundaries += 1
-                            next_seat = next_observation.acting_seat
-                            next_reset = hand_by_seat.get(next_seat) != next_observation.hand_number
-                            hand_by_seat[next_seat] = next_observation.hand_number
-                            if next_seat == learner_seat:
-                                next_encoded = encode_observation(next_observation, state.legal_actions)
-                                _, _, bootstrap_value, _ = _policy_step(
-                                    model, next_encoded, hidden_by_seat.get(next_seat), next_reset,
-                                    action_generator, device, torch,
-                                )
-                                break
-                            member = assignments[next_seat]
-                            if member.artifact.startswith("baseline:"):
-                                state = bridge.baseline_step()
-                            else:
-                                opponent = policy_cache.get(member.artifact)
-                                if opponent is None:
-                                    opponent = _load_frozen_policy(member.artifact, device, torch)
-                                    policy_cache[member.artifact] = opponent
-                                next_encoded = encode_observation(next_observation, state.legal_actions)
-                                opponent_action, _, _, opponent_hidden = _policy_step(
-                                    opponent, next_encoded, hidden_by_seat.get(next_seat), next_reset,
-                                    action_generator, device, torch,
-                                )
-                                hidden_by_seat[next_seat] = opponent_hidden
-                                state = bridge.step(opponent_action)
-                            engine_actions += 1
-                            if engine_actions >= settings.maximum_engine_actions:
-                                raise RuntimeError("Rust rollout exceeded maximum_engine_actions")
-                        if state.done:
-                            assert reward_shaper is not None
-                            final_stacks, prizes, place_target = _terminal_outcome(state, learner_seat)
-                            shaped = reward_shaper.finish(final_stacks, prizes)
-                            carried_reward = _credit_rollout_reward(
-                                items,
-                                carried_reward + shaped[learner_seat],
-                                hand_last_learner_index,
-                                episode_last_learner_index,
-                            )
-                            if carried_reward != 0.0:
-                                raise AssertionError("terminal reward had no learner transition")
-                            assert episode_last_learner_index is not None
-                            items[episode_last_learner_index].done = True
-                            items[episode_last_learner_index].place_target = place_target
-                            completed_hand_boundaries += 1
-                            score = (5 - place_target) / 5.0
-                            for member in assignments.values():
-                                league.record("learner", member.member_id, score)
-                            bootstrap_value = 0.0
-                        return RolloutBatch(
-                            tuple(items),
-                            bootstrap_value,
-                            tournaments_started,
-                            engine_actions,
-                            completed_hand_boundaries,
-                        )
-                else:
-                    member = assignments[seat]
-                    if member.artifact.startswith("baseline:"):
-                        state = bridge.baseline_step()
+                    to_reset.append(env_id)
+            if to_reset:
+                reset_slots(bridge, to_reset)
+
+            learner_rows: list[_PolicyRow] = []
+            bootstrap_rows: list[_PolicyRow] = []
+            snapshot_rows: dict[str, list[_PolicyRow]] = {}
+            commands: dict[int, EngineCommand] = {}
+            learner_context: dict[int, tuple[EncodedObservation, bool, int, tuple[float, ...]]] = {}
+
+            for env_id in sorted(slots):
+                slot = slots[env_id]
+                if slot.frozen:
+                    continue
+                encoded, hand_reset, seat, boundaries = _prepare_live_slot(slot)
+                completed_hand_boundaries += boundaries
+                hidden = slot.hidden_by_seat.get(seat)
+                row = _PolicyRow(
+                    (env_id, seat),
+                    encoded,
+                    hidden,
+                    hand_reset,
+                    slot.generators_by_seat[seat],
+                )
+                if seat == slot.learner_seat:
+                    if len(slot.items) >= slot.target_steps:
+                        bootstrap_rows.append(row)
                     else:
-                        opponent = policy_cache.get(member.artifact)
-                        if opponent is None:
-                            opponent = _load_frozen_policy(member.artifact, device, torch)
-                            policy_cache[member.artifact] = opponent
-                        action, _, _, hidden = _policy_step(
-                            opponent, encoded, hidden_by_seat.get(seat), reset,
-                            action_generator, device, torch,
+                        learner_rows.append(row)
+                        learner_context[env_id] = (
+                            encoded,
+                            hand_reset,
+                            seat,
+                            _hidden_tuple(hidden, model, device),
                         )
-                        hidden_by_seat[seat] = hidden
-                        state = bridge.step(action)
-                    engine_actions += 1
-    raise AssertionError("rollout loop must return after collecting its target")
+                    continue
+                member = slot.assignments[seat]
+                if member.artifact.startswith("baseline:"):
+                    commands[env_id] = EngineCommand.baseline()
+                else:
+                    snapshot_rows.setdefault(member.artifact, []).append(row)
+
+            if bootstrap_rows:
+                inference_batch_sizes.append(len(bootstrap_rows))
+                bootstrap_results = _policy_step_batch(
+                    model, bootstrap_rows, device, torch, sample=False
+                )
+                for row in bootstrap_rows:
+                    slot = slots[row.key[0]]
+                    slot.bootstrap_value = bootstrap_results[row.key].value
+                    slot.frozen = True
+
+            if learner_rows:
+                inference_batch_sizes.append(len(learner_rows))
+                learner_results = _policy_step_batch(model, learner_rows, device, torch)
+                for row in sorted(learner_rows, key=lambda item: item.key):
+                    env_id, seat = row.key
+                    slot = slots[env_id]
+                    result = learner_results[row.key]
+                    assert result.action is not None and result.log_probability is not None
+                    encoded, hand_reset, _, initial_hidden = learner_context[env_id]
+                    slot.hidden_by_seat[seat] = result.next_hidden
+                    slot.items.append(RolloutItem(
+                        encoded=encoded,
+                        action=result.action,
+                        old_log_probability=result.log_probability,
+                        old_value=result.value,
+                        reward=slot.carried_reward,
+                        done=False,
+                        hand_reset=hand_reset,
+                        initial_hidden=initial_hidden,
+                    ))
+                    slot.carried_reward = 0.0
+                    slot.hand_last_learner_index = len(slot.items) - 1
+                    slot.episode_last_learner_index = len(slot.items) - 1
+                    commands[env_id] = EngineCommand.action(result.action)
+
+            for artifact in sorted(snapshot_rows):
+                opponent = policy_cache.get(artifact)
+                if opponent is None:
+                    opponent = _load_frozen_policy(artifact, device, torch)
+                    policy_cache[artifact] = opponent
+                rows = snapshot_rows[artifact]
+                inference_batch_sizes.append(len(rows))
+                results = _policy_step_batch(opponent, rows, device, torch)
+                for row in sorted(rows, key=lambda item: item.key):
+                    env_id, seat = row.key
+                    result = results[row.key]
+                    assert result.action is not None
+                    slots[env_id].hidden_by_seat[seat] = result.next_hidden
+                    commands[env_id] = EngineCommand.action(result.action)
+
+            if commands:
+                if engine_actions + len(commands) > settings.maximum_engine_actions:
+                    raise RuntimeError("Rust rollout exceeded maximum_engine_actions")
+                states = bridge.step_many(commands)
+                engine_actions += len(commands)
+                for env_id, state in states.items():
+                    slots[env_id].state = state
+            elif not all(slot.frozen for slot in slots.values()):
+                raise AssertionError("vector collector made no progress")
+
+    for _, _, _, member_id, score in sorted(league_records):
+        league.record("learner", member_id, score)
+    trajectories = tuple(
+        RolloutTrajectory(slot.env_id, tuple(slot.items), slot.bootstrap_value)
+        for slot in sorted(slots.values(), key=lambda item: item.env_id)
+    )
+    batch = RolloutBatch(
+        trajectories=trajectories,
+        tournaments_started=tournaments_started,
+        engine_actions=engine_actions,
+        completed_hand_boundaries=completed_hand_boundaries,
+        inference_batch_sizes=tuple(inference_batch_sizes),
+    )
+    if batch.learner_decisions != settings.rollout_steps:
+        raise AssertionError("vector collector returned the wrong learner transition count")
+    return batch
 
 
-def _advantages(batch: RolloutBatch, config: PPOConfig, torch: Any, device: Any) -> tuple[Any, Any]:
-    rewards = [item.reward for item in batch.items]
-    values = [item.old_value for item in batch.items]
-    dones = [item.done for item in batch.items]
-    advantages = [0.0] * len(batch.items)
+def _trajectory_advantages(
+    trajectory: RolloutTrajectory,
+    config: PPOConfig,
+) -> tuple[list[float], list[float]]:
+    rewards = [item.reward for item in trajectory.items]
+    values = [item.old_value for item in trajectory.items]
+    dones = [item.done for item in trajectory.items]
+    advantages = [0.0] * len(trajectory.items)
     gae = 0.0
-    for index in range(len(batch.items) - 1, -1, -1):
-        next_value = batch.bootstrap_value if index == len(batch.items) - 1 else values[index + 1]
+    for index in range(len(trajectory.items) - 1, -1, -1):
+        next_value = trajectory.bootstrap_value if index == len(trajectory.items) - 1 else values[index + 1]
         nonterminal = 0.0 if dones[index] else 1.0
         delta = rewards[index] + config.gamma * next_value * nonterminal - values[index]
         gae = delta + config.gamma * config.gae_lambda * nonterminal * gae
         advantages[index] = gae
     returns = [advantage + value for advantage, value in zip(advantages, values)]
+    return advantages, returns
+
+
+def _advantages(
+    batch: RolloutBatch,
+    config: PPOConfig,
+    torch: Any,
+    device: Any,
+) -> tuple[Any, Any, Any]:
+    """Return padded [environment,time] GAE tensors without crossing trajectories."""
+    if not batch.trajectories:
+        raise ValueError("a rollout batch must contain at least one trajectory")
+    maximum = max(len(trajectory.items) for trajectory in batch.trajectories)
+    advantage_rows: list[list[float]] = []
+    return_rows: list[list[float]] = []
+    valid_rows: list[list[bool]] = []
+    for trajectory in batch.trajectories:
+        advantages, returns = _trajectory_advantages(trajectory, config)
+        padding = maximum - len(trajectory.items)
+        advantage_rows.append(advantages + [0.0] * padding)
+        return_rows.append(returns + [0.0] * padding)
+        valid_rows.append([True] * len(trajectory.items) + [False] * padding)
     return (
-        torch.tensor([advantages], dtype=torch.float32, device=device),
-        torch.tensor([returns], dtype=torch.float32, device=device),
+        torch.tensor(advantage_rows, dtype=torch.float32, device=device),
+        torch.tensor(return_rows, dtype=torch.float32, device=device),
+        torch.tensor(valid_rows, dtype=torch.bool, device=device),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class _RolloutChunk:
+    items: tuple[RolloutItem, ...]
+    advantages: tuple[float, ...]
+    returns: tuple[float, ...]
 
 
 def _optimize(
@@ -711,51 +978,148 @@ def _optimize(
     config: PPOConfig,
     device: Any,
     torch: Any,
+    *,
+    recurrence: int = 32,
+    batch_size: int = 4096,
 ) -> dict[str, float]:
-    cards = torch.tensor([[item.encoded.cards for item in batch.items]], dtype=torch.long, device=device)
-    scalars = torch.tensor([[item.encoded.scalars for item in batch.items]], dtype=torch.float32, device=device)
-    players = torch.tensor([[item.encoded.players for item in batch.items]], dtype=torch.float32, device=device)
-    legal = torch.tensor([[item.encoded.legal_mask for item in batch.items]], dtype=torch.bool, device=device)
-    resets = torch.tensor([[item.hand_reset for item in batch.items]], dtype=torch.bool, device=device)
-    actions = torch.tensor([[item.action for item in batch.items]], dtype=torch.long, device=device)
-    old_log_probabilities = torch.tensor(
-        [[item.old_log_probability for item in batch.items]], dtype=torch.float32, device=device
+    return _optimize_recurrent(
+        model, optimizer, batch, epochs, config, device, torch,
+        recurrence=recurrence, batch_size=batch_size,
     )
-    old_values = torch.tensor([[item.old_value for item in batch.items]], dtype=torch.float32, device=device)
-    valid = torch.ones_like(actions, dtype=torch.bool)
-    place_targets = torch.tensor([[item.place_target for item in batch.items]], dtype=torch.long, device=device)
-    advantages, returns = _advantages(batch, config, torch, device)
-    metrics: dict[str, float] = {}
+
+
+def _optimize_recurrent(
+    model: Any,
+    optimizer: Any,
+    batch: RolloutBatch,
+    epochs: int,
+    config: PPOConfig,
+    device: Any,
+    torch: Any,
+    *,
+    recurrence: int,
+    batch_size: int,
+) -> dict[str, float]:
+    chunks: list[_RolloutChunk] = []
+    for trajectory in sorted(batch.trajectories, key=lambda item: item.env_id):
+        advantages, returns = _trajectory_advantages(trajectory, config)
+        for start in range(0, len(trajectory.items), recurrence):
+            stop = min(start + recurrence, len(trajectory.items))
+            chunks.append(_RolloutChunk(
+                trajectory.items[start:stop],
+                tuple(advantages[start:stop]),
+                tuple(returns[start:stop]),
+            ))
+    if not chunks:
+        raise ValueError("cannot optimize an empty rollout")
+    chunks_per_minibatch = max(1, batch_size // recurrence)
+    totals = {
+        "loss_total": 0.0,
+        "loss_policy": 0.0,
+        "loss_value": 0.0,
+        "entropy": 0.0,
+        "approximate_kl": 0.0,
+        "clip_fraction": 0.0,
+        "gradient_norm": 0.0,
+    }
+    optimizer_steps = 0
     model.train()
     for _ in range(epochs):
-        output = model(cards, scalars, players, legal, hand_reset=resets)
-        loss = ppo_loss(
-            logits=output.logits,
-            values=output.value,
-            actions=actions,
-            old_log_probabilities=old_log_probabilities,
-            old_values=old_values,
-            advantages=advantages,
-            returns=returns,
-            valid=valid,
-            place_logits=output.place_logits,
-            place_targets=place_targets,
-            config=config,
-        )
-        optimizer.zero_grad(set_to_none=True)
-        loss.total.backward()
-        gradient_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), config.max_gradient_norm)
-        optimizer.step()
-        metrics = {
-            "loss_total": float(loss.total.detach().cpu()),
-            "loss_policy": float(loss.policy.detach().cpu()),
-            "loss_value": float(loss.value.detach().cpu()),
-            "entropy": float(loss.entropy.detach().cpu()),
-            "approximate_kl": float(loss.approximate_kl.detach().cpu()),
-            "clip_fraction": float(loss.clip_fraction.detach().cpu()),
-            "gradient_norm": float(gradient_norm.detach().cpu()),
-        }
-    return metrics
+        for offset in range(0, len(chunks), chunks_per_minibatch):
+            selected = chunks[offset : offset + chunks_per_minibatch]
+            padding_cards = (0,) * 7
+            padding_scalars = (0.0,) * 32
+            padding_players = tuple((0.0,) * 8 for _ in range(6))
+            padding_legal = (True,) + (False,) * 9
+
+            def padded_values(values: Sequence[Any], padding: Any) -> list[Any]:
+                return list(values) + [padding] * (recurrence - len(values))
+
+            cards = torch.tensor([
+                padded_values([item.encoded.cards for item in chunk.items], padding_cards)
+                for chunk in selected
+            ], dtype=torch.long, device=device)
+            scalars = torch.tensor([
+                padded_values([item.encoded.scalars for item in chunk.items], padding_scalars)
+                for chunk in selected
+            ], dtype=torch.float32, device=device)
+            players = torch.tensor([
+                padded_values([item.encoded.players for item in chunk.items], padding_players)
+                for chunk in selected
+            ], dtype=torch.float32, device=device)
+            legal = torch.tensor([
+                padded_values([item.encoded.legal_mask for item in chunk.items], padding_legal)
+                for chunk in selected
+            ], dtype=torch.bool, device=device)
+            resets = torch.tensor([
+                padded_values([item.hand_reset for item in chunk.items], True)
+                for chunk in selected
+            ], dtype=torch.bool, device=device)
+            actions = torch.tensor([
+                padded_values([item.action for item in chunk.items], 0)
+                for chunk in selected
+            ], dtype=torch.long, device=device)
+            old_log_probabilities = torch.tensor([
+                padded_values([item.old_log_probability for item in chunk.items], 0.0)
+                for chunk in selected
+            ], dtype=torch.float32, device=device)
+            old_values = torch.tensor([
+                padded_values([item.old_value for item in chunk.items], 0.0)
+                for chunk in selected
+            ], dtype=torch.float32, device=device)
+            place_targets = torch.tensor([
+                padded_values([item.place_target for item in chunk.items], -1)
+                for chunk in selected
+            ], dtype=torch.long, device=device)
+            advantages = torch.tensor([
+                padded_values(chunk.advantages, 0.0) for chunk in selected
+            ], dtype=torch.float32, device=device)
+            returns = torch.tensor([
+                padded_values(chunk.returns, 0.0) for chunk in selected
+            ], dtype=torch.float32, device=device)
+            valid = torch.tensor([
+                [True] * len(chunk.items) + [False] * (recurrence - len(chunk.items))
+                for chunk in selected
+            ], dtype=torch.bool, device=device)
+            hidden_rows = []
+            for chunk in selected:
+                initial = chunk.items[0].initial_hidden
+                if initial is None:
+                    hidden_rows.append([0.0] * model.spec.hidden_size)
+                else:
+                    hidden_rows.append(list(initial))
+            hidden = torch.tensor(hidden_rows, dtype=torch.float32, device=device).unsqueeze(0)
+            output = model(cards, scalars, players, legal, hidden=hidden, hand_reset=resets)
+            loss = ppo_loss(
+                logits=output.logits,
+                values=output.value,
+                actions=actions,
+                old_log_probabilities=old_log_probabilities,
+                old_values=old_values,
+                advantages=advantages,
+                returns=returns,
+                valid=valid,
+                place_logits=output.place_logits,
+                place_targets=place_targets,
+                config=config,
+            )
+            optimizer.zero_grad(set_to_none=True)
+            loss.total.backward()
+            gradient_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), config.max_gradient_norm)
+            optimizer.step()
+            values = {
+                "loss_total": float(loss.total.detach().cpu()),
+                "loss_policy": float(loss.policy.detach().cpu()),
+                "loss_value": float(loss.value.detach().cpu()),
+                "entropy": float(loss.entropy.detach().cpu()),
+                "approximate_kl": float(loss.approximate_kl.detach().cpu()),
+                "clip_fraction": float(loss.clip_fraction.detach().cpu()),
+                "gradient_norm": float(gradient_norm.detach().cpu()),
+            }
+            for name, value in values.items():
+                totals[name] += value
+            optimizer_steps += 1
+    return {name: value / optimizer_steps for name, value in totals.items()}
 
 
 def run_training(settings: TrainingSettings) -> TrainingSummary:
@@ -775,8 +1139,6 @@ def run_training(settings: TrainingSettings) -> TrainingSummary:
     model = RecurrentPokerPolicy().to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=settings.learning_rate)
     rng = random.Random(settings.seed)
-    action_generator = torch.Generator(device="cpu")
-    action_generator.manual_seed(settings.seed ^ 0xA5A5_5A5A)
     updates_completed = 0
     decisions_completed = 0
     tournament_counter = 0
@@ -796,7 +1158,6 @@ def run_training(settings: TrainingSettings) -> TrainingSummary:
             raise ValueError("checkpoint model hash does not match state.json")
         optimizer.load_state_dict(torch.load(checkpoint / "optimizer.pt", map_location=device, weights_only=True))
         rng.setstate(_state_as_tuple(state["python_rng_state"]))
-        action_generator.set_state(torch.tensor(state["action_generator_state"], dtype=torch.uint8))
         torch.set_rng_state(torch.tensor(state["torch_rng_state"], dtype=torch.uint8))
         updates_completed = int(state["updates_completed"])
         decisions_completed = int(state["decisions_completed"])
@@ -823,25 +1184,41 @@ def run_training(settings: TrainingSettings) -> TrainingSummary:
     ppo_config = PPOConfig()
 
     for _ in range(settings.updates):
+        rollout_started = perf_counter()
         batch = _collect_rollout(
             model=model,
             league=league,
             settings=settings,
             driver=driver,
             rng=rng,
-            action_generator=action_generator,
             tournament_counter=tournament_counter,
             device=device,
             torch=torch,
         )
+        rollout_seconds = perf_counter() - rollout_started
         tournament_counter += batch.tournaments_started
         tournaments_started_total += batch.tournaments_started
+        optimize_started = perf_counter()
         metrics = _optimize(
-            model, optimizer, batch, settings.ppo_epochs, ppo_config, device, torch
+            model,
+            optimizer,
+            batch,
+            settings.ppo_epochs,
+            ppo_config,
+            device,
+            torch,
+            recurrence=settings.recurrence,
+            batch_size=settings.batch_size,
         )
+        optimize_seconds = perf_counter() - optimize_started
         updates_completed += 1
-        decisions_completed += len(batch.items)
-        if updates_completed % settings.snapshot_interval_updates == 0:
+        decisions_at_update_start = decisions_completed
+        decisions_completed += batch.learner_decisions
+        crossed_snapshot_boundary = (
+            decisions_at_update_start // settings.snapshot_interval_decisions
+            < decisions_completed // settings.snapshot_interval_decisions
+        )
+        if crossed_snapshot_boundary:
             snapshot = _save_snapshot(model, settings.run_root, updates_completed, torch)
             _advance_league(league, snapshot, updates_completed, settings.maximum_snapshots)
             latest_snapshot = str(snapshot)
@@ -856,7 +1233,6 @@ def run_training(settings: TrainingSettings) -> TrainingSummary:
             "decisions_completed": decisions_completed,
             "tournament_counter": tournament_counter,
             "python_rng_state": rng.getstate(),
-            "action_generator_state": action_generator.get_state().tolist(),
             "torch_rng_state": torch.get_rng_state().tolist(),
             "model_hash": final_hash,
             "engine_driver": str(driver),
@@ -875,8 +1251,22 @@ def run_training(settings: TrainingSettings) -> TrainingSummary:
         _append_metric(settings.run_root / "metrics.jsonl", {
             "update": updates_completed,
             "decisions": decisions_completed,
-            "rollout_decisions": len(batch.items),
+            "rollout_decisions": batch.learner_decisions,
             "engine_actions": batch.engine_actions,
+            "engine_processes": settings.engine_processes,
+            "environment_count": settings.environment_count,
+            "inference_forward_calls": len(batch.inference_batch_sizes),
+            "inference_rows": sum(batch.inference_batch_sizes),
+            "inference_batch_mean": (
+                sum(batch.inference_batch_sizes) / len(batch.inference_batch_sizes)
+                if batch.inference_batch_sizes else 0.0
+            ),
+            "inference_batch_max": max(batch.inference_batch_sizes, default=0),
+            "inference_batch_p99": _nearest_rank(batch.inference_batch_sizes, 0.99),
+            "rollout_wall_seconds": rollout_seconds,
+            "optimization_wall_seconds": optimize_seconds,
+            "learner_decisions_per_second": batch.learner_decisions / max(rollout_seconds, 1e-12),
+            "engine_actions_per_second": batch.engine_actions / max(rollout_seconds, 1e-12),
             "completed_hand_boundaries": batch.completed_hand_boundaries,
             "rollout_reward_sum": sum(item.reward for item in batch.items),
             "tournaments_started": batch.tournaments_started,

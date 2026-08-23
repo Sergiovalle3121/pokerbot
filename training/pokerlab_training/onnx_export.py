@@ -196,7 +196,7 @@ def _verify_training_checkpoint(directory: Path) -> LoadedExportSource:
     updates = _integer(state, "updates_completed", minimum=1)
     decisions = _integer(state, "decisions_completed", minimum=1)
     tournament_counter = _integer(state, "tournament_counter", minimum=1)
-    for rng_field in ("python_rng_state", "action_generator_state", "torch_rng_state"):
+    for rng_field in ("python_rng_state", "torch_rng_state"):
         if not isinstance(state.get(rng_field), (list, tuple)) or not state[rng_field]:
             raise ValueError(f"checkpoint {rng_field} is missing or malformed")
     expected_state_model_hash = _sha256(state.get("model_hash"), "state model_hash")
@@ -212,7 +212,19 @@ def _verify_training_checkpoint(directory: Path) -> LoadedExportSource:
         raise ValueError("checkpoint reward gamma/scale contract is invalid")
     _integer(contract, "rollout_steps", minimum=2)
     _integer(contract, "ppo_epochs", minimum=1)
-    _integer(contract, "snapshot_interval_updates", minimum=1)
+    _integer(contract, "snapshot_interval_decisions", minimum=1)
+    environments = _integer(contract, "environment_count", minimum=1)
+    processes = _integer(contract, "engine_processes", minimum=1)
+    if processes > environments:
+        raise ValueError("checkpoint engine_processes exceeds environment_count")
+    recurrence = _integer(contract, "recurrence", minimum=1)
+    batch_size = _integer(contract, "batch_size", minimum=1)
+    if batch_size < recurrence or batch_size % recurrence:
+        raise ValueError("checkpoint recurrent batch contract is invalid")
+    if contract.get("collector_version") != "vector_v2":
+        raise ValueError("checkpoint collector version is unsupported")
+    if contract.get("sampler_version") != "per_episode_seat_sha256_v1":
+        raise ValueError("checkpoint sampler version is unsupported")
     snapshots = _integer(contract, "maximum_snapshots", minimum=8)
     if snapshots > 12:
         raise ValueError("checkpoint maximum_snapshots exceeds the certified range")
@@ -255,7 +267,8 @@ def _verify_training_checkpoint(directory: Path) -> LoadedExportSource:
         "seed": seed,
         "updates_completed": updates,
         "decisions_completed": decisions,
-        "engine": "pokerlab_training_driver.v1",
+        "engine": "pokerlab_training_driver.v1+multi_env.v1",
+        "collector": "vector_v2",
         "reward_objective": REWARD_OBJECTIVE,
         "reward_scale": REWARD_SCALE,
         "reward_gamma": 1.0,

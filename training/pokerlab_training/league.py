@@ -94,11 +94,14 @@ class League:
         buckets = self.bucket_probabilities()
         chosen_bucket = rng.choices(list(buckets), weights=list(buckets.values()), k=1)[0]
         if chosen_bucket is MemberKind.HISTORICAL:
-            candidates = [
+            candidates = sorted((
                 item for item in self.members.values() if item.kind in (MemberKind.HISTORICAL, MemberKind.ATTACKER)
-            ]
+            ), key=lambda item: item.member_id)
         else:
-            candidates = [item for item in self.members.values() if item.kind is chosen_bucket]
+            candidates = sorted(
+                (item for item in self.members.values() if item.kind is chosen_bucket),
+                key=lambda item: item.member_id,
+            )
         weights = []
         for candidate in candidates:
             learner_win_rate = self.matchups.get((learner_id, candidate.member_id), MatchupRecord()).win_rate
@@ -110,4 +113,3 @@ class League:
         if seats < 1:
             raise ValueError("seats must be positive")
         return tuple(self.sample(learner_id, rng) for _ in range(seats))
-

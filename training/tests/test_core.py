@@ -280,6 +280,25 @@ class LeagueAndEvaluationTests(unittest.TestCase):
                 historical.append(member.member_id)
         self.assertGreater(historical.count("hard"), historical.count("easy") * 10)
 
+    def test_pfsp_sampling_is_independent_of_member_insertion_order(self) -> None:
+        members = [
+            LeagueMember("recent", MemberKind.RECENT, "recent.pt"),
+            LeagueMember("old-b", MemberKind.HISTORICAL, "old-b.pt"),
+            LeagueMember("old-a", MemberKind.HISTORICAL, "old-a.pt"),
+            LeagueMember("tag", MemberKind.BASELINE, "baseline:tag"),
+        ]
+        forward = League(members)
+        reverse = League(reversed(members))
+        for league in (forward, reverse):
+            league.record("learner", "old-a", 0.1)
+            league.record("learner", "old-b", 0.8)
+        left = forward.sample_lineup("learner", 30, random.Random(99))
+        right = reverse.sample_lineup("learner", 30, random.Random(99))
+        self.assertEqual(
+            [member.member_id for member in left],
+            [member.member_id for member in right],
+        )
+
     def test_every_baseline_returns_legal_action(self) -> None:
         actions = legal_actions(BettingState(100, 0, 500, 20, 60))
         context = BaselineContext(actions, hand_strength=0.55, pot_odds=0.25, stack_big_blinds=12)

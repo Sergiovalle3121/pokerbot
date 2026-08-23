@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 
-CHECKPOINT_SCHEMA = "pokerlab_training_checkpoint.v1"
+CHECKPOINT_SCHEMA = "pokerlab_training_checkpoint.v2"
 LEAGUE_SCHEMA = "pokerlab_training_league.v1"
 PHASES = frozenset({"pilot", "main", "attackers", "evaluation"})
 RUN_ID = re.compile(r"^[a-z][a-z0-9-]{2,62}$")

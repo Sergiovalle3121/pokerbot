@@ -1,6 +1,6 @@
 # PokerLab SNG6 — Estado y mapa del proyecto
 
-Actualizado: 2026-08-18 · Ubicación: `D:\dev\pokerlab-sng6` (migrado desde `C:\Users\sergi\Documents\Codex\2026-08-16\quie`)
+Actualizado: 2026-08-23 · Ubicación: `D:\dev\pokerlab-sng6` (migrado desde `C:\Users\sergi\Documents\Codex\2026-08-16\quie`)
 
 ## 1. Qué es esto realmente
 
@@ -37,7 +37,9 @@ Esto no son afirmaciones sueltas; hay artefactos con hash en el repo.
 - **100,000 trazas** completas contra PokerKit 0.7.4 → 944,643 acciones, 86,116 con side pots, stacks finales exactos. (`crates/poker-engine/pokerkit_acceptance_2026-08-17.json`)
 - **1,000,000 manos** de 7 cartas contra Treys 0.1.8 → PASS. (`docs/treys-evaluator-acceptance.json`)
 - **ONNX vs PyTorch**: error máximo 1.86e-08; p99 de 2.44 ms, pico 70.3 MB.
-- **134 pruebas** en verde (Rust + web + training + cloud).
+- **165 pruebas** en verde: Rust release 94, training 46, cloud 22 y web 3.
+  También pasan `cargo fmt`, Clippy release con warnings como errores, ESLint y
+  TypeScript.
 - Durante la validación diferencial se encontraron y corrigieron **dos bugs reales de apuestas**: subida imposible sin respondedor, y ciega grande all-in incompleta.
 
 El motor es sólido. Esa es la parte cara de construir y ya está hecha.
@@ -53,44 +55,41 @@ Lo que hoy juega decentemente son los **seis bots heurísticos baseline**
 (random, nit, TAG, LAG, calling station, shove). Son referencias de medición,
 no rivales fuertes.
 
-## 5. El cuello de botella que impide entrenar
+## 5. Vectorización completada el 2026-08-23
 
-`training/pokerlab_training/engine_bridge.py:195-203`
+El cuello de botella secuencial de Task 1 ya no describe el código actual:
 
-```python
-self._process.stdin.write(json.dumps(dict(payload), separators=(",", ":")) + "\n")
-self._process.stdin.flush()
-line = self._process.stdout.readline()
-...
-response = json.loads(line)
-```
-
-Cada decisión individual hace un round-trip JSON síncrono contra **un solo**
-subproceso Rust. Y `trainer.py:513` recorre **un torneo a la vez**, con una
-pasada de red por decisión.
-
-Tres cuellos superpuestos: 1 entorno, 1 forward por decisión, 1 round-trip por acción.
+- Rust mantiene N torneos independientes y acepta `reset_many`/`step_many` con
+  `env_id`, sin romper el protocolo escalar.
+- Python conserva varios drivers persistentes, los ejecuta en paralelo y reúne
+  respuestas en orden canónico.
+- El collector agrupa inferencia GRU, pero conserva hidden, RNG, ICM, recompensas,
+  bootstrap y GAE por entorno/asiento.
+- PPO usa chunks recurrentes reales, padding y máscara válida.
+- `snapshot_interval_decisions` gobierna snapshots usando transiciones learner,
+  no updates ni acciones totales del motor.
 
 ### Medición real en esta laptop
 
-`training/tools/benchmark_bridge.py` (añadido el 2026-08-19) aísla el costo del
-protocolo, **sin red neuronal de por medio**:
+Después de un barrido determinista de 20 topologías, la medición formal de 7
+pares y 256 torneos por brazo produjo:
 
-```json
-{ "decisions_per_second": 2604.2,
-  "latency_ms": { "mean": 0.384, "p50": 0.333, "p99": 0.784 } }
-```
+| Métrica | Escalar | Vectorial |
+|---|---:|---:|
+| Acciones del motor/s (mediana) | 1,765.74 | 4,749.19 |
+| Torneos/s (mediana) | 7.72 | 20.77 |
 
-Eso es el **techo absoluto**: 2,604 decisiones/s con solo bots heurísticos.
-El entrenamiento real añade una pasada del GRU por cada decisión, así que la
-cifra efectiva queda muy por debajo.
+Speedup geométrico **2.839×**, bootstrap IC95% **[2.600, 3.190]**, con cero
+diferencias en replay hash, puestos o conteo de acciones. El benchmark end-to-end
+CPU separado midió **22.20 transiciones learner/s** sobre 768 transiciones reales
+y 329.34 MB de RSS pico.
 
-Para contexto: `training/configs/league_v1.toml` pide
-`snapshot_interval_decisions = 10000000` con mínimo 8 snapshots → **80 millones
-de decisiones** para una liga mínima. Ni siquiera al techo teórico (8.5 h) eso
-es viable secuencialmente, y con la red encima es mucho peor.
+El valor histórico de 2,604 acciones/s no era comparable: omitía resets y sumaba
+latencias individuales. Las cifras y artefactos actuales están documentados en
+`docs/task1-vectorization-report.md`.
 
-**Esta es la única cosa que hay que arreglar para que el proyecto avance.**
+Task 1 demuestra que la arquitectura vectorial funciona. No demuestra fuerza del
+agente ni permite proyectar costo L4: ese dato exige un piloto GPU aprobado.
 
 ## 5b. Bug corregido el 2026-08-19
 
@@ -133,17 +132,20 @@ un techo bastante por debajo.
 
 ## 7. Ruta de mejora, por rendimiento sobre esfuerzo
 
-1. **Vectorizar el puente motor↔entrenamiento** — N entornos en paralelo, inferencia por lotes, un round-trip por lote. Es el desbloqueo real.
-2. **Entrenar de verdad** hasta llenar la liga PFSP y pasar el gate congelado de `validation/frozen-baseline-evaluation-plan.json`.
-3. **Ampliar la abstracción de acciones** más allá de 10 buckets.
-4. **Añadir búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y lo que más fuerza daría.
+1. ~~**Vectorizar el puente motor↔entrenamiento**~~ — completado y medido en Task 1.
+2. **Pilotar una L4 Spot con máximo US$15**, medir transiciones learner/GPU-s y
+   probar interrupción/reanudación antes de proyectar el presupuesto total.
+3. **Entrenar de verdad** hasta llenar la liga PFSP y pasar el gate congelado de `validation/frozen-baseline-evaluation-plan.json`.
+4. **Ampliar la abstracción de acciones** más allá de 10 buckets.
+5. **Añadir búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y lo que más fuerza daría.
 
 ## 8. Dónde vive cada cosa
 
 - Código: `D:\dev\pokerlab-sng6`
 - Datos, checkpoints y SQLite: `D:\PokerBotData` (fuera del repo, configurable con `POKERLAB_DATA_ROOT`)
 - Caches de herramientas: `D:\dev\.cache\{npm,pip,tmp}`
-- Git: inicializado con commit base el 2026-08-18. Antes de eso el proyecto **no tenía historial**.
+- Git: inicializado el 2026-08-18; Task 1 está separado en commits de driver,
+  entrenamiento y benchmark/documentación.
 
 ## 9. Arranque
 

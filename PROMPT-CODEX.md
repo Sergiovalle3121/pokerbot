@@ -1,172 +1,108 @@
 # Prompt para Codex — continuación de PokerLab SNG6
 
-Copia todo lo que sigue como mensaje inicial para Codex.
-
----
+Copia este documento como mensaje inicial para continuar el proyecto.
 
 ## Contexto
 
-Retomas **PokerLab SNG6**, un laboratorio offline de torneos Texas Hold'em 6-max que
-tú mismo construiste en agosto de 2026. Otra sesión (Claude) lo migró de disco,
-lo puso bajo control de versiones, encontró y corrigió un bug que mataba el
-entrenamiento, y midió el cuello de botella. Necesito que continúes desde ahí.
+Retomas PokerLab SNG6, un laboratorio privado y offline de torneos Texas
+Hold'em 6-max. Task 1 —vectorización del motor y del entrenamiento— quedó
+implementada, medida y commiteada el 2026-08-23. Lee primero `ESTADO.md`,
+`docs/task1-vectorization-report.md` y `git log`.
 
-## REGLA DE DISCO — LÉELA ANTES DE ESCRIBIR NADA
+## Regla de disco
 
-Mi laptop tiene el disco C: casi lleno. **Todo va en D:. Nada en C:.**
+Todo el trabajo pesado permanece en D:
 
-- Proyecto: `D:\dev\pokerlab-sng6`
-- Datos, checkpoints, SQLite: `D:\PokerBotData` (variable `POKERLAB_DATA_ROOT`)
-- Entornos virtuales: `D:\PokerBotData\venvs\` (ya existen `training312` y `cloud312`)
-- Caches: `D:\dev\.cache\{npm,pip,tmp,ort,cargo-registry,rustup}`
-- Temporales: exporta `TMP` y `TEMP` a `D:\dev\.cache\tmp` antes de compilar o instalar
+- proyecto: `D:\dev\pokerlab-sng6`;
+- datos, checkpoints, SQLite y benchmarks: `D:\PokerBotData`;
+- venvs: `D:\PokerBotData\venvs\training312` y `cloud312`;
+- caches: `D:\dev\.cache\{npm,pip,tmp,ort,cargo-registry,rustup}`;
+- `TMP` y `TEMP`: `D:\dev\.cache\tmp`.
 
-`.rustup`, `.cargo\registry` y `ort.pyke.io` **ya son junctions** que apuntan a D:.
-No los muevas ni los recrees: si los borras y los rehaces, vuelven a C: y llenan el
-disco.
-
-Antes de terminar cualquier tarea larga, verifica el espacio:
+Los junctions de Rust/ORT ya existen; no los borres ni recrees. No generes
+`target`, `node_modules` o venvs en C:. Antes y después de trabajo largo ejecuta:
 
 ```powershell
-Get-PSDrive C,D | Select-Object Name,@{N='LibreGB';E={[math]::Round($_.Free/1GB,2)}}
+Get-PSDrive C,D | Select Name,@{N='LibreGB';E={[math]::Round($_.Free/1GB,2)}}
 ```
 
-Si C: baja de 20 GB libres, detente y avísame en vez de seguir.
+Detente si C: baja de 20 GB.
 
-No dejes `target\`, `node_modules\` ni venvs en C: bajo ninguna circunstancia. El
-proyecto llegó a ocupar 10 GB en C: y de eso solo 8.7 MB era código.
+## Estado verificado
 
-## Estado verificado (2026-08-19)
-
-Toda la suite pasa desde D:
+El gate integrado pasa:
 
 | Módulo | Pruebas |
-|---|---|
-| Rust (`cargo test --release --workspace`) | 85 |
-| Training (`pytest training/tests`) | 26 |
-| Cloud (`pytest cloud/tests`) | 22 |
-| Web (`npm test`) | 3 |
-| **Total** | **136** |
+|---|---:|
+| Rust release | 94 |
+| Training | 46 |
+| Cloud | 22 |
+| Web | 3 |
+| **Total** | **165** |
 
-`cargo clippy --release --workspace --all-targets -- -D warnings` y `cargo fmt --check`
-salen limpios.
+También pasan Cargo fmt, Clippy release con warnings como errores, ESLint y
+TypeScript.
 
-Git está inicializado con 4 commits. **Antes no había historial**; no rompas eso,
-commitea tu trabajo.
+Task 1 añadió:
 
-## Lo que cambió en esta sesión y por qué importa
+- driver Rust `multi_env.v1`, con `reset_many`, `step_many`, `env_id`,
+  prevalidación y respuestas canónicas;
+- pool Python multiproceso, sharding fijo y fallo cerrado;
+- collector PPO `vector_v2` con inferencia GRU batched, hidden/RNG/ICM por
+  entorno/asiento, GAE por trayectoria, recurrence, padding y máscara válida;
+- checkpoints `pokerlab_training_checkpoint.v2` y snapshots gobernados por
+  transiciones learner;
+- benchmarks reproducibles del bridge y del learner.
 
-**1. Bug corregido en `crates/poker-engine/src/bin/poker_training_driver.rs`.**
+Medición formal local:
 
-El driver abortaba en ~5% de los torneos con
-`engine has no actor while a hand is in progress`. Causa: cuando las ciegas y antes
-cubren todos los stacks restantes, el motor resuelve la mano entera dentro de
-`start_next_hand()` y vuelve a `BetweenHands` sin exponer un actor. Eso es
-comportamiento correcto del motor. El driver leía el estado una sola vez antes de
-repartir y luego exigía un actor inexistente. Ahora reparte en bucle hasta que un
-asiento pueda actuar o el torneo termine.
+- 7 pares, 256 torneos por brazo, 58,547 acciones idénticas por brazo;
+- determinismo exacto de replay, puestos y conteo de acciones;
+- bridge escalar: 1,765.74 acciones/s (mediana);
+- bridge vectorial 4×16: 4,749.19 acciones/s (mediana);
+- speedup geométrico 2.839×, bootstrap IC95% [2.600, 3.190];
+- learner CPU real: 22.20 transiciones/s sobre 768 transiciones y 329.34 MB
+  de RSS pico.
 
-Con 5% de mortalidad por torneo, una corrida larga de PPO no habría sobrevivido.
-Hay una regresión (`keeps_dealing_through_hands_that_settle_before_anyone_acts`)
-verificada: falla sin el parche con el error exacto tras 327 pasos.
+Los JSON completos están en
+`D:\PokerBotData\benchmarks\task1`. No conviertas acciones del motor/s en
+transiciones learner/s y no extrapoles la CPU a una L4.
 
-**2. Herramienta nueva: `training/tools/benchmark_bridge.py`.**
+## Siguiente tarea: preflight de Task 2
 
-Mide el techo del puente motor↔entrenamiento sin red neuronal:
+El modelo distribuido sigue siendo un smoke sin entrenar. Antes de gastar dinero:
 
-```
-2,604 decisiones/s   ·   media 0.384 ms   ·   p99 0.784 ms
-```
+1. Inspecciona el controlador `cloud/pokerlab_cloud/` sin relajar sus contratos.
+2. Diseña un piloto Compute Engine Spot L4 de máximo US$15.
+3. Verifica precio y cuota vigentes antes de presentar el plan.
+4. Presenta máquina, región, duración máxima, costo máximo, imagen/digest,
+   checkpoints, sync remoto, auto-delete y hash SHA-256 del plan.
+5. Incluye una prueba deliberada de interrupción/reanudación.
+6. Solicita aprobación explícita del hash exacto antes de cualquier lanzamiento.
 
-**3. `ESTADO.md`** en la raíz: mapa del proyecto, comparación honesta contra Pluribus
-y ruta de mejora. Léelo antes de empezar.
+Solo después del piloto medido pueden calcularse horas-GPU y decidir si el tope
+total de US$300 alcanza para entrenamiento, atacantes y evaluación congelada.
+No cambies automáticamente de Spot a on-demand.
 
-## Tarea 1 (prioritaria) — Vectorizar el puente
+## Fronteras permanentes
 
-Este es el desbloqueo real y todo lo demás depende de él.
+- Sigue estrictamente offline: nada de salas de póker, OCR, captura de pantalla,
+  memoria de terceros o inyección de mouse/teclado.
+- Ningún bot gana siempre.
+- Todo modelo permanece `experimental` hasta superar el gate congelado completo
+  de 700,014 torneos/muestras según el plan de evaluación.
+- No hay GPU gratuita propia. El cómputo facturable ocurrirá únicamente en la
+  cuenta del usuario y mediante la aprobación manual existente.
+- Commits pequeños y auditables; no reescribas el historial ni mezcles datos o
+  credenciales con el repositorio.
 
-Hoy hay tres cuellos superpuestos:
-
-- `training/pokerlab_training/engine_bridge.py:195-203`: un round-trip JSON síncrono
-  por **cada decisión**, contra **un solo** subproceso.
-- `training/pokerlab_training/trainer.py:513`: `_collect_rollout` recorre **un torneo
-  a la vez**.
-- Una pasada del GRU por decisión, sin batching.
-
-`training/configs/league_v1.toml` pide `snapshot_interval_decisions = 10000000` con
-mínimo 8 snapshots → **80 millones de decisiones** para una liga mínima. Ni siquiera
-al techo teórico de 2,604 dec/s (8.5 h) eso sale secuencialmente, y con la red encima
-es mucho peor.
-
-Qué necesito:
-
-1. Extiende `poker_training_driver.rs` (son solo 260 líneas y mantiene
-   `Option<Tournament>`) para sostener **N torneos** con enrutamiento por `env_id`,
-   y añade comandos por lote: un `reset`/`step` que acepte vectores y devuelva
-   vectores.
-2. Añade paralelismo real: varios procesos driver, o hilos dentro de uno.
-3. Adapta `_collect_rollout` para inferencia **por lotes** sobre N entornos
-   simultáneos, con estado GRU por entorno.
-4. Mide antes y después con `benchmark_bridge.py` extendido al modo vectorizado.
-   Quiero el número real, no una estimación.
-5. Mantén el determinismo: mismas semillas → mismos hashes de replay. Es la propiedad
-   que hace auditable todo el proyecto, no la sacrifiques por velocidad.
-
-Criterio de aceptación: las 136 pruebas siguen pasando, el determinismo se conserva,
-y reportas el factor de aceleración medido.
-
-## Tarea 2 — Entrenamiento en la nube
-
-Quiero un agente entrenado de verdad, no el ONNX de humo actual
-(`models/ppo_sng6_gru_untrained_smoke_v1.onnx`, con `"trained": false` en su
-manifiesto).
-
-Ya existe `cloud/pokerlab_cloud/`, tu controlador Spot de Google Cloud con contrato
-fail-closed. **No lo relajes.** Sus límites: `$15` piloto, `$165` entrenamiento
-principal, `$50` atacantes, `$40` evaluación, `$30` de contingencia no gastable;
-tope duro `$300`.
-
-Sé explícito conmigo sobre esto antes de gastar un dólar:
-
-1. **Cuánto cuesta de verdad** llegar a un agente que pase el gate congelado de
-   `validation/frozen-baseline-evaluation-plan.json` (700,014 muestras, siete lineups,
-   IC95% bootstrap). Si $300 no alcanzan, dímelo con números en vez de empezar y
-   quedarte a medias.
-2. **Cuántas horas-GPU** hacen falta, calculadas desde el throughput real que midas
-   en la Tarea 1 — no desde una suposición.
-3. **Qué pasa si un Spot se interrumpe.** Los checkpoints ya son atómicos y
-   reanudables; confirma que eso aguanta una interrupción real.
-
-No lances nada facturable sin mostrarme antes el plan, su hash SHA-256 y el costo
-máximo. El controlador ya exige `--execute`, el hash exacto y una variable de opt-in:
-respeta esa ruta.
-
-**Importante:** tú no tienes una nube propia con GPUs donde entrenar esto gratis.
-Corres en un contenedor sin GPU y sin procesos largos persistentes. El entrenamiento
-real ocurre en *mi* cuenta de Google Cloud y lo pago yo. Si en algún momento te
-parece que puedes entrenarlo "en tu nube" sin costo, estás equivocado — dímelo en
-vez de simularlo.
-
-## Restricciones que no se negocian
-
-- **Sigue siendo offline.** `docs/offline-threat-boundary.md` es tu propio documento
-  de diseño: nada de leer pantallas, conectarse a salas de póker, inyectar
-  mouse/teclado ni automatizar juego con dinero real. La meta es un motor de análisis
-  y entrenamiento —el equivalente a Stockfish en ajedrez—, no un bot que juegue en
-  salas en vivo.
-- **Etiquetado honesto.** Un modelo solo pasa a `strong` si supera el protocolo
-  congelado completo. Mientras tanto es `experimental`. No cambies los umbrales para
-  que algo pase.
-- **Ningún bot gana siempre.** El póker tiene varianza irreducible. Si un resultado
-  parece demasiado bueno, sospecha del experimento antes que del juego.
-
-## Cómo arrancar
+## Comando de verificación
 
 ```powershell
 cd D:\dev\pokerlab-sng6
-$env:TMP='D:\dev\.cache\tmp'; $env:TEMP='D:\dev\.cache\tmp'
-powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1
+$env:TMP='D:\dev\.cache\tmp'; $env:TEMP=$env:TMP
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-all.ps1
 ```
 
-Empieza leyendo `ESTADO.md`, luego `git log` para ver qué cambió, y confírmame tu
-plan para la Tarea 1 antes de escribir código.
+No lances Task 2 al recibir este prompt. Devuelve primero el preflight, costo
+máximo y hash para aprobación.

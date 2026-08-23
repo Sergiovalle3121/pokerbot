@@ -18,17 +18,18 @@ trained or allegedly unbeatable agent.
   gamma-one potential shaping at real hand boundaries, a 60/30/10 PFSP league,
   and frozen style baselines.
 - Deterministic stochastic sampling, ONNX FP32 export and CPU parity checks.
-- A JSONL subprocess bridge to `poker_training_driver`, which advances the real
-  Rust tournament one legal bucket at a time and returns only the acting seat's
-  information set.
-- A sequential rollout loop, real Adam/PPO gradient updates, recurrent state per
-  seat, deterministic action sampling, immutable snapshots, atomic checkpoints,
-  optimizer/RNG restoration, and local resume.
+- A backward-compatible JSONL bridge to `poker_training_driver`. Its
+  `multi_env.v1` extension batches keyed environments, while a persistent Python
+  pool shards them deterministically across independent Rust processes. Only the
+  acting seat's information set crosses the boundary.
+- A vectorized rollout loop with batched policy inference, real Adam/PPO updates,
+  recurrent state and sampling streams per environment/seat, GAE and bootstrap
+  per trajectory, immutable snapshots, atomic checkpoints and exact local resume.
 - A live PFSP league: one learner seat rotates by tournament; the other seats
   are independently assigned frozen recent/historical snapshots or Rust style
   baselines. The inventory retains at most 8–12 snapshots as configured.
-- A narrow vector-engine protocol and late-bound Sample Factory registration
-  remain available for the future high-throughput implementation.
+- Recurrent PPO optimization in configurable chunks with padding masks. Sample
+  Factory registration remains optional and is not used by this trainer.
 
 The checked-in `configs/` files are the reproducibility contract. Training runs
 record seeds, league inventory, counters, model hashes and RNG state with each
@@ -65,7 +66,7 @@ python -m pokerlab_training.cli model-info
 
 `train-phase` builds the Rust driver automatically when it is absent. Cargo,
 NumPy and PyTorch are required; Gymnasium and Sample Factory are not required
-for this sequential pilot.
+for this vectorized pilot.
 
 ```powershell
 python -m pip install -e ".[model]"
@@ -73,11 +74,15 @@ pokerlab-train train-phase `
   --phase pilot --run-id local-pilot-001 `
   --data-root D:\PokerBotData `
   --seed 20260816 --updates 1 --rollout-steps 8 `
+  --environment-count 4 --engine-processes 2 `
+  --recurrence 32 --batch-size 4096 `
   --device cpu
 ```
 
 Safe defaults run one update, not an unattended large job. `--updates` means
-additional updates in the current invocation. Each update writes:
+additional updates in the current invocation. Every update writes a checkpoint;
+immutable policy snapshots advance when the configured learner-decision interval
+is crossed:
 
 ```text
 <data-root>/runs/<run-id>/
@@ -94,9 +99,10 @@ additional updates in the current invocation. Each update writes:
   snapshots/snapshot-XXXXXXXX.pt
 ```
 
-Checkpoints contain model and optimizer state plus Python, PyTorch and action
-generator RNG state, seed, tournament/decision counters, league inventory and
-matchup statistics. Resume from a checkpoint directory or a run root:
+Version-2 checkpoints contain model and optimizer state plus Python/PyTorch RNG
+state, the stable per-tournament sampler contract, vector topology, recurrent
+batch contract, seed, tournament/decision counters, league inventory and matchup
+statistics. Resume from a checkpoint directory or a run root:
 
 ```powershell
 pokerlab-train train-phase `
@@ -154,13 +160,30 @@ The image contains Python 3.12, CUDA-enabled PyTorch and the release Rust
 driver. Its concrete registry digest must still be created and approved by the
 Cloud controller; a mutable local tag is not launch authorization.
 
+## Performance measurement
+
+The bridge benchmark compares complete scalar and vector workloads using the
+same release executable and exact replay fingerprints:
+
+```powershell
+python training\tools\benchmark_bridge.py `
+  --pairs 7 --tournaments 256 --warmup-tournaments 16 `
+  --processes 4 --batch-size 16 --minimum-arm-seconds 10 `
+  --require-speedup --output D:\PokerBotData\benchmarks\bridge.json
+```
+
+`training/tools/benchmark_learner.py` separately measures real learner
+transitions with GRU/PPO. Bridge actions/s and learner transitions/s are never
+treated as interchangeable. The Task 1 methodology and measured local results
+are in `docs/task1-vectorization-report.md`.
+
 ## Honest pilot limits
 
-- This loop is sequential and single-process. It is not Sample Factory, not a
-  vectorized simulator and not evidence of the projected 100M-decision budget.
+- This loop is vectorized and multiprocess, but it is not Sample Factory and the
+  local CPU measurement is not evidence that a 100M-decision GPU budget fits.
 - PPO trains one rotating learner seat per tournament. Opponent snapshots are
-  frozen and recurrent hidden state remains independent per seat, but policy
-  inference is performed in Python and is intentionally slow.
+  frozen and recurrent hidden state remains independent per environment and
+  seat. Policies sharing weights are batched without sharing hidden state or RNG.
 - The real rollout applies centered terminal prize plus telescoping ICM
   potential differences only when the Rust engine exposes a new hand. Hand
   stacks are reconstructed from public `stack + committed` values; the shaper

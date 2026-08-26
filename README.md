@@ -80,6 +80,12 @@ models/                    artefactos de inferencia y manifests
 
 ## Entrenamiento y nube
 
+La secuencia de trabajo y los criterios medibles para evolucionar desde el
+modelo de humo hasta un agente competitivo están documentados en
+[`docs/roadmap-stockfish-poker.md`](docs/roadmap-stockfish-poker.md). El plan
+separa integración, piloto Spot, liga, evaluación y mejoras algorítmicas para no
+confundir throughput con fuerza.
+
 El controlador no hace llamadas ni crea recursos salvo que se proporcionen simultáneamente un precio completo verificado en las últimas 24 horas, una imagen inmutable, preflight live satisfactorio, el hash exacto del plan, `--execute` y la variable de opt-in. Consulte `cloud/README.md` antes de cualquier uso.
 
 Ejemplo que solo genera un plan local:

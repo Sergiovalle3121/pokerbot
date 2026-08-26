@@ -1,0 +1,14 @@
+{
+  "artifact_policy_sha256": "06d9393e38008b1209e208d25a2ca0dd040c19f7e4c7794ed27d49f53ebd1f43",
+  "cash_rate": 0.27,
+  "fallback_decisions": 515,
+  "first_place_rate": 0.15,
+  "learned_decisions": 1026,
+  "mean_finish": 3.58,
+  "mean_prize": 83.7,
+  "roi": -0.163,
+  "schema_version": "pokerlab_tabular_holdout.v1",
+  "seed_start": 30260826,
+  "strength_label": "experimental",
+  "tournaments": 100
+}

@@ -6,24 +6,53 @@ and the hero's own cards exposed by the Rust information-set boundary.
 """
 from __future__ import annotations
 
-import argparse, hashlib, json, random, subprocess
+import argparse, hashlib, itertools, json, random, subprocess
 from collections import defaultdict
 from pathlib import Path
 
 BUCKETS = ("fold", "check_call", "raise_min", "pot33", "pot50", "pot75", "pot100", "pot150", "pot200", "all_in")
 
 
+def _five_category(cards: tuple[int, ...]) -> int:
+    ranks = [card % 13 + 2 for card in cards]
+    suits = [card // 13 for card in cards]
+    counts = sorted((ranks.count(rank) for rank in set(ranks)), reverse=True)
+    unique = set(ranks)
+    if 14 in unique:
+        unique.add(1)
+    straight = any(set(range(high - 4, high + 1)) <= unique for high in range(5, 15))
+    flush = len(set(suits)) == 1
+    if straight and flush: return 8
+    if counts[0] == 4: return 7
+    if counts[:2] == [3, 2]: return 6
+    if flush: return 5
+    if straight: return 4
+    if counts[0] == 3: return 3
+    if counts[:2] == [2, 2]: return 2
+    if counts[0] == 2: return 1
+    return 0
+
+
+def _hand_category(cards: list[int]) -> int:
+    return max(_five_category(combo) for combo in itertools.combinations(cards, 5))
+
+
 def state_key(o: dict) -> str:
-    cards = o["hero_hole_cards"]
-    ranks = sorted(((int(c) % 13) + 2 for c in cards), reverse=True)
-    suited = int(int(cards[0]) // 13 == int(cards[1]) // 13)
+    cards = [int(card) for card in o["hero_hole_cards"]]
+    ranks = sorted(((card % 13) + 2 for card in cards), reverse=True)
+    suited = int(cards[0] // 13 == cards[1] // 13)
     pair = int(ranks[0] == ranks[1])
     stack = o["players"][o["acting_seat"]]["stack"]
     bb = max(1, o["big_blind"])
     spr_bin = min(7, stack // (5 * bb))
     call_bin = min(5, o["to_call"] // bb)
-    position = o["acting_seat"] - o["button"]
-    return f'{o["street"]}|{ranks[0]}:{ranks[1]}:{suited}:{pair}|s{spr_bin}|c{call_bin}|p{position % 6}'
+    position = (o["acting_seat"] - o["button"]) % 6
+    if o["street"] == "preflop":
+        hand = f"r{ranks[0]}:{ranks[1]}:{suited}:{pair}"
+    else:
+        category = _hand_category(cards + [int(card) for card in o["board"]])
+        hand = f"h{category}:r{ranks[0] // 3}:s{suited}"
+    return f'{o["street"]}|{hand}|s{spr_bin}|c{call_bin}|p{position}'
 
 
 def send(proc: subprocess.Popen, payload: dict) -> dict:

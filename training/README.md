@@ -219,11 +219,26 @@ dependencias de aprendizaje automático.
 cargo build --manifest-path crates/poker-engine/Cargo.toml --bin poker_training_driver
 python3.12 training/tools/train_tabular_policy.py \
   --driver target/debug/poker_training_driver \
-  --tournaments 1000 --seed 20260826 --epsilon 0.15 \
-  --output models/tabular_mc_sng6_1000_v1.json
+  --tournaments 3000 --seed 20260826 --epsilon 0.12 \
+  --output models/tabular_mc_sng6_v2.json
 ```
 
-El artefacto incluido recorrió 1,000 torneos reales, rotó el asiento learner y
+El artefacto incluido recorrió 3,000 torneos reales, rotó el asiento learner y
 actualizó valores acción-estado con el premio terminal centrado. Permanece
-`experimental`: todavía necesita un adaptador de inferencia y superar la
+`experimental`: ya dispone de adaptador de inferencia, pero debe superar la
 evaluación congelada antes de poder compararse con el agente ONNX.
+
+El holdout corto reproducible se ejecuta sobre semillas no usadas al entrenar:
+
+```bash
+python3.12 training/tools/evaluate_tabular_policy.py \
+  --driver target/debug/poker_training_driver \
+  --artifact models/tabular_mc_sng6_v2.json \
+  --tournaments 100 --seed 30260826 \
+  --output docs/tabular-mc-sng6-v2-holdout.json
+```
+
+El resultado v2 es negativo (ROI -16.3% en 100 torneos) y por tanto bloquea
+cualquier promoción. Este diagnóstico es útil: confirma que añadir más episodios
+a esta tabla no basta para el objetivo de fuerza y que la siguiente inversión
+debe volver al blueprint recurrente/PFSP y, después, al re-solving.

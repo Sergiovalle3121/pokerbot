@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use poker_engine::{ActionBucket, Bot, Decision, Observation};
+use poker_engine::{evaluate_best, ActionBucket, Bot, Decision, Observation, Street};
 use poker_eval::AgentManifest;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::onnx_agent::{ACTION_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION};
 
-const ARTIFACT: &str = include_str!("../../../models/tabular_mc_sng6_1000_v1.json");
+const ARTIFACT: &str = include_str!("../../../models/tabular_mc_sng6_v2.json");
 
 #[derive(Deserialize)]
 struct Artifact {
@@ -53,8 +53,8 @@ impl TabularAgentFactory {
 
     pub fn manifest(&self) -> AgentManifest {
         AgentManifest::new(
-            "tabular-mc-sng6-1000-v1",
-            "tabular-mc-sng6-1000-v1",
+            "tabular-mc-sng6-v2",
+            "tabular-mc-sng6-v2",
             &self.model_hash,
             "pokerlab-tabular-json",
             FEATURE_SCHEMA_VERSION,
@@ -120,10 +120,17 @@ fn state_key(o: &Observation) -> String {
     let stack = o.players[o.acting_seat].stack;
     let bb = o.big_blind.max(1);
     let street = format!("{:?}", o.street).to_ascii_lowercase();
+    let hand = if o.street == Street::Preflop {
+        format!("r{}:{}:{suited}:{pair}", ranks[0], ranks[1])
+    } else {
+        let cards: Vec<_> = o.hero_hole_cards.iter().chain(&o.board).copied().collect();
+        let category = evaluate_best(&cards)
+            .map(|value| value.category as u8)
+            .unwrap_or(0);
+        format!("h{category}:r{}:s{suited}", ranks[0] / 3)
+    };
     format!(
-        "{street}|{}:{}:{suited}:{pair}|s{}|c{}|p{}",
-        ranks[0],
-        ranks[1],
+        "{street}|{hand}|s{}|c{}|p{}",
         (stack / (5 * bb)).min(7),
         (o.to_call / bb).min(5),
         (o.acting_seat + 6 - o.button) % 6
@@ -136,6 +143,6 @@ mod tests {
     #[test]
     fn embedded_trained_policy_loads() {
         let factory = TabularAgentFactory::load_embedded().unwrap();
-        assert_eq!(factory.manifest().agent_id, "tabular-mc-sng6-1000-v1");
+        assert_eq!(factory.manifest().agent_id, "tabular-mc-sng6-v2");
     }
 }

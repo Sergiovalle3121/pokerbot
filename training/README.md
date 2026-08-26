@@ -206,3 +206,24 @@ are in `docs/task1-vectorization-report.md`.
 Checkpoints, rollouts and datasets should live in `D:\PokerBotData`, not in the
 repository. Strength labels are assigned only from the frozen holdout criteria
 in `configs/evaluation_holdout_v1.json`.
+
+## Entrenador matemático sin PyTorch
+
+Para máquinas CPU sin PyTorch se incluye un fallback de control Monte Carlo
+completamente determinista y basado únicamente en la biblioteca estándar. No
+sustituye al PPO recurrente ni acredita fuerza: produce una política tabular
+experimental que permite entrenar y auditar retornos de torneo sin Colab, GPU o
+dependencias de aprendizaje automático.
+
+```bash
+cargo build --manifest-path crates/poker-engine/Cargo.toml --bin poker_training_driver
+python3.12 training/tools/train_tabular_policy.py \
+  --driver target/debug/poker_training_driver \
+  --tournaments 1000 --seed 20260826 --epsilon 0.15 \
+  --output models/tabular_mc_sng6_1000_v1.json
+```
+
+El artefacto incluido recorrió 1,000 torneos reales, rotó el asiento learner y
+actualizó valores acción-estado con el premio terminal centrado. Permanece
+`experimental`: todavía necesita un adaptador de inferencia y superar la
+evaluación congelada antes de poder compararse con el agente ONNX.

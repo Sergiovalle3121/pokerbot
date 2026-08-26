@@ -8,6 +8,7 @@ mod api;
 mod model;
 mod onnx_agent;
 mod state;
+mod tabular_agent;
 
 pub use api::{build_router, is_loopback_origin};
 pub use model::{

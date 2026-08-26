@@ -17,6 +17,7 @@ use crate::model::{AgentSelection, ServerEvent, TournamentMode};
 use crate::onnx_agent::{
     OnnxAgent, OnnxAgentFactory, OnnxModelStatus, ACTION_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION,
 };
+use crate::tabular_agent::{TabularAgent, TabularAgentFactory};
 
 pub const DEFAULT_DATABASE_PATH: &str = r"D:\PokerBotData\pokerlab.sqlite";
 pub const DEFAULT_LISTEN_ADDRESS: &str = "127.0.0.1:3030";
@@ -142,6 +143,8 @@ pub enum ServerInitError {
     InvalidAllowedOrigin,
     #[error("POKERLAB_AUTH_TOKEN must contain 32-256 URL-safe ASCII characters")]
     InvalidAuthToken,
+    #[error("could not load embedded tabular policy: {0}")]
+    Tabular(String),
 }
 
 #[derive(Clone)]
@@ -153,6 +156,7 @@ pub struct AppState {
     pub(crate) database_schema_version: u32,
     pub(crate) config: ServerConfig,
     pub(crate) onnx_factory: Option<OnnxAgentFactory>,
+    pub(crate) tabular_factory: TabularAgentFactory,
     pub(crate) onnx_status: OnnxModelStatus,
 }
 
@@ -194,6 +198,8 @@ impl AppState {
         } else {
             (None, OnnxModelStatus::disabled())
         };
+        let tabular_factory =
+            TabularAgentFactory::load_embedded().map_err(ServerInitError::Tabular)?;
         let (events, _) = broadcast::channel(256);
         Ok(Self {
             tournaments: Arc::new(RwLock::new(HashMap::new())),
@@ -203,6 +209,7 @@ impl AppState {
             database_schema_version,
             config,
             onnx_factory,
+            tabular_factory,
             onnx_status,
         })
     }
@@ -266,6 +273,7 @@ pub(crate) struct ManagedTournament {
 enum LocalBot {
     Baseline(BaselineBot),
     Onnx(Box<OnnxAgent>),
+    Tabular(TabularAgent),
 }
 
 impl Bot for LocalBot {
@@ -273,6 +281,7 @@ impl Bot for LocalBot {
         match self {
             Self::Baseline(bot) => bot.decide(observation),
             Self::Onnx(bot) => bot.decide(observation),
+            Self::Tabular(bot) => bot.decide(observation),
         }
     }
 }
@@ -284,6 +293,7 @@ impl ManagedTournament {
         seed: u64,
         selection: AgentSelection,
         onnx_factory: Option<&OnnxAgentFactory>,
+        tabular_factory: &TabularAgentFactory,
     ) -> Result<Self, EngineError> {
         let hero_seat = (mode == TournamentMode::Human).then_some(0);
         let bot_names = ["Atlas", "Vega", "Nova", "Orion", "Lyra", "Sol"];
@@ -309,7 +319,7 @@ impl ManagedTournament {
             BaselineStyle::Shove,
         ];
         let onnx_factory = match selection {
-            AgentSelection::Baseline => None,
+            AgentSelection::Baseline | AgentSelection::TabularMc => None,
             AgentSelection::OnnxSmoke => Some(onnx_factory.ok_or_else(|| {
                 EngineError::InvalidConfig("requested ONNX model is unavailable".to_owned())
             })?),
@@ -325,7 +335,15 @@ impl ManagedTournament {
                 continue;
             }
             let bot_seed = seed ^ (seat as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-            if let Some(factory) = onnx_factory {
+            if selection == AgentSelection::TabularMc {
+                let manifest = tabular_factory.manifest();
+                let manifest_hash = manifest
+                    .canonical_hash_sha256()
+                    .map_err(|error| EngineError::Serialization(error.to_string()))?;
+                agent_manifest_hashes.push(Some(manifest_hash));
+                agent_manifests.push(vec![manifest]);
+                bots.push(Some(LocalBot::Tabular(tabular_factory.create_agent())));
+            } else if let Some(factory) = onnx_factory {
                 let manifest = factory.storage_manifest();
                 agent_manifest_hashes.push(Some(factory.manifest_hash().to_owned()));
                 let fallback_id = baseline_agent_id(style);

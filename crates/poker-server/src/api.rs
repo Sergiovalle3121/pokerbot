@@ -240,6 +240,7 @@ async fn create_tournament(
         seed,
         request.agent,
         state.onnx_factory.as_ref(),
+        &state.tabular_factory,
     )
     .map_err(AppError::engine)?;
     managed
@@ -1172,6 +1173,7 @@ fn tournament_view(managed: &ManagedTournament) -> Result<TournamentView, AppErr
         agent_selection: managed.agent_selection,
         agent_label: match managed.agent_selection {
             AgentSelection::Baseline => "baseline",
+            AgentSelection::TabularMc => "trained_candidate/experimental",
             AgentSelection::OnnxSmoke => "untrained_smoke/experimental",
         },
         decision_revision: managed.decision_revision,
@@ -1926,6 +1928,7 @@ mod tests {
             11,
             AgentSelection::OnnxSmoke,
             state.onnx_factory.as_ref(),
+            &state.tabular_factory,
         )
         .unwrap();
         let onnx_hash = state
@@ -2086,6 +2089,7 @@ mod tests {
             123_456,
             AgentSelection::Baseline,
             None,
+            &crate::tabular_agent::TabularAgentFactory::load_embedded().unwrap(),
         )
         .unwrap();
         managed.drive(10_000).unwrap();

@@ -14,6 +14,7 @@ pub enum TournamentMode {
 pub enum AgentSelection {
     #[default]
     Baseline,
+    TabularMc,
     OnnxSmoke,
 }
 

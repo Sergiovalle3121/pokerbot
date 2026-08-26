@@ -2,7 +2,7 @@ export type Street = "preflop" | "flop" | "turn" | "river" | "showdown";
 export type SeatStatus = "active" | "folded" | "all-in" | "out";
 export type ActionKind = "fold" | "check_call" | "raise" | "all_in";
 
-export type AgentSelection = "baseline" | "onnx_smoke";
+export type AgentSelection = "baseline" | "tabular_mc" | "onnx_smoke";
 
 export interface BlindLevel {
   smallBlind: number;

@@ -354,7 +354,7 @@ export default function PokerLab() {
               <option value="tabular_mc">Monte Carlo tabular (entrenado · experimental)</option>
               <option value="onnx_smoke" disabled={!onnxStatus?.available}>ONNX GRU (humo · sin entrenar)</option>
             </select>
-            {agent === "tabular_mc" && <p className="demo-note">Entrenado en 3.000 torneos por control Monte Carlo. Experimental: no garantiza victorias ni ha superado el gate.</p>}
+            {agent === "tabular_mc" && <p className="demo-note">Entrenado en 3.001 torneos por control Monte Carlo. Experimental: no garantiza victorias ni ha superado el gate.</p>}
             {agent === "onnx_smoke" && <p className="demo-note">El ONNX incluido valida inferencia y aislamiento; sus pesos no están entrenados y no representan fuerza.</p>}
             <button className="secondary-button" onClick={() => setShowStructure(true)}>Ver estructura completa</button>
             <button className="primary-button compact" disabled={interactionPending} onClick={() => newTournament()}>Nueva partida</button>

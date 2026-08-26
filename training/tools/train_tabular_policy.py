@@ -65,63 +65,158 @@ def send(proc: subprocess.Popen, payload: dict) -> dict:
     return answer
 
 
-def train(driver: Path, tournaments: int, seed: int, epsilon: float) -> dict:
-    rng = random.Random(seed)
+def _load_stats(resume: Path | None, seed: int) -> tuple[dict, dict, int]:
     sums: dict[tuple[str, int], float] = defaultdict(float)
     counts: dict[tuple[str, int], int] = defaultdict(int)
-    proc = subprocess.Popen([str(driver)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    if resume is None:
+        return sums, counts, 0
+    artifact = json.loads(resume.read_text())
+    if artifact.get("seed") != seed or not artifact.get("trained"):
+        raise ValueError("resume artifact must be trained and use the same seed")
+    for key, entry in artifact["states"].items():
+        action_stats = entry.get("action_stats")
+        if action_stats is None:
+            action_stats = {
+                str(entry["action_id"]): {
+                    "return_sum": entry["mean_return"] * entry["samples"],
+                    "samples": entry["samples"],
+                }
+            }
+        for action, stats in action_stats.items():
+            item = (key, int(action))
+            sums[item] = float(stats["return_sum"])
+            counts[item] = int(stats["samples"])
+    return sums, counts, int(artifact["tournaments"])
+
+
+def train(
+    driver: Path,
+    tournaments: int,
+    seed: int,
+    epsilon: float,
+    resume: Path | None = None,
+) -> dict:
+    sums, counts, completed = _load_stats(resume, seed)
+    proc = subprocess.Popen(
+        [str(driver)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
     try:
-        for episode in range(tournaments):
+        for episode in range(completed, completed + tournaments):
+            rng = random.Random(seed ^ (episode * 0x9E3779B1))
             learner = episode % 6
             state = send(proc, {"op": "reset", "seed": seed + episode})
             visited: list[tuple[str, int]] = []
             while not state["done"]:
-                obs = state["observation"]
-                if obs["acting_seat"] != learner:
+                observation = state["observation"]
+                if observation["acting_seat"] != learner:
                     state = send(proc, {"op": "baseline_step"})
                     continue
-                key = state_key(obs)
-                legal = [BUCKETS.index(a["bucket"]) for a in obs["legal_actions"]]
-                unseen = [a for a in legal if counts[(key, a)] == 0]
+                key = state_key(observation)
+                legal = [
+                    BUCKETS.index(action["bucket"])
+                    for action in observation["legal_actions"]
+                ]
+                unseen = [action for action in legal if counts[(key, action)] == 0]
                 if unseen or rng.random() < epsilon:
                     action = rng.choice(unseen or legal)
                 else:
-                    action = max(legal, key=lambda a: (sums[(key, a)] / counts[(key, a)], -a))
+                    action = max(
+                        legal,
+                        key=lambda candidate: (
+                            sums[(key, candidate)] / counts[(key, candidate)],
+                            -candidate,
+                        ),
+                    )
                 visited.append((key, action))
                 state = send(proc, {"op": "step", "action_id": action})
-            player = next(p for p in state["players"] if p["seat"] == learner)
+            player = next(
+                player for player in state["players"] if player["seat"] == learner
+            )
             reward = (player["prize"] - 100) / 100.0
             for item in set(visited):
                 sums[item] += reward
                 counts[item] += 1
     finally:
-        try: send(proc, {"op": "close"})
-        except Exception: proc.kill()
+        try:
+            send(proc, {"op": "close"})
+        except Exception:
+            proc.kill()
         proc.wait(timeout=5)
+
     policy = {}
-    for key in sorted({k for k, _ in counts}):
-        seen = [a for a in range(10) if counts[(key, a)]]
-        best = max(seen, key=lambda a: (sums[(key, a)] / counts[(key, a)], -a))
-        policy[key] = {"action_id": best, "bucket": BUCKETS[best], "samples": counts[(key, best)], "mean_return": sums[(key, best)] / counts[(key, best)]}
-    result = {"schema_version": "pokerlab_tabular_policy.v1", "trained": True, "artifact_status": "trained_candidate", "strength_label": "experimental", "algorithm": "on_policy_monte_carlo_control", "seed": seed, "tournaments": tournaments, "epsilon": epsilon, "states": policy}
+    for key in sorted({state for state, _ in counts}):
+        seen = [action for action in range(len(BUCKETS)) if counts[(key, action)]]
+        best = max(
+            seen,
+            key=lambda action: (sums[(key, action)] / counts[(key, action)], -action),
+        )
+        policy[key] = {
+            "action_id": best,
+            "bucket": BUCKETS[best],
+            "samples": counts[(key, best)],
+            "mean_return": sums[(key, best)] / counts[(key, best)],
+            "action_stats": {
+                str(action): {
+                    "return_sum": sums[(key, action)],
+                    "samples": counts[(key, action)],
+                }
+                for action in seen
+            },
+        }
+    result = {
+        "schema_version": "pokerlab_tabular_policy.v2",
+        "trained": True,
+        "artifact_status": "trained_candidate",
+        "strength_label": "experimental",
+        "algorithm": "first_visit_on_policy_monte_carlo_control",
+        "seed": seed,
+        "tournaments": completed + tournaments,
+        "epsilon": epsilon,
+        "resume": {
+            "additional_tournaments": tournaments,
+            "previous_tournaments": completed,
+        },
+        "states": policy,
+    }
     canonical = json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
     result["policy_sha256"] = hashlib.sha256(canonical).hexdigest()
     return result
 
 
 def main() -> int:
-    p = argparse.ArgumentParser()
-    p.add_argument("--driver", type=Path, required=True)
-    p.add_argument("--tournaments", type=int, default=1000)
-    p.add_argument("--seed", type=int, default=20260826)
-    p.add_argument("--epsilon", type=float, default=0.15)
-    p.add_argument("--output", type=Path, required=True)
-    a = p.parse_args()
-    if a.tournaments < 1 or not 0 <= a.epsilon <= 1: p.error("invalid training parameters")
-    result = train(a.driver.resolve(), a.tournaments, a.seed, a.epsilon)
-    a.output.parent.mkdir(parents=True, exist_ok=True)
-    a.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
-    print(json.dumps({k: result[k] for k in ("tournaments", "policy_sha256")}, sort_keys=True))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--driver", type=Path, required=True)
+    parser.add_argument("--tournaments", type=int, default=1000)
+    parser.add_argument("--seed", type=int, default=20260826)
+    parser.add_argument("--epsilon", type=float, default=0.15)
+    parser.add_argument("--resume", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.tournaments < 1 or not 0 <= args.epsilon <= 1:
+        parser.error("invalid training parameters")
+    result = train(
+        args.driver.resolve(),
+        args.tournaments,
+        args.seed,
+        args.epsilon,
+        args.resume.resolve() if args.resume else None,
+    )
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = args.output.with_suffix(args.output.suffix + ".tmp")
+    temporary.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    temporary.replace(args.output)
+    print(
+        json.dumps(
+            {key: result[key] for key in ("tournaments", "policy_sha256")},
+            sort_keys=True,
+        )
+    )
     return 0
 
-if __name__ == "__main__": raise SystemExit(main())
+
+if __name__ == "__main__":
+    raise SystemExit(main())

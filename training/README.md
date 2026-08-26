@@ -223,7 +223,7 @@ python3.12 training/tools/train_tabular_policy.py \
   --output models/tabular_mc_sng6_v2.json
 ```
 
-El artefacto incluido recorrió 3,000 torneos reales, rotó el asiento learner y
+El artefacto incluido recorrió 3,001 torneos reales, rotó el asiento learner y
 actualizó valores acción-estado con el premio terminal centrado. Permanece
 `experimental`: ya dispone de adaptador de inferencia, pero debe superar la
 evaluación congelada antes de poder compararse con el agente ONNX.
@@ -238,7 +238,28 @@ python3.12 training/tools/evaluate_tabular_policy.py \
   --output docs/tabular-mc-sng6-v2-holdout.json
 ```
 
-El resultado v2 es negativo (ROI -16.3% en 100 torneos) y por tanto bloquea
+El resultado v2 es negativo (ROI -18.1% en 100 torneos; IC95% [-45.7%, 11.3%]) y por tanto bloquea
 cualquier promoción. Este diagnóstico es útil: confirma que añadir más episodios
 a esta tabla no basta para el objetivo de fuerza y que la siguiente inversión
 debe volver al blueprint recurrente/PFSP y, después, al re-solving.
+
+### Continuar iteraciones sin perder experiencia
+
+La política v2 conserva suma de retornos y conteo para **todas** las acciones
+visitadas, no solo la acción ganadora. `--tournaments` indica trabajo adicional
+y `--resume` continúa el contador de episodios, las semillas y la rotación de
+asientos. La exploración usa un RNG determinista por episodio, por lo que dividir
+una corrida en varias invocaciones no cambia el flujo aleatorio de los episodios
+posteriores. La escritura del artefacto es atómica.
+
+```bash
+python3.12 training/tools/train_tabular_policy.py \
+  --driver target/debug/poker_training_driver \
+  --tournaments 10000 --seed 20260826 --epsilon 0.12 \
+  --resume models/tabular_mc_sng6_v2.json \
+  --output models/tabular_mc_sng6_v2.json
+```
+
+Después de cada bloque debe ejecutarse el holdout con semillas separadas. El
+informe incluye ahora IC95% bootstrap del ROI y `promotion_passed` solo puede ser
+verdadero cuando el límite inferior es positivo.

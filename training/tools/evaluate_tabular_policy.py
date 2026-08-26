@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import statistics
 import subprocess
 import sys
@@ -50,6 +51,12 @@ def evaluate(driver: Path, artifact_path: Path, tournaments: int, seed: int) -> 
             proc.kill()
         proc.wait(timeout=5)
     mean_prize = statistics.fmean(prizes)
+    bootstrap_rng = random.Random(seed ^ 0xB0057A9)
+    bootstrap_roi = sorted(
+        statistics.fmean(bootstrap_rng.choices(prizes, k=tournaments)) / 100.0 - 1.0
+        for _ in range(10_000)
+    )
+    roi_ci95 = [bootstrap_roi[249], bootstrap_roi[9_749]]
     return {
         "schema_version": "pokerlab_tabular_holdout.v1",
         "artifact_policy_sha256": artifact["policy_sha256"],
@@ -57,6 +64,8 @@ def evaluate(driver: Path, artifact_path: Path, tournaments: int, seed: int) -> 
         "tournaments": tournaments,
         "mean_prize": mean_prize,
         "roi": mean_prize / 100.0 - 1.0,
+        "roi_ci95": roi_ci95,
+        "promotion_passed": roi_ci95[0] > 0.0,
         "first_place_rate": finishes.count(1) / tournaments,
         "cash_rate": sum(place <= 2 for place in finishes) / tournaments,
         "mean_finish": statistics.fmean(finishes),

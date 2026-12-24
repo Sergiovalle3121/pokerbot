@@ -21,8 +21,7 @@ seis asientos. Por tanto:
 
 El valor de aceptación es `N=16,667`: 100,002 muestras por lineup, 700,014
 muestras candidatas y el mismo número de torneos pareados. La primera corrida
-completa se hizo en diciembre de 2026 con `sng6_selfplay_v1`; sus resultados están
-en `models/sng6_selfplay_v1.evaluation.json`.
+completa será la de `sng6_selfplay_v1`, cuando termine su entrenamiento.
 
 Los lineups homogéneos colocan cinco instancias independientes de su estilo. El
 lineup `mixed` usa `nit`, `tag`, `lag`, `calling_station` y

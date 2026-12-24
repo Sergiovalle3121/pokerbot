@@ -25,6 +25,11 @@ después, botón, nivel y desempates. Los importes de fichas deben ser enteros.
 - `audit_private`: mazo, cartas privadas o estado completo, accesible únicamente
   al terminar el torneo o en evaluación automática sin humano.
 
+Mientras el torneo sigue, el motor solo publica las cartas que alguien mostró en un
+showdown; nunca las de quien se retiró ni las quemadas
+(`Tournament::public_events`). El documento que se guarda al terminar sí lo contiene
+todo y marca el reparto completo como `audit_private`.
+
 La capa HTTP/WebSocket debe filtrar eventos por esta marca y nunca serializar el
 documento completo hacia una observación de bot. Un agente recibe sus dos cartas
 por el contrato privado del motor, no leyendo el replay.

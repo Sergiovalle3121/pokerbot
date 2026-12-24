@@ -16,7 +16,9 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
 ## Fronteras de confianza
 
 1. **UI humana ↔ motor:** la UI solo recibe estado público y las cartas del
-   asiento humano. Nunca recibe audit replay durante una mano.
+   asiento humano que tiene el turno. Nunca recibe audit replay durante una mano.
+   Si juegan varias personas, comparten equipo, pantalla y token: la página tapa
+   las cartas hasta que cada una confirma que es su turno.
 2. **Motor ↔ agente:** cada asiento obtiene una `Observation` nueva con cartas
    propias y estado público. No se comparte memoria recurrente entre asientos;
    el actor puede compartir pesos inmutables, no hidden state ni buffers.

@@ -17,7 +17,8 @@ for port in 3000 3030; do
 done
 
 source scripts/onnxruntime-linux.sh
-[ -d node_modules ] || npm ci
+# npm escribe ese archivo al terminar de instalar. Si falta, la instalación quedó a medias.
+[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci
 npm run build
 cargo build --release -p poker-server
 

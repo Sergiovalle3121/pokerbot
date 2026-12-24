@@ -1,0 +1,3 @@
+# The evaluation of a model names the SHA-256 of its manifest, so a Windows
+# checkout must not change the line endings.
+models/*.json text eol=lf

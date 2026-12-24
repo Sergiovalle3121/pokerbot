@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { blindLevelAt, SNG6_CONFIG } from "./config";
 import { Decision, Narration, OwnCards, Reveal } from "./Controls";
 import { applyDemoAction, createDemoHand } from "./demo-game";
-import { EngineClient, EngineError, type NewGame } from "./engine";
+import { connectionLost, EngineClient, EngineError, type NewGame } from "./engine";
 import { formatNumber } from "./format";
-import { EvaluationReport, modelLabel, ModelsReport, Stat } from "./Reports";
+import { EvaluationReport, LOCAL_TOURNAMENTS, type LocalTest, modelLabel, ModelsReport, Stat } from "./Reports";
 import { Setup } from "./Setup";
 import { Standings } from "./Standings";
 import { STREET_NAMES, TableView } from "./Table";
@@ -25,6 +25,7 @@ import type {
   ActionKind,
   AgentSelection,
   CompletedTournamentView,
+  EvaluationSummary,
   ModelStatus,
   TournamentView,
 } from "./types";
@@ -43,7 +44,7 @@ const CONNECTION_NAMES: Record<Connection["state"], string> = {
   unavailable: "Sin motor",
   demo: "Demostración",
 };
-/** Tournament to go back to when the page is reloaded. */
+/** Tournament to go back to when the page is reloaded; its standings too. */
 const SAVED_GAME = "pokerlab.tournament";
 
 function messageOf(reason: unknown): string {
@@ -66,8 +67,7 @@ async function findEngine(): Promise<Arrival> {
     const saved = sessionStorage.getItem(SAVED_GAME);
     if (!saved) return arrival;
     try {
-      const game = await engine.tournament(saved);
-      return game.completed ? arrival : { ...arrival, game };
+      return { ...arrival, game: await engine.tournament(saved) };
     } catch (reason) {
       if (!(reason instanceof EngineError) || reason.code === null) throw reason;
       sessionStorage.removeItem(SAVED_GAME);
@@ -101,12 +101,32 @@ export default function PokerLab() {
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"structure" | "abandon" | null>(null);
   const [pending, setPending] = useState(false);
+  const [localTest, setLocalTest] = useState<LocalTest>({ running: false, summary: null });
   const busy = useRef(false);
 
   const engine = connection.state === "connected" ? connection.engine : null;
   const model = connection.state === "connected" ? connection.model : null;
   const demo = connection.state === "demo";
   const game = table?.game ?? null;
+
+  const arrive = useCallback((arrival: Arrival) => {
+    setConnection(arrival.connection);
+    setReplays(arrival.replays);
+    setTable(arrival.game && { game: arrival.game, playback: null });
+    setError(arrival.notice);
+  }, []);
+
+  /** Shows what went wrong. If the engine went away, looks for it again. */
+  const fail = useCallback(async (reason: unknown) => {
+    if (!connectionLost(reason)) {
+      setError(messageOf(reason));
+      return;
+    }
+    const arrival = await findEngine();
+    arrive(arrival);
+    if (arrival.notice || arrival.connection.state === "unavailable") return;
+    setError(reason.code === null ? reason.message : "El motor se había reiniciado. Ya está conectado: inténtalo otra vez.");
+  }, [arrive]);
 
   /** One request at a time; whatever goes wrong is shown to the person. */
   const run = useCallback(async (work: () => Promise<void>) => {
@@ -117,19 +137,12 @@ export default function PokerLab() {
     try {
       await work();
     } catch (reason) {
-      setError(messageOf(reason));
+      await fail(reason);
     } finally {
       busy.current = false;
       setPending(false);
     }
-  }, []);
-
-  const arrive = useCallback((arrival: Arrival) => {
-    setConnection(arrival.connection);
-    setReplays(arrival.replays);
-    setTable(arrival.game && { game: arrival.game, playback: null });
-    setError(arrival.notice);
-  }, []);
+  }, [fail]);
 
   useEffect(() => {
     void findEngine().then(arrive);
@@ -150,14 +163,14 @@ export default function PokerLab() {
     });
   }, [engine, liveId]);
 
-  const finishedId = game?.completed ? game.tournamentId : null;
+  const frame = table ? currentFrame(table) : null;
+  // The last hand is still being shown when the engine already knows the end.
+  const finished = Boolean(game?.completed && !frame);
+  const finishedId = finished ? game!.tournamentId : null;
   useEffect(() => {
-    if (!engine || !finishedId) return;
-    sessionStorage.removeItem(SAVED_GAME);
-    engine.replays().then(setReplays, () => undefined);
+    if (engine && finishedId) engine.replays().then(setReplays, () => undefined);
   }, [engine, finishedId]);
 
-  const frame = table ? currentFrame(table) : null;
   const people = game?.seats.filter((seat) => seat.isHuman) ?? [];
   // With six people there is no bot to describe.
   const rivals = game && people.length < game.seats.length ? game.agentSelection : undefined;
@@ -186,10 +199,11 @@ export default function PokerLab() {
     }
     try {
       const next = await engine.act(game, kind, raiseTo);
-      setTable((state) => receive(state, next));
+      // Nobody waits for the answer if the game was abandoned meanwhile.
+      setTable((state) => state && receive(state, next));
     } catch (reason) {
-      // The move may have counted even though its answer was lost.
-      const latest = await engine.tournament(game.tournamentId).catch(() => null);
+      // Another tab may have moved first. A lost connection is looked at later.
+      const latest = connectionLost(reason) ? null : await engine.tournament(game.tournamentId).catch(() => null);
       if (latest) setTable((state) => receiveSnapshot(state, latest));
       throw reason;
     }
@@ -205,14 +219,18 @@ export default function PokerLab() {
     URL.revokeObjectURL(url);
   });
 
-  async function evaluate(agent: AgentSelection, tournaments: number) {
+  /** Kept here so that the result survives a look at another section. */
+  async function test(agent: AgentSelection) {
+    if (!engine) return;
     setError(null);
+    setLocalTest((last) => ({ ...last, running: true }));
+    let summary: EvaluationSummary | null = null;
     try {
-      return await engine!.evaluate(agent, tournaments);
+      summary = await engine.evaluate(agent, LOCAL_TOURNAMENTS);
     } catch (reason) {
-      setError(messageOf(reason));
-      return null;
+      await fail(reason);
     }
+    setLocalTest({ running: false, summary });
   }
 
   function leaveGame() {
@@ -247,7 +265,7 @@ export default function PokerLab() {
         </div>
       )}
 
-      {tab === "evaluation" && <EvaluationReport model={model} onEvaluate={engine && evaluate} />}
+      {tab === "evaluation" && <EvaluationReport model={model} test={localTest} onTest={engine && ((agent) => void test(agent))} />}
       {tab === "models" && <ModelsReport model={model} />}
       {tab === "table" && (
         <div className="workspace">
@@ -261,11 +279,12 @@ export default function PokerLab() {
               <Stat label="Premios" value={SNG6_CONFIG.payouts.join(" / ")} />
             </div>
             <button type="button" className="secondary-button" onClick={() => setDialog("structure")}>Ver las ciegas</button>
-            {game && !game.completed && (
+            {game && !finished && (
               <>
                 <label className="field">
                   <span>Ritmo</span>
-                  <select value={pace} onChange={(event) => setPace(event.target.value as Pace)}>
+                  {/* Without the focus, so that the keys of the game work again. */}
+                  <select value={pace} onChange={(event) => { setPace(event.target.value as Pace); event.target.blur(); }}>
                     <option value="normal">Normal</option>
                     <option value="fast">Rápido</option>
                     <option value="step">Esperar tras cada mano</option>
@@ -290,8 +309,8 @@ export default function PokerLab() {
                 onDemo={() => { setTable({ game: createDemoHand(), playback: null }); setConnection({ state: "demo" }); }}
               />
             ) : !table || !shown || !game ? (
-              <Setup key={lastSetup ? "again" : "first"} model={model} ready={Boolean(engine) && !pending} initial={lastSetup} onStart={(setup) => void start(setup)} />
-            ) : game.completed && !frame && !demo ? (
+              <Setup key={lastSetup ? "again" : "first"} model={model} connected={Boolean(engine)} busy={pending} initial={lastSetup} onStart={(setup) => void start(setup)} />
+            ) : finished && !demo ? (
               <Standings game={game} onAgain={leaveGame} onDownload={() => void download(game.tournamentId)} />
             ) : (
               <>

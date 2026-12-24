@@ -1883,14 +1883,14 @@ mod tests {
             again.as_object_mut().unwrap().remove("frames");
             assert_eq!(get_json(&app, &uri).await, again);
 
-            // Everyone calls until the blinds are high, then someone must go.
-            let kind = if view["levelIndex"].as_u64().unwrap() < 4 {
-                "check_call"
-            } else {
+            // Nobody risks a chip until the blinds are high, so that there are
+            // many hands whatever the bots do. Then someone must go.
+            let legal = &view["legalActions"];
+            let early = view["levelIndex"].as_u64().unwrap() < 4;
+            let kind = if early && legal["callAmount"] != 0 {
+                "fold"
+            } else if !early && legal["canAllIn"] == true {
                 "all_in"
-            };
-            let kind = if view["legalActions"]["canAllIn"] == true {
-                kind
             } else {
                 "check_call"
             };
@@ -1901,7 +1901,7 @@ mod tests {
         }
         assert!(turns[0] > 0 && turns[2] > 0 && turns[4] > 0);
         assert_eq!(turns[1] + turns[3] + turns[5], 0);
-        assert!(results > 5);
+        assert!(results > 20, "{results}");
         assert!(view["heroSeat"].is_null() && seats_with_cards(&view).is_empty());
         assert_eq!(view["fallbackDecisions"], 0);
         let seats = view["seats"].as_array().unwrap();

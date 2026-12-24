@@ -4,9 +4,21 @@ import { CardFace } from "./Table";
 import { clampRaise, raisePresets } from "./table-state";
 import type { ActionKind, Card, LegalActions, SeatView, TableFrame } from "./types";
 
-/** A new decision ignores input this long, so that a click or key meant for
- *  what was on screen a moment before does not play a hand. */
-const SETTLE_MS = 350;
+/** As long as Windows waits for the second half of a double click. */
+const SETTLE_MS = 500;
+
+/** Controls that just appeared, or just changed what they do, ignore input for
+ *  a moment: a click or key meant for what was on screen before must not play a
+ *  hand or uncover somebody's cards. */
+function useSettling() {
+  const readyAt = useRef(Number.POSITIVE_INFINITY);
+  const settle = useCallback(() => {
+    readyAt.current = performance.now() + SETTLE_MS;
+  }, []);
+  const settled = useCallback(() => performance.now() >= readyAt.current, []);
+  useEffect(settle, [settle]);
+  return { settle, settled };
+}
 
 export function OwnCards({ cards, seat }: { cards?: Card[]; seat: SeatView }) {
   return (
@@ -31,7 +43,7 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
 }) {
   const [amount, setAmount] = useState(String(legal.minRaiseTo));
   const [confirming, setConfirming] = useState<ActionKind | null>(null);
-  const readyAt = useRef(Number.POSITIVE_INFINITY);
+  const { settle, settled } = useSettling();
 
   const raiseTo = clampRaise(legal, Number.parseInt(amount, 10) || legal.minRaiseTo);
   const sizes = legal.canRaise && legal.minRaiseTo < legal.maxRaiseTo;
@@ -39,19 +51,16 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
   const raiseIsAllIn = raiseTo >= legal.maxRaiseTo;
   const opens = seat.bet + legal.callAmount === 0;
 
-  useEffect(() => {
-    readyAt.current = performance.now() + SETTLE_MS;
-  }, []);
-
   const choose = useCallback((kind: "fold" | "check_call" | "raise") => {
-    if (!enabled || performance.now() < readyAt.current) return;
+    if (!enabled || !settled()) return;
     const everything = (kind === "check_call" && callIsAllIn) || (kind === "raise" && raiseIsAllIn);
     if (everything && confirming !== kind) {
       setConfirming(kind);
+      settle();
       return;
     }
     onAct(kind, raiseTo);
-  }, [callIsAllIn, confirming, enabled, onAct, raiseIsAllIn, raiseTo]);
+  }, [callIsAllIn, confirming, enabled, onAct, raiseIsAllIn, raiseTo, settle, settled]);
 
   // Passing is free, so folding would only give the hand away by mistake.
   const canFold = legal.canFold && legal.callAmount > 0;
@@ -59,7 +68,8 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-      if (event.target instanceof Element && event.target.closest("input, select, textarea")) return;
+      // A slider has no use for letters, and people leave the focus on it.
+      if (event.target instanceof Element && event.target.closest('input:not([type="range"]), select, textarea')) return;
       const key = event.key.toLowerCase();
       if (key === "f" && canFold) choose("fold");
       if (key === "c" && legal.canCheckCall) choose("check_call");
@@ -167,7 +177,7 @@ export function Narration({ frame, waits, onContinue, onSkip }: {
     return (
       <div className="narration">
         <p>{frame.message}</p>
-        <button type="button" className="secondary-button" onClick={onSkip}>Saltar</button>
+        <SettledButton className="secondary-button" onPress={onSkip}>Saltar</SettledButton>
       </div>
     );
   }
@@ -179,18 +189,29 @@ export function Narration({ frame, waits, onContinue, onSkip }: {
           <small key={hand.seat}>{frame.seats[hand.seat].name}: {hand.hand}</small>
         ))}
       </div>
-      <ContinueButton key={frame.handIndex} waits={waits} onContinue={onContinue} />
+      {/* It takes the focus only when the game stops for it. */}
+      <SettledButton key={frame.handIndex} focus={waits} className="primary-button" onPress={onContinue}>Continuar</SettledButton>
     </div>
   );
 }
 
-function ContinueButton({ waits, onContinue }: { waits: boolean; onContinue: () => void }) {
+/** Mount it with a `key` for every new meaning it takes. */
+function SettledButton({ focus = false, className, onPress, children }: {
+  focus?: boolean;
+  className: string;
+  onPress: () => void;
+  children: React.ReactNode;
+}) {
   const button = useRef<HTMLButtonElement>(null);
-  // Only when the game stops for it; otherwise it would steal the focus.
+  const { settled } = useSettling();
   useEffect(() => {
-    if (waits) button.current?.focus();
-  }, [waits]);
-  return <button type="button" ref={button} className="primary-button" onClick={onContinue}>Continuar</button>;
+    if (focus) button.current?.focus();
+  }, [focus]);
+  return (
+    <button type="button" ref={button} className={className} onClick={() => { if (settled()) onPress(); }}>
+      {children}
+    </button>
+  );
 }
 
 /** Keeps the cards covered until the person whose turn it is has the screen. */
@@ -198,7 +219,7 @@ export function Reveal({ name, onReveal }: { name: string; onReveal: () => void 
   return (
     <div className="narration">
       <p>Turno de <b>{name}</b>. Que nadie más mire la pantalla.</p>
-      <button type="button" className="primary-button" onClick={onReveal}>Soy {name}: ver mis cartas</button>
+      <SettledButton className="primary-button" onPress={onReveal}>Soy {name}: ver mis cartas</SettledButton>
     </div>
   );
 }

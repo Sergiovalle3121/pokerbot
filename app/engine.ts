@@ -38,6 +38,12 @@ export class EngineError extends Error {
   }
 }
 
+/** Nobody answers, or the engine was started again and asks for its new token:
+ *  either way this connection is no use any more. */
+export function connectionLost(reason: unknown): reason is EngineError {
+  return reason instanceof EngineError && (reason.code === null || reason.code === "bearer_required");
+}
+
 export interface NewGame {
   /** Names of the people at the table; empty for a tournament of bots. */
   people: string[];

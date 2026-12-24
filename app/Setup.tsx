@@ -13,10 +13,11 @@ function crowd(people: number): string {
   return `${people} personas ${rivals}. Comparten esta pantalla: en cada turno las cartas siguen tapadas hasta que quien juega pulsa un botón.`;
 }
 
-export function Setup({ model, ready, initial, onStart }: {
+export function Setup({ model, connected, busy, initial, onStart }: {
   model: ModelStatus | null;
-  /** Whether a game can start right now. */
-  ready: boolean;
+  connected: boolean;
+  /** The engine is still answering something else. */
+  busy: boolean;
   initial: NewGame | null;
   onStart: (game: NewGame) => void;
 }) {
@@ -34,7 +35,7 @@ export function Setup({ model, ready, initial, onStart }: {
       value: "trained",
       title: "Bot entrenado",
       detail: trained
-        ? `Aprendió jugando contra sí mismo${decisions ? `: ${formatNumber(Math.round(decisions / 1e6))} millones de decisiones` : ""}.`
+        ? `Aprendió jugando sobre todo contra sí mismo${decisions ? `: ${formatNumber(Math.round(decisions / 1e6))} millones de decisiones` : ""}.`
         : "El motor no lo ha cargado.",
       disabled: !trained,
     },
@@ -116,7 +117,9 @@ export function Setup({ model, ready, initial, onStart }: {
           </div>
         </fieldset>
       )}
-      <button className="primary-button" disabled={!ready}>{ready ? "Empezar" : "Buscando motor…"}</button>
+      <button className="primary-button" disabled={!connected || busy}>
+        {!connected ? "Buscando motor…" : busy ? "Un momento…" : "Empezar"}
+      </button>
     </form>
   );
 }

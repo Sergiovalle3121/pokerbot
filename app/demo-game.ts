@@ -1,4 +1,4 @@
-import { SNG6_CONFIG } from "./config";
+import { SNG6_CONFIG } from "./config.ts";
 import type {
   ActionKind,
   ActionLog,
@@ -156,7 +156,7 @@ export function applyDemoAction(
 
   if (kind === "fold") {
     seats[heroSeat] = { ...hero, status: "folded", lastAction: "Se retira" };
-    const deck = shuffledDeck(current.seed + "-" + current.handIndex);
+    const deck = shuffledDeck(current.seed);
     return settleShowdown({
       ...current,
       decisionRevision,
@@ -199,7 +199,7 @@ export function applyDemoAction(
 
   const pot = current.pot + contribution + botCall;
   const street = nextStreet(current.street);
-  const deck = shuffledDeck(current.seed + "-" + current.handIndex);
+  const deck = shuffledDeck(current.seed);
   const board = [...current.board, ...deck.slice(12 + current.board.length, 12 + current.board.length + revealCount(street))];
   const logs = [
     entry(current.handIndex, bot.name + (botCall ? " iguala " + botCall : " pasa")),

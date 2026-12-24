@@ -1,13 +1,21 @@
-import { useState } from "react";
 import { SNG6_CONFIG } from "./config";
 import { formatNumber, formatPercent, formatSignedPercent } from "./format";
 import type { AgentSelection, EvaluationGroup, EvaluationSummary, MeasuredResult, ModelStatus } from "./types";
 
-const LOCAL_TOURNAMENTS = 100;
+/** Tournaments of the quick test. */
+export const LOCAL_TOURNAMENTS = 100;
+
+export interface LocalTest {
+  running: boolean;
+  /** Result of the last one that finished. */
+  summary: EvaluationSummary | null;
+}
 
 export function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return <div className={"stat" + (accent ? " stat-accent" : "")}><span>{label}</span><strong>{value}</strong></div>;
 }
+
+const NO_ENGINE = "El motor no está conectado.";
 
 /** How far the evidence about a model goes, in a few words. */
 export function modelLabel(model: ModelStatus | null): string {
@@ -55,22 +63,14 @@ function MeasuredGroup({ group }: { group: EvaluationGroup }) {
   );
 }
 
-export function EvaluationReport({ model, onEvaluate }: {
+export function EvaluationReport({ model, test: { running, summary }, onTest }: {
   model: ModelStatus | null;
+  test: LocalTest;
   /** Null while there is no engine to play the tournaments. */
-  onEvaluate: ((agent: AgentSelection, tournaments: number) => Promise<EvaluationSummary | null>) | null;
+  onTest: ((agent: AgentSelection) => void) | null;
 }) {
-  const [summary, setSummary] = useState<EvaluationSummary | null>(null);
-  const [running, setRunning] = useState(false);
   const trained = Boolean(model?.available && model.trained);
   const groups = model?.evaluation?.groups ?? [];
-
-  async function evaluate(agent: AgentSelection) {
-    if (!onEvaluate) return;
-    setRunning(true);
-    setSummary(await onEvaluate(agent, LOCAL_TOURNAMENTS));
-    setRunning(false);
-  }
 
   return (
     <section className="dashboard">
@@ -85,20 +85,22 @@ export function EvaluationReport({ model, onEvaluate }: {
 
       {groups.map((group) => <MeasuredGroup group={group} key={group.id} />)}
       {groups.length === 0 && (
-        <p className="empty-note">El modelo cargado no trae resultados publicados.</p>
+        <p className="empty-note">
+          {model?.available ? "El modelo cargado no trae resultados publicados." : model?.error ?? NO_ENGINE}
+        </p>
       )}
 
       <article className="measured">
         <h3>Prueba rápida en este equipo</h3>
         <p>
-          Juega {LOCAL_TOURNAMENTS} torneos contra los estilos de reglas fijas. Son muy pocos para medir fuerza:
-          sirve para comprobar que todo funciona. Solo el ejecutable offline congelado de 100,000 torneos por lineup puede evaluar fuerza.
+          Juega {LOCAL_TOURNAMENTS} torneos contra los estilos de reglas fijas, con los que el bot también se entrenó.
+          Son muy pocos para medir fuerza: sirve para comprobar que todo funciona. Solo el ejecutable offline congelado de 100,000 torneos por lineup puede evaluar fuerza.
         </p>
         <div className="button-row">
-          <button type="button" className="primary-button" disabled={!onEvaluate || !trained || running} onClick={() => void evaluate("trained")}>
+          <button type="button" className="primary-button" disabled={!onTest || !trained || running} onClick={() => onTest?.("trained")}>
             {running ? "Jugando…" : "Probar el bot entrenado"}
           </button>
-          <button type="button" className="secondary-button" disabled={!onEvaluate || running} onClick={() => void evaluate("baseline")}>
+          <button type="button" className="secondary-button" disabled={!onTest || running} onClick={() => onTest?.("baseline")}>
             Probar el estilo cauto (TAG)
           </button>
         </div>
@@ -140,7 +142,7 @@ export function ModelsReport({ model }: { model: ModelStatus | null }) {
         <article className="model-card is-featured">
           <h3>{model?.trained ? "Bot entrenado" : "Modelo cargado"}</h3>
           <code>{model?.agentId ?? "ninguno"}</code>
-          <p>{model?.available ? model.description ?? "Sin descripción." : model?.error ?? "El motor no está conectado."}</p>
+          <p>{model?.available ? model.description ?? "Sin descripción." : model?.error ?? NO_ENGINE}</p>
           {model?.available && (
             <dl>{trainingFacts(model).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
           )}

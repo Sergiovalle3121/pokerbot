@@ -104,7 +104,7 @@ def protocol_group(
         "title": "Protocolo congelado",
         "description": (
             "Torneos completos decididos de antemano. El bot ocupa por turnos cada asiento "
-            "contra cinco jugadores de reglas fijas."
+            "contra cinco jugadores de reglas fijas, que también tuvo delante al entrenar."
         ),
         "total": measured("Todos", protocol.payouts),
         "opponents": [

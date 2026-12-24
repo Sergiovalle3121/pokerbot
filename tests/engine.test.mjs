@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { EngineClient, EngineError } from "../app/engine.ts";
+import { connectionLost, EngineClient, EngineError } from "../app/engine.ts";
 
 const realFetch = globalThis.fetch;
 let requests;
@@ -65,4 +65,17 @@ test("los fallos distinguen un no del motor de un motor que no responde", async 
   await assert.rejects(engine.tournament("x"), { message: "Error HTTP 500", code: "http_error" });
   answers["/api/health"] = () => { throw new TypeError("fetch failed"); };
   await assert.rejects(EngineClient.connect(), { message: "El motor no responde en este equipo.", code: null });
+});
+
+test("solo se busca otra vez el motor si se apagó o cambió su token", async () => {
+  const engine = await EngineClient.connect();
+  const failure = () => engine.tournament("x").then(() => null, (error) => error);
+  const answer = (code, status) => () => Response.json({ error: "No.", code }, { status });
+  answers["/api/tournaments/x"] = answer("bearer_required", 401);
+  assert.equal(connectionLost(await failure()), true);
+  answers["/api/tournaments/x"] = () => { throw new TypeError("fetch failed"); };
+  assert.equal(connectionLost(await failure()), true);
+  answers["/api/tournaments/x"] = answer("not_found", 404);
+  assert.equal(connectionLost(await failure()), false);
+  assert.equal(connectionLost(new Error("otra cosa")), false);
 });

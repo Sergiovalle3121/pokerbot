@@ -150,9 +150,13 @@ un techo bastante por debajo.
    sale sesgado.
 3. **Taparle el punto débil.** Una copia del bot que siguió entrenando 30 minutos, solo
    contra él, gana +34.0 % entre cinco copias del original. Unas cuatro quintas partes de
-   esa ventaja salen con 25 ciegas o más. Lo habitual es seguir entrenando al bot con
-   rivales así entre los contrarios. `training/README.md` explica cómo se crea uno; usarlo
-   para entrenar al bot todavía no se ha probado.
+   esa ventaja salen con 25 ciegas o más. Seguir entrenando al bot con ese rival entre
+   los contrarios no bastó. Tras 218 millones de decisiones más, la versión nueva ya le
+   gana a ese rival (+9.7 %, ±3.0), pero otro hecho igual contra ella le gana +37.8 %
+   (±1.7). Además empata con el bot incluido y rinde algo menos contra los rivales del
+   protocolo (+159.2 % frente a +162.4 %, en una prueba corta de 35,000 torneos), así que
+   no se incluye. Lo siguiente es repetir el ciclo con un rival nuevo en cada vuelta;
+   `training/README.md` explica cómo se crea uno.
 4. **Búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y
    lo que más fuerza daría.
 5. **Entrenar más tiempo igual que hasta ahora.** Con esta red ya rinde poco: contra su

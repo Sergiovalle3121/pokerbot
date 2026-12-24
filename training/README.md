@@ -70,6 +70,12 @@ too often. A copy of it that trained for 30 more minutes against it alone (`--ag
 below) wins +34.0 % (±1.6) among five copies of it, and was still improving when it
 stopped.
 
+One attempt to fix it did not work. The bot trained for 218 million more decisions with
+four versions of that rival among its opponents. The result beats that rival (+9.7 %
+±3.0), but a new one, made the same way against it, wins +37.8 % (±1.7). It also only
+ties with the bot that ships, so it is not included. A single rival teaches the bot to
+beat that rival; the next thing to try is a new one every so often.
+
 ## Measure and export
 
 ```powershell

@@ -43,8 +43,9 @@ camelCase `TournamentView` de `app/types.ts`, sin envelope.
 - `GET /api/models/onnx` devuelve disponibilidad, hashes, descripción, datos del
   entrenamiento y los resultados publicados en `<modelo>.evaluation.json`. Un
   archivo de resultados cuyos hashes no coincidan con el modelo cargado se ignora,
-  y la etiqueta `strong` solo cuenta si trae los siete grupos del protocolo con
-  100,000 torneos o más en cada uno.
+  y la etiqueta `strong` solo cuenta si trae los siete grupos del protocolo, con
+  100,000 torneos o más y un ROI de −5 % o mejor en cada uno, y si el margen
+  inferior del ROI total es positivo.
   Elegir un modelo no disponible, o pedir `trained` con uno sin entrenar, falla con
   `409 model_unavailable`
 - `GET /api/tournaments/{id}`
@@ -121,10 +122,11 @@ exactamente el mismo modelo verificado que la app. El flujo es
 ningún secreto del servidor.
 
 Mientras `completed` sea `false`, `TournamentView.seed` vale exactamente
-`"redacted"`. `SeatView.cards` lleva las cartas de quien tiene el turno y, dentro
-de `frames`, las que se mostraron al final de una mano; no se serializan el mazo,
-`cardsBySeat` ni la repetición privada. Una vez terminado el torneo, el seed
-decimal puede mostrarse para reproducibilidad.
+`"redacted"`. `SeatView.cards` lleva las cartas de quien tiene el turno. Dentro de
+`frames` lleva solo las de la persona, y solo cuando juega una; las que se mostraron
+al final de una mano van en `result.shown`. No se serializan el mazo, `cardsBySeat`
+ni la repetición privada. Una vez terminado el torneo, el seed decimal puede
+mostrarse para reproducibilidad.
 
 CORS acepta únicamente el origen HTTP(S) loopback exacto configurado en
 `POKERLAB_ALLOWED_ORIGIN`. El ejecutable también impide enlazar la escucha a una

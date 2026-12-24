@@ -228,20 +228,18 @@ fn valid_allowed_origin(origin: &str) -> bool {
     let Ok(uri) = origin.parse::<axum::http::Uri>() else {
         return false;
     };
-    if !matches!(uri.scheme_str(), Some("http" | "https"))
-        || uri.authority().is_none()
-        || uri.query().is_some()
-        || uri.path() != "/"
-        || uri
-            .authority()
-            .is_some_and(|authority| authority.as_str().contains('@'))
-    {
-        return false;
-    }
-    let Some(host) = uri.host() else {
+    let (Some(scheme @ ("http" | "https")), Some(authority)) = (uri.scheme_str(), uri.authority())
+    else {
         return false;
     };
-    if host.eq_ignore_ascii_case("localhost") {
+    // Compared byte by byte with what a browser sends, so any other spelling of
+    // the same address, such as one with a final slash, would match nothing.
+    let address = authority.as_str().to_ascii_lowercase();
+    if origin != format!("{scheme}://{address}") || address.contains('@') {
+        return false;
+    }
+    let host = authority.host();
+    if host == "localhost" {
         return true;
     }
     host.trim_start_matches('[')

@@ -2350,6 +2350,42 @@ mod tests {
     }
 
     #[test]
+    fn the_configured_origin_is_spelled_as_a_browser_spells_it() {
+        let accepted = |origin: &str| {
+            let config = ServerConfig {
+                allowed_origin: origin.to_owned(),
+                auth_token: TEST_TOKEN.to_owned(),
+                onnx_enabled: false,
+                ..ServerConfig::default()
+            };
+            AppState::in_memory(config).is_ok()
+        };
+        for origin in [
+            TEST_ORIGIN,
+            "http://localhost:3000",
+            "https://[::1]:3000",
+            "http://127.0.0.1",
+        ] {
+            assert!(accepted(origin), "{origin}");
+        }
+        for origin in [
+            "http://127.0.0.1:3000/",
+            "http://127.0.0.1:3000/table",
+            "http://127.0.0.1:3000?table",
+            "HTTP://127.0.0.1:3000",
+            "http://LOCALHOST:3000",
+            "http://person@127.0.0.1:3000",
+            "http://192.168.1.20:3000",
+            "http://127.0.0.1.example.com",
+            "ftp://127.0.0.1:3000",
+            "127.0.0.1:3000",
+            "",
+        ] {
+            assert!(!accepted(origin), "{origin}");
+        }
+    }
+
+    #[test]
     fn loopback_origin_parser_rejects_lookalikes() {
         assert!(is_loopback_origin(&HeaderValue::from_static(
             "http://127.0.0.1:3030"

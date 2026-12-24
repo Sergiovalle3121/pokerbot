@@ -74,7 +74,10 @@ impl ModelEvaluation {
                     && evaluation.model_sha256 == model_sha256
                     && evaluation.manifest_sha256 == manifest_sha256 =>
             {
-                if !evaluation.passes_protocol() {
+                if evaluation.strength_label == StrengthLabel::Strong
+                    && !evaluation.passes_protocol()
+                {
+                    tracing::warn!(path = %path.display(), "the results do not support the strong label");
                     evaluation.strength_label = StrengthLabel::Experimental;
                 }
                 Some(evaluation)

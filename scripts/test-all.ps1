@@ -1,8 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$Acceptance,
-    [string]$TrainingPython = "D:\PokerBotData\venvs\training312\Scripts\python.exe",
-    [string]$CloudPython = "D:\PokerBotData\venvs\cloud312\Scripts\python.exe"
+    [string]$TrainingPython = "D:\PokerBotData\venvs\training312\Scripts\python.exe"
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,14 +30,9 @@ if (-not $cargoCommand) { $env:Path = (Split-Path -Parent $cargoExe) + ";" + $en
 if (-not (Test-Path -LiteralPath $TrainingPython -PathType Leaf)) {
     throw "No existe el entorno de training en D: $TrainingPython"
 }
-if (-not (Test-Path -LiteralPath $CloudPython -PathType Leaf)) {
-    throw "No existe el entorno cloud en D: $CloudPython"
-}
-foreach ($pythonPath in @($TrainingPython, $CloudPython)) {
-    $resolvedPython = (Resolve-Path -LiteralPath $pythonPath).Path
-    if ([System.IO.Path]::GetPathRoot($resolvedPython) -ne "D:\") {
-        throw "Los entornos Python de esta tarea deben residir en D:, no en $resolvedPython"
-    }
+$resolvedPython = (Resolve-Path -LiteralPath $TrainingPython).Path
+if ([System.IO.Path]::GetPathRoot($resolvedPython) -ne "D:\") {
+    throw "El entorno Python de esta tarea debe residir en D:, no en $resolvedPython"
 }
 
 function Assert-LastExitCode([string]$Message) {
@@ -83,8 +77,6 @@ try {
     Assert-LastExitCode "Falló cargo clippy."
     Assert-DiskSpace "rust-release"
 
-    & $CloudPython -m unittest discover -s cloud\tests -v
-    Assert-LastExitCode "Fallaron las pruebas del controlador cloud."
     # Sin el simulador y su tabla de fuerza se saltarían las pruebas del autojuego.
     & $cargoExe build --release -p poker-sim
     Assert-LastExitCode "Falló la compilación del simulador. Si hay un entrenamiento en marcha, espera a que termine."

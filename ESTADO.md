@@ -27,7 +27,6 @@ explícitamente: *"Ningún bot de póker puede ganar siempre."*
 | `crates/poker-server/` | Rust | ~6,300 | Servidor local, mesa para varias personas, inferencia ONNX |
 | `crates/poker-batch-eval/` | Rust | ~1,600 | Protocolo de evaluación congelado, reanudable y en varios núcleos |
 | `training/` | Python | ~9,500 | Entrenamiento por autojuego (`selfplay/`), medición y exportación |
-| `cloud/` | Python | ~1,900 | Controlador de Google Cloud con aprobación manual |
 | `app/` | TypeScript | ~2,000 | Mesa web |
 
 ## 3. Qué está genuinamente validado
@@ -104,9 +103,6 @@ un techo bastante por debajo.
 6. **Más tamaños de apuesta** que los 8 actuales.
 
 `docs/continuar.md` convierte esta lista en experimentos concretos, con los comandos.
-
-El controlador de Google Cloud no hace falta para entrenar y hoy tiene fallos que
-gastarían dinero sin entrenar; ver `docs/revision-2026-12.md`.
 
 ## 8. Dónde vive cada cosa
 

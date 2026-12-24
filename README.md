@@ -111,20 +111,15 @@ Las tablas completas están en la app, en **Evaluación**.
 `training/README.md` explica cómo entrenar, exportar y evaluar. Un modelo exportado
 en `models/` se puede jugar de inmediato.
 
-El controlador de Google Cloud y el entrenador anterior siguen en el repositorio,
-pero tienen fallos que harían gastar dinero sin entrenar nada. Lee
-`docs/revision-2026-12.md` antes de usarlos.
-
 ## Pruebas
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1
 ```
 
-Ejecuta las pruebas web, Rust, de entrenamiento y de nube, más los linters. Solo
-funciona con el proyecto en `D:`, la carpeta `D:\dev\.cache\tmp`, los entornos de
-Python `D:\PokerBotData\venvs\training312` y `D:\PokerBotData\venvs\cloud312`, y 20 GB
-libres en `C:`.
+Ejecuta las pruebas web, Rust y de entrenamiento, más los linters. Solo funciona con el
+proyecto en `D:`, la carpeta `D:\dev\.cache\tmp`, el entorno de Python
+`D:\PokerBotData\venvs\training312` y 20 GB libres en `C:`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\test-local-e2e.ps1
@@ -151,7 +146,6 @@ crates/poker-eval/         base de datos, estadística y criterio de promoción
 crates/poker-batch-eval/   protocolo congelado de evaluación
 crates/poker-server/       servidor local
 training/                  entrenamiento y exportación
-cloud/                     controlador de Google Cloud (ver el aviso de arriba)
 models/                    modelos, manifiestos y resultados
 docs/                      contratos, límites y revisión
 browser/                   la misma mesa dentro de una página web, sin servidor

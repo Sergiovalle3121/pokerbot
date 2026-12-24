@@ -3,7 +3,7 @@
 ## Alcance permitido
 
 PokerLab ejecuta torneos creados por su propio motor, entrenamiento, replays y
-evaluaciones locales o trabajos de entrenamiento controlados en Google Cloud.
+evaluaciones locales.
 No se conecta a PokerStars ni a otra sala, no captura pantalla, no inyecta
 mouse/teclado, no lee memoria de terceros y no ofrece una API para automatizar
 juego con dinero real.
@@ -25,9 +25,7 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
 3. **Motor ↔ almacenamiento:** SQLite y replays contienen secretos de auditoría,
    incluidos decks/cartas. Se consideran datos sensibles aunque sean de una
    simulación.
-4. **Entrenamiento cloud:** datasets/checkpoints salen únicamente por el
-   controlador aprobado. Credenciales, tokens y claves nunca entran en el repo,
-   replay ni manifiesto.
+4. Credenciales, tokens y claves nunca entran en el repo, replay ni manifiesto.
 5. **Versión del navegador (`browser/`):** no hay servidor. El motor, el bot y las
    cartas de todos están en el navegador de quien juega. La mesa tapa lo que no le
    toca ver, pero se puede leer con las herramientas de desarrollo: sirve para jugar,
@@ -43,8 +41,8 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
   aporta integridad comparativa, no autenticidad ante un atacante con escritura.
 - Usar consultas parametrizadas (la API de `SqliteStore` ya lo hace), claves
   foráneas y límites de tamaño en JSON antes de aceptar datos externos.
-- Separar el controlador cloud del servicio de juego. Ningún endpoint web local
-  puede lanzar VMs, gastar presupuesto o acceder a credenciales.
+- Ningún endpoint web local puede lanzar VMs, gastar presupuesto o acceder a
+  credenciales.
 - Desactivar cualquier adaptador de OCR, browser automation, accesibilidad o
   captura global; no forma parte de este producto.
 

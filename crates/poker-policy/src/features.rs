@@ -950,39 +950,73 @@ mod tests {
         assert_eq!(ACTION_ORDER.len(), ACTION_COUNT);
     }
 
-    /// Two short random sessions, one of them with a stack that covers the rest.
+    /// One in four decisions of a six-handed tournament played mostly by calling
+    /// and folding, which runs through the blinds, the table sizes and the stacks.
+    /// Then hands where everybody goes all in, and boards that chance seldom deals.
     fn golden_decisions() -> Vec<u8> {
-        let mut random = 77u64;
         let mut output = Vec::new();
-        let (mut streets, mut covered) = ([false; 4], false);
-        for stacks in [&[5_000, 1_000, 1_000, 1_000, 1_000][..], &[3_000; 3]] {
-            let mut game = table(stacks, 21);
-            let mut memory = TableMemory::new();
-            for _ in 0..16 {
-                while game.current_actor().is_none() {
-                    memory.record(&game.completed_betting().unwrap());
-                    game.start_next_hand().unwrap();
-                }
-                let seat = game.current_actor().unwrap();
-                let observation = game.observation(seat).unwrap();
+        let mut game = table(&[1_500; 6], 4);
+        let mut memory = TableMemory::new();
+        let mut random = 81u64;
+        for decision in 0.. {
+            while game.current_actor().is_none() && game.status != TournamentStatus::Complete {
+                memory.record(&game.completed_betting().unwrap());
+                game.start_next_hand().unwrap();
+            }
+            let Some(seat) = game.current_actor() else {
+                break;
+            };
+            let observation = game.observation(seat).unwrap();
+            if decision % 4 == 0 {
                 let mut features = [0; FEATURE_COUNT];
                 encode(&observation, &memory, &mut features).unwrap();
                 output.extend_from_slice(&features);
-                streets[street_index(observation.street).unwrap()] = true;
-                covered |= observation.to_call > observation.players[seat].stack;
-                random = random
-                    .wrapping_mul(6_364_136_223_846_793_005)
-                    .wrapping_add(1);
-                let options = &observation.legal_actions;
-                // Half of the time just stay in, to see whole hands.
-                let choice = match action_at(options, CHECK_OR_CALL) {
-                    Some(call) if random >> 63 == 0 => call,
-                    _ => &options[(random >> 33) as usize % options.len()],
-                };
-                game.apply_action(seat, choice.action).unwrap();
+            }
+            random = random
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            let options = &observation.legal_actions;
+            let choice = match random >> 60 {
+                0..=6 => action_at(options, CHECK_OR_CALL),
+                7..=12 => options.first(),
+                13..=14 => action_at(options, 2),
+                _ => options.get((random >> 33) as usize % options.len()),
+            };
+            let action = choice.unwrap_or(&options[0]).action;
+            game.apply_action(seat, action).unwrap();
+        }
+        for stacks in [
+            &[30; 6][..],
+            &[15; 3],
+            &[4_400, 200, 4_400],
+            &[18, 5_982], // the last call of one of the two closes the betting
+            &[5_982, 18],
+        ] {
+            let mut game = table(stacks, 4);
+            while let Some(seat) = game.current_actor() {
+                let observation = game.observation(seat).unwrap();
+                output.extend_from_slice(&encoded(&observation));
+                let largest = observation.legal_actions.last().unwrap().action;
+                game.apply_action(seat, largest).unwrap();
             }
         }
-        assert!(covered && streets == [true; 4], "{covered} {streets:?}");
+        for (hole, board) in [
+            ("As Ks", "Qs 7s 2d"),       // the best flush draw
+            ("9s 8s", "Qs 7s 2d"),       // another one
+            ("Ks 8s", "As 7s 2d"),       // the best one without an ace
+            ("Qs Qd", "Js 7d 2c"),       // pair above the board
+            ("9s 9d", "Js 7d 2c"),       // and inside it
+            ("As 7d", "Ac 7h 2d"),       // two pair
+            ("7s 7d", "Ac 7h 2d Kc"),    // three of a kind
+            ("As 3d", "2c 4h 9d"),       // a draw that needs the ace as the lowest card
+            ("9s 8d", "7c 6h 5d"),       // straight
+            ("2h 3h", "As Qs 7s 5s 2s"), // flush on the board
+            ("2s 2d", "9c 9h 4d Kc 9s"), // full house
+            ("As Kd", "Jc Jd Jh Js Qd"), // four of a kind
+            ("9s 8s", "7s 6s 5s 2d Ah"), // straight flush
+        ] {
+            output.extend_from_slice(&encoded(&with_cards(hole, board)));
+        }
         output
     }
 
@@ -1007,6 +1041,30 @@ mod tests {
                 index / FEATURE_COUNT,
             );
         }
+    }
+
+    /// A change to an input that never varies in the file would go unnoticed.
+    #[test]
+    fn golden_decisions_exercise_the_inputs() {
+        let still: Vec<&str> = (0..FEATURE_COUNT)
+            .filter(|index| {
+                let mut column = GOLDEN.iter().skip(*index).step_by(FEATURE_COUNT);
+                let first = column.next();
+                column.all(|value| Some(value) == first)
+            })
+            .map(|index| feature_names()[index].as_str())
+            .collect();
+        assert_eq!(
+            still,
+            [
+                "hero_last_aggressor[0]",   // on the river there is nothing left to decide
+                "call_price_bins[5]",       // no call here has to win that often
+                "rival_dealt[0]",           // there is always an opponent
+                "rival_postflop_called[0]", // one of its fifteen places
+                "board_main_suit[0]",       // a board always has a suit
+                "legal[1]",                 // checking or calling is always allowed
+            ]
+        );
     }
 
     /// The order is not part of the fingerprint: another one needs another

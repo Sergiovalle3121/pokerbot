@@ -34,6 +34,7 @@ except ImportError:
     onnxruntime = None
 
 from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
+from pokerlab_training.selfplay import train as train_module  # noqa: E402
 from pokerlab_training.selfplay.evaluate import NEVER_BETS, describe, named_path  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
@@ -256,6 +257,24 @@ class TrainerTests(unittest.TestCase):
             again = self.train(directory, changed, resume=True)
         self.assertGreater(again.progress.iteration, done)
         self.assertEqual(again.critic_optimizer.param_groups[0]["lr"], 1e-5)
+
+    def test_a_rival_starts_from_a_target_that_plays_as_it_is(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            target = self.train(directory / "target", self.CONFIG)
+            config = dataclasses.replace(
+                self.CONFIG, against=str(directory / "target" / "checkpoint.pt")
+            )
+            with mock.patch.object(train_module, "Simulator", wraps=Simulator) as simulator:
+                rival = Trainer(config, directory / "rival", resume=False)
+            # Nobody changes the sizes that the target chooses.
+            self.assertEqual(simulator.call_args.kwargs["odd_sizes"], 0.0)
+            for network in (rival.policy, *rival.rivals.values()):
+                for mine, its in zip(network.parameters(), target.average.parameters()):
+                    self.assertTrue(torch.equal(mine, its))
+            # And it does not begin by unlearning what the target knows.
+            rows = rival.collect()
+            self.assertEqual(rival.learn(rows)["entropy_weight"], config.final_entropy)
 
     def test_rates_that_cannot_decay_are_refused(self) -> None:
         with self.assertRaises(ValueError):

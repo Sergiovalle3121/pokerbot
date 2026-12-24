@@ -12,7 +12,8 @@ then improves it with clipped policy gradients:
 
 With ``--against`` the other five seats belong to one finished policy instead.
 What the learner then wins shows how much a rival who studied that policy, and
-nothing else, can take from it.
+nothing else, can take from it. It starts as a copy of that policy, so it does
+not go through the early exploration of an ordinary run again.
 
 Run it with ``python -m pokerlab_training.selfplay.train --help``.
 """
@@ -157,7 +158,8 @@ class Trainer:
             threads=config.threads,
             seed=seed,
             random_start=config.random_start,
-            odd_sizes=config.odd_sizes,
+            # A target has to bet exactly the sizes it chooses.
+            odd_sizes=0.0 if config.against else config.odd_sizes,
         )
         self.spec = NetworkSpec(
             self.simulator.feature_count,
@@ -339,7 +341,8 @@ class Trainer:
         config, share = self.config, self._progress_share()
         learning_rate = config.learning_rate * self.progress.caution
         learning_rate *= (config.final_learning_rate / config.learning_rate) ** share
-        entropy_weight = config.entropy * (config.final_entropy / config.entropy) ** share
+        first_entropy = config.final_entropy if config.against else config.entropy
+        entropy_weight = first_entropy * (config.final_entropy / first_entropy) ** share
         for group in self.policy_optimizer.param_groups:
             group["lr"] = learning_rate
         features = torch.from_numpy(rows.features)
@@ -484,7 +487,7 @@ class Trainer:
         self.save_checkpoint()
         log.close()
         share = self._progress_share()
-        if share < 1.0:
+        if share < 1.0 and not self.config.against:
             print(
                 f"{share:.0%} of the schedule is done, so the policy still explores more than it "
                 "should when it is published; continue with --resume",

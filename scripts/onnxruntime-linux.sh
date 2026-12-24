@@ -15,7 +15,7 @@ pokerlab_onnxruntime() {
             cp "$download/onnxruntime/capi/libonnxruntime.so.$version" "$folder/libonnxruntime.so.1" &&
             ln -s libonnxruntime.so.1 "$folder/libonnxruntime.so" &&
             rm -r "$download" || {
-            echo "No se pudo obtener ONNX Runtime $version de PyPI." >&2
+            echo "No se pudo preparar ONNX Runtime $version en $folder." >&2
             return 1
         }
     fi

@@ -193,7 +193,6 @@ def export(
             "weights": weights,
             "iterations": progress["iteration"],
             "decisions": progress["rows"],
-            "hands": progress["hands"],
             "seconds": round(progress["seconds"]),
             "seed": config["seed"],
             "checkpoint_sha256": sha256(checkpoint_bytes),

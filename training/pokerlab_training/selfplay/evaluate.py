@@ -9,26 +9,45 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import numpy as np
 import torch
+from torch import Tensor
 
-from .network import NetworkSpec, Policy
-from .simulator import BASELINES, LEARNER, STYLES, Lineup, Simulator
+from .network import ILLEGAL_LOGIT, NetworkSpec, Policy, legal_mask
+from .simulator import BASELINES, IDLE, LEARNER, STYLES, Lineup, Simulator, layout_sha256
 
 ENTRY_FEE = 100.0
+NEVER_BETS = "never-bets"
+Player = Callable[[Tensor], Tensor]
 
 
-def load_policy(path: Path, spec: NetworkSpec, *, weights: str = "average") -> Policy:
-    """Accepts a training checkpoint or a bare snapshot."""
+def never_bets(features: Tensor) -> Tensor:
+    """Checks for free and folds to any bet.
+
+    Reckless opponents knock each other out while it waits, so it makes money
+    without playing. Any other result has to be read against this one.
+    """
+    legal = legal_mask(features)
+    logits = torch.full(legal.shape, ILLEGAL_LOGIT)
+    logits[:, 1] = 0.0
+    logits[legal[:, 0], 0] = -ILLEGAL_LOGIT
+    return logits
+
+
+def load_policy(path: Path, *, weights: str = "average") -> Policy:
+    """Accepts a training checkpoint, or a snapshot, which holds nothing but
+    weights and leaves the rest to its run."""
     state = torch.load(path, map_location="cpu", weights_only=True)
-    if "policy" in state and "layout_sha256" in state:
-        spec = NetworkSpec(**state["spec"])
-        state = state[weights]
-    policy = Policy(spec)
+    if "spec" in state:
+        about, state = state, state[weights]
+    else:
+        about = json.loads((path.parent.parent / "run.json").read_text())
+    if about["layout_sha256"] != layout_sha256():
+        raise RuntimeError(f"{path} was trained on a different feature layout")
+    policy = Policy(NetworkSpec(**about["spec"]))
     policy.load_state_dict(state)
     return policy.eval()
 
@@ -50,18 +69,27 @@ def style_lineups() -> dict[str, Lineup]:
 
 @torch.inference_mode()
 def play(
-    networks: Mapping[int, Policy],
+    networks: Mapping[int, Player],
     lineups: Mapping[str, Lineup],
     *,
-    seconds: float,
+    tournaments: int,
     tables: int = 3072,
     threads: int = 4,
     seed: int = 1,
     odd_sizes: float = 0.0,
     greedy: bool = False,
+    minimum_probability: float = 0.0,
 ) -> dict[str, dict[str, float]]:
-    """Results of seat code 0 in every lineup."""
+    """Results of seat code 0 in about ``tournaments`` per lineup.
+
+    Every table plays the same number of tournaments to the end, so long ones
+    are not left out. ``minimum_probability`` applies to seat code 0, as in the
+    manifest of an exported model.
+    """
     names = list(lineups)
+    total = tournaments * len(names)
+    each = math.ceil(total / tables)
+    tables = math.ceil(total / each)
     noise = torch.Generator().manual_seed(seed)
     with Simulator(
         [lineups[name] for name in names],
@@ -70,18 +98,21 @@ def play(
         seed=seed,
         collect=False,
         odd_sizes=odd_sizes,
+        quota=each,
     ) as simulator:
         features = torch.from_numpy(simulator.features)
         actions = np.empty(tables, dtype=np.uint8)
         ignored = np.zeros(tables, dtype=np.float32)
-        started = time.monotonic()
-        while time.monotonic() - started < seconds:
+        while np.any(simulator.policy != IDLE):
             for slot, network in networks.items():
                 selected = np.flatnonzero(simulator.policy == slot)
                 if len(selected) == 0:
                     continue
                 with torch.autocast("cpu", dtype=torch.bfloat16):
                     logits = network(features[torch.from_numpy(selected)])
+                if slot == LEARNER and minimum_probability > 0.0:
+                    rare = logits.softmax(dim=-1) < minimum_probability
+                    logits = logits.masked_fill(rare, -math.inf)
                 if not greedy:
                     logits = logits - torch.empty_like(logits).exponential_(generator=noise).log_()
                 actions[selected] = logits.argmax(dim=-1).numpy()
@@ -133,39 +164,37 @@ def report(title: str, results: Mapping[str, Mapping[str, float]]) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("policy", type=Path, help="checkpoint or snapshot")
+    parser.add_argument(
+        "policy", type=Path, help=f"checkpoint or snapshot, or the word {NEVER_BETS}"
+    )
     parser.add_argument("--weights", choices=("average", "policy"), default="average")
-    parser.add_argument("--seconds", type=float, default=30.0, help="per opponent group")
+    parser.add_argument("--tournaments", type=int, default=3000, help="per lineup")
     parser.add_argument("--rival", type=Path, action="append", default=[], help="policy to face")
     parser.add_argument("--groups", choices=("all", "protocol", "styles", "rivals"), default="all")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--greedy", action="store_true")
+    parser.add_argument("--minimum-probability", type=float, default=0.0)
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args()
 
-    checkpoint = torch.load(arguments.policy, map_location="cpu", weights_only=True)
-    run = arguments.policy.parent
-    if "spec" in checkpoint:
-        spec = NetworkSpec(**checkpoint["spec"])
-    else:
-        spec = NetworkSpec(**json.loads((run.parent / "run.json").read_text())["spec"])
-    policy = load_policy(arguments.policy, spec, weights=arguments.weights)
+    policy: Player = never_bets
+    if arguments.policy != Path(NEVER_BETS):
+        policy = load_policy(arguments.policy, weights=arguments.weights)
     output: dict[str, dict[str, dict[str, float]]] = {}
-    options = {"seed": arguments.seed, "greedy": arguments.greedy}
+    options = {
+        "tournaments": arguments.tournaments,
+        "seed": arguments.seed,
+        "greedy": arguments.greedy,
+        "minimum_probability": arguments.minimum_probability,
+    }
     if arguments.groups in ("all", "protocol"):
-        lineups = frozen_protocol_lineups()
-        output["protocolo"] = play(
-            {0: policy}, lineups, seconds=arguments.seconds, **options
-        )
+        output["protocolo"] = play({0: policy}, frozen_protocol_lineups(), **options)
     if arguments.groups in ("all", "styles"):
-        lineups = style_lineups()
-        output["estilos"] = play({0: policy}, lineups, seconds=arguments.seconds, **options)
+        output["estilos"] = play({0: policy}, style_lineups(), **options)
     for index, path in enumerate(arguments.rival):
-        rival = load_policy(path, spec)
+        rival = load_policy(path)
         lineups = {f"rival {path.stem}": Lineup((0, 1, 1, 1, 1, 1))}
-        output[f"rival_{index}"] = play(
-            {0: policy, 1: rival}, lineups, seconds=arguments.seconds, **options
-        )
+        output[f"rival_{index}"] = play({0: policy, 1: rival}, lineups, **options)
     for title, results in output.items():
         print(report(title, results), flush=True)
     if arguments.json:

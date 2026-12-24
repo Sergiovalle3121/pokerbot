@@ -33,6 +33,8 @@ STYLES = {
     "short_stack_specialist": -16,
 }
 RANDOM_STYLE = -20
+IDLE = -128
+"""Shown instead of a seat code by a table that has played its quota."""
 
 TALLY_FIELDS = (
     "tournaments",
@@ -135,6 +137,7 @@ def _load(path: Path) -> ctypes.CDLL:
                 ctypes.c_uint8,
                 ctypes.c_float,
                 ctypes.c_float,
+                ctypes.c_uint32,
             ],
         ),
         "sim_destroy": (None, [pointer]),
@@ -157,6 +160,11 @@ def _load(path: Path) -> ctypes.CDLL:
     return library
 
 
+def layout_sha256(library: str | os.PathLike[str] | None = None) -> str:
+    """Fingerprint of the features the compiled simulator writes."""
+    return _load(find_library(library)).sim_layout().decode().split("\n")[0]
+
+
 def _pointer(array: np.ndarray, kind: type) -> object:
     return array.ctypes.data_as(ctypes.POINTER(kind))
 
@@ -174,6 +182,7 @@ class Simulator:
         collect: bool = True,
         random_start: float = 0.0,
         odd_sizes: float = 0.0,
+        quota: int = 0,
         strength_table: str | os.PathLike[str] | None = None,
         library: str | os.PathLike[str] | None = None,
     ) -> None:
@@ -214,6 +223,7 @@ class Simulator:
             int(collect),
             random_start,
             odd_sizes,
+            quota,
         )
         if not handle:
             raise SimulatorError(self._error())

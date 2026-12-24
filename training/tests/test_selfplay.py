@@ -1,9 +1,18 @@
-"""Self-play pieces that do not need the compiled simulator."""
+"""Self-play training and measuring.
+
+The simulator tests need ``cargo build --release -p poker-sim`` and the strength
+table named by ``POKERLAB_STRENGTH_TABLE``; they are skipped without them.
+"""
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
+import io
+import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 TRAINING_ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +38,19 @@ from pokerlab_training.selfplay.network import (  # noqa: E402
     NetworkSpec,
     Policy,
 )
-from pokerlab_training.selfplay.train import hand_advantages  # noqa: E402
+from pokerlab_training.selfplay.simulator import (  # noqa: E402
+    IDLE,
+    TABLE_ENVIRONMENT_VARIABLE,
+    Lineup,
+    Simulator,
+    SimulatorError,
+    find_library,
+)
+from pokerlab_training.selfplay.train import (  # noqa: E402
+    TrainConfig,
+    Trainer,
+    hand_advantages,
+)
 
 SPEC = NetworkSpec(feature_count=40, privileged_count=6, policy_width=16, critic_width=16)
 
@@ -96,6 +117,92 @@ class NetworkTests(unittest.TestCase):
         self.assertEqual(
             critic.tower[0].in_features, SPEC.feature_count + SPEC.privileged_count
         )
+
+
+def _simulator_is_ready() -> bool:
+    try:
+        find_library()
+    except SimulatorError:
+        return False
+    return Path(os.environ.get(TABLE_ENVIRONMENT_VARIABLE, "")).is_file()
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class SimulatorTests(unittest.TestCase):
+    def test_every_table_plays_its_quota_to_the_end(self) -> None:
+        tables, quota = 60, 3
+        random = np.random.default_rng(4)
+        lineups = [Lineup((0,) * 6), Lineup((0, 1, 1, 1, 1, 1))]
+        with Simulator(
+            lineups, tables=tables, threads=2, seed=9, collect=False, quota=quota
+        ) as simulator:
+            ignored = np.zeros(tables, dtype=np.float32)
+            while np.any(simulator.policy != IDLE):
+                legal = simulator.features[:, -ACTION_COUNT:] != 0
+                actions = (random.random(legal.shape) * legal).argmax(axis=1)
+                simulator.step(actions.astype(np.uint8), ignored)
+            tallies = simulator.tallies()
+            self.assertEqual(simulator.illegal_actions, 0)
+            alone = simulator.tally(tallies, 0, 0)
+            hero, others = (simulator.tally(tallies, 1, code) for code in (0, 1))
+        self.assertEqual(alone["tournaments"] / 6 + hero["tournaments"], tables * quota)
+        self.assertEqual(others["tournaments"], 5 * hero["tournaments"])
+        # Nobody is left out of the prizes: 390 + 210 in every tournament.
+        self.assertEqual(alone["prize"], 600 * alone["tournaments"] / 6)
+        self.assertEqual(hero["prize"] + others["prize"], 600 * hero["tournaments"])
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class TrainerTests(unittest.TestCase):
+    CONFIG = TrainConfig(
+        tables=64,
+        threads=1,
+        rows_per_iteration=2048,
+        minibatch=128,
+        critic_minibatch=256,
+        policy_width=16,
+        policy_depth=1,
+        critic_width=16,
+        critic_depth=1,
+    )
+
+    def train(self, directory: Path, config: TrainConfig, *, resume: bool = False) -> Trainer:
+        trainer = Trainer(config, directory, resume=resume)
+        with contextlib.redirect_stdout(io.StringIO()):
+            trainer.run(0.005)
+        self.assertGreater(trainer.progress.iteration, 0)
+        return trainer
+
+    def test_a_short_run_does_not_publish_its_random_start(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            fresh = Trainer(self.CONFIG, directory / "fresh", resume=False)
+            start = fresh.policy.tower[0].weight.detach().clone()
+            trained = self.train(directory / "run", self.CONFIG)
+        policy, average = (
+            network.tower[0].weight.detach() for network in (trained.policy, trained.average)
+        )
+        self.assertLess(
+            float((average - policy).norm()), 0.5 * float((average - start).norm())
+        )
+
+    def test_a_resumed_run_goes_on_with_new_cards(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            first = Trainer(self.CONFIG, directory, resume=False)
+            cards = first.simulator.features.copy()
+            done = self.train(directory, self.CONFIG).progress.iteration
+            changed = dataclasses.replace(self.CONFIG, critic_learning_rate=1e-5)
+            again = Trainer(changed, directory, resume=True)
+            self.assertEqual(again.progress.iteration, done)
+            self.assertFalse(np.array_equal(again.simulator.features, cards))
+            again = self.train(directory, changed, resume=True)
+        self.assertGreater(again.progress.iteration, done)
+        self.assertEqual(again.critic_optimizer.param_groups[0]["lr"], 1e-5)
+
+    def test_rates_that_cannot_decay_are_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            TrainConfig(final_entropy=0.0)
 
 
 @unittest.skipIf(onnxruntime is None, "the export needs onnx and onnxruntime")

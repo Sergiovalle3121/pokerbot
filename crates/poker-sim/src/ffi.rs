@@ -115,6 +115,7 @@ pub unsafe extern "C" fn sim_create(
     collect: u8,
     random_start: f32,
     odd_sizes: f32,
+    quota: u32,
 ) -> *mut Simulator {
     let Ok(path) = CStr::from_ptr(table_path).to_str() else {
         return fail("the table path is not UTF-8", std::ptr::null_mut());
@@ -123,6 +124,7 @@ pub unsafe extern "C" fn sim_create(
         collect: collect != 0,
         random_start,
         odd_sizes,
+        quota,
     };
     let created = strength_table(path, threads as usize).and_then(|table| {
         Simulator::new(

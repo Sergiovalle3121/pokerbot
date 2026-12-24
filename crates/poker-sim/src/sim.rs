@@ -30,6 +30,8 @@ pub const CODE_COUNT: usize = 64;
 const CODE_OFFSET: i32 = 32;
 /// A fresh random [`Style`] for every tournament.
 pub const RANDOM_STYLE: SeatCode = -20;
+/// Shown instead of a seat code by a table that has played its quota.
+pub const IDLE: SeatCode = SeatCode::MIN;
 
 /// Tally slot of a seat controller.
 pub fn code_index(code: SeatCode) -> usize {
@@ -51,6 +53,12 @@ pub struct Options {
     /// Chance that a raise by anyone but the learner uses an in-between size,
     /// as people do, instead of one of the ten standard ones.
     pub odd_sizes: f32,
+    /// Tournaments each table plays before it goes idle; 0 for no limit.
+    ///
+    /// Results must be read this way. Stopping every table at one moment would
+    /// leave out the tournaments still being played, which are the long ones,
+    /// and those are the ones that went well.
+    pub quota: u32,
 }
 
 impl Default for Options {
@@ -59,6 +67,7 @@ impl Default for Options {
             collect: true,
             random_start: 0.0,
             odd_sizes: 0.0,
+            quota: 0,
         }
     }
 }
@@ -206,6 +215,7 @@ struct Env {
     game: Tournament,
     memory: TableMemory,
     lineup: usize,
+    finished: u32,
     /// Standard starts count towards tournament results; random ones do not.
     standard: bool,
     codes: [SeatCode; MAX_SEATS],
@@ -291,6 +301,7 @@ impl Env {
                 .expect("the default preset is valid"),
             memory: TableMemory::new(),
             lineup: 0,
+            finished: 0,
             standard: true,
             codes: [0; MAX_SEATS],
             players: Default::default(),
@@ -365,6 +376,10 @@ impl Env {
         self.row_bytes.clear();
     }
 
+    fn is_idle(&self, shared: &Shared) -> bool {
+        shared.options.quota != 0 && self.finished >= shared.options.quota
+    }
+
     /// Plays scripted seats until a network has to decide.
     fn advance(&mut self, shared: &Shared, slot: usize, out: &mut Outputs<'_>) {
         loop {
@@ -378,6 +393,11 @@ impl Env {
                         || (watching && !network_alive)
                     {
                         self.finish_tournament(shared, out);
+                        self.finished += 1;
+                        if self.is_idle(shared) {
+                            out.policy[slot] = IDLE;
+                            return;
+                        }
                         self.reset(shared);
                     }
                 }
@@ -959,6 +979,9 @@ impl Simulator {
                             };
                             let mut illegal = 0;
                             for (slot, env) in envs.iter_mut().enumerate() {
+                                if env.is_idle(shared) {
+                                    continue;
+                                }
                                 if let Some((actions, log_probabilities)) = choices {
                                     let index = worker * size + slot;
                                     let code = code_index(env.codes[env.seat]);

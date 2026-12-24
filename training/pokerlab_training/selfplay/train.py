@@ -10,6 +10,10 @@ then improves it with clipped policy gradients:
 * the critic sees all cards, which removes most card luck from the advantages;
 * an entropy bonus that fades keeps the self-play dynamics from cycling.
 
+With ``--against`` the other five seats belong to one finished policy instead.
+What the learner then wins shows how much a rival who studied that policy, and
+nothing else, can take from it.
+
 Run it with ``python -m pokerlab_training.selfplay.train --help``.
 """
 
@@ -21,9 +25,10 @@ import json
 import math
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
@@ -90,31 +95,42 @@ class TrainConfig:
     critic_width: int = 512
     critic_depth: int = 3
     autocast: bool = True
+    against: str = ""
+    """Checkpoint whose averaged policy takes the other five seats."""
+
+    def __post_init__(self) -> None:
+        # They decay by a constant factor, which can approach zero but not hold it.
+        for name in ("learning_rate", "final_learning_rate", "entropy", "final_entropy"):
+            if getattr(self, name) <= 0.0:
+                raise ValueError(f"{name} must be greater than zero")
 
 
-def training_lineups() -> list[Lineup]:
+def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
     """Mostly self-play, plus enough variety to meet unfamiliar opponents."""
     me, style = LEARNER, RANDOM_STYLE
     one, two, three = SNAPSHOT_SLOTS
     named = BASELINES
-    return [
-        Lineup((me,) * 6, 0.56),
-        Lineup((me, one, me, two, me, three), 0.16),
-        Lineup((me, me, me, style, style, style), 0.10),
-        Lineup((me, style, style, me, style, style), 0.08),
-        Lineup(
+    if config.against:
+        return {"target": Lineup((me, one, one, one, one, one))}
+    return {
+        "self": Lineup((me,) * 6, 0.56),
+        "past": Lineup((me, one, me, two, me, three), 0.16),
+        "styles_3": Lineup((me, me, me, style, style, style), 0.10),
+        "styles_4": Lineup((me, style, style, me, style, style), 0.08),
+        "baselines_a": Lineup(
             (me, named["tag"], named["calling_station"], me, named["lag"], named["shove_push_fold"]),
             0.05,
         ),
-        Lineup((me, me, named["nit"], named["random"], me, named["calling_station"]), 0.05),
-    ]
+        "baselines_b": Lineup(
+            (me, me, named["nit"], named["random"], me, named["calling_station"]), 0.05
+        ),
+    }
 
 
 @dataclass
 class Progress:
     iteration: int = 0
     rows: int = 0
-    hands: int = 0
     seconds: float = 0.0
     caution: float = 1.0
     """Multiplier on the learning rate that keeps policy steps near the target."""
@@ -127,15 +143,19 @@ class Trainer:
         self.run_directory = run_directory
         self.snapshots = run_directory / "snapshots"
         self.snapshots.mkdir(parents=True, exist_ok=True)
-        torch.manual_seed(config.seed)
+        state = self._read(self.checkpoint_path) if resume else None
+        # Every part of a resumed run deals cards that no earlier part has seen.
+        seed = config.seed + (state["progress"]["iteration"] if state else 0)
+        torch.manual_seed(seed)
         torch.set_num_threads(config.threads)
         torch.set_flush_denormal(True)
-        self.random = np.random.default_rng(config.seed)
+        self.random = np.random.default_rng(seed)
+        self.lineups = training_lineups(config)
         self.simulator = Simulator(
-            training_lineups(),
+            list(self.lineups.values()),
             tables=config.tables,
             threads=config.threads,
-            seed=config.seed,
+            seed=seed,
             random_start=config.random_start,
             odd_sizes=config.odd_sizes,
         )
@@ -160,8 +180,14 @@ class Trainer:
         )
         self.progress = Progress(group_rms=[0.0] * self.simulator.group_count)
         self.pool: list[Path] = sorted(self.snapshots.glob("*.pt"))
-        if resume:
-            self._load_checkpoint()
+        if config.against:
+            target = self._read(Path(config.against))
+            self._check(target)
+            self.critic.load_state_dict(target["critic"])
+            for network in (self.policy, self.average, *self.rivals.values()):
+                network.load_state_dict(target["average"])
+        if state:
+            self._restore(state)
         self._refresh_rivals()
 
     # -- Persistence -------------------------------------------------------
@@ -170,19 +196,24 @@ class Trainer:
     def checkpoint_path(self) -> Path:
         return self.run_directory / "checkpoint.pt"
 
-    def _load_checkpoint(self) -> None:
-        state = torch.load(self.checkpoint_path, map_location="cpu", weights_only=True)
+    @staticmethod
+    def _read(path: Path) -> dict[str, Any]:
+        return torch.load(path, map_location="cpu", weights_only=True)
+
+    def _check(self, state: Mapping[str, Any]) -> None:
         if state["layout_sha256"] != self.simulator.layout_sha256:
             raise RuntimeError("the checkpoint was trained on a different feature layout")
         if state["spec"] != self.spec.to_json():
             raise RuntimeError("the checkpoint has a different network size")
+
+    def _restore(self, state: Mapping[str, Any]) -> None:
+        self._check(state)
         self.policy.load_state_dict(state["policy"])
         self.critic.load_state_dict(state["critic"])
         self.average.load_state_dict(state["average"])
         self.policy_optimizer.load_state_dict(state["policy_optimizer"])
         self.critic_optimizer.load_state_dict(state["critic_optimizer"])
         self.progress = Progress(**state["progress"])
-        self.random = np.random.default_rng([self.config.seed, self.progress.iteration])
 
     def save_checkpoint(self) -> None:
         state = {
@@ -211,6 +242,8 @@ class Trainer:
 
     def _refresh_rivals(self) -> None:
         """Half recent, half from any point of the run."""
+        if self.config.against:
+            return
         for slot, network in self.rivals.items():
             if not self.pool:
                 network.load_state_dict(self.average.state_dict())
@@ -304,8 +337,8 @@ class Trainer:
 
     def _improve_policy(self, rows: Rows, weights: np.ndarray) -> dict[str, float]:
         config, share = self.config, self._progress_share()
-        decay = (config.final_learning_rate / config.learning_rate) ** share
-        learning_rate = config.learning_rate * decay * self.progress.caution
+        learning_rate = config.learning_rate * self.progress.caution
+        learning_rate *= (config.final_learning_rate / config.learning_rate) ** share
         entropy_weight = config.entropy * (config.final_entropy / config.entropy) ** share
         for group in self.policy_optimizer.param_groups:
             group["lr"] = learning_rate
@@ -315,6 +348,7 @@ class Trainer:
         weight_of = torch.from_numpy(weights)
 
         planned = config.epochs * round(len(rows) / config.minibatch)
+        earlier = self.progress.iteration * planned
         totals = np.zeros(4)
         updates, kl = 0, 0.0
         for index in itertools.chain.from_iterable(
@@ -339,9 +373,13 @@ class Trainer:
             nn.utils.clip_grad_norm_(self.policy.parameters(), config.max_gradient_norm)
             self.policy_optimizer.step()
             updates += 1
+            # A young average forgets faster, so that the random weights every
+            # run starts from do not linger in it.
+            count = earlier + updates
+            decay = min(config.average_decay, count / (count + 9.0))
             with torch.inference_mode():
                 for mean, current in zip(self.average.parameters(), self.policy.parameters()):
-                    mean.lerp_(current, 1.0 - config.average_decay)
+                    mean.lerp_(current, 1.0 - decay)
                 kl = float(((ratio - 1.0) - log_ratio).mean())
                 clipped = float(((ratio - 1.0).abs() > config.clip).float().mean())
                 totals += (float(surrogate), float(entropy), kl, clipped)
@@ -362,6 +400,8 @@ class Trainer:
 
     def _improve_critic(self, rows: Rows, targets: np.ndarray) -> dict[str, float]:
         config = self.config
+        for group in self.critic_optimizer.param_groups:
+            group["lr"] = config.critic_learning_rate
         features, privileged = torch.from_numpy(rows.features), torch.from_numpy(rows.privileged)
         target_of = torch.from_numpy(targets)
         total, updates = 0.0, 0
@@ -383,18 +423,16 @@ class Trainer:
         """Learner results per training lineup, all-in luck averaged out."""
         tallies = self.simulator.tallies(reset=True)
         output: dict[str, float] = {}
-        names = ("self", "past", "styles_3", "styles_4", "baselines_a", "baselines_b")
-        for index, name in enumerate(names):
+        for index, name in enumerate(self.lineups):
             tally = self.simulator.tally(tallies, index, LEARNER)
             hands = max(tally["hands"], 1.0)
             if index == 0:
-                self.progress.hands += int(hands / 6)
                 output["entered"] = tally["entered"] / hands
                 output["raised"] = tally["raised"] / hands
                 output["jammed"] = tally["jammed"] / hands
                 output["bet_share"] = tally["later_bets"] / max(tally["later_actions"], 1.0)
                 output["fold_to_bet"] = tally["folded_to_bet"] / max(tally["faced_bet"], 1.0)
-            else:
+            if name != "self":
                 output[f"gain_{name}"] = tally["gain"] / hands
         return output
 
@@ -435,7 +473,6 @@ class Trainer:
             }
             if progress.iteration % 5 == 0:
                 entry |= {name: round(value, 4) for name, value in self._results().items()}
-                entry["hands"] = progress.hands
             log.write(json.dumps(entry) + "\n")
             print(json.dumps(entry), flush=True)
             if progress.iteration % self.config.snapshot_every == 0:
@@ -446,6 +483,13 @@ class Trainer:
                 self.save_checkpoint()
         self.save_checkpoint()
         log.close()
+        share = self._progress_share()
+        if share < 1.0:
+            print(
+                f"{share:.0%} of the schedule is done, so the policy still explores more than it "
+                "should when it is published; continue with --resume",
+                flush=True,
+            )
 
 
 def _parser() -> argparse.ArgumentParser:

@@ -159,6 +159,8 @@ export default function PokerLab() {
 
   const frame = table ? currentFrame(table) : null;
   const people = game?.seats.filter((seat) => seat.isHuman) ?? [];
+  // With six people there is no bot to describe.
+  const rivals = game && people.length < game.seats.length ? game.agentSelection : undefined;
   const wait = frame ? frameDelay(frame, pace, people.length) : null;
   const paused = dialog !== null || tab !== "table";
   useEffect(() => {
@@ -272,9 +274,9 @@ export default function PokerLab() {
                 <button type="button" className="secondary-button" onClick={() => setDialog("abandon")}>Abandonar partida</button>
               </>
             )}
-            {game?.agentSelection === "trained" && <p className="hint">Rivales: bot entrenado ({modelLabel(model).toLowerCase()}).</p>}
-            {game?.agentSelection === "baseline" && <p className="hint">Rivales: reglas fijas.</p>}
-            {game?.agentSelection === "onnx_smoke" && <p className="hint">Rivales: modelo de prueba sin entrenar.</p>}
+            {rivals === "trained" && <p className="hint">Rivales: bot entrenado ({modelLabel(model).toLowerCase()}).</p>}
+            {rivals === "baseline" && <p className="hint">Rivales: reglas fijas.</p>}
+            {rivals === "onnx_smoke" && <p className="hint">Rivales: modelo de prueba sin entrenar.</p>}
             {Boolean(game?.fallbackDecisions) && (
               <p className="warning-note">El modelo falló en {game!.fallbackDecisions} decisiones y jugó por él un bot de reglas fijas.</p>
             )}

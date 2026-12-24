@@ -547,7 +547,7 @@ mod tests {
         assert!(unmeasured.view().evaluation.is_none());
 
         let result = json!({
-            "name": "Todos", "tournaments": 700_014, "roi": 1.2, "roi_low": 1.1,
+            "name": "Todos", "tournaments": 100_002, "roi": 1.2, "roi_low": 1.1,
             "roi_high": 1.3, "first_rate": 0.4, "cash_rate": 0.6,
         });
         let mut evaluation = json!({
@@ -557,7 +557,7 @@ mod tests {
             "strength_label": "strong",
             "groups": [{
                 "id": "frozen_protocol", "title": "Protocolo", "description": "Siete rivales",
-                "total": result, "opponents": [result], "references": [],
+                "total": result, "opponents": vec![&result; 7], "references": [],
             }],
         });
         let publish = |evaluation: &Value| {
@@ -572,9 +572,16 @@ mod tests {
         // Publishing results must not change the identity kept in the database.
         assert_eq!(measured.storage_manifest(), unmeasured.storage_manifest());
 
+        // The label is worth nothing without the results it stands for.
+        let mut short = evaluation.clone();
+        short["groups"][0]["opponents"][6]["tournaments"] = json!(99_999);
+        publish(&short);
+        assert_eq!(load().status().strength_label, "experimental");
+        assert!(load().view().evaluation.is_some());
+
         evaluation["model_sha256"] = json!("0".repeat(64));
         publish(&evaluation);
-        assert_eq!(load().status().strength_label, "experimental");
+        assert!(load().view().evaluation.is_none());
         std::fs::write(name("evaluation.json"), "{}").unwrap();
         assert!(load().view().evaluation.is_none());
     }

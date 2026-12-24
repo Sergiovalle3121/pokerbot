@@ -40,12 +40,12 @@ function MeasuredGroup({ group }: { group: EvaluationGroup }) {
             <tr><th scope="col">Rivales</th><th scope="col">ROI</th><th scope="col">Margen 95 %</th><th scope="col">Gana</th><th scope="col">Cobra</th><th scope="col">Torneos</th></tr>
           </thead>
           <tbody>
-            <MeasuredRow result={group.total} kind="total" />
+            {group.total && <MeasuredRow result={group.total} kind="total" />}
             {group.opponents.map((result) => <MeasuredRow key={result.name} result={result} kind="opponent" />)}
           </tbody>
           {group.references.length > 0 && (
             <tbody>
-              <tr className="is-divider"><th scope="colgroup" colSpan={6}>Otros jugadores en los mismos torneos</th></tr>
+              <tr className="is-divider"><th scope="colgroup" colSpan={6}>Otros jugadores contra los mismos rivales</th></tr>
               {group.references.map((result) => <MeasuredRow key={result.name} result={result} kind="reference" />)}
             </tbody>
           )}
@@ -121,9 +121,8 @@ export function EvaluationReport({ model, onEvaluate }: {
 
 function trainingFacts(model: ModelStatus): [string, string][] {
   const facts: [string, string][] = [["Evidencia", modelLabel(model)]];
-  const { decisions, hands, seconds } = model.training ?? {};
+  const { decisions, seconds } = model.training ?? {};
   if (decisions) facts.push(["Decisiones", formatNumber(decisions)]);
-  if (hands) facts.push(["Manos", formatNumber(hands)]);
   if (seconds) facts.push(["Tiempo", `${(seconds / 3600).toFixed(1)} h en CPU`]);
   if (model.modelSha256) facts.push(["SHA-256", `${model.modelSha256.slice(0, 16)}…`]);
   return facts;

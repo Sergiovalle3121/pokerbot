@@ -1,0 +1,231 @@
+"""Writes ``<model>.evaluation.json``, the results the app shows for a model.
+
+    python -m pokerlab_training.selfplay.publish models/sng6_selfplay_v1 \\
+        --protocol <output directory of poker-batch-eval> \\
+        --reference "Muy cauto (nit)=<another output directory>" \\
+        --styles styles.json --never-bets never.json --earlier rivals.json
+
+The ``.json`` files come from ``evaluate --json``; ``never.json`` measures the
+player ``never-bets``, the scale for all other results. Intervals of the frozen
+protocol are computed over seed blocks: the tournaments of a block share their
+decks, so they are not independent of each other.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+EVALUATION_VERSION = "model_evaluation.v1"
+Z95 = 1.96
+FIRST_PRIZE = 3.9
+"""In entry fees; the preset pays 390 and 210 for an entry of 100."""
+
+PROTOCOL_LINEUPS = {
+    "random": "Azar",
+    "nit": "Muy cautos (nit)",
+    "tag": "Cautos (TAG)",
+    "lag": "Agresivos (LAG)",
+    "calling_station": "Pagadores",
+    "shove_push_fold": "Todo o nada",
+    "mixed": "Uno de cada, sin azar",
+}
+STYLE_LINEUPS = {
+    "solid": "Sólidos",
+    "loose_aggressive": "Sueltos y agresivos",
+    "rock": "Rocas",
+    "sticky_caller": "Pagadores tercos",
+    "maniac": "Maníacos",
+    "short_stack_specialist": "Expertos en pila corta",
+    "mixed_styles": "Uno de cada, sin expertos",
+}
+
+
+class Protocol:
+    """Samples of one complete run, as arrays indexed by lineup, block and seat."""
+
+    def __init__(self, directory: Path) -> None:
+        self.report = json.loads((directory / "evaluation-report.json").read_text())["report"]
+        self.plan = json.loads((directory / "plan.lock.json").read_text())["plan"]
+        payouts: dict[str, list[float]] = {name: [] for name in PROTOCOL_LINEUPS}
+        paired: dict[str, list[float]] = {name: [] for name in PROTOCOL_LINEUPS}
+        with (directory / "samples.jsonl").open(encoding="utf-8") as lines:
+            for line in lines:
+                sample = json.loads(line)
+                scale = 1.0 / sample["entry_fee"]
+                payouts[sample["lineup_id"]].append(sample["payout"] * scale)
+                (pair,) = sample["paired_baselines"]
+                paired[sample["lineup_id"]].append(pair["payout"] * scale)
+        self.payouts = np.array(list(payouts.values())).reshape(len(payouts), -1, 6)
+        self.paired = np.array(list(paired.values())).reshape(self.payouts.shape)
+
+    def seeds(self) -> tuple[int, int]:
+        return self.plan["master_seed"], self.plan["seed_blocks_per_lineup"]
+
+
+def measured(name: str, payouts: np.ndarray) -> dict[str, Any]:
+    """``payouts`` has seed blocks on its second-to-last axis and, before it,
+    lineups that share those blocks."""
+    axes = tuple(axis for axis in range(payouts.ndim) if axis != payouts.ndim - 2)
+    blocks = payouts.mean(axis=axes) - 1.0
+    margin = Z95 * blocks.std(ddof=1) / math.sqrt(len(blocks))
+    roi = float(blocks.mean())
+    return {
+        "name": name,
+        "tournaments": int(payouts.size),
+        "roi": roi,
+        "roi_low": roi - float(margin),
+        "roi_high": roi + float(margin),
+        "first_rate": float(np.isclose(payouts, FIRST_PRIZE).mean()),
+        "cash_rate": float((payouts > 0.0).mean()),
+    }
+
+
+Rows = Mapping[str, Mapping[str, float]]
+
+
+def never_bets(results: Rows, lineups: Mapping[str, str]) -> dict[str, Any]:
+    return pooled("Nunca apuesta", [quick_result(name, results[key]) for key, name in lineups.items()])
+
+
+def protocol_group(
+    protocol: Protocol, references: Mapping[str, Protocol], waiting: Rows
+) -> dict[str, Any]:
+    names = list(PROTOCOL_LINEUPS.values())
+    return {
+        "id": "frozen_protocol",
+        "title": "Protocolo congelado",
+        "description": (
+            "Torneos completos decididos de antemano. El bot ocupa por turnos cada asiento "
+            "contra cinco jugadores de reglas fijas."
+        ),
+        "total": measured("Todos", protocol.payouts),
+        "opponents": [
+            measured(name, payouts) for name, payouts in zip(names, protocol.payouts)
+        ],
+        "references": [
+            measured("Cauto (TAG)", protocol.paired),
+            *(measured(name, other.payouts) for name, other in references.items()),
+            never_bets(waiting, PROTOCOL_LINEUPS),
+        ],
+    }
+
+
+def quick_result(name: str, row: Mapping[str, float]) -> dict[str, Any]:
+    return {
+        "name": name,
+        "tournaments": int(row["tournaments"]),
+        "roi": row["roi"],
+        "roi_low": row["roi"] - row["roi_ci95"],
+        "roi_high": row["roi"] + row["roi_ci95"],
+        "first_rate": row["wins"],
+        "cash_rate": row["cashes"],
+    }
+
+
+def pooled(name: str, rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Average over lineups of similar size, each with the same weight."""
+    mean = {key: float(np.mean([row[key] for row in rows])) for key in rows[0] if key != "name"}
+    margins = [(row["roi_high"] - row["roi_low"]) / 2.0 for row in rows]
+    margin = math.sqrt(sum(value**2 for value in margins)) / len(rows)
+    return mean | {
+        "name": name,
+        "tournaments": sum(row["tournaments"] for row in rows),
+        "roi_low": mean["roi"] - margin,
+        "roi_high": mean["roi"] + margin,
+    }
+
+
+def styles_group(results: Rows, waiting: Rows) -> dict[str, Any]:
+    rows = [quick_result(name, results[key]) for key, name in STYLE_LINEUPS.items()]
+    return {
+        "id": "unseen_styles",
+        "title": "Estilos que no vio al entrenar",
+        "description": "Cinco rivales con otra forma de jugar, reservados para esta prueba.",
+        "total": pooled("Todos", rows),
+        "opponents": rows,
+        "references": [never_bets(waiting, STYLE_LINEUPS)],
+    }
+
+
+def earlier_group(results: Rows, note: str) -> dict[str, Any]:
+    return {
+        "id": "earlier_versions",
+        "title": "Contra versiones anteriores",
+        "description": " ".join(
+            part for part in ("Cinco copias de una versión menos entrenada.", note) if part
+        ),
+        "total": None,
+        "opponents": [quick_result(name, row) for name, row in results.items()],
+        "references": [],
+    }
+
+
+def paired_difference(first: Protocol, second: np.ndarray) -> str:
+    blocks = (first.payouts - second).mean(axis=(0, 2))
+    margin = Z95 * blocks.std(ddof=1) / math.sqrt(len(blocks))
+    return f"{100 * blocks.mean():+.2f} % ± {100 * margin:.2f}"
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("model", type=Path, help="path of the model without its extension")
+    parser.add_argument("--protocol", type=Path, required=True)
+    parser.add_argument("--reference", action="append", default=[], metavar="NAME=DIRECTORY")
+    parser.add_argument("--styles", type=Path, required=True)
+    parser.add_argument("--never-bets", type=Path, required=True)
+    parser.add_argument("--earlier", type=Path)
+    parser.add_argument("--note", default="", help="added to the description of --earlier")
+    arguments = parser.parse_args()
+
+    model = arguments.model.with_name(arguments.model.name + ".onnx")
+    manifest = arguments.model.with_name(arguments.model.name + ".manifest.json")
+    protocol = Protocol(arguments.protocol)
+    frozen = json.dumps(protocol.plan["candidate"])
+    for path in (model, manifest):
+        if _digest(path) not in frozen:
+            raise SystemExit(f"the protocol did not play with this {path.name}")
+    references = {
+        name: Protocol(Path(directory))
+        for name, directory in (item.split("=", 1) for item in arguments.reference)
+    }
+    waiting = json.loads(arguments.never_bets.read_text())
+    groups = [
+        protocol_group(protocol, references, waiting["protocolo"]),
+        styles_group(json.loads(arguments.styles.read_text())["estilos"], waiting["estilos"]),
+    ]
+    if arguments.earlier:
+        parts = json.loads(arguments.earlier.read_text()).values()
+        rows = {name: row for part in parts for name, row in part.items()}
+        groups.append(earlier_group(rows, arguments.note))
+    evaluation = {
+        "schema_version": EVALUATION_VERSION,
+        "model_sha256": _digest(model),
+        "manifest_sha256": _digest(manifest),
+        "strength_label": protocol.report["promotion"]["label"],
+        "groups": groups,
+    }
+    output = arguments.model.with_name(arguments.model.name + ".evaluation.json")
+    output.write_text(json.dumps(evaluation, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"{output}: {evaluation['strength_label']}")
+    print(f"diferencia pareada contra Cauto (TAG): {paired_difference(protocol, protocol.paired)}")
+    for name, other in references.items():
+        if other.seeds() != protocol.seeds():
+            print(f"{name}: jugó con otras semillas; sin diferencia pareada")
+            continue
+        print(f"diferencia pareada contra {name}: {paired_difference(protocol, other.payouts)}")
+
+
+if __name__ == "__main__":
+    main()

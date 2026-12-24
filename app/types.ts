@@ -170,7 +170,7 @@ export interface EvaluationGroup {
   id: string;
   title: string;
   description: string;
-  total: MeasuredResult;
+  total: MeasuredResult | null;
   opponents: MeasuredResult[];
   /** Other players in the same tournaments, to compare against. */
   references: MeasuredResult[];

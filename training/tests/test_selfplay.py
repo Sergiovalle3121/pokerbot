@@ -38,6 +38,7 @@ from pokerlab_training.selfplay.network import (  # noqa: E402
     NetworkSpec,
     Policy,
 )
+from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E402
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
     IDLE,
     TABLE_ENVIRONMENT_VARIABLE,
@@ -117,6 +118,21 @@ class NetworkTests(unittest.TestCase):
         self.assertEqual(
             critic.tower[0].in_features, SPEC.feature_count + SPEC.privileged_count
         )
+
+
+class PublishTests(unittest.TestCase):
+    def test_tournaments_with_the_same_cards_count_as_one_observation(self) -> None:
+        random = np.random.default_rng(6)
+        luck = random.choice([0.0, 2.1, FIRST_PRIZE], size=(2, 400, 1))
+        payouts = np.repeat(luck, 6, axis=2)
+        blocks = luck.mean(axis=(0, 2))
+        result = measured("Todos", payouts)
+        self.assertEqual(result["tournaments"], 2 * 400 * 6)
+        self.assertAlmostEqual(result["roi"], blocks.mean() - 1.0)
+        self.assertAlmostEqual(
+            result["roi_high"] - result["roi"], 1.96 * blocks.std(ddof=1) / 400**0.5
+        )
+        self.assertAlmostEqual(result["first_rate"], (luck == FIRST_PRIZE).mean())
 
 
 def _simulator_is_ready() -> bool:

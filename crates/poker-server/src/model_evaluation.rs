@@ -2,9 +2,12 @@
 
 use std::path::Path;
 
+use poker_eval::{REQUIRED_BATCH_LINEUPS, REQUIRED_TOURNAMENTS_PER_LINEUP};
 use serde::{Deserialize, Serialize};
 
 const EVALUATION_VERSION: &str = "model_evaluation.v1";
+/// Group that holds the results of the frozen protocol.
+const PROTOCOL_GROUP: &str = "frozen_protocol";
 
 /// Results of the offline runs that measured one exact model. They live in
 /// `<model>.evaluation.json`, apart from the manifest, because the runs come
@@ -34,7 +37,8 @@ pub struct EvaluationGroup {
     pub id: String,
     pub title: String,
     pub description: String,
-    pub total: MeasuredResult,
+    /// Left out when an average over these opponents would mean nothing.
+    pub total: Option<MeasuredResult>,
     pub opponents: Vec<MeasuredResult>,
     /// Other players in the same tournaments, to compare against.
     pub references: Vec<MeasuredResult>,
@@ -64,11 +68,14 @@ impl ModelEvaluation {
         let path = model_path.with_extension("evaluation.json");
         let bytes = std::fs::read(&path).ok()?;
         match serde_json::from_slice::<Self>(&bytes) {
-            Ok(evaluation)
+            Ok(mut evaluation)
                 if evaluation.schema_version == EVALUATION_VERSION
                     && evaluation.model_sha256 == model_sha256
                     && evaluation.manifest_sha256 == manifest_sha256 =>
             {
+                if !evaluation.has_complete_protocol() {
+                    evaluation.strength_label = StrengthLabel::Experimental;
+                }
                 Some(evaluation)
             }
             Ok(_) => {
@@ -80,5 +87,17 @@ impl ModelEvaluation {
                 None
             }
         }
+    }
+
+    /// Whether the file shows the results that a `strong` label stands for.
+    fn has_complete_protocol(&self) -> bool {
+        self.groups.iter().any(|group| {
+            group.id == PROTOCOL_GROUP
+                && group.opponents.len() == REQUIRED_BATCH_LINEUPS.len()
+                && group
+                    .opponents
+                    .iter()
+                    .all(|result| result.tournaments >= REQUIRED_TOURNAMENTS_PER_LINEUP)
+        })
     }
 }

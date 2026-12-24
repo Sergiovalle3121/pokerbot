@@ -274,7 +274,13 @@ pub(crate) fn player_names(requested: &[String]) -> Result<Vec<String>, String> 
     if requested.len() > SEATS {
         return Err(format!("La mesa tiene {SEATS} asientos."));
     }
-    let mut taken: Vec<String> = BOT_NAMES.iter().map(|name| name.to_lowercase()).collect();
+    let seats = human_seats(requested.len());
+    let mut taken: Vec<String> = BOT_NAMES
+        .iter()
+        .enumerate()
+        .filter(|(seat, _)| !seats.contains(seat))
+        .map(|(_, bot)| bot.to_lowercase())
+        .collect();
     let mut names = Vec::with_capacity(requested.len());
     for name in requested {
         let name = name.trim();

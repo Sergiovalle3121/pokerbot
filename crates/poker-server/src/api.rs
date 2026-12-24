@@ -1965,7 +1965,7 @@ mod tests {
         for players in [
             json!(["Ana", "ana"]),
             json!(["Ana", " "]),
-            json!(["Atlas"]),
+            json!(["Vega"]),
             json!([long]),
             json!(["a", "b", "c", "d", "e", "f", "g"]),
         ] {
@@ -1979,7 +1979,10 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["code"], "players_in_auto_mode");
 
-        let six = json!({"mode": "human", "players": ["a", "b", "c", "d", "e", "f"]});
+        // A bot's name is free while that bot is not at the table.
+        let one = json!({"mode": "human", "players": ["Atlas"]});
+        assert_eq!(post(&app, "/api/tournaments", one).await.0, StatusCode::OK);
+        let six = json!({"mode": "human", "players": ["Sol", "Vega", "c", "d", "e", "f"]});
         let (status, view) = post(&app, "/api/tournaments", six).await;
         assert_eq!(status, StatusCode::OK);
         assert!(view["seats"]

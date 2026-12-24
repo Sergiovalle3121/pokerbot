@@ -1,471 +1,422 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SNG6_CONFIG } from "./config";
-import { applyDemoAction, createDemoTournament, runDemoEvaluation } from "./demo-game";
-import type { ActionKind, AgentSelection, Card, CompletedTournamentView, EvaluationSummary, TournamentView } from "./types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { blindLevelAt, SNG6_CONFIG } from "./config";
+import { Decision, Narration, OwnCards, Reveal } from "./Controls";
+import { applyDemoAction, createDemoHand } from "./demo-game";
+import { EngineClient, EngineError, type NewGame } from "./engine";
+import { formatNumber } from "./format";
+import { EvaluationReport, modelLabel, ModelsReport, Stat } from "./Reports";
+import { Setup } from "./Setup";
+import { Standings } from "./Standings";
+import { STREET_NAMES, TableView } from "./Table";
+import {
+  advance,
+  currentFrame,
+  frameDelay,
+  type Pace,
+  receive,
+  receiveSnapshot,
+  skip,
+  type TableState,
+  visibleLogs,
+} from "./table-state";
+import type {
+  ActionKind,
+  AgentSelection,
+  CompletedTournamentView,
+  ModelStatus,
+  TournamentView,
+} from "./types";
 
 type Tab = "table" | "evaluation" | "models";
-type EngineState = "checking" | "connected" | "demo";
-type LocalSession = {
-  accessToken: string;
-  tokenType: "Bearer";
-  websocketProtocol: string;
-  allowedOrigin: string;
+type Connection =
+  | { state: "checking" }
+  | { state: "connected"; engine: EngineClient; model: ModelStatus }
+  | { state: "unavailable"; reason: string }
+  | { state: "demo" };
+
+const TABS: [Tab, string][] = [["table", "Mesa"], ["evaluation", "Evaluación"], ["models", "Modelos"]];
+const CONNECTION_NAMES: Record<Connection["state"], string> = {
+  checking: "Buscando motor",
+  connected: "Motor conectado",
+  unavailable: "Sin motor",
+  demo: "Demostración",
 };
-type OnnxModelStatus = {
-  available: boolean;
-  backend: string;
-  agentId: string | null;
-  modelSha256: string | null;
-  artifactStatus: string | null;
-  trained: boolean;
-  strengthLabel: "experimental" | "strong";
-  error: string | null;
-};
-type ServerEvent =
-  | { type: "snapshot"; tournament: TournamentView }
-  | { type: "connected"; schemaVersion: number }
-  | { type: "resync_required" };
+/** Tournament to go back to when the page is reloaded. */
+const SAVED_GAME = "pokerlab.tournament";
 
-const seatPositions = ["seat-0", "seat-1", "seat-2", "seat-3", "seat-4", "seat-5"];
-const API_ROOT = "http://127.0.0.1:3030";
-
-function requestHeaders(authToken: string, json = false): HeadersInit {
-  const headers: Record<string, string> = { authorization: `Bearer ${authToken}` };
-  if (json) headers["content-type"] = "application/json";
-  return headers;
+function messageOf(reason: unknown): string {
+  return reason instanceof Error ? reason.message : "Algo salió mal.";
 }
 
-function formatNumber(value: number) {
-  return new Intl.NumberFormat("es-MX").format(value);
+interface Arrival {
+  connection: Connection;
+  replays: CompletedTournamentView[];
+  /** Game that was being played before the page was reloaded. */
+  game: TournamentView | null;
+  notice: string | null;
 }
 
-function formatPercent(value: number) {
-  return new Intl.NumberFormat("es-MX", {
-    style: "percent",
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(value);
-}
-
-function blindLevelAt(index: number) {
-  const fixed = SNG6_CONFIG.blindLevels[index];
-  if (fixed) return fixed;
-  const last = SNG6_CONFIG.blindLevels.at(-1)!;
-  const multiplier = 2 ** (index - SNG6_CONFIG.blindLevels.length + 1);
-  return {
-    ...last,
-    smallBlind: last.smallBlind * multiplier,
-    bigBlind: last.bigBlind * multiplier,
-  };
-}
-
-async function apiError(response: Response) {
+async function findEngine(): Promise<Arrival> {
   try {
-    const body = await response.json() as { error?: string };
-    return body.error ?? `Error HTTP ${response.status}`;
-  } catch {
-    return `Error HTTP ${response.status}`;
+    const engine = await EngineClient.connect();
+    const [model, replays] = await Promise.all([engine.model(), engine.replays()]);
+    const arrival: Arrival = { connection: { state: "connected", engine, model }, replays, game: null, notice: null };
+    const saved = sessionStorage.getItem(SAVED_GAME);
+    if (!saved) return arrival;
+    try {
+      const game = await engine.tournament(saved);
+      return game.completed ? arrival : { ...arrival, game };
+    } catch (reason) {
+      if (!(reason instanceof EngineError) || reason.code === null) throw reason;
+      sessionStorage.removeItem(SAVED_GAME);
+      return { ...arrival, notice: "La partida anterior ya no está en el motor. Puedes empezar otra." };
+    }
+  } catch (reason) {
+    return { connection: { state: "unavailable", reason: messageOf(reason) }, replays: [], game: null, notice: null };
   }
 }
 
-function CardFace({ card, hidden = false }: { card?: Card; hidden?: boolean }) {
-  if (hidden || !card) return <span className="playing-card card-back" aria-label="Carta oculta">PL</span>;
-  const red = card.suit === "♥" || card.suit === "♦";
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
   return (
-    <span className={"playing-card " + (red ? "red-card" : "")} aria-label={card.rank + card.suit}>
-      <b>{card.rank}</b><small>{card.suit}</small>
-    </span>
+    <dialog ref={dialog} aria-labelledby="dialog-title" onClose={onClose}>
+      <h2 id="dialog-title">{title}</h2>
+      {children}
+    </dialog>
   );
-}
-
-function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
-  return <div className={"stat " + (accent ? "stat-accent" : "")}><span>{label}</span><strong>{value}</strong></div>;
 }
 
 export default function PokerLab() {
   const [tab, setTab] = useState<Tab>("table");
-  const [mode, setMode] = useState<TournamentView["mode"]>("human");
-  const [agent, setAgent] = useState<AgentSelection>("baseline");
-  const [game, setGame] = useState<TournamentView>(() => createDemoTournament("human", "pokerlab-demo-001"));
-  const [raiseTo, setRaiseTo] = useState(60);
-  const [engine, setEngine] = useState<EngineState>("checking");
-  const [showStructure, setShowStructure] = useState(false);
-  const [evaluation, setEvaluation] = useState<EvaluationSummary | null>(null);
+  const [connection, setConnection] = useState<Connection>({ state: "checking" });
+  const [table, setTable] = useState<TableState | null>(null);
+  const [lastSetup, setLastSetup] = useState<NewGame | null>(null);
+  const [pace, setPace] = useState<Pace>("normal");
+  /** Decision whose cards the person at the screen asked to see. */
+  const [revealed, setRevealed] = useState<string | null>(null);
   const [replays, setReplays] = useState<CompletedTournamentView[]>([]);
-  const [uiError, setUiError] = useState<string | null>(null);
-  const [session, setSession] = useState<LocalSession | null>(null);
-  const [onnxStatus, setOnnxStatus] = useState<OnnxModelStatus | null>(null);
-  const [actionPending, setActionPending] = useState(false);
-  const actionLock = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"structure" | "abandon" | null>(null);
+  const [pending, setPending] = useState(false);
+  const busy = useRef(false);
 
-  const level = blindLevelAt(game.levelIndex);
-  const hero = game.heroSeat === null ? null : game.seats[game.heroSeat];
-  const legal = game.legalActions;
-  const effectiveRaiseTo = legal?.canRaise
-    ? Math.min(legal.maxRaiseTo, Math.max(legal.minRaiseTo, raiseTo))
-    : raiseTo;
-  const interactionPending = actionPending || engine === "checking";
+  const engine = connection.state === "connected" ? connection.engine : null;
+  const model = connection.state === "connected" ? connection.model : null;
+  const demo = connection.state === "demo";
+  const game = table?.game ?? null;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 1500);
-    fetch(API_ROOT + "/api/health", { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("engine unavailable");
-        const sessionResponse = await fetch(API_ROOT + "/api/session", { signal: controller.signal });
-        if (!sessionResponse.ok) throw new Error("local session unavailable");
-        const localSession = await sessionResponse.json() as LocalSession;
-        const modelResponse = await fetch(API_ROOT + "/api/models/onnx", {
-          headers: requestHeaders(localSession.accessToken),
-          signal: controller.signal,
-        });
-        if (modelResponse.ok) setOnnxStatus(await modelResponse.json() as OnnxModelStatus);
-        const replayResponse = await fetch(API_ROOT + "/api/tournaments", {
-          headers: requestHeaders(localSession.accessToken),
-          signal: controller.signal,
-        });
-        if (replayResponse.ok) setReplays(await replayResponse.json() as CompletedTournamentView[]);
-        const created = await fetch(API_ROOT + "/api/tournaments", {
-          method: "POST",
-          headers: requestHeaders(localSession.accessToken, true),
-          body: JSON.stringify({ mode: "human", agent: "baseline" }),
-        });
-        if (!created.ok) throw new Error(await apiError(created));
-        setSession(localSession);
-        setGame(await created.json() as TournamentView);
-        setEngine("connected");
-      })
-      .catch(() => setEngine("demo"))
-      .finally(() => window.clearTimeout(timer));
-    return () => { controller.abort(); window.clearTimeout(timer); };
+  /** One request at a time; whatever goes wrong is shown to the person. */
+  const run = useCallback(async (work: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      await work();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }, []);
+
+  const arrive = useCallback((arrival: Arrival) => {
+    setConnection(arrival.connection);
+    setReplays(arrival.replays);
+    setTable(arrival.game && { game: arrival.game, playback: null });
+    setError(arrival.notice);
   }, []);
 
   useEffect(() => {
-    if (engine !== "connected" || !session || game.tournamentId.startsWith("demo-")) return;
-    const socket = new WebSocket(
-      "ws://127.0.0.1:3030/ws?tournamentId=" + encodeURIComponent(game.tournamentId),
-      ["pokerlab.v1", session.websocketProtocol],
-    );
-    socket.onmessage = (message) => {
-      try {
-        const event = JSON.parse(String(message.data)) as ServerEvent;
-        if (event.type === "snapshot" && event.tournament.tournamentId === game.tournamentId) {
-          setGame(event.tournament);
-        }
-      } catch {
-        // A malformed optional event never changes the authoritative HTTP state.
-      }
-    };
-    return () => socket.close();
-  }, [engine, game.tournamentId, session]);
+    void findEngine().then(arrive);
+  }, [arrive]);
 
-  const newTournament = useCallback(async (nextMode = mode, nextAgent = agent) => {
-    if (actionLock.current || engine === "checking") return;
-    actionLock.current = true;
-    setActionPending(true);
-    try {
-      setUiError(null);
-      let next: TournamentView;
-      if (engine === "connected") {
-        if (!session) {
-          setUiError("La sesión local expiró; reinicia PokerLab.");
-          return;
-        }
-        const response = await fetch(API_ROOT + "/api/tournaments", {
-          method: "POST",
-          headers: requestHeaders(session.accessToken, true),
-          body: JSON.stringify({ mode: nextMode, agent: nextAgent }),
-        });
-        if (!response.ok) throw new Error(await apiError(response));
-        next = await response.json() as TournamentView;
-      } else {
-        next = createDemoTournament(nextMode, "local-" + Date.now().toString(36));
-      }
-      setGame(next);
-      setMode(nextMode);
-      setAgent(nextAgent);
-      setRaiseTo(next.legalActions?.minRaiseTo ?? 60);
-      setTab("table");
-    } catch (error) {
-      setUiError(error instanceof Error ? error.message : "No se pudo crear el torneo.");
-    } finally {
-      actionLock.current = false;
-      setActionPending(false);
-    }
-  }, [agent, engine, mode, session]);
+  function reconnect() {
+    setConnection({ state: "checking" });
+    setTable(null);
+    void findEngine().then(arrive);
+  }
 
+  // Follow the same game if it is being played in another tab.
+  const liveId = game && !game.completed ? game.tournamentId : null;
   useEffect(() => {
-    if (engine !== "connected" || !session || !game.completed) return;
-    const controller = new AbortController();
-    fetch(API_ROOT + "/api/tournaments", {
-      headers: requestHeaders(session.accessToken),
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (response.ok) setReplays(await response.json() as CompletedTournamentView[]);
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [engine, game.completed, game.tournamentId, session]);
-
-  const act = useCallback(async (kind: ActionKind) => {
-    if (actionLock.current || engine === "checking") return;
-    actionLock.current = true;
-    setActionPending(true);
-    setUiError(null);
-    try {
-      if (engine === "connected" && session && !game.tournamentId.startsWith("demo-")) {
-        const response = await fetch(API_ROOT + "/api/tournaments/" + encodeURIComponent(game.tournamentId) + "/actions", {
-          method: "POST",
-          headers: requestHeaders(session.accessToken, true),
-          body: JSON.stringify({
-            kind,
-            expectedRevision: game.decisionRevision,
-            ...(kind === "raise" ? { raiseTo: effectiveRaiseTo } : {}),
-          }),
-        });
-        if (!response.ok) throw new Error(await apiError(response));
-        setGame(await response.json() as TournamentView);
-        return;
-      }
-      setGame((current) => applyDemoAction(current, kind, effectiveRaiseTo));
-    } catch (error) {
-      if (engine === "connected" && session && !game.tournamentId.startsWith("demo-")) {
-        setUiError(error instanceof Error ? error.message : "La acción fue rechazada.");
-        try {
-          const snapshot = await fetch(API_ROOT + "/api/tournaments/" + encodeURIComponent(game.tournamentId), {
-            headers: requestHeaders(session.accessToken),
-          });
-          if (snapshot.ok) setGame(await snapshot.json() as TournamentView);
-        } catch {
-          // Conserva el último snapshot conocido; nunca lo convierte en una partida demo.
-        }
-      }
-    } finally {
-      actionLock.current = false;
-      setActionPending(false);
-    }
-  }, [effectiveRaiseTo, engine, game.decisionRevision, game.tournamentId, session]);
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (tab !== "table" || game.completed || !legal || interactionPending) return;
-      if (event.key.toLowerCase() === "f" && legal.canFold) act("fold");
-      if (event.key.toLowerCase() === "c" && legal.canCheckCall) act("check_call");
-      if (event.key.toLowerCase() === "r" && legal.canRaise) act("raise");
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [act, game.completed, interactionPending, legal, tab]);
-
-  const runEvaluation = async () => {
-    setUiError(null);
-    if (engine === "connected") {
-      if (!session) {
-        setUiError("La sesión local expiró; reinicia PokerLab.");
-        return;
-      }
-      try {
-        const response = await fetch(API_ROOT + "/api/evaluations", {
-          method: "POST",
-          headers: requestHeaders(session.accessToken, true),
-          body: JSON.stringify({ tournaments: 100, seed: 20260817, bootstrapIterations: 2000 }),
-        });
-        if (!response.ok) throw new Error(await apiError(response));
-        setEvaluation(await response.json() as EvaluationSummary);
-        return;
-      } catch (error) {
-        setUiError(error instanceof Error ? error.message : "La evaluación no pudo ejecutarse.");
-        return;
-      }
-    }
-    setEvaluation(runDemoEvaluation(game.seed, 5000));
-  };
-
-  const downloadReplay = async (tournamentId = game.tournamentId) => {
-    if (engine !== "connected" || !session || tournamentId.startsWith("demo-")) return;
-    const response = await fetch(API_ROOT + "/api/tournaments/" + encodeURIComponent(tournamentId) + "/replay", {
-      headers: requestHeaders(session.accessToken),
+    if (!engine || !liveId) return;
+    return engine.watch(liveId, (snapshot) => {
+      if (!busy.current) setTable((state) => receiveSnapshot(state, snapshot));
     });
-    if (!response.ok) return;
-    // Preserve u64 seeds and hashes exactly; parsing through JavaScript numbers
-    // would round values above Number.MAX_SAFE_INTEGER.
-    const blob = new Blob([await response.text()], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
+  }, [engine, liveId]);
+
+  const finishedId = game?.completed ? game.tournamentId : null;
+  useEffect(() => {
+    if (!engine || !finishedId) return;
+    sessionStorage.removeItem(SAVED_GAME);
+    engine.replays().then(setReplays, () => undefined);
+  }, [engine, finishedId]);
+
+  const frame = table ? currentFrame(table) : null;
+  const people = game?.seats.filter((seat) => seat.isHuman) ?? [];
+  const wait = frame ? frameDelay(frame, pace, people.length) : null;
+  const paused = dialog !== null || tab !== "table";
+  useEffect(() => {
+    if (wait === null || paused) return;
+    const timer = window.setTimeout(() => setTable((state) => state && advance(state)), wait);
+    return () => window.clearTimeout(timer);
+  }, [frame, paused, wait]);
+
+  const start = (setup: NewGame) => run(async () => {
+    if (!engine) return;
+    const created = await engine.create(setup);
+    sessionStorage.setItem(SAVED_GAME, created.tournamentId);
+    setLastSetup(setup);
+    setRevealed(null);
+    setTable(receive(null, created));
+  });
+
+  const act = useCallback((kind: ActionKind, raiseTo: number) => run(async () => {
+    if (!game) return;
+    if (!engine) {
+      setTable({ game: applyDemoAction(game, kind, raiseTo), playback: null });
+      return;
+    }
+    try {
+      const next = await engine.act(game, kind, raiseTo);
+      setTable((state) => receive(state, next));
+    } catch (reason) {
+      // The move may have counted even though its answer was lost.
+      const latest = await engine.tournament(game.tournamentId).catch(() => null);
+      if (latest) setTable((state) => receiveSnapshot(state, latest));
+      throw reason;
+    }
+  }), [engine, game, run]);
+
+  const download = (id: string) => run(async () => {
+    if (!engine) return;
+    const url = URL.createObjectURL(new Blob([await engine.replayText(id)], { type: "application/json" }));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = tournamentId + ".replay.json";
+    anchor.download = `${id}.replay.json`;
     anchor.click();
     URL.revokeObjectURL(url);
-  };
+  });
 
-  const gate = useMemo(() => {
-    if (!evaluation) return { text: "Sin evaluar", className: "gate-neutral" };
-    if (evaluation.status === "strong") return { text: "Candidato fuerte", className: "gate-pass" };
-    return { text: "Experimental", className: "gate-warning" };
-  }, [evaluation]);
+  async function evaluate(agent: AgentSelection, tournaments: number) {
+    setError(null);
+    try {
+      return await engine!.evaluate(agent, tournaments);
+    } catch (reason) {
+      setError(messageOf(reason));
+      return null;
+    }
+  }
+
+  function leaveGame() {
+    setDialog(null);
+    if (demo) return reconnect();
+    sessionStorage.removeItem(SAVED_GAME);
+    setTable(null);
+  }
+
+  const shown = frame ?? game;
+  const level = blindLevelAt(shown?.levelIndex ?? 0);
 
   return (
     <main className="app-shell">
       <header className="topbar">
-        <div className="brand-lockup">
-          <span className="brand-mark">P</span>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">P</span>
           <div><p className="eyebrow">LABORATORIO PRIVADO · SIN DINERO REAL</p><h1>PokerLab <span>SNG6</span></h1></div>
         </div>
-        <nav className="tabs" aria-label="Secciones">
-          <button className={tab === "table" ? "active" : ""} onClick={() => setTab("table")}>Mesa</button>
-          <button className={tab === "evaluation" ? "active" : ""} onClick={() => setTab("evaluation")}>Evaluación</button>
-          <button className={tab === "models" ? "active" : ""} onClick={() => setTab("models")}>Modelos</button>
+        <nav aria-label="Secciones">
+          {TABS.map(([id, name]) => (
+            <button type="button" key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{name}</button>
+          ))}
         </nav>
-        <div className={"engine-status engine-" + engine}>
-          <i />{engine === "connected" ? "Motor Rust conectado" : engine === "checking" ? "Buscando motor" : "Demostración local"}
-        </div>
+        <p className={`engine-status is-${connection.state}`}>{CONNECTION_NAMES[connection.state]}</p>
       </header>
 
-      {uiError && <div className="error-banner" role="alert"><span>!</span><p>{uiError}</p><button onClick={() => setUiError(null)} aria-label="Cerrar error">×</button></div>}
+      {error && (
+        <div className="error-banner" role="alert">
+          <p>{error}</p>
+          <button type="button" onClick={() => setError(null)} aria-label="Cerrar aviso">×</button>
+        </div>
+      )}
 
+      {tab === "evaluation" && <EvaluationReport model={model} onEvaluate={engine && evaluate} />}
+      {tab === "models" && <ModelsReport model={model} />}
       {tab === "table" && (
-        <section className="table-workspace">
-          <aside className="side-panel tournament-panel">
-            <div className="panel-title"><p className="eyebrow">TORNEO</p><span className="ruleset-chip">v1</span></div>
-            <h2>Regular 6-Max</h2>
-            <p className="panel-copy">Freezeout · 1,500 fichas · 65/35</p>
+        <div className="workspace">
+          <aside className="side-panel">
+            <h2>Torneo de seis</h2>
+            <p className="hint">{formatNumber(SNG6_CONFIG.startingStack)} fichas por persona. Cobran los dos primeros.</p>
             <div className="stat-grid">
-              <Stat label="Nivel" value={String(game.levelIndex + 1)} />
-              <Stat label="Ciegas" value={level.smallBlind + " / " + level.bigBlind} accent />
-              <Stat label="Mano" value={(((Math.max(1, game.handIndex) - 1) % SNG6_CONFIG.handsPerLevel) + 1) + " / 12"} />
-              <Stat label="Premios" value="390 / 210" />
+              <Stat label="Ciegas" value={`${level.smallBlind} / ${level.bigBlind}`} accent />
+              <Stat label="Nivel" value={String((shown?.levelIndex ?? 0) + 1)} />
+              <Stat label="Mano del nivel" value={`${((Math.max(1, shown?.handIndex ?? 1) - 1) % SNG6_CONFIG.handsPerLevel) + 1} de ${SNG6_CONFIG.handsPerLevel}`} />
+              <Stat label="Premios" value={SNG6_CONFIG.payouts.join(" / ")} />
             </div>
-            <label className="field-label" htmlFor="mode">Modo</label>
-            <select id="mode" value={mode} disabled={interactionPending} onChange={(event) => newTournament(event.target.value as TournamentView["mode"])}>
-              <option value="human">Humano contra 5 bots</option>
-              <option value="auto">6 bots automáticos</option>
-            </select>
-            <label className="field-label" htmlFor="agent">Agente de los bots</label>
-            <select
-              id="agent"
-              value={agent}
-              disabled={interactionPending}
-              onChange={(event) => void newTournament(mode, event.target.value as AgentSelection)}
-            >
-              <option value="baseline">Heurísticos mixtos (referencia)</option>
-              <option value="onnx_smoke" disabled={!onnxStatus?.available}>ONNX GRU (humo · sin entrenar)</option>
-            </select>
-            {agent === "onnx_smoke" && <p className="demo-note">El ONNX incluido valida inferencia y aislamiento; sus pesos no están entrenados y no representan fuerza.</p>}
-            <button className="secondary-button" onClick={() => setShowStructure(true)}>Ver estructura completa</button>
-            <button className="primary-button compact" disabled={interactionPending} onClick={() => newTournament()}>Nueva partida</button>
-            <div className="seed-box"><span>SEMILLA</span><code>{game.seed}</code></div>
+            <button type="button" className="secondary-button" onClick={() => setDialog("structure")}>Ver las ciegas</button>
+            {game && !game.completed && (
+              <>
+                <label className="field">
+                  <span>Ritmo</span>
+                  <select value={pace} onChange={(event) => setPace(event.target.value as Pace)}>
+                    <option value="normal">Normal</option>
+                    <option value="fast">Rápido</option>
+                    <option value="step">Esperar tras cada mano</option>
+                  </select>
+                </label>
+                <button type="button" className="secondary-button" onClick={() => setDialog("abandon")}>Abandonar partida</button>
+              </>
+            )}
+            {game?.agentSelection === "trained" && <p className="hint">Rivales: bot entrenado ({modelLabel(model).toLowerCase()}).</p>}
+            {game?.agentSelection === "baseline" && <p className="hint">Rivales: reglas fijas.</p>}
+            {game?.agentSelection === "onnx_smoke" && <p className="hint">Rivales: modelo de prueba sin entrenar.</p>}
+            {Boolean(game?.fallbackDecisions) && (
+              <p className="warning-note">El modelo falló en {game!.fallbackDecisions} decisiones y jugó por él un bot de reglas fijas.</p>
+            )}
           </aside>
 
           <section className="table-column">
-            <div className="table-meta"><span>MANO {game.handIndex}</span><strong>{game.street.toUpperCase()}</strong><span>{game.message}</span></div>
-            <div className="felt" aria-label="Mesa de Texas Hold'em de seis asientos">
-              <div className="felt-line" />
-              {game.seats.map((seat) => (
-                <article className={"seat " + seatPositions[seat.seat] + " " + seat.status + (game.actingSeat === seat.seat ? " acting" : "")} key={seat.seat}>
-                  <span className="avatar">{seat.name.slice(0, 1)}</span>
-                  <div className="seat-copy"><b>{seat.name}</b><strong>{formatNumber(seat.stack)}</strong><small>{seat.lastAction ?? (seat.isHuman ? "HUMANO" : "BOT INDEPENDIENTE")}</small></div>
-                  {seat.isDealer && <em className="dealer">D</em>}
-                  {seat.bet > 0 && <span className="seat-bet">{formatNumber(seat.bet)}</span>}
-                  <div className="mini-cards">
-                    {seat.cards?.map((card, index) => <CardFace card={card} key={index} />) ?? (seat.status !== "folded" && <><CardFace hidden /><CardFace hidden /></>)}
-                  </div>
-                </article>
-              ))}
-              <div className="board-area">
-                <p>POZO <strong>{formatNumber(game.pot)}</strong></p>
-                <div className="board-cards">
-                  {Array.from({ length: 5 }, (_, index) => game.board[index] ? <CardFace card={game.board[index]} key={index} /> : <span className="empty-card" key={index}>·</span>)}
-                </div>
-              </div>
-            </div>
-
-            <div className="decision-bar">
-              <div className="hero-summary">
-                <span>{hero ? "Tus fichas" : "Modo automático"}</span>
-                <strong>{hero ? formatNumber(hero.stack) : "Observador"}</strong>
-              </div>
-              {game.completed ? (
-                <button className="primary-button finish-button" onClick={() => newTournament()}>Jugar otro torneo</button>
-              ) : mode === "auto" ? (
-                <button className="primary-button finish-button" onClick={() => { setTab("evaluation"); void runEvaluation(); }}>{engine === "connected" ? "Diagnóstico TAG · 100" : "Simular demo · 5,000"}</button>
-              ) : (
-                <>
-                  <div className="raise-control">
-                    <div><span>Subir a</span><output>{formatNumber(effectiveRaiseTo)}</output></div>
-                    <input aria-label="Cantidad de subida" type="range" min={legal?.minRaiseTo ?? 0} max={legal?.maxRaiseTo ?? 1} step={1} value={effectiveRaiseTo} disabled={!legal?.canRaise || interactionPending} onChange={(event) => setRaiseTo(Number(event.target.value))} />
-                  </div>
-                  <div className="action-grid">
-                    <button className="action fold-action" disabled={!legal?.canFold || interactionPending} onClick={() => act("fold")}><kbd>F</kbd> Retirarse</button>
-                    <button className="action call-action" disabled={!legal?.canCheckCall || interactionPending} onClick={() => act("check_call")}><kbd>C</kbd> {legal?.callAmount ? "Igualar " + legal.callAmount : "Pasar"}</button>
-                    <button className="action raise-action" disabled={!legal?.canRaise || interactionPending} onClick={() => act("raise")}><kbd>R</kbd> Subir</button>
-                    <button className="action allin-action" disabled={!legal?.canAllIn || interactionPending} onClick={() => act("all_in")}>All-in</button>
-                  </div>
-                </>
-              )}
-            </div>
-            <p className="demo-note">La interfaz usa una mano determinista de demostración si el motor Rust no está iniciado. Las métricas de fuerza solo son válidas desde evaluaciones del motor.</p>
+            {connection.state === "unavailable" ? (
+              <NoEngine
+                reason={connection.reason}
+                onRetry={reconnect}
+                onDemo={() => { setTable({ game: createDemoHand(), playback: null }); setConnection({ state: "demo" }); }}
+              />
+            ) : !table || !shown || !game ? (
+              <Setup key={lastSetup ? "again" : "first"} model={model} ready={Boolean(engine) && !pending} initial={lastSetup} onStart={(setup) => void start(setup)} />
+            ) : game.completed && !frame && !demo ? (
+              <Standings game={game} onAgain={leaveGame} onDownload={() => void download(game.tournamentId)} />
+            ) : (
+              <>
+                {demo && <p className="warning-note">Demostración sin motor: una sola mano con reglas simplificadas. No sirve para medir nada.</p>}
+                <p className="table-meta">
+                  <span>Mano {shown.handIndex}</span>
+                  <strong>{STREET_NAMES[shown.street]}</strong>
+                </p>
+                <TableView
+                  table={shown}
+                  bottomSeat={people.length === 1 ? people[0].seat : 0}
+                  ownSeat={people.length === 1 ? people[0].seat : null}
+                />
+                <GamePanel
+                  table={table}
+                  enabled={!pending && dialog === null}
+                  waits={wait === null}
+                  revealed={revealed}
+                  onReveal={setRevealed}
+                  onAct={act}
+                  onContinue={() => setTable(advance(table))}
+                  onSkip={() => setTable(skip(table))}
+                />
+                {demo && game.completed && <button type="button" className="secondary-button" onClick={reconnect}>Buscar el motor</button>}
+              </>
+            )}
           </section>
 
           <aside className="side-panel log-panel">
-            <div className="panel-title"><p className="eyebrow">REGISTRO</p><span className="live-chip">EN VIVO</span></div>
-            <ol>
-              {game.logs.slice(0, 10).map((log, index) => <li key={log.id}><time>{String(index + 1).padStart(2, "0")}</time><p>{log.text}</p></li>)}
-            </ol>
-            <div className="integrity"><span>✓</span><p><b>Información protegida</b><small>Cada bot recibe solo su infoset legal. No existe canal entre agentes.</small></p></div>
-            <div className="replay-list">
-              <p className="eyebrow">REPLAYS RECIENTES</p>
-               {game.completed && engine === "connected" && <button className="replay-download" onClick={() => void downloadReplay()}>Descargar replay SHA-256<span>JSON</span></button>}
-               {replays.length === 0 ? <small>Aún no hay replays archivados.</small> : replays.slice(0, 3).map((replay) => <button key={replay.tournamentId} onClick={() => void downloadReplay(replay.tournamentId)} title={replay.replayHash}>{replay.tournamentId.slice(0, 12)}…<span>{replay.replayHash.slice(0, 8)}</span></button>)}
-            </div>
+            <h2>Registro</h2>
+            {table
+              ? <ol>{visibleLogs(table).slice(0, 14).map((log) => <li key={log.id} className={log.tone ? `is-${log.tone}` : undefined}>{log.text}</li>)}</ol>
+              : <p className="hint">Aquí aparecerá cada jugada.</p>}
+            <div className="integrity"><b>Información protegida</b><p>Cada bot recibe solo sus cartas y lo que está a la vista. No hay comunicación entre ellos.</p></div>
+            {replays.length > 0 && (
+              <div className="replays">
+                <h3>Historiales</h3>
+                {replays.slice(0, 3).map((replay) => (
+                  <button type="button" key={replay.tournamentId} title={`SHA-256 ${replay.replayHash}`} onClick={() => void download(replay.tournamentId)}>
+                    {new Date(replay.completedAtUtc).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
+                    <span>Descargar</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </aside>
-        </section>
-      )}
-
-      {tab === "evaluation" && (
-        <section className="dashboard">
-          <div className="dashboard-heading"><div><p className="eyebrow">BANCO DE PRUEBAS</p><h2>Diagnóstico local TAG</h2><p>La corrida interactiva mide únicamente el candidato heurístico TAG y valida ROI, persistencia e intervalos. No evalúa el agente ONNX seleccionado en la mesa. Solo el ejecutable offline congelado de 100,000 torneos por lineup puede evaluar fuerza.</p></div><button className="primary-button" onClick={() => void runEvaluation()}>{engine === "connected" ? "Ejecutar TAG · 100" : "Ejecutar demo · 5,000"}</button></div>
-          <div className="gate-row"><span className={"promotion-gate " + gate.className}>{gate.text}</span><code>candidato: {evaluation?.candidateAgentId ?? "baseline-tag-candidate-v1"} · corrida corta no certifica fuerza</code></div>
-          <div className="metric-cards">
-            <Stat label="Torneos" value={evaluation ? formatNumber(evaluation.tournaments) : "—"} />
-            <Stat label="ROI" value={evaluation ? formatPercent(evaluation.roi) : "—"} accent />
-            <Stat label="IC95%" value={evaluation ? formatPercent(evaluation.roiLow) + " a " + formatPercent(evaluation.roiHigh) : "—"} />
-            <Stat label="Primer lugar" value={evaluation ? formatPercent(evaluation.firstRate) : "—"} />
-            <Stat label="Cobro" value={evaluation ? formatPercent(evaluation.cashRate) : "—"} />
-            <Stat label="Puesto medio" value={evaluation ? evaluation.avgPlace.toFixed(2) : "—"} />
-          </div>
-          <div className="evaluation-grid">
-            <article><p className="eyebrow">LINEUPS HOLDOUT</p><h3>Batería pendiente</h3><ul><li>Random / nit / TAG / LAG</li><li>Calling station / shove push-fold</li><li>Mezcla heterogénea y snapshots</li></ul></article>
-            <article><p className="eyebrow">PROTOCOLO FINAL</p><h3>100,000 torneos por lineup</h3><ul><li>Semillas comunes</li><li>Rotación completa por 6 asientos</li><li>Bootstrap agrupado por torneo</li></ul></article>
-            <article><p className="eyebrow">LATENCIA LOCAL</p><h3>Objetivo p99 &lt; 2 s</h3><ul><li>Meta interna &lt; 100 ms</li><li>ONNX Runtime CPU</li><li>Memoria &lt; 1.5 GB</li></ul></article>
-          </div>
-        </section>
-      )}
-
-      {tab === "models" && (
-        <section className="dashboard">
-          <div className="dashboard-heading"><div><p className="eyebrow">REGISTRO DE AGENTES</p><h2>Modelos versionados</h2><p>El artefacto inicial es un baseline reproducible. Un modelo PPO exportado se incorpora solo después de pasar paridad PyTorch–ONNX.</p></div><span className="offline-badge">100% local al jugar</span></div>
-          <div className="model-grid">
-            <article className="model-card featured"><div><span className="model-dot" /><code>baseline_mixed_v1</code></div><h3>Bot heurístico mixto</h3><p>Distribución estocástica legal para verificar reglas, replays y evaluación.</p><dl><dt>Estado</dt><dd>Incluido</dd><dt>Formato</dt><dd>Rust nativo</dd><dt>Uso</dt><dd>Referencia</dd></dl></article>
-            <article className="model-card"><div><span className={"model-dot " + (onnxStatus?.available ? "" : "dim")} /><code>ppo_sng6_gru_v1</code></div><h3>Actor recurrente</h3><p>GRU-256, máscara de acciones y cabezas de política, valor y puesto.</p><dl><dt>Estado</dt><dd>{onnxStatus?.available ? "Disponible · sin entrenar" : "No cargado"}</dd><dt>Formato</dt><dd>ONNX FP32 · CPU</dd><dt>Uso</dt><dd>Humo experimental</dd></dl>{onnxStatus?.modelSha256 && <code title="SHA-256 del modelo">{onnxStatus.modelSha256.slice(0, 16)}…</code>}</article>
-            <article className="model-card"><div><span className="model-dot dim" /><code>league_exploiter_v1</code></div><h3>Atacante unilateral</h3><p>Busca fallos contra cinco copias congeladas del candidato.</p><dl><dt>Estado</dt><dd>Pendiente</dd><dt>Formato</dt><dd>PyTorch</dd><dt>Uso</dt><dd>Auditoría</dd></dl></article>
-          </div>
-          <div className="boundary-card"><span>◎</span><div><h3>Límite de seguridad</h3><p>PokerLab no incluye OCR, conexión a salas, lectura de pantalla ni automatización de apuestas externas. Está diseñado exclusivamente para simulación privada.</p></div></div>
-        </section>
-      )}
-
-      <footer><span>RULESET <code>{SNG6_CONFIG.id}</code></span><span>Entrada 100 · pool 600 · sin rake</span><span>Reproducible por semilla</span></footer>
-
-      {showStructure && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowStructure(false); }}>
-          <section className="modal" role="dialog" aria-modal="true" aria-labelledby="structure-title">
-            <div className="modal-heading"><div><p className="eyebrow">PRESET CERTIFICADO</p><h2 id="structure-title">Estructura Regular 6-Max</h2></div><button aria-label="Cerrar" onClick={() => setShowStructure(false)}>×</button></div>
-            <div className="blind-list">{SNG6_CONFIG.blindLevels.map((item, index) => <div key={index}><span>Nivel {index + 1}</span><strong>{item.smallBlind} / {item.bigBlind}</strong><small>{item.hands} manos · sin ante</small></div>)}</div>
-          </section>
         </div>
       )}
+
+      <footer><span>Reglas <code>{SNG6_CONFIG.id}</code></span><span>Entrada {SNG6_CONFIG.buyIn} · premios {SNG6_CONFIG.payouts.join(" y ")} · sin comisión</span></footer>
+
+      {dialog === "structure" && (
+        <Dialog title="Cómo suben las ciegas" onClose={() => setDialog(null)}>
+          <p>Cada nivel dura {SNG6_CONFIG.handsPerLevel} manos. No hay ante.</p>
+          <ol className="blind-list">
+            {SNG6_CONFIG.blindLevels.map((item, index) => (
+              <li key={item.bigBlind} aria-current={index === shown?.levelIndex ? "true" : undefined}><span>Nivel {index + 1}</span><strong>{formatNumber(item.smallBlind)} / {formatNumber(item.bigBlind)}</strong></li>
+            ))}
+          </ol>
+          <form method="dialog"><button className="primary-button">Cerrar</button></form>
+        </Dialog>
+      )}
+      {dialog === "abandon" && (
+        <Dialog title="¿Abandonar esta partida?" onClose={() => setDialog(null)}>
+          <p>El torneo queda sin terminar y no se puede retomar.</p>
+          <form method="dialog" className="button-row">
+            <button className="primary-button">Seguir jugando</button>
+            <button type="button" className="secondary-button" onClick={leaveGame}>Abandonar</button>
+          </form>
+        </Dialog>
+      )}
     </main>
+  );
+}
+
+function NoEngine({ reason, onRetry, onDemo }: { reason: string; onRetry: () => void; onDemo: () => void }) {
+  return (
+    <section className="setup" role="alert">
+      <p className="eyebrow">SIN MOTOR</p>
+      <h2>No se puede jugar todavía</h2>
+      <p>{reason}</p>
+      <p>Inicia PokerLab con <code>scripts\start-local.ps1</code> y abre exactamente <code>http://127.0.0.1:3000</code>: con otra dirección, como <code>localhost</code>, el motor no acepta la conexión.</p>
+      <div className="button-row">
+        <button type="button" className="primary-button" onClick={onRetry}>Reintentar</button>
+        <button type="button" className="secondary-button" onClick={onDemo}>Ver una mano de demostración</button>
+      </div>
+    </section>
+  );
+}
+
+/** Everything below the felt: one's own cards and whatever has to be done now. */
+function GamePanel({ table, enabled, waits, revealed, onReveal, onAct, onContinue, onSkip }: {
+  table: TableState;
+  enabled: boolean;
+  waits: boolean;
+  revealed: string | null;
+  onReveal: (decision: string) => void;
+  onAct: (kind: ActionKind, raiseTo: number) => void;
+  onContinue: () => void;
+  onSkip: () => void;
+}) {
+  const { game } = table;
+  const frame = currentFrame(table);
+  const decision = `${game.tournamentId}:${game.decisionRevision}`;
+  const people = game.seats.filter((seat) => seat.isHuman);
+  const shared = people.filter((seat) => seat.status !== "out").length > 1;
+  const covered = shared && revealed !== decision;
+  // With several people nobody owns the screen while the bots play.
+  const own = frame
+    ? people.length === 1 ? frame.seats[people[0].seat] : null
+    : game.heroSeat === null ? null : game.seats[game.heroSeat];
+
+  return (
+    <section className="game-panel">
+      {own && own.status !== "out" && <OwnCards seat={own} cards={covered ? undefined : own.cards} />}
+      <p className="sr-only" aria-live="polite">{(frame ?? game).message}</p>
+      <div className="game-panel-main">
+        {frame ? (
+          <Narration frame={frame} waits={waits} onContinue={onContinue} onSkip={onSkip} />
+        ) : own && game.legalActions && !covered ? (
+          <Decision key={decision} legal={game.legalActions} seat={own} pot={game.pot} enabled={enabled} onAct={onAct} />
+        ) : own && covered ? (
+          <Reveal key={decision} name={own.name} onReveal={() => onReveal(decision)} />
+        ) : (
+          <p>{game.message}</p>
+        )}
+      </div>
+    </section>
   );
 }

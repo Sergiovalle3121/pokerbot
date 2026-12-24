@@ -1,4 +1,4 @@
-import type { TournamentConfig } from "./types";
+import type { BlindLevel, TournamentConfig } from "./types";
 
 const levels = [
   [10, 20], [15, 30], [25, 50], [40, 80], [60, 120],
@@ -22,3 +22,16 @@ export const SNG6_CONFIG: TournamentConfig = {
     hands: 12,
   })),
 };
+
+/** Blinds keep doubling after the last level of the table. */
+export function blindLevelAt(index: number): BlindLevel {
+  const fixed = SNG6_CONFIG.blindLevels[index];
+  if (fixed) return fixed;
+  const last = SNG6_CONFIG.blindLevels.at(-1)!;
+  const multiplier = 2 ** (index - SNG6_CONFIG.blindLevels.length + 1);
+  return {
+    ...last,
+    smallBlind: last.smallBlind * multiplier,
+    bigBlind: last.bigBlind * multiplier,
+  };
+}

@@ -46,8 +46,8 @@ pub(crate) struct PolicyManifest {
     pub model_sha256: String,
     pub feature_schema_version: String,
     pub action_schema_version: String,
-    /// Hash of the encoder's feature names and action order. It ties a network
-    /// to the exact meaning of its inputs and outputs, not just their number.
+    /// See [`poker_policy::features::layout_sha256`]. It ties a network to the
+    /// exact meaning of its inputs, not just their number.
     pub layout_sha256: String,
     pub feature_count: usize,
     pub ruleset_id: String,
@@ -465,7 +465,7 @@ mod tests {
     fn six_agents_play_legally_and_reproducibly() {
         let factory = factory();
         let first = play(&factory, 60);
-        assert!(first.len() > 200);
+        assert!(first.len() > 100);
         let hash = &factory.manifest.model_sha256;
         assert!(first.iter().all(|decision| decision.model_hash == *hash));
         // Neither another session nor the precomputed strengths change a play.

@@ -103,6 +103,21 @@ pub fn action_at(options: &[LegalAction], index: usize) -> Option<&LegalAction> 
         .find(|legal| action_index(legal) == Some(index))
 }
 
+/// Chips the acting player can win.
+///
+/// A bigger stack may have put in more than the player is able to match.  That
+/// part goes back to its owner or to a side pot, so counting it would make a
+/// call for the whole stack look far cheaper than it is.
+pub fn winnable_pot(observation: &Observation) -> u64 {
+    let me = &observation.players[observation.acting_seat];
+    let reach = me.total_contribution + observation.to_call.min(me.stack);
+    observation
+        .players
+        .iter()
+        .map(|player| player.total_contribution.min(reach))
+        .sum()
+}
+
 /// Receives features in layout order.  One implementation stores bytes, the
 /// other records names, so the documented layout cannot drift from the code.
 trait Sink {
@@ -374,7 +389,7 @@ fn write_features<S: Sink>(
     let hero_position = position(hero);
 
     let me = &players[hero];
-    let pot = observation.pot;
+    let pot = winnable_pot(observation);
     let to_call = observation.to_call.min(me.stack);
     let pot_after_call = pot + to_call;
     let behind = me.stack - to_call;
@@ -438,11 +453,12 @@ fn write_features<S: Sink>(
         &RATIO_KNOTS,
         effective_behind as f32 / pot_after_call.max(1) as f32,
     );
-    // Size of the bet being faced, measured against the pot it was made into.
-    let faced = if to_call == 0 || betting.raises[street] == 0 {
+    // What hero has to match of the bet being faced, measured against the pot
+    // it was made into.
+    let faced = if betting.raises[street] == 0 {
         0.0
     } else {
-        observation.to_call as f32 / betting.pot_before_bet.max(1) as f32
+        to_call as f32 / betting.pot_before_bet.max(1) as f32
     };
     writer.bins("faced_bet", &BET_KNOTS, faced);
 
@@ -535,9 +551,11 @@ fn write_features<S: Sink>(
             stacks[rival] = rival_chips;
             equity_of(&stacks)
         };
-        let (own, other) = (settled[hero], settled[rival]);
+        let (own, behind) = (settled[hero], settled[rival]);
+        // Whatever hero cannot match stays with the rival in every case.
+        let other = behind + observation.pot.saturating_sub(pot) as f64;
         let (pot, call) = (pot as f64, to_call as f64);
-        let extra = (own - call).min(other).max(0.0);
+        let extra = (own - call).min(behind).max(0.0);
         let folded = outcome(own, other + pot);
         let price = |won: f64, lost: f64| {
             if won - lost > 1e-9 {
@@ -841,8 +859,13 @@ pub fn feature_names() -> &'static [String] {
     })
 }
 
-/// Fingerprint of inputs and outputs. A model manifest stores it, so a network
-/// trained on another layout is rejected instead of silently misread.
+/// Encoded decisions from a few fixed hands. A test keeps the encoder true to
+/// them, and they are part of [`layout_sha256`].
+const GOLDEN: &[u8] = include_bytes!("../golden/observation.v2.bin");
+
+/// Fingerprint of the inputs, their order and what they mean, and of the version
+/// of the outputs. A model manifest stores it, so a network trained on another
+/// layout is rejected instead of silently misread.
 pub fn layout_sha256() -> &'static str {
     static HASH: OnceLock<String> = OnceLock::new();
     HASH.get_or_init(|| {
@@ -854,6 +877,8 @@ pub fn layout_sha256() -> &'static str {
             digest.update("\n");
             digest.update(name);
         }
+        digest.update("\n");
+        digest.update(GOLDEN);
         format!("{:x}", digest.finalize())
     })
 }
@@ -923,6 +948,128 @@ mod tests {
         assert_eq!(feature_names().len(), FEATURE_COUNT);
         assert_eq!(layout_sha256().len(), 64);
         assert_eq!(ACTION_ORDER.len(), ACTION_COUNT);
+    }
+
+    /// Two short random sessions, one of them with a stack that covers the rest.
+    fn golden_decisions() -> Vec<u8> {
+        let mut random = 77u64;
+        let mut output = Vec::new();
+        let (mut streets, mut covered) = ([false; 4], false);
+        for stacks in [&[5_000, 1_000, 1_000, 1_000, 1_000][..], &[3_000; 3]] {
+            let mut game = table(stacks, 21);
+            let mut memory = TableMemory::new();
+            for _ in 0..16 {
+                while game.current_actor().is_none() {
+                    memory.record(&game.completed_betting().unwrap());
+                    game.start_next_hand().unwrap();
+                }
+                let seat = game.current_actor().unwrap();
+                let observation = game.observation(seat).unwrap();
+                let mut features = [0; FEATURE_COUNT];
+                encode(&observation, &memory, &mut features).unwrap();
+                output.extend_from_slice(&features);
+                streets[street_index(observation.street).unwrap()] = true;
+                covered |= observation.to_call > observation.players[seat].stack;
+                random = random
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1);
+                let options = &observation.legal_actions;
+                // Half of the time just stay in, to see whole hands.
+                let choice = match action_at(options, CHECK_OR_CALL) {
+                    Some(call) if random >> 63 == 0 => call,
+                    _ => &options[(random >> 33) as usize % options.len()],
+                };
+                game.apply_action(seat, choice.action).unwrap();
+            }
+        }
+        assert!(covered && streets == [true; 4], "{covered} {streets:?}");
+        output
+    }
+
+    /// If this fails, an input changed its meaning. Networks trained before the
+    /// change must not be used after it, so rewrite the file with
+    /// `POKERLAB_WRITE_GOLDEN=1`: that changes the layout's fingerprint.
+    #[test]
+    fn inputs_keep_their_meaning() {
+        let current = golden_decisions();
+        if std::env::var_os("POKERLAB_WRITE_GOLDEN").is_some() {
+            let path = concat!(env!("CARGO_MANIFEST_DIR"), "/golden/observation.v2.bin");
+            std::fs::write(path, &current).unwrap();
+            return;
+        }
+        assert_eq!(current.len(), GOLDEN.len());
+        for (index, (now, then)) in current.iter().zip(GOLDEN).enumerate() {
+            // Logarithms may round differently on another platform.
+            assert!(
+                now.abs_diff(*then) <= 1,
+                "{} in decision {}: {now} instead of {then}",
+                feature_names()[index % FEATURE_COUNT],
+                index / FEATURE_COUNT,
+            );
+        }
+    }
+
+    /// The order is not part of the fingerprint: another one needs another
+    /// `ACTION_SCHEMA_VERSION`.
+    #[test]
+    fn outputs_keep_their_meaning() {
+        let order = ACTION_ORDER.map(|bucket| format!("{bucket:?}")).join(" ");
+        assert_eq!(
+            (ACTION_SCHEMA_VERSION, order.as_str()),
+            (
+                "discrete_bets.v2",
+                "Fold CheckCall RaiseMin Pot33 Pot50 Pot75 Pot100 Pot150 Pot200 AllIn"
+            )
+        );
+    }
+
+    #[test]
+    fn chips_that_cannot_be_matched_do_not_make_a_call_cheaper() {
+        // The button shoves 5,000 and the big blind has 950 behind: a call
+        // risks those to win 1,075, whatever else the button has put in.
+        let mut game = table(&[5_000, 1_000, 1_000, 1_000, 1_000], 4);
+        let shover = 0;
+        while game.current_actor() != Some(shover) {
+            let seat = game.current_actor().unwrap();
+            game.apply_action(seat, PlayerAction::Fold).unwrap();
+        }
+        game.apply_action(shover, PlayerAction::RaiseTo(5_000))
+            .unwrap();
+        let caller = game.current_actor().unwrap();
+        let observation = game.observation(caller).unwrap();
+        let me = &observation.players[caller];
+        let blinds: u64 = observation.players[1..]
+            .iter()
+            .map(|player| player.total_contribution)
+            .sum();
+        assert!(observation.to_call > me.stack);
+        assert_eq!(winnable_pot(&observation), 1_000 + blinds);
+        let features = encoded(&observation);
+        let odds = me.stack as f32 / (1_000 + blinds + me.stack) as f32;
+        assert!((values(&features, "pot_odds")[0] - odds).abs() < 0.003);
+        assert!(values(&features, "call_price")[0] > odds);
+
+        // Heads-up, being covered is the same as facing an equal stack.
+        let price = |stacks: &[u64; 2]| {
+            let mut game = table(stacks, 4);
+            let first = game.current_actor().unwrap();
+            let shove = game.observation(first).unwrap().maximum_raise_to;
+            game.apply_action(first, PlayerAction::RaiseTo(shove))
+                .unwrap();
+            let observation = game.observation(game.current_actor().unwrap()).unwrap();
+            let features = encoded(&observation);
+            [
+                "pot_log",
+                "pot_odds",
+                "stack_to_pot",
+                "faced_bet",
+                "call_price",
+                "jam_price",
+            ]
+            .map(|name| values(&features, name))
+        };
+        assert_eq!(price(&[7_500, 1_500]), price(&[1_500, 1_500]));
+        assert_eq!(price(&[1_500, 7_500]), price(&[1_500, 1_500]));
     }
 
     #[test]
@@ -1005,6 +1152,9 @@ mod tests {
                 encode_with_strength(&observation, &TableMemory::new(), &unused, &mut features)
                     .unwrap();
                 let waiting = hot(&features, "still_to_act").unwrap();
+                if observation.to_call <= observation.players[seat].stack {
+                    assert_eq!(winnable_pot(&observation), observation.pot);
+                }
                 let call = observation
                     .legal_actions
                     .iter()

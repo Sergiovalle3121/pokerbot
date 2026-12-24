@@ -6,6 +6,7 @@
 //! when short.  They are still rule-based players with visible leaks: useful as
 //! a population to train against and as a harder yardstick, not as an oracle.
 
+use crate::features::winnable_pot;
 use crate::strength::{preflop_class, Strength, PREFLOP_CLASS_COUNT};
 use poker_engine::{ActionBucket, LegalAction, Observation, PlayerAction, SeatState, Street};
 use std::sync::OnceLock;
@@ -356,6 +357,7 @@ impl Situation {
         };
         let deepest = rivals().map(|player| player.stack).max().unwrap_or(0);
         let to_call = observation.to_call.min(hero.stack);
+        let pot = winnable_pot(observation);
         Self {
             raises: here()
                 .filter(|record| matches!(record.action, PlayerAction::RaiseTo(_)))
@@ -367,8 +369,8 @@ impl Situation {
             effective_bb: hero.stack.min(deepest.max(to_call)) as f32 / bb,
             stack_bb: hero.stack as f32 / bb,
             to_call_bb: to_call as f32 / bb,
-            pot_bb: observation.pot as f32 / bb,
-            price: to_call as f32 / (observation.pot + to_call).max(1) as f32,
+            pot_bb: pot as f32 / bb,
+            price: to_call as f32 / (pot + to_call).max(1) as f32,
         }
     }
 }
@@ -439,6 +441,42 @@ mod tests {
         let (rock, solid, maniac) = (rate("rock"), rate("solid"), rate("maniac"));
         assert!(rock < solid && solid < maniac, "{rock} {solid} {maniac}");
         assert!(rock > 0.02 && maniac > 0.35);
+    }
+
+    #[test]
+    fn a_bigger_stack_does_not_make_its_shove_cheaper_to_call() {
+        let calls = |stacks: [u64; 2], style: Style| {
+            let mut random = SplitMix64(3);
+            let mut called = 0;
+            for seed in 0..300 {
+                let names = vec![String::new(); 2];
+                let mut game = Tournament::new_with_stacks(
+                    TournamentConfig::default(),
+                    names,
+                    stacks.to_vec(),
+                    seed,
+                )
+                .unwrap();
+                game.start_next_hand().unwrap();
+                let shover = game.current_actor().unwrap();
+                let shove = game.observation(shover).unwrap().maximum_raise_to;
+                game.apply_action(shover, PlayerAction::RaiseTo(shove))
+                    .unwrap();
+                let caller = game.current_actor().unwrap();
+                let observation = game.observation(caller).unwrap();
+                let player = &observation.players[caller];
+                assert_eq!(player.stack + player.total_contribution, 1_500);
+                let strength = hand_strength(observation.hero_hole_cards, &[]).unwrap();
+                let choice = style.choose(&observation, &strength, &mut random);
+                called += u32::from(choice.bucket != ActionBucket::Fold);
+            }
+            called
+        };
+        for (name, style) in REFERENCE_STYLES {
+            let (even, covered) = (calls([1_500, 1_500], style), calls([7_500, 1_500], style));
+            assert_eq!(even, covered, "{name}");
+            assert!(even < 300, "{name} calls with anything");
+        }
     }
 
     #[test]

@@ -7,7 +7,8 @@ use poker_engine::{
 };
 use poker_policy::eval::{card_mask, category, evaluate, CardMask};
 use poker_policy::features::{
-    action_at, encode_with_strength, ACTION_COUNT, CHECK_OR_CALL, FEATURE_COUNT, OPPONENT_SLOTS,
+    action_at, encode_with_strength, winnable_pot, ACTION_COUNT, CHECK_OR_CALL, FEATURE_COUNT,
+    OPPONENT_SLOTS,
 };
 use poker_policy::icm::{equities, MAX_SEATS};
 use poker_policy::memory::TableMemory;
@@ -731,7 +732,7 @@ fn typical_swing(observation: &Observation) -> f32 {
         .max()
         .unwrap_or(0);
     let behind = hero.stack.min(covered);
-    ((observation.pot + call) as f32 + 0.1 * behind as f32) / observation.big_blind as f32
+    ((winnable_pot(observation) + call) as f32 + 0.1 * behind as f32) / observation.big_blind as f32
 }
 
 /// Splits the chips in play into anything from even to very lopsided stacks.

@@ -751,8 +751,8 @@ impl StrengthTable {
         }
     }
 
-    /// Loads a table written by [`StrengthTable::save`], rejecting files whose
-    /// layout or checksum does not match.
+    /// Loads a table written by [`StrengthTable::save`], rejecting files that
+    /// are damaged or hold what another version of this code computed.
     pub fn load(path: &Path) -> io::Result<Self> {
         let mut file = io::BufReader::with_capacity(1 << 20, fs::File::open(path)?);
         let mut magic = Vec::with_capacity(TABLE_MAGIC.len());
@@ -787,7 +787,25 @@ impl StrengthTable {
                 "strength table checksum mismatch",
             ));
         }
+        if !table.is_current() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "strength table computed by another version",
+            ));
+        }
         Ok(table)
+    }
+
+    /// Whether this code still computes what the table says, judged by one flop
+    /// and one turn. The checksum cannot tell: it only covers the file itself.
+    fn is_current(&self) -> bool {
+        let mut sweep = BoardSweep::new();
+        let mut same = |values: &[Strength], position: usize, board: &[u8]| {
+            values[position * COMBO_COUNT..][..COMBO_COUNT] == sweep.board_strengths(board)
+        };
+        let (flop, turn) = (self.flop_count() / 2, self.turn_count() / 2);
+        same(&self.flops, flop, &self.index.flop_boards[flop])
+            && same(&self.turns, turn, &self.index.turn_boards[turn])
     }
 
     /// Writes the table next to its final path and renames it into place, so an
@@ -806,8 +824,8 @@ impl StrengthTable {
         fs::rename(temporary, path)
     }
 
-    /// Builds the table if the file is missing or damaged. Any other file is
-    /// left alone and reported.
+    /// Builds the table if the file is missing, damaged or out of date. Any
+    /// other file is left alone and reported.
     pub fn load_or_build(path: &Path, threads: usize) -> io::Result<Self> {
         match Self::load(path) {
             Ok(table) => Ok(table),
@@ -981,6 +999,27 @@ mod tests {
             assert_eq!(fs::read(&path).unwrap(), content);
         }
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_table_from_other_code_is_out_of_date() {
+        let index = BoardIndex::build();
+        let empty = |boards: usize| vec![[0u8; STRENGTH_LEN]; boards * COMBO_COUNT];
+        let mut table = StrengthTable {
+            flops: empty(index.flop_boards.len()),
+            turns: empty(index.turn_boards.len()),
+            index,
+        };
+        assert!(!table.is_current());
+        let mut sweep = BoardSweep::new();
+        let (flop, turn) = (table.flop_count() / 2, table.turn_count() / 2);
+        let flop_values = sweep.board_strengths(&table.index.flop_boards[flop]);
+        let turn_values = sweep.board_strengths(&table.index.turn_boards[turn]);
+        table.flops[flop * COMBO_COUNT..][..COMBO_COUNT].copy_from_slice(&flop_values);
+        table.turns[turn * COMBO_COUNT..][..COMBO_COUNT].copy_from_slice(&turn_values);
+        assert!(table.is_current());
+        table.turns[turn * COMBO_COUNT + 700][0] ^= 1;
+        assert!(!table.is_current());
     }
 
     #[test]

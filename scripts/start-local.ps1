@@ -33,7 +33,7 @@ New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
 if (Test-Path -LiteralPath $pidPath) {
     throw "PokerLab parece estar iniciado. Use scripts\stop-local.ps1 antes de crear otra instancia."
 }
-if (-not (Test-Path -LiteralPath $vinextCli)) { throw "Faltan dependencias web; ejecute npm install." }
+if (-not (Test-Path -LiteralPath $vinextCli)) { throw "Faltan dependencias web; ejecute npm.cmd install." }
 if (-not (Test-Path -LiteralPath $onnxModel) -or -not (Test-Path -LiteralPath $onnxManifest)) {
     throw "Falta models\$Model.onnx o su manifest canónico asociado."
 }

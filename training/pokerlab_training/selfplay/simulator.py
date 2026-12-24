@@ -1,0 +1,326 @@
+"""ctypes binding for the vectorised simulator (``crates/poker-sim``)."""
+
+from __future__ import annotations
+
+import ctypes
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Sequence
+
+import numpy as np
+
+LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
+TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
+
+LEARNER = 0
+"""Seat code of the policy being trained; 1, 2, ... are frozen networks."""
+
+BASELINES = {
+    "random": -1,
+    "nit": -2,
+    "tag": -3,
+    "lag": -4,
+    "calling_station": -5,
+    "shove_push_fold": -6,
+}
+STYLES = {
+    "solid": -11,
+    "loose_aggressive": -12,
+    "rock": -13,
+    "sticky_caller": -14,
+    "maniac": -15,
+    "short_stack_specialist": -16,
+}
+RANDOM_STYLE = -20
+
+TALLY_FIELDS = (
+    "tournaments",
+    "prize",
+    "prize_squared",
+    "wins",
+    "cashes",
+    "hands",
+    "gain",
+    "gain_squared",
+    "entered",
+    "raised",
+    "jammed",
+    "later_actions",
+    "later_bets",
+    "faced_bet",
+    "folded_to_bet",
+    "decisions",
+)
+_CODE_OFFSET = 32
+
+
+class SimulatorError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Lineup:
+    """Six seat codes, dealt in a random rotation at every tournament."""
+
+    codes: tuple[int, ...]
+    weight: float = 1.0
+
+    def __post_init__(self) -> None:
+        if len(self.codes) != 6:
+            raise ValueError("a lineup has exactly six seats")
+
+
+@dataclass
+class Rows:
+    """Finished learner decisions, contiguous per seat and hand."""
+
+    features: np.ndarray
+    privileged: np.ndarray
+    action: np.ndarray
+    log_probability: np.ndarray
+    result: np.ndarray
+    scale: np.ndarray
+    group: np.ndarray
+    last: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.action)
+
+
+def _library_name() -> str:
+    if os.name == "nt":
+        return "poker_sim.dll"
+    return "libpoker_sim.dylib" if os.uname().sysname == "Darwin" else "libpoker_sim.so"
+
+
+def find_library(explicit: str | os.PathLike[str] | None = None) -> Path:
+    """Locate the compiled simulator, preferring an explicit choice."""
+    candidates: list[Path] = []
+    chosen = explicit or os.environ.get(LIBRARY_ENVIRONMENT_VARIABLE)
+    if chosen:
+        candidates.append(Path(chosen))
+    else:
+        repository = Path(__file__).resolve().parents[3]
+        target = Path(os.environ.get("CARGO_TARGET_DIR", repository / "target"))
+        candidates += [target / "native" / "release" / _library_name(), target / "release" / _library_name()]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    tried = ", ".join(str(candidate) for candidate in candidates)
+    raise SimulatorError(
+        f"simulator library not found ({tried}); run `cargo build --release -p poker-sim`"
+    )
+
+
+def _load(path: Path) -> ctypes.CDLL:
+    library = ctypes.CDLL(str(path))
+    pointer = ctypes.c_void_p
+    u8, f32 = ctypes.POINTER(ctypes.c_uint8), ctypes.POINTER(ctypes.c_float)
+    i8, f64 = ctypes.POINTER(ctypes.c_int8), ctypes.POINTER(ctypes.c_double)
+    signatures: dict[str, tuple[object, list[object]]] = {
+        "sim_last_error": (ctypes.c_char_p, []),
+        "sim_dimension": (ctypes.c_uint32, [ctypes.c_uint32]),
+        "sim_layout": (ctypes.c_char_p, []),
+        "sim_create": (
+            pointer,
+            [
+                ctypes.c_char_p,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint64,
+                f32,
+                i8,
+                ctypes.c_uint32,
+                ctypes.c_uint8,
+                ctypes.c_float,
+                ctypes.c_float,
+            ],
+        ),
+        "sim_destroy": (None, [pointer]),
+        "sim_features": (u8, [pointer]),
+        "sim_privileged": (u8, [pointer]),
+        "sim_policy": (i8, [pointer]),
+        "sim_set_lineups": (ctypes.c_int32, [pointer, f32, i8, ctypes.c_uint32]),
+        "sim_step": (ctypes.c_uint64, [pointer, u8, f32]),
+        "sim_illegal_actions": (ctypes.c_uint64, [pointer]),
+        "sim_take_batch": (
+            ctypes.c_int64,
+            [pointer, u8, u8, u8, f32, f32, f32, u8, u8, ctypes.c_uint64],
+        ),
+        "sim_tallies": (None, [pointer, f64, ctypes.c_uint8]),
+    }
+    for name, (result, arguments) in signatures.items():
+        function = getattr(library, name)
+        function.restype = result
+        function.argtypes = arguments
+    return library
+
+
+def _pointer(array: np.ndarray, kind: type) -> object:
+    return array.ctypes.data_as(ctypes.POINTER(kind))
+
+
+class Simulator:
+    """Thousands of offline tables that pause whenever a network must act."""
+
+    def __init__(
+        self,
+        lineups: Sequence[Lineup],
+        *,
+        tables: int,
+        threads: int,
+        seed: int,
+        collect: bool = True,
+        random_start: float = 0.0,
+        odd_sizes: float = 0.0,
+        strength_table: str | os.PathLike[str] | None = None,
+        library: str | os.PathLike[str] | None = None,
+    ) -> None:
+        self._library = _load(find_library(library))
+        dimension = self._library.sim_dimension
+        (
+            self.feature_count,
+            self.privileged_count,
+            self.action_count,
+            self.group_count,
+            self.code_count,
+            tally_fields,
+            _seats,
+        ) = (int(dimension(index)) for index in range(7))
+        if tally_fields != len(TALLY_FIELDS):
+            raise SimulatorError("the simulator library does not match this package")
+        fingerprint, *names = self._library.sim_layout().decode().split("\n")
+        self.layout_sha256 = fingerprint
+        self.feature_names = tuple(names)
+
+        table = strength_table or os.environ.get(TABLE_ENVIRONMENT_VARIABLE)
+        if not table:
+            raise SimulatorError(
+                f"set {TABLE_ENVIRONMENT_VARIABLE} or pass strength_table; "
+                "the file is created on first use (about 290 MB)"
+            )
+        self.tables = tables
+        self.lineups = tuple(lineups)
+        weights, codes = self._pack(self.lineups)
+        handle = self._library.sim_create(
+            os.fsencode(table),
+            tables,
+            threads,
+            seed & 0xFFFF_FFFF_FFFF_FFFF,
+            _pointer(weights, ctypes.c_float),
+            _pointer(codes, ctypes.c_int8),
+            len(self.lineups),
+            int(collect),
+            random_start,
+            odd_sizes,
+        )
+        if not handle:
+            raise SimulatorError(self._error())
+        self._handle: int | None = handle
+        view = np.ctypeslib.as_array
+        self.features = view(self._library.sim_features(handle), (tables, self.feature_count))
+        self.privileged = view(self._library.sim_privileged(handle), (tables, self.privileged_count))
+        self.policy = view(self._library.sim_policy(handle), (tables,))
+        self.ready_rows = 0
+
+    @staticmethod
+    def _pack(lineups: Sequence[Lineup]) -> tuple[np.ndarray, np.ndarray]:
+        weights = np.array([lineup.weight for lineup in lineups], dtype=np.float32)
+        codes = np.array([lineup.codes for lineup in lineups], dtype=np.int8).reshape(-1, 6)
+        return weights, np.ascontiguousarray(codes)
+
+    def _error(self) -> str:
+        return self._library.sim_last_error().decode() or "unknown simulator error"
+
+    def _live(self) -> int:
+        if self._handle is None:
+            raise SimulatorError("the simulator is closed")
+        return self._handle
+
+    def set_lineups(self, lineups: Sequence[Lineup]) -> None:
+        """Applies to each table's next tournament and restarts the tallies."""
+        weights, codes = self._pack(lineups)
+        status = self._library.sim_set_lineups(
+            self._live(),
+            _pointer(weights, ctypes.c_float),
+            _pointer(codes, ctypes.c_int8),
+            len(lineups),
+        )
+        if status != 0:
+            raise SimulatorError(self._error())
+        self.lineups = tuple(lineups)
+
+    def step(self, actions: np.ndarray, log_probabilities: np.ndarray) -> int:
+        """Play one network decision per table; returns the finished rows."""
+        if actions.shape != (self.tables,) or log_probabilities.shape != (self.tables,):
+            raise ValueError("one action and one log-probability per table are required")
+        actions = np.ascontiguousarray(actions, dtype=np.uint8)
+        log_probabilities = np.ascontiguousarray(log_probabilities, dtype=np.float32)
+        self.ready_rows = int(
+            self._library.sim_step(
+                self._live(),
+                _pointer(actions, ctypes.c_uint8),
+                _pointer(log_probabilities, ctypes.c_float),
+            )
+        )
+        return self.ready_rows
+
+    def take_rows(self) -> Rows:
+        count = self.ready_rows
+        rows = Rows(
+            features=np.empty((count, self.feature_count), dtype=np.uint8),
+            privileged=np.empty((count, self.privileged_count), dtype=np.uint8),
+            action=np.empty(count, dtype=np.uint8),
+            log_probability=np.empty(count, dtype=np.float32),
+            result=np.empty(count, dtype=np.float32),
+            scale=np.empty(count, dtype=np.float32),
+            group=np.empty(count, dtype=np.uint8),
+            last=np.empty(count, dtype=np.uint8),
+        )
+        taken = self._library.sim_take_batch(
+            self._live(),
+            _pointer(rows.features, ctypes.c_uint8),
+            _pointer(rows.privileged, ctypes.c_uint8),
+            _pointer(rows.action, ctypes.c_uint8),
+            _pointer(rows.log_probability, ctypes.c_float),
+            _pointer(rows.result, ctypes.c_float),
+            _pointer(rows.scale, ctypes.c_float),
+            _pointer(rows.group, ctypes.c_uint8),
+            _pointer(rows.last, ctypes.c_uint8),
+            count,
+        )
+        if taken != count:
+            raise SimulatorError(self._error())
+        self.ready_rows = 0
+        return rows
+
+    @property
+    def illegal_actions(self) -> int:
+        return int(self._library.sim_illegal_actions(self._live()))
+
+    def tallies(self, *, reset: bool = False) -> np.ndarray:
+        """Array of shape ``(lineups, codes, len(TALLY_FIELDS))``."""
+        output = np.zeros((len(self.lineups), self.code_count, len(TALLY_FIELDS)))
+        self._library.sim_tallies(self._live(), _pointer(output, ctypes.c_double), int(reset))
+        return output
+
+    def tally(self, tallies: np.ndarray, lineup: int, code: int) -> dict[str, float]:
+        return dict(zip(TALLY_FIELDS, tallies[lineup, code + _CODE_OFFSET].tolist()))
+
+    def close(self) -> None:
+        if self._handle is not None:
+            # Views into the simulator's memory must not outlive it.
+            self.features = self.privileged = self.policy = np.empty(0)
+            self._library.sim_destroy(self._handle)
+            self._handle = None
+
+    def __enter__(self) -> "Simulator":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        if getattr(self, "_handle", None) is not None:
+            self.close()

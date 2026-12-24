@@ -47,6 +47,13 @@ def _inputs(features: Tensor) -> Tensor:
     return features.to(torch.bfloat16 if half else torch.float32) * INPUT_SCALE
 
 
+def half_precision(wanted: bool = True) -> torch.autocast:
+    """Computes in bfloat16 on processors with instructions for it. On the others
+    that would be about ten times slower than single precision."""
+    supported = getattr(torch.ops.mkldnn, "_is_mkldnn_bf16_supported", lambda: False)
+    return torch.autocast("cpu", dtype=torch.bfloat16, enabled=wanted and supported())
+
+
 def legal_mask(features: Tensor) -> Tensor:
     """The encoder ends every row with the ten legality flags."""
     return features[..., -ACTION_COUNT:] != 0
@@ -61,13 +68,19 @@ class Policy(nn.Module):
 
     def __init__(self, spec: NetworkSpec) -> None:
         super().__init__()
+        self.minimum_probability = 0.0
+        """Actions less likely than this are never taken, as in the manifest."""
         self.tower = _tower(
             spec.feature_count, spec.policy_width, spec.policy_depth, ACTION_COUNT, 0.01
         )
 
     def forward(self, features: Tensor) -> Tensor:
         logits = self.tower(_inputs(features)).float()
-        return logits.masked_fill(~legal_mask(features), ILLEGAL_LOGIT)
+        logits = logits.masked_fill(~legal_mask(features), ILLEGAL_LOGIT)
+        if self.minimum_probability > 0.0:
+            rare = logits.softmax(dim=-1) < self.minimum_probability
+            logits = logits.masked_fill(rare, ILLEGAL_LOGIT)
+        return logits
 
 
 class Critic(nn.Module):

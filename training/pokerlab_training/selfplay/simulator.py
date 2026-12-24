@@ -159,6 +159,13 @@ def _load(path: Path) -> ctypes.CDLL:
         function = getattr(library, name)
         function.restype = result
         function.argtypes = arguments
+    # Asked first, because nothing else that an older build says can be trusted.
+    dimension = library.sim_dimension
+    if dimension(7) != INTERFACE_VERSION or dimension(5) != len(TALLY_FIELDS):
+        raise SimulatorError(
+            f"{path} does not match this package; "
+            "build it again with `cargo build --release -p poker-sim`"
+        )
     return library
 
 
@@ -196,15 +203,7 @@ class Simulator:
             self.action_count,
             self.group_count,
             self.code_count,
-            tally_fields,
-            _seats,
-            interface,
-        ) = (int(dimension(index)) for index in range(8))
-        if interface != INTERFACE_VERSION or tally_fields != len(TALLY_FIELDS):
-            raise SimulatorError(
-                "the simulator library does not match this package; "
-                "build it again with `cargo build --release -p poker-sim`"
-            )
+        ) = (int(dimension(index)) for index in range(5))
         fingerprint, *names = self._library.sim_layout().decode().split("\n")
         self.layout_sha256 = fingerprint
         self.feature_names = tuple(names)

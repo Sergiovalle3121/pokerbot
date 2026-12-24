@@ -13,7 +13,8 @@ then improves it with clipped policy gradients:
 With ``--against`` the other five seats belong to one finished policy instead.
 What the learner then wins shows how much a rival who studied that policy, and
 nothing else, can take from it. It starts as a copy of that policy, so it does
-not go through the early exploration of an ordinary run again.
+not go through the early exploration of an ordinary run again. The run keeps the
+target as ``target.pt``, whatever happens to the original file afterwards.
 
 Run it with ``python -m pokerlab_training.selfplay.train --help``.
 """
@@ -25,17 +26,18 @@ import itertools
 import json
 import math
 import os
+import shutil
 import time
 from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import numpy as np
 import torch
 from torch import Tensor, nn
 
-from .network import Critic, NetworkSpec, Policy, legal_mask, parameter_count
+from .network import Critic, NetworkSpec, Policy, half_precision, legal_mask, parameter_count
 from .simulator import BASELINES, LEARNER, RANDOM_STYLE, Lineup, Rows, Simulator
 
 SNAPSHOT_SLOTS = (1, 2, 3)
@@ -98,8 +100,15 @@ class TrainConfig:
     autocast: bool = True
     against: str = ""
     """Checkpoint whose averaged policy takes the other five seats."""
+    target_minimum_probability: float = 0.0
+    """What the manifest of the target says, if it was exported."""
 
     def __post_init__(self) -> None:
+        if self.against:
+            # The target has to bet exactly the sizes it chooses, and a rival that
+            # knows as much must not explore as if it knew nothing.
+            object.__setattr__(self, "odd_sizes", 0.0)
+            object.__setattr__(self, "entropy", self.final_entropy)
         # They decay by a constant factor, which can approach zero but not hold it.
         for name in ("learning_rate", "final_learning_rate", "entropy", "final_entropy"):
             if getattr(self, name) <= 0.0:
@@ -158,8 +167,7 @@ class Trainer:
             threads=config.threads,
             seed=seed,
             random_start=config.random_start,
-            # A target has to bet exactly the sizes it chooses.
-            odd_sizes=0.0 if config.against else config.odd_sizes,
+            odd_sizes=config.odd_sizes,
         )
         self.spec = NetworkSpec(
             self.simulator.feature_count,
@@ -183,11 +191,15 @@ class Trainer:
         self.progress = Progress(group_rms=[0.0] * self.simulator.group_count)
         self.pool: list[Path] = sorted(self.snapshots.glob("*.pt"))
         if config.against:
-            target = self._read(Path(config.against))
+            if not resume:
+                shutil.copyfile(config.against, self.target_path)
+            target = self._read(self.target_path)
             self._check(target)
             self.critic.load_state_dict(target["critic"])
             for network in (self.policy, self.average, *self.rivals.values()):
                 network.load_state_dict(target["average"])
+            for network in self.rivals.values():
+                network.minimum_probability = config.target_minimum_probability
         if state:
             self._restore(state)
         self._refresh_rivals()
@@ -198,9 +210,20 @@ class Trainer:
     def checkpoint_path(self) -> Path:
         return self.run_directory / "checkpoint.pt"
 
+    @property
+    def target_path(self) -> Path:
+        return self.run_directory / "target.pt"
+
     @staticmethod
     def _read(path: Path) -> dict[str, Any]:
         return torch.load(path, map_location="cpu", weights_only=True)
+
+    @staticmethod
+    def _write(state: Mapping[str, Any], path: Path) -> None:
+        """Whoever stops the run meanwhile never leaves half a file behind."""
+        temporary = path.with_suffix(".partial")
+        torch.save(state, temporary)
+        os.replace(temporary, path)
 
     def _check(self, state: Mapping[str, Any]) -> None:
         if state["layout_sha256"] != self.simulator.layout_sha256:
@@ -229,13 +252,11 @@ class Trainer:
             "critic_optimizer": self.critic_optimizer.state_dict(),
             "progress": asdict(self.progress),
         }
-        temporary = self.checkpoint_path.with_suffix(".partial")
-        torch.save(state, temporary)
-        os.replace(temporary, self.checkpoint_path)
+        self._write(state, self.checkpoint_path)
 
     def _save_snapshot(self) -> None:
         path = self.snapshots / f"{self.progress.iteration:06d}.pt"
-        torch.save(self.average.state_dict(), path)
+        self._write(self.average.state_dict(), path)
         self.pool.append(path)
         if len(self.pool) > self.config.snapshot_limit:
             # Thin the older half so the pool still spans the whole run.
@@ -258,7 +279,7 @@ class Trainer:
     # -- Playing -------------------------------------------------------------
 
     def _autocast(self) -> torch.autocast:
-        return torch.autocast("cpu", dtype=torch.bfloat16, enabled=self.config.autocast)
+        return half_precision(self.config.autocast)
 
     @torch.inference_mode()
     def collect(self) -> Rows:
@@ -341,8 +362,7 @@ class Trainer:
         config, share = self.config, self._progress_share()
         learning_rate = config.learning_rate * self.progress.caution
         learning_rate *= (config.final_learning_rate / config.learning_rate) ** share
-        first_entropy = config.final_entropy if config.against else config.entropy
-        entropy_weight = first_entropy * (config.final_entropy / first_entropy) ** share
+        entropy_weight = config.entropy * (config.final_entropy / config.entropy) ** share
         for group in self.policy_optimizer.param_groups:
             group["lr"] = learning_rate
         features = torch.from_numpy(rows.features)
@@ -449,43 +469,14 @@ class Trainer:
             "critic_parameters": parameter_count(self.critic),
         }
         (self.run_directory / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
-        log = (self.run_directory / "metrics.jsonl").open("a", buffering=1)
         self.simulator.tallies(reset=True)
-        while time.monotonic() - started < minutes * 60.0:
-            begun = time.monotonic()
-            rows = self.collect()
-            played = time.monotonic()
-            metrics = self.learn(rows)
-            finished = time.monotonic()
-            if not math.isfinite(metrics["policy"]) or not math.isfinite(metrics["critic"]):
-                raise RuntimeError(f"training diverged: {metrics}")
-            if self.simulator.illegal_actions:
-                raise RuntimeError("the policy chose an illegal action")
-            progress = self.progress
-            progress.iteration += 1
-            progress.rows += len(rows)
-            progress.seconds += finished - begun
-            entry = {
-                "iteration": progress.iteration,
-                "rows": progress.rows,
-                "seconds": round(progress.seconds, 1),
-                "play_seconds": round(played - begun, 2),
-                "learn_seconds": round(finished - played, 2),
-                "rows_per_second": round(len(rows) / (finished - begun)),
-                **{name: round(value, 6) for name, value in metrics.items()},
-            }
-            if progress.iteration % 5 == 0:
-                entry |= {name: round(value, 4) for name, value in self._results().items()}
-            log.write(json.dumps(entry) + "\n")
-            print(json.dumps(entry), flush=True)
-            if progress.iteration % self.config.snapshot_every == 0:
-                self._save_snapshot()
-            if progress.iteration % 5 == 0:
-                self._refresh_rivals()
-            if progress.iteration % 20 == 0:
-                self.save_checkpoint()
-        self.save_checkpoint()
-        log.close()
+        with (self.run_directory / "metrics.jsonl").open("a", buffering=1) as log:
+            try:
+                while time.monotonic() - started < minutes * 60.0:
+                    self._iterate(log)
+            except KeyboardInterrupt:
+                print("interrupted; saving the finished iterations", flush=True)
+            self.save_checkpoint()
         share = self._progress_share()
         if share < 1.0 and not self.config.against:
             print(
@@ -493,6 +484,40 @@ class Trainer:
                 "should when it is published; continue with --resume",
                 flush=True,
             )
+
+    def _iterate(self, log: TextIO) -> None:
+        begun = time.monotonic()
+        rows = self.collect()
+        played = time.monotonic()
+        metrics = self.learn(rows)
+        finished = time.monotonic()
+        if not math.isfinite(metrics["policy"]) or not math.isfinite(metrics["critic"]):
+            raise RuntimeError(f"training diverged: {metrics}")
+        if self.simulator.illegal_actions:
+            raise RuntimeError("the policy chose an illegal action")
+        progress = self.progress
+        progress.iteration += 1
+        progress.rows += len(rows)
+        progress.seconds += finished - begun
+        entry = {
+            "iteration": progress.iteration,
+            "rows": progress.rows,
+            "seconds": round(progress.seconds, 1),
+            "play_seconds": round(played - begun, 2),
+            "learn_seconds": round(finished - played, 2),
+            "rows_per_second": round(len(rows) / (finished - begun)),
+            **{name: round(value, 6) for name, value in metrics.items()},
+        }
+        if progress.iteration % 5 == 0:
+            entry |= {name: round(value, 4) for name, value in self._results().items()}
+        log.write(json.dumps(entry) + "\n")
+        print(json.dumps(entry), flush=True)
+        if progress.iteration % self.config.snapshot_every == 0:
+            self._save_snapshot()
+        if progress.iteration % 5 == 0:
+            self._refresh_rivals()
+        if progress.iteration % 20 == 0:
+            self.save_checkpoint()
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -514,13 +539,21 @@ def main() -> None:
     run_directory: Path = arguments.pop("run_directory")
     minutes: float = arguments.pop("minutes")
     resume: bool = arguments.pop("resume")
-    overrides = {name: value for name, value in arguments.items() if value is not None}
+    given = {name: value for name, value in arguments.items() if value is not None}
+    config: dict[str, Any] = {}
+    started = (run_directory / "checkpoint.pt").exists()
     if resume:
-        saved = json.loads((run_directory / "run.json").read_text())["config"]
-        overrides = saved | overrides
-    elif (run_directory / "checkpoint.pt").exists():
+        if not started:
+            raise SystemExit(f"there is no run to continue in {run_directory}")
+        if given.keys() & {"against", "target_minimum_probability"}:
+            raise SystemExit("a run keeps its target; start another one with --against")
+        config = json.loads((run_directory / "run.json").read_text())["config"]
+    elif started:
         raise SystemExit(f"{run_directory} already holds a run; pass --resume to continue it")
-    trainer = Trainer(TrainConfig(**overrides), run_directory, resume=resume)
+    config |= given
+    if config.get("against") and given.keys() & {"entropy", "odd_sizes"}:
+        raise SystemExit("--against settles --entropy and --odd-sizes by itself")
+    trainer = Trainer(TrainConfig(**config), run_directory, resume=resume)
     trainer.run(minutes)
 
 

@@ -3,7 +3,7 @@ name = "poker-server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Loopback-only HTTP and WebSocket service for PokerLab SNG6"
+description = "Local HTTP and WebSocket service for PokerLab SNG6"
 
 [lib]
 name = "poker_server"
@@ -19,12 +19,13 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "serd
 poker-engine = { path = "../poker-engine" }
 poker-eval = { path = "../poker-eval" }
 poker-policy = { path = "../poker-policy" }
+qrcodegen = "1.8"
 rand = "0.8"
 ort = "2.0.0-rc.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
 tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
@@ -32,6 +33,8 @@ thiserror = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 
 [dev-dependencies]
+futures-util = "0.3"
 http-body-util = "0.1"
 tempfile = "3"
+tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }

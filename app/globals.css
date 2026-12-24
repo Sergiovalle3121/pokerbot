@@ -190,6 +190,30 @@ fieldset { min-width: 0; border: 0; }
 .rivals input { grid-row: span 2; width: 18px; height: 18px; accent-color: var(--lime); }
 .rivals small { color: var(--muted); font-size: 13px; }
 
+/* The table for friends, as its owner sees it */
+.friends { width: min(100%, 760px); }
+.friends-people, .friends-seats { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; }
+.friend { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.friend .qr { grid-row: span 3; width: 148px; height: 148px; border-radius: 8px; }
+.friend h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 17px; }
+.friend input { font: 13px var(--font-geist-mono), monospace; }
+.friend a { display: inline-grid; place-items: center; color: inherit; text-decoration: none; }
+.chip { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.chip.is-on { color: var(--lime-ink); border-color: var(--lime); background: var(--lime); }
+.chip.is-away { color: #2b0f05; border-color: var(--orange); background: var(--orange); }
+.friends-seats { gap: 0; }
+.friends-seats li { display: grid; grid-template-columns: 40px 1fr auto 90px; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.friends-seats li.is-person b { font-weight: 700; }
+.friends-seats li b { font-weight: 500; }
+.friends-seats li strong { color: var(--lime); text-align: right; }
+.friends details { display: grid; gap: 14px; }
+.friends summary { cursor: pointer; color: var(--muted); }
+.friends details[open] summary { margin-bottom: 14px; }
+@media (max-width: 560px) {
+  .friend { grid-template-columns: 1fr; }
+  .friend .qr { grid-row: auto; }
+}
+
 .standings ol { list-style: none; }
 .standings li { display: grid; grid-template-columns: 40px 1fr auto; padding: 9px 12px; border-bottom: 1px solid var(--line); }
 .standings li b { font-weight: 500; }

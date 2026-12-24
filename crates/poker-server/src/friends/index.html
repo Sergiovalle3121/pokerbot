@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d1210">
+<title>Mesa de PokerLab</title>
+<link rel="stylesheet" href="mesa.css">
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>PokerLab <span>mesa de amigos</span></h1>
+    <p id="status" class="status">Conectando…</p>
+  </header>
+
+  <p id="notice" class="notice" role="alert" hidden></p>
+
+  <section id="away" class="away" hidden>
+    <p>Se acabó tu tiempo. Mientras estés ausente, la mesa pasa o se retira por ti.</p>
+    <button type="button" id="back" class="primary">Ya volví</button>
+  </section>
+
+  <section id="lobby" class="card-box" hidden>
+    <p class="eyebrow">SALA DE ESPERA</p>
+    <h2 id="welcome"></h2>
+    <p class="hint">La partida empieza cuando quien invitó pulse «Empezar». Deja esta página abierta.</p>
+    <ul id="people" class="people"></ul>
+  </section>
+
+  <section id="game" hidden>
+    <p class="meta"><span id="hand"></span><strong id="street"></strong><span id="blinds"></span></p>
+    <div class="felt" role="group" aria-label="Mesa de seis asientos">
+      <div id="seats"></div>
+      <div class="board">
+        <p>Pozo <strong id="pot">0</strong></p>
+        <div id="board"></div>
+      </div>
+    </div>
+    <div id="clock" class="clock" hidden><span id="clock-bar"></span><b id="clock-text"></b></div>
+    <section class="panel">
+      <div id="own" class="own"></div>
+      <div class="panel-main">
+        <p id="say" class="say" aria-live="polite"></p>
+        <div id="shown" class="shown"></div>
+        <button type="button" id="skip" class="secondary" hidden>Saltar</button>
+        <div id="controls" hidden>
+          <div id="sizing" class="sizing">
+            <label><span id="raise-word">Apostar</span>
+              <input id="amount" type="number" inputmode="numeric">
+            </label>
+            <input id="slider" type="range" aria-label="Cantidad de la apuesta">
+            <div id="presets" class="presets"></div>
+          </div>
+          <div class="actions">
+            <button type="button" id="fold" class="action">Retirarse</button>
+            <button type="button" id="call" class="action action-call">Pasar</button>
+            <button type="button" id="raise" class="action action-raise">Apostar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="end" class="card-box" hidden>
+      <p class="eyebrow">FIN DEL TORNEO</p>
+      <h2 id="end-title"></h2>
+      <ol id="standings" class="standings"></ol>
+    </section>
+    <details class="log">
+      <summary>Registro de jugadas</summary>
+      <ol id="log"></ol>
+    </details>
+  </section>
+
+  <footer>Sin dinero real · Cada quien ve solo sus cartas</footer>
+</main>
+<script src="mesa.js"></script>
+</body>
+</html>

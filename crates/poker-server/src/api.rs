@@ -32,6 +32,7 @@ use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
+use crate::friends;
 use crate::model::{
     ActionKind, ActionRequest, AgentSelection, ApiErrorBody, CompletedTournamentView,
     CreateTournamentRequest, EvaluationRequest, EvaluationStatus, EvaluationSummary,
@@ -61,6 +62,9 @@ pub fn build_router(state: AppState, static_directory: Option<&Path>) -> Router 
         .route("/api/tournaments/{id}/actions", post(apply_action))
         .route("/api/evaluations", post(run_evaluation))
         .route("/api/models/onnx", get(onnx_model_status))
+        .route("/api/friends", get(friends::status).post(friends::open))
+        .route("/api/friends/start", post(friends::start))
+        .route("/api/friends/close", post(friends::close))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             api_security_guard,
@@ -165,7 +169,7 @@ fn require_bearer(headers: &HeaderMap, state: &AppState) -> Result<(), AppError>
     Ok(())
 }
 
-fn constant_time_eq(left: &str, right: &str) -> bool {
+pub(crate) fn constant_time_eq(left: &str, right: &str) -> bool {
     let left = left.as_bytes();
     let right = right.as_bytes();
     let mut difference = left.len() ^ right.len();
@@ -621,7 +625,10 @@ fn lock_store(state: &AppState) -> Result<MutexGuard<'_, SqliteStore>, AppError>
         .map_err(|_| AppError::internal("storage_poisoned", "La base local no está disponible."))
 }
 
-fn persist_new_tournament(state: &AppState, managed: &ManagedTournament) -> Result<(), AppError> {
+pub(crate) fn persist_new_tournament(
+    state: &AppState,
+    managed: &ManagedTournament,
+) -> Result<(), AppError> {
     let now = now_utc();
     let record = TournamentRecord {
         tournament_id: managed.id.clone(),
@@ -650,7 +657,10 @@ fn persist_new_tournament(state: &AppState, managed: &ManagedTournament) -> Resu
     store.insert_tournament(&record).map_err(AppError::storage)
 }
 
-fn persist_completion(state: &AppState, managed: &mut ManagedTournament) -> Result<(), AppError> {
+pub(crate) fn persist_completion(
+    state: &AppState,
+    managed: &mut ManagedTournament,
+) -> Result<(), AppError> {
     if managed.completion_persisted {
         return Ok(());
     }
@@ -1067,7 +1077,7 @@ fn compute_evaluation(
     Ok(EvaluationComputation { summary, report })
 }
 
-fn resolve_action(
+pub(crate) fn resolve_action(
     observation: &Observation,
     request: &ActionRequest,
 ) -> Result<PlayerAction, AppError> {
@@ -1183,7 +1193,7 @@ fn tournament_view(managed: &ManagedTournament) -> Result<TournamentView, AppErr
     })
 }
 
-fn legal_actions_view(observation: &Observation) -> LegalActionsView {
+pub(crate) fn legal_actions_view(observation: &Observation) -> LegalActionsView {
     let stack = observation
         .players
         .iter()
@@ -1218,14 +1228,14 @@ fn now_utc() -> String {
     Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
-struct AppError {
-    status: StatusCode,
-    code: &'static str,
-    message: String,
+pub(crate) struct AppError {
+    pub(crate) status: StatusCode,
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
 }
 
 impl AppError {
-    fn bad_request(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn bad_request(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::BAD_REQUEST,
             code,
@@ -1233,7 +1243,7 @@ impl AppError {
         }
     }
 
-    fn forbidden(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn forbidden(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::FORBIDDEN,
             code,
@@ -1241,7 +1251,7 @@ impl AppError {
         }
     }
 
-    fn unauthorized(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn unauthorized(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::UNAUTHORIZED,
             code,
@@ -1249,7 +1259,7 @@ impl AppError {
         }
     }
 
-    fn not_found(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn not_found(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::NOT_FOUND,
             code,
@@ -1257,7 +1267,7 @@ impl AppError {
         }
     }
 
-    fn conflict(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn conflict(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::CONFLICT,
             code,
@@ -1265,14 +1275,14 @@ impl AppError {
         }
     }
 
-    fn model_unavailable() -> Self {
+    pub(crate) fn model_unavailable() -> Self {
         Self::conflict(
             "model_unavailable",
             "El modelo ONNX solicitado no está disponible; consulte /api/models/onnx.",
         )
     }
 
-    fn too_many_requests(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn too_many_requests(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,
             code,
@@ -1280,7 +1290,7 @@ impl AppError {
         }
     }
 
-    fn internal(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn internal(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,
             code,
@@ -1288,7 +1298,7 @@ impl AppError {
         }
     }
 
-    fn engine(error: EngineError) -> Self {
+    pub(crate) fn engine(error: EngineError) -> Self {
         match error {
             EngineError::IllegalAction(_)
             | EngineError::WrongActor { .. }
@@ -1300,7 +1310,7 @@ impl AppError {
         }
     }
 
-    fn storage(error: poker_eval::StorageError) -> Self {
+    pub(crate) fn storage(error: poker_eval::StorageError) -> Self {
         tracing::error!(%error, "the local database rejected an operation");
         match error {
             StorageError::InvalidRecord("agent.immutable_identity") => Self::conflict(

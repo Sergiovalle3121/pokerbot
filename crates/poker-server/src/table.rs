@@ -2,7 +2,8 @@
 //!
 //! The tracker turns the event stream into the frames a client plays back
 //! between two human decisions. It reads nothing private except the cards of
-//! the person at the screen, and only when that person plays alone.
+//! the people at the table, and a frame leaves with those of one person at most:
+//! whoever plays alone at this screen, or whoever asks for it from their own.
 
 use std::collections::VecDeque;
 
@@ -44,6 +45,25 @@ struct TrackedSeat {
     prize: Option<u64>,
 }
 
+/// One step of the table, kept with the cards that each person held while it
+/// happened. Those stay here: [`Self::seen_by`] is the only way out.
+pub(crate) struct DealtFrame {
+    frame: TableFrame,
+    cards: Vec<(usize, [Card; 2])>,
+}
+
+impl DealtFrame {
+    /// The frame as one person may see it, with their own cards, or as anybody may.
+    pub fn seen_by(&self, seat: Option<usize>) -> TableFrame {
+        let mut frame = self.frame.clone();
+        let own = seat.and_then(|seat| self.cards.iter().find(|(owner, _)| *owner == seat));
+        if let Some((owner, cards)) = own {
+            frame.seats[*owner].cards = Some(cards.iter().copied().map(card_view).collect());
+        }
+        frame
+    }
+}
+
 pub(crate) struct TableTracker {
     seats: Vec<TrackedSeat>,
     /// Engine events already shown.
@@ -59,7 +79,7 @@ pub(crate) struct TableTracker {
     new_logs: Vec<ActionLogView>,
     log_count: u64,
     /// Frames since they were last taken.
-    frames: Vec<TableFrame>,
+    frames: Vec<DealtFrame>,
     /// Whether a person is still playing. What the bots do among themselves
     /// afterwards leaves no frames.
     watched: bool,
@@ -69,7 +89,18 @@ pub(crate) struct TableTracker {
 }
 
 impl TableTracker {
+    /// For people who share this screen.
     pub fn new(tournament: &Tournament, humans: &[usize]) -> Self {
+        let viewer = match humans {
+            [only] => Some(*only),
+            _ => None,
+        };
+        Self::with_viewer(tournament, humans, viewer)
+    }
+
+    /// Without a `viewer` the messages address nobody: each person reads them
+    /// from their own screen and takes their frames with [`DealtFrame::seen_by`].
+    pub fn with_viewer(tournament: &Tournament, humans: &[usize], viewer: Option<usize>) -> Self {
         let seats = tournament
             .players
             .iter()
@@ -100,10 +131,7 @@ impl TableTracker {
             log_count: 0,
             frames: Vec::new(),
             watched: !humans.is_empty(),
-            viewer: match humans {
-                [only] => Some(*only),
-                _ => None,
-            },
+            viewer,
         }
     }
 
@@ -183,7 +211,14 @@ impl TableTracker {
         }
     }
 
+    /// What the screen that everyone shares plays back.
     pub fn take_frames(&mut self) -> Vec<TableFrame> {
+        let viewer = self.viewer;
+        let frames = self.take_dealt_frames();
+        frames.iter().map(|frame| frame.seen_by(viewer)).collect()
+    }
+
+    pub fn take_dealt_frames(&mut self) -> Vec<DealtFrame> {
         std::mem::take(&mut self.frames)
     }
 
@@ -480,9 +515,14 @@ impl TableTracker {
         if !self.watched {
             return;
         }
-        let private = self
-            .viewer
-            .and_then(|seat| Some((seat, tournament.own_cards(seat)?)));
+        let people = self
+            .seats
+            .iter()
+            .enumerate()
+            .filter(|(_, seat)| seat.is_human);
+        let cards = people
+            .filter_map(|(seat, _)| Some((seat, tournament.own_cards(seat)?)))
+            .collect();
         let frame = TableFrame {
             hand_index: self.hand,
             level_index: self.level,
@@ -491,12 +531,12 @@ impl TableTracker {
             acting_seat,
             pot: self.pot,
             board: self.board(),
-            seats: self.seats(private),
+            seats: self.seats(None),
             message,
             logs,
             result,
         };
-        self.frames.push(frame);
+        self.frames.push(DealtFrame { frame, cards });
         self.watched = self
             .seats
             .iter()

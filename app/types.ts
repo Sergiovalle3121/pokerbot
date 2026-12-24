@@ -204,3 +204,60 @@ export interface ModelStatus {
     groups: EvaluationGroup[];
   };
 }
+
+/** The table that friends join from their own devices, as its owner sees it. */
+export interface SeatLink {
+  /** Address of this computer in one of its networks. */
+  address: string;
+  url: string;
+  /** The link as a QR code: one text per row, `1` for a dark square. */
+  qr: string[];
+}
+
+export interface InvitedPerson {
+  seat: number;
+  name: string;
+  connected: boolean;
+  /** Pages that have this seat's link open: more than one may be someone else's. */
+  devices: number;
+  /** Let a turn pass: the table plays for them until they are back. */
+  away: boolean;
+  /** One per network of this computer; none if it has no network. */
+  links: SeatLink[];
+  /** The same seat, opened from this computer. */
+  local: string;
+  stack: number;
+  place?: number;
+  prize?: number;
+}
+
+export interface FriendsTable {
+  tableId: string;
+  phase: "lobby" | "playing" | "finished" | "closed";
+  rivals: AgentSelection;
+  turnSeconds: number;
+  people: InvitedPerson[];
+  /** Every seat, without anybody's cards. */
+  seats: SeatView[];
+  handIndex: number;
+  levelIndex: number;
+  /** Whether the finished tournament is among the replays. */
+  saved: boolean;
+  /** Until the table closes by itself, while nobody is playing. */
+  closesInSeconds?: number;
+}
+
+export interface NewTable {
+  people: string[];
+  agent: AgentSelection;
+  turnSeconds: number;
+}
+
+/** What the owner does with the table for friends. Each answer is the table
+ *  as it is then, or null if none is open. */
+export interface TableHost {
+  status(): Promise<FriendsTable | null>;
+  open(table: NewTable): Promise<FriendsTable | null>;
+  start(): Promise<FriendsTable | null>;
+  close(): Promise<FriendsTable | null>;
+}

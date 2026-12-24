@@ -99,6 +99,12 @@ try {
 
     & $CloudPython -m unittest discover -s cloud\tests -v
     Assert-LastExitCode "Fallaron las pruebas del controlador cloud."
+    # Sin el simulador y su tabla de fuerza se saltarían las pruebas del autojuego.
+    & $cargoExe build --release -p poker-sim
+    Assert-LastExitCode "Falló la compilación del simulador. Si hay un entrenamiento en marcha, espera a que termine."
+    if (-not $env:POKERLAB_STRENGTH_TABLE) {
+        $env:POKERLAB_STRENGTH_TABLE = "D:\PokerBotData\strength_v1.bin"
+    }
     Invoke-TrainingTests
     Assert-DiskSpace "python"
 

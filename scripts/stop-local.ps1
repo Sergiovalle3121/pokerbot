@@ -19,10 +19,14 @@ $targets = @(
 foreach ($target in $targets) {
     $process = Get-Process -Id $target.Id -ErrorAction SilentlyContinue
     if (-not $process) { continue }
-    $sameExecutable = [System.IO.Path]::GetFullPath($process.Path) -eq [System.IO.Path]::GetFullPath($target.Path)
-    $sameStart = [math]::Abs(($process.StartTime.ToUniversalTime() - $target.Started.ToUniversalTime()).TotalSeconds) -lt 2
-    if (-not ($sameExecutable -and $sameStart)) {
-        throw "El PID $($target.Id) ya no pertenece a la sesión registrada; no se detuvo."
+    # Windows hands out the numbers of closed processes again. Path and StartTime
+    # are empty for the processes of other users, which are never ours.
+    $ours = $process.Path -and $process.StartTime -and
+        [System.IO.Path]::GetFullPath($process.Path) -eq [System.IO.Path]::GetFullPath($target.Path) -and
+        [math]::Abs(($process.StartTime.ToUniversalTime() - $target.Started.ToUniversalTime()).TotalSeconds) -lt 2
+    if (-not $ours) {
+        Write-Warning "El PID $($target.Id) ahora es de otro programa; no se toca."
+        continue
     }
     # Compatible with Windows PowerShell 5.1/.NET Framework. Both tracked
     # services are direct processes and their identity was verified above.

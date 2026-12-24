@@ -32,8 +32,9 @@ powershell -ExecutionPolicy Bypass -File scripts\stop-local.ps1
 El lanzador comprueba que el modelo coincida con su manifiesto, rechaza puertos
 ocupados y reconstruye lo que esté desactualizado. Para jugar contra otro modelo de
 `models\`, añade `-Model <nombre>`. Los datos y los PID se guardan en
-`D:\PokerBotData`. Para usar otra carpeta, define `POKERLAB_DATA_ROOT` con el mismo
-valor antes de iniciar y también antes de detener.
+`D:\PokerBotData`. Para usar otra carpeta, escribe
+`$env:POKERLAB_DATA_ROOT = "C:\PokerLab"` antes de iniciar, y otra vez antes de detener
+si lo haces en una ventana nueva.
 
 ## Qué tan bien juega
 
@@ -57,7 +58,7 @@ es la ganancia media por torneo respecto a la entrada:
 | Todo o nada | 19,968 | +159.2 % | ±1.2 |
 | Uno de cada, sin azar | 19,996 | +156.9 % | ±2.3 |
 
-Son rivales fáciles: un jugador que nunca apuesta gana, en promedio, cerca de +26 %.
+Son rivales fáciles: un jugador que nunca apuesta gana, en promedio, cerca de +28 %.
 
 **Lo que esto no demuestra.** Todos los rivales son programas. Nadie ha medido al bot
 contra jugadores humanos fuertes, y no hace búsqueda en tiempo real como Pluribus.
@@ -79,7 +80,8 @@ powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1
 
 Ejecuta las pruebas web, Rust, de entrenamiento y de nube, más los linters. Solo
 funciona con el proyecto en `D:`, la carpeta `D:\dev\.cache\tmp`, los entornos de
-Python `D:\PokerBotData\venvs\training312` y `cloud312`, y 20 GB libres en `C:`.
+Python `D:\PokerBotData\venvs\training312` y `D:\PokerBotData\venvs\cloud312`, y 20 GB
+libres en `C:`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\test-local-e2e.ps1

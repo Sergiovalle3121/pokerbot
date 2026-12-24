@@ -30,7 +30,7 @@ conviene conocer al leer la etiqueta `strong`:
   el mejor de los bots de reglas fijas. El propio bot `nit`, que nunca mira la
   mesa, pasaría el criterio.
 - **El cero no es el punto de partida.** Un jugador que nunca apuesta y se
-  retira ante cualquier subida gana cerca de +26 % de ROI en promedio, porque los
+  retira ante cualquier subida gana cerca de +28 % de ROI en promedio, porque los
   rivales de tres de los siete grupos se eliminan entre ellos.
 - **Los márgenes salen estrechos.** Trata como independientes torneos que
   comparten las mismas barajas. El margen real es entre un 10 y un 15 % mayor.

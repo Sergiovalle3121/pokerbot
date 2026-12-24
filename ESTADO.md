@@ -155,8 +155,9 @@ un techo bastante por debajo.
 4. **Entrenar más tiempo.** Se reanuda con el punto de control (sección 8) y
    `training/README.md`. La primera vez añade `--schedule-rows 1000000000`: el bot ya
    completó su calendario de 500 millones de decisiones, y sin esa opción sigue con los
-   pasos más pequeños. Hasta completar el nuevo puede jugar peor que el incluido. Una
-   red mayor empieza de cero.
+   pasos más pequeños. Hasta completar el nuevo puede jugar peor que el incluido. Las
+   versiones anteriores que tenía como rivales no se entregan: mientras guarda otras,
+   juega más contra sí mismo. Una red mayor empieza de cero.
 5. **Más tamaños de apuesta** que los 10 actuales.
 
 La nube no hace falta para el punto 4 y hoy tiene fallos que gastarían dinero sin

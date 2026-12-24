@@ -9,7 +9,7 @@ bot de póker puede ganar siempre.
 
 ## Jugar
 
-Hace falta Node.js 22.13 o posterior, Rust 1.88 o posterior y MSVC Build Tools.
+Hace falta Node.js 22.13 o posterior, Rust 1.89 o posterior y MSVC Build Tools.
 
 ```powershell
 npm.cmd install
@@ -42,7 +42,7 @@ si lo haces en una ventana nueva.
 bash scripts/start-local.sh
 ```
 
-Hace falta Node.js 22.13 o posterior, Rust 1.88 o posterior y Python 3 con pip. En
+Hace falta Node.js 22.13 o posterior, Rust 1.89 o posterior y Python 3 con pip. En
 Ubuntu o Debian instala además `build-essential`, `pkg-config`, `libssl-dev` y `curl`.
 
 La primera vez compila todo y tarda unos minutos. Ctrl+C lo detiene. Los datos se

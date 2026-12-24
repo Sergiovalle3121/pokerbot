@@ -19,7 +19,9 @@ done
 source scripts/onnxruntime-linux.sh
 # npm escribe ese archivo al terminar de instalar. Si falta, la instalación quedó a medias.
 [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci
-npm run build
+# Si la red falló un instante, npm da por buena una instalación sin alguno de los paquetes
+# que la página necesita para compilar. Instalar otra vez añade solo lo que falte.
+npm run build || { npm install --no-save --no-audit --no-fund && npm run build; }
 cargo build --release -p poker-server
 
 mkdir -p "$POKERLAB_DATA_ROOT"

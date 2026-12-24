@@ -18,6 +18,19 @@ use crate::model::{
 
 const LOG_LENGTH: usize = 50;
 
+/// Chips the way people read them: 12,500.
+fn chips(amount: u64) -> String {
+    let digits = amount.to_string();
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 struct TrackedSeat {
     name: String,
     is_human: bool,
@@ -112,7 +125,11 @@ impl TableTracker {
                 } => {
                     self.start_hand(*hand_number, *level_index, *button);
                     self.log(
-                        format!("Mano {hand_number} · ciegas {small_blind}/{big_blind}"),
+                        format!(
+                            "Mano {hand_number} · ciegas {}/{}",
+                            chips(*small_blind),
+                            chips(*big_blind)
+                        ),
                         None,
                     );
                 }
@@ -273,7 +290,7 @@ impl TableTracker {
         self.pay(index, record.paid);
         self.pot = record.pot_after;
         let all_in = self.seats[index].status == SeatStatusView::AllIn;
-        let paid = record.paid;
+        let paid = chips(record.paid);
         let (label, message) = match record.action {
             PlayerAction::Fold => {
                 self.seats[index].status = SeatStatusView::Folded;
@@ -295,30 +312,19 @@ impl TableTracker {
                 format!("Iguala {paid}"),
                 self.say(index, &format!("Igualas {paid}"), &format!("iguala {paid}")),
             ),
-            PlayerAction::RaiseTo(total) if all_in => (
-                "All-in".to_owned(),
-                self.say(
-                    index,
-                    &format!("Vas all-in: {total}"),
-                    &format!("va all-in: {total}"),
-                ),
-            ),
-            PlayerAction::RaiseTo(total) if opens => (
-                format!("Apuesta {total}"),
-                self.say(
-                    index,
-                    &format!("Apuestas {total}"),
-                    &format!("apuesta {total}"),
-                ),
-            ),
-            PlayerAction::RaiseTo(total) => (
-                format!("Sube a {total}"),
-                self.say(
-                    index,
-                    &format!("Subes a {total}"),
-                    &format!("sube a {total}"),
-                ),
-            ),
+            PlayerAction::RaiseTo(total) => {
+                let total = chips(total);
+                let (label, you, they) = if all_in {
+                    ("All-in".to_owned(), "Vas all-in:", "va all-in:")
+                } else if opens {
+                    (format!("Apuesta {total}"), "Apuestas", "apuesta")
+                } else {
+                    (format!("Sube a {total}"), "Subes a", "sube a")
+                };
+                let message =
+                    self.say(index, &format!("{you} {total}"), &format!("{they} {total}"));
+                (label, message)
+            }
         };
         self.current_bet = self.current_bet.max(record.bet_to);
         self.seats[index].last_action = Some(label);
@@ -384,7 +390,7 @@ impl TableTracker {
 
         let mut messages = Vec::new();
         for winner in &winners {
-            let amount = winner.amount;
+            let amount = chips(winner.amount);
             let with = winner
                 .hand
                 .as_ref()
@@ -604,6 +610,12 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn chips_are_grouped_in_thousands() {
+        let written = [0, 20, 999, 1_000, 12_500, 1_234_567].map(chips);
+        assert_eq!(written, ["0", "20", "999", "1,000", "12,500", "1,234,567"]);
+    }
 
     fn tournament(seed: u64) -> Tournament {
         let names = ["Ana", "Beto", "Caro", "Dani", "Eva", "Fer"];

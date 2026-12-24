@@ -1,6 +1,6 @@
 # PokerLab SNG6 — Estado y mapa del proyecto
 
-Actualizado: 2026-08-23 · Ubicación: `D:\dev\pokerlab-sng6` (migrado desde `C:\Users\sergi\Documents\Codex\2026-08-16\quie`)
+Actualizado: 2026-12-24 · Ubicación: `D:\dev\pokerlab-sng6`
 
 ## 1. Qué es esto realmente
 
@@ -16,19 +16,19 @@ Lo que **no** es, según su propia documentación (`docs/offline-threat-boundary
 Esa frontera está escrita en el diseño, no añadida después. El proyecto también afirma
 explícitamente: *"Ningún bot de póker puede ganar siempre."*
 
-## 2. Mapa del código (133 archivos, 8.7 MB de fuente)
+## 2. Mapa del código
 
-| Módulo | Lenguaje | LOC | Qué hace |
-|---|---|---|---|
-| `crates/poker-engine/` | Rust | ~2,800 | Reglas NLHE, cartas, side pots, showdown, bots baseline, replays deterministas |
-| `crates/poker-eval/` | Rust | ~3,600 | SQLite, métricas, rotaciones de asiento, bootstrap IC95%, promotion gate |
-| `crates/poker-server/` | Rust | ~4,400 | API HTTP/WebSocket local, inferencia ONNX con estado GRU por asiento |
-| `crates/poker-batch-eval/` | Rust | ~1,900 | Protocolo de evaluación final congelado, reanudable |
-| `training/` | Python | ~2,700 | PPO recurrente, liga PFSP, shaping ICM, exportación ONNX |
-| `cloud/` | Python | ~1,400 | Controlador GCP Spot con aprobación manual por hash |
-| `app/` | TS/React | ~1,060 | Mesa web local |
-
-**Total: ~12,755 LOC Rust + 5,188 Python + 1,059 TS.**
+| Módulo | Lenguaje | Líneas | Qué hace |
+|---|---|---:|---|
+| `crates/poker-engine/` | Rust | ~4,400 | Reglas, botes laterales, showdown, bots de reglas fijas, repeticiones |
+| `crates/poker-policy/` | Rust | ~4,000 | Lo que ve el bot: fuerza de la mano, apuestas, ICM y memoria de cada rival |
+| `crates/poker-sim/` | Rust | ~1,700 | Miles de mesas a la vez para entrenar |
+| `crates/poker-eval/` | Rust | ~3,800 | SQLite, métricas, rotaciones de asiento, bootstrap, criterio de promoción |
+| `crates/poker-server/` | Rust | ~6,200 | Servidor local, mesa para varias personas, inferencia ONNX |
+| `crates/poker-batch-eval/` | Rust | ~1,600 | Protocolo de evaluación congelado, reanudable y en varios núcleos |
+| `training/` | Python | ~9,500 | Entrenamiento por autojuego (`selfplay/`), entrenador anterior y exportación |
+| `cloud/` | Python | ~1,900 | Controlador de Google Cloud con aprobación manual |
+| `app/` | TypeScript | ~2,000 | Mesa web |
 
 ## 3. Qué está genuinamente validado
 
@@ -36,26 +36,37 @@ Esto no son afirmaciones sueltas; hay artefactos con hash en el repo.
 
 - **100,000 trazas** completas contra PokerKit 0.7.4 → 944,643 acciones, 86,116 con side pots, stacks finales exactos. (`crates/poker-engine/pokerkit_acceptance_2026-08-17.json`)
 - **1,000,000 manos** de 7 cartas contra Treys 0.1.8 → PASS. (`docs/treys-evaluator-acceptance.json`)
-- **ONNX vs PyTorch**: error máximo 1.86e-08; p99 de 2.44 ms, pico 70.3 MB.
-- **165 pruebas** en verde: Rust release 94, training 46, cloud 22 y web 3.
-  También pasan `cargo fmt`, Clippy release con warnings como errores, ESLint y
-  TypeScript.
+- **El modelo exportado juega igual que el entrenado.** El exportador compara ambos
+  en miles de posiciones y no escribe el archivo si difieren.
+- **266 pruebas** en verde: Rust 162, entrenamiento 66, nube 22 y web 16.
+  También pasan `cargo fmt`, Clippy con avisos como errores, ESLint y TypeScript.
 - Durante la validación diferencial se encontraron y corrigieron **dos bugs reales de apuestas**: subida imposible sin respondedor, y ciega grande all-in incompleta.
 
 El motor es sólido. Esa es la parte cara de construir y ya está hecha.
 
 ## 4. El estado real del "bot"
 
-**El modelo incluido no está entrenado.** Se llama
-`ppo_sng6_gru_untrained_smoke_v1.onnx` y la interfaz lo marca `Experimental`.
-Es un modelo de humo: sirve para probar que la tubería de inferencia funciona,
-no para jugar bien.
+**El modelo incluido está entrenado y es el rival por defecto de la mesa.** Se llama
+`sng6_selfplay_v1.onnx`. Jugó unas 100 millones de manos contra sí mismo, contra sus
+versiones anteriores y contra estilos fijos al azar, en 4.0 horas con
+4 núcleos.
 
-Lo que hoy juega decentemente son los **seis bots heurísticos baseline**
-(random, nit, TAG, LAG, calling station, shove). Son referencias de medición,
-no rivales fuertes.
+Les gana con claridad a los bots de reglas fijas; los números están en el README.
+**No está demostrado** que les gane a jugadores humanos fuertes: nadie lo ha medido.
 
-## 5. Vectorización completada el 2026-08-23
+**Lo que falta de este trabajo:** terminar la medición oficial (700,014 torneos) y las
+pruebas contra rivales que el bot no conocía. Después se añaden el archivo de resultados que muestra la pestaña **Evaluación** y las cifras definitivas
+de estos documentos.
+
+El modelo de humo `ppo_sng6_gru_untrained_smoke_v1.onnx` sigue en el repositorio solo
+para probar que los modelos antiguos todavía cargan.
+
+## 5. Vectorización completada el 2026-08-23 (entrenador anterior)
+
+> Histórico. Esta sección y la 5b describen `train-phase`. El bot actual usa otro
+> entrenador, que llega a unas 40,000 decisiones por segundo en 4 núcleos de un
+> servidor Xeon, no en esta laptop. `docs/revision-2026-12.md` explica por qué se
+> reemplazó.
 
 El cuello de botella secuencial de Task 1 ya no describe el código actual:
 
@@ -120,11 +131,11 @@ Pluribus (CMU/Meta, 2019) no es lo mismo que este diseño:
 
 | | Pluribus | PokerLab SNG6 |
 |---|---|---|
-| Algoritmo | MCCFR (blueprint) | PPO + liga PFSP |
+| Algoritmo | MCCFR (blueprint) | PPO por autojuego con crítico que ve todas las cartas |
 | Búsqueda en tiempo real | **Sí** — re-solving de subjuegos con profundidad limitada | **No** |
 | Formato | Cash game 6-max | Torneo SNG con ICM |
-| Abstracción de acciones | Fina, dependiente de contexto | 10 buckets fijos |
-| Cómputo | ~12,400 horas-núcleo | Aún sin entrenar |
+| Abstracción de acciones | Fina, dependiente de contexto | 10 acciones fijas |
+| Cómputo | ~12,400 horas-núcleo | ~16 horas-núcleo |
 
 La pieza que más pesaba en la fuerza de Pluribus fue la **búsqueda en tiempo real**,
 no el blueprint. Aquí no existe. Un PPO sin búsqueda, con 10 acciones fijas, tiene
@@ -132,17 +143,25 @@ un techo bastante por debajo.
 
 ## 7. Ruta de mejora, por rendimiento sobre esfuerzo
 
-1. ~~**Vectorizar el puente motor↔entrenamiento**~~ — completado y medido en Task 1.
-2. **Pilotar una L4 Spot con máximo US$15**, medir transiciones learner/GPU-s y
-   probar interrupción/reanudación antes de proyectar el presupuesto total.
-3. **Entrenar de verdad** hasta llenar la liga PFSP y pasar el gate congelado de `validation/frozen-baseline-evaluation-plan.json`.
-4. **Ampliar la abstracción de acciones** más allá de 10 buckets.
-5. **Añadir búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y lo que más fuerza daría.
+1. ~~Vectorizar el puente motor↔entrenamiento~~ y ~~entrenar de verdad~~ — hecho.
+2. **Jugar contra personas y guardar las partidas.** Es la medida que falta. Las
+   repeticiones de la app ya guardan todo lo necesario.
+3. **Búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y
+   lo que más fuerza daría.
+4. **Entrenar más tiempo.** Se puede reanudar donde quedó con el punto de control
+   (sección 8) y `training/README.md`. Una red mayor empieza de cero.
+5. **Más tamaños de apuesta** que los 10 actuales.
+
+La nube no hace falta para el punto 4 y hoy tiene fallos que gastarían dinero sin
+entrenar; ver `docs/revision-2026-12.md`.
 
 ## 8. Dónde vive cada cosa
 
 - Código: `D:\dev\pokerlab-sng6`
 - Datos, checkpoints y SQLite: `D:\PokerBotData` (fuera del repo, configurable con `POKERLAB_DATA_ROOT`)
+- Punto de control del bot incluido: `checkpoint.pt` y `run.json`, entregados aparte
+  porque los checkpoints no se versionan. Su sitio es
+  `D:\PokerBotData\runs\sng6_selfplay_v1`.
 - Caches de herramientas: `D:\dev\.cache\{npm,pip,tmp}`
 - Git: inicializado el 2026-08-18; Task 1 está separado en commits de driver,
   entrenamiento y benchmark/documentación.
@@ -155,4 +174,4 @@ powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1
 ```
 
 Mesa en `http://127.0.0.1:3000`, motor en `http://127.0.0.1:3030`.
-Para detener: `scripts\stop-local.ps1`.
+Para detener: `powershell -ExecutionPolicy Bypass -File scripts\stop-local.ps1`.

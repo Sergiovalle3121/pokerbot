@@ -2,11 +2,12 @@
 
     python -m pokerlab_training.selfplay.publish models/sng6_selfplay_v1 \\
         --protocol <output directory of poker-batch-eval> \\
-        --reference "Muy cauto (nit)=<another output directory>" \\
+        --reference <another one, played by a built-in bot> \\
         --styles styles.json --never-bets never.json --earlier rivals.json
 
 The ``.json`` files come from ``evaluate --json``; ``never.json`` measures the
-player ``never-bets``, the scale for all other results. Intervals of the frozen
+player ``never-bets``, the scale for all other results, and the others have to
+measure the checkpoint the model was exported from. Intervals of the frozen
 protocol are computed over seed blocks: the tournaments of a block share their
 decks, so they are not independent of each other.
 """
@@ -23,6 +24,8 @@ from typing import Any
 
 import numpy as np
 
+from .evaluate import NEVER_BETS
+
 EVALUATION_VERSION = "model_evaluation.v1"
 Z95 = 1.96
 FIRST_PRIZE = 3.9
@@ -36,6 +39,14 @@ PROTOCOL_LINEUPS = {
     "calling_station": "Pagadores",
     "shove_push_fold": "Todo o nada",
     "mixed": "Uno de cada, sin azar",
+}
+BASELINE_NAMES = {
+    "random": "Azar",
+    "nit": "Muy cauto (nit)",
+    "tag": "Cauto (TAG)",
+    "lag": "Agresivo (LAG)",
+    "calling_station": "Pagador",
+    "shove_push_fold": "Todo o nada",
 }
 STYLE_LINEUPS = {
     "solid": "Sólidos",
@@ -111,7 +122,7 @@ def protocol_group(
             measured(name, payouts) for name, payouts in zip(names, protocol.payouts)
         ],
         "references": [
-            measured("Cauto (TAG)", protocol.paired),
+            measured(BASELINE_NAMES["tag"], protocol.paired),
             *(measured(name, other.payouts) for name, other in references.items()),
             never_bets(waiting, PROTOCOL_LINEUPS),
         ],
@@ -146,9 +157,12 @@ def pooled(name: str, rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 def styles_group(results: Rows, waiting: Rows) -> dict[str, Any]:
     rows = [quick_result(name, results[key]) for key, name in STYLE_LINEUPS.items()]
     return {
-        "id": "unseen_styles",
-        "title": "Estilos que no vio al entrenar",
-        "description": "Cinco rivales con otra forma de jugar, reservados para esta prueba.",
+        "id": "reserved_styles",
+        "title": "Estilos reservados para la prueba",
+        "description": (
+            "Cinco jugadores de reglas fijas con hábitos que nadie usó en el entrenamiento, "
+            "aunque el bot sí entrenó contra variantes al azar del mismo tipo de jugador."
+        ),
         "total": pooled("Todos", rows),
         "opponents": rows,
         "references": [never_bets(waiting, STYLE_LINEUPS)],
@@ -178,11 +192,19 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def quick_results(path: Path, player: Mapping[str, Any]) -> Mapping[str, Rows]:
+    """Results of ``evaluate --json``, if they are about this player."""
+    measured = json.loads(path.read_text(encoding="utf-8"))
+    if measured["player"] != player:
+        raise SystemExit(f"{path} measured {measured['player']}, not {dict(player)}")
+    return measured["results"]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("model", type=Path, help="path of the model without its extension")
     parser.add_argument("--protocol", type=Path, required=True)
-    parser.add_argument("--reference", action="append", default=[], metavar="NAME=DIRECTORY")
+    parser.add_argument("--reference", type=Path, action="append", default=[], metavar="DIRECTORY")
     parser.add_argument("--styles", type=Path, required=True)
     parser.add_argument("--never-bets", type=Path, required=True)
     parser.add_argument("--earlier", type=Path)
@@ -191,24 +213,30 @@ def main() -> None:
 
     model = arguments.model.with_name(arguments.model.name + ".onnx")
     manifest = arguments.model.with_name(arguments.model.name + ".manifest.json")
+    about = json.loads(manifest.read_text(encoding="utf-8"))
+    bot = {
+        "checkpoint_sha256": about["training"]["checkpoint_sha256"],
+        "weights": about["training"]["weights"],
+        "greedy": False,
+        "minimum_probability": about["minimum_probability"],
+    }
     protocol = Protocol(arguments.protocol)
     frozen = json.dumps(protocol.plan["candidate"])
     for path in (model, manifest):
         if _digest(path) not in frozen:
             raise SystemExit(f"the protocol did not play with this {path.name}")
-    references = {
-        name: Protocol(Path(directory))
-        for name, directory in (item.split("=", 1) for item in arguments.reference)
-    }
-    waiting = json.loads(arguments.never_bets.read_text())
+    references = {}
+    for other in map(Protocol, arguments.reference):
+        # Its name comes from the plan, so that nobody gets another one's results.
+        references[BASELINE_NAMES[other.plan["candidate"]["backend"]["policy_id"]]] = other
+    waiting = quick_results(arguments.never_bets, {"name": NEVER_BETS})
     groups = [
         protocol_group(protocol, references, waiting["protocolo"]),
-        styles_group(json.loads(arguments.styles.read_text())["estilos"], waiting["estilos"]),
+        styles_group(quick_results(arguments.styles, bot)["estilos"], waiting["estilos"]),
     ]
     if arguments.earlier:
-        parts = json.loads(arguments.earlier.read_text()).values()
-        rows = {name: row for part in parts for name, row in part.items()}
-        groups.append(earlier_group(rows, arguments.note))
+        rivals = quick_results(arguments.earlier, bot)["rivales"]
+        groups.append(earlier_group(rivals, arguments.note))
     evaluation = {
         "schema_version": EVALUATION_VERSION,
         "model_sha256": _digest(model),
@@ -217,9 +245,11 @@ def main() -> None:
         "groups": groups,
     }
     output = arguments.model.with_name(arguments.model.name + ".evaluation.json")
-    output.write_text(json.dumps(evaluation, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    text = json.dumps(evaluation, ensure_ascii=False, indent=2) + "\n"
+    output.write_text(text, encoding="utf-8", newline="\n")
     print(f"{output}: {evaluation['strength_label']}")
-    print(f"diferencia pareada contra Cauto (TAG): {paired_difference(protocol, protocol.paired)}")
+    difference = paired_difference(protocol, protocol.paired)
+    print(f"diferencia pareada contra {BASELINE_NAMES['tag']}: {difference}")
     for name, other in references.items():
         if other.seeds() != protocol.seeds():
             print(f"{name}: jugó con otras semillas; sin diferencia pareada")

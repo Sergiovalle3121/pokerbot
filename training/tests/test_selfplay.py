@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -33,6 +34,7 @@ except ImportError:
     onnxruntime = None
 
 from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
+from pokerlab_training.selfplay.evaluate import NEVER_BETS, describe, named_path  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
     ILLEGAL_LOGIT,
@@ -40,7 +42,11 @@ from pokerlab_training.selfplay.network import (  # noqa: E402
     NetworkSpec,
     Policy,
 )
-from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E402
+from pokerlab_training.selfplay.publish import (  # noqa: E402
+    FIRST_PRIZE,
+    measured,
+    quick_results,
+)
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
     IDLE,
     TABLE_ENVIRONMENT_VARIABLE,
@@ -135,6 +141,34 @@ class PublishTests(unittest.TestCase):
             result["roi_high"] - result["roi"], 1.96 * blocks.std(ddof=1) / 400**0.5
         )
         self.assertAlmostEqual(result["first_rate"], (luck == FIRST_PRIZE).mean())
+
+    def test_results_of_another_player_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, results = Path(name, "checkpoint.pt"), Path(name, "results.json")
+            checkpoint.write_bytes(b"weights")
+            bot = describe(checkpoint, "average", False, 0.03)
+            results.write_text(json.dumps({"player": bot, "results": {"estilos": {}}}))
+            self.assertEqual(quick_results(results, bot), {"estilos": {}})
+
+            others = [
+                describe(Path(NEVER_BETS), "average", False, 0.03),
+                describe(checkpoint, "policy", False, 0.03),
+                describe(checkpoint, "average", True, 0.03),
+                describe(checkpoint, "average", False, 0.0),
+            ]
+            checkpoint.write_bytes(b"other weights")
+            others.append(describe(checkpoint, "average", False, 0.03))
+            for other in others:
+                with self.subTest(other), self.assertRaises(SystemExit):
+                    quick_results(results, other)
+
+    def test_rivals_of_different_runs_have_different_names(self) -> None:
+        names = [
+            named_path(text)[0]
+            for text in ("runs/a/checkpoint.pt", "runs/b/checkpoint.pt", "runs/a/snapshots/000680.pt")
+        ]
+        self.assertEqual(names, ["a/checkpoint", "b/checkpoint", "a/000680"])
+        self.assertEqual(named_path("Primera=a=b/x.pt"), ("Primera=a", Path("b/x.pt")))
 
 
 def _simulator_is_ready() -> bool:

@@ -7,10 +7,12 @@ frozen protocol in ``crates/poker-batch-eval``.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
@@ -149,6 +151,28 @@ def summarise(tally: Mapping[str, float]) -> dict[str, float]:
     }
 
 
+def describe(path: Path, weights: str, greedy: bool, minimum_probability: float) -> dict[str, Any]:
+    """Says exactly who was measured; ``publish`` compares it with the model."""
+    if path == Path(NEVER_BETS):
+        return {"name": NEVER_BETS}
+    return {
+        "checkpoint_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "weights": weights,
+        "greedy": greedy,
+        "minimum_probability": minimum_probability,
+    }
+
+
+def named_path(text: str) -> tuple[str, Path]:
+    """``NAME=PATH``, or a path that is named after its run and its file."""
+    name, separator, path = text.rpartition("=")
+    if separator:
+        return name, Path(path)
+    file = Path(path).resolve()
+    run = file.parent.parent if file.parent.name == "snapshots" else file.parent
+    return f"{run.name}/{file.stem}", Path(path)
+
+
 def report(title: str, results: Mapping[str, Mapping[str, float]]) -> str:
     lines = [f"{title:24s} {'torneos':>8s} {'ROI':>16s} {'1.º':>6s} {'BB/100':>16s} {'juega':>6s} {'sube':>6s}"]
     for name, row in results.items():
@@ -169,13 +193,23 @@ def main() -> None:
     )
     parser.add_argument("--weights", choices=("average", "policy"), default="average")
     parser.add_argument("--tournaments", type=int, default=3000, help="per lineup")
-    parser.add_argument("--rival", type=Path, action="append", default=[], help="policy to face")
+    parser.add_argument(
+        "--rival",
+        type=named_path,
+        action="append",
+        default=[],
+        metavar="[NAME=]PATH",
+        help="policy to face, five copies of it",
+    )
     parser.add_argument("--groups", choices=("all", "protocol", "styles", "rivals"), default="all")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--greedy", action="store_true")
     parser.add_argument("--minimum-probability", type=float, default=0.0)
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args()
+    rivals = dict(arguments.rival)
+    if len(rivals) < len(arguments.rival):
+        parser.error("two rivals have the same name; write them as NAME=PATH")
 
     policy: Player = never_bets
     if arguments.policy != Path(NEVER_BETS):
@@ -191,14 +225,18 @@ def main() -> None:
         output["protocolo"] = play({0: policy}, frozen_protocol_lineups(), **options)
     if arguments.groups in ("all", "styles"):
         output["estilos"] = play({0: policy}, style_lineups(), **options)
-    for index, path in enumerate(arguments.rival):
-        rival = load_policy(path)
-        lineups = {f"rival {path.stem}": Lineup((0, 1, 1, 1, 1, 1))}
-        output[f"rival_{index}"] = play({0: policy, 1: rival}, lineups, **options)
+    for name, path in rivals.items():
+        lineups = {name: Lineup((0, 1, 1, 1, 1, 1))}
+        rows = play({0: policy, 1: load_policy(path)}, lineups, **options)
+        output.setdefault("rivales", {}).update(rows)
     for title, results in output.items():
         print(report(title, results), flush=True)
     if arguments.json:
-        arguments.json.write_text(json.dumps(output, indent=2) + "\n")
+        player = describe(
+            arguments.policy, arguments.weights, arguments.greedy, arguments.minimum_probability
+        )
+        measured = {"player": player, "seed": arguments.seed, "results": output}
+        arguments.json.write_text(json.dumps(measured, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

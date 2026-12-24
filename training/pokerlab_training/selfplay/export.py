@@ -209,7 +209,9 @@ def export(
     output_directory.mkdir(parents=True, exist_ok=True)
     (output_directory / manifest["model_file"]).write_bytes(model)
     manifest_path = output_directory / f"{agent_id}.manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    text = json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    # The same bytes on every system: the published results name their hash.
+    manifest_path.write_text(text, encoding="utf-8", newline="\n")
     return manifest_path
 
 

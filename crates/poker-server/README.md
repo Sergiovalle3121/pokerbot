@@ -36,8 +36,8 @@ Las respuestas exitosas de create/get/action son directamente el objeto
 camelCase `TournamentView` de `app/types.ts`, sin envelope.
 
 - `GET /api/health`
-- `GET /api/session`, con el `Origin` exacto, entrega el bearer efímero y no se
-  puede cachear; las demás rutas API exigen ese `Origin` y bearer
+- `GET /api/session`, con el `Origin` exacto, entrega el bearer efímero en
+  `accessToken` y no se puede cachear; las demás rutas API exigen ese `Origin` y bearer
 - `POST /api/tournaments` con
   `{ "mode": "human" | "auto", "agent"?: "baseline" | "trained" | "onnx_smoke", "players"?: string[], "seed"?: number }`.
   `players` lleva de uno a seis nombres distintos, de hasta 20 caracteres y que no

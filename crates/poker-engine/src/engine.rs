@@ -651,17 +651,29 @@ impl Tournament {
         Ok(sha256_hex(&bytes))
     }
 
-    /// Public event stream. During a live hand its private deal is withheld;
-    /// completed hands are revealable as normal poker replays. The master seed
-    /// stays redacted until the whole tournament ends because it also predicts
-    /// future shuffles.
+    /// Public event stream. While the tournament runs it holds only what a
+    /// bystander sees: burn cards stay hidden, and so do all hole cards except
+    /// those turned up at a showdown. The master seed stays redacted too,
+    /// because it also predicts future shuffles. Once the tournament ends the
+    /// stream is the complete replay.
     pub fn public_replay(&self) -> Vec<ReplayEvent> {
+        self.public_events(0)
+    }
+
+    /// Events recorded so far; a cursor for [`Self::public_events`].
+    pub fn event_count(&self) -> usize {
+        self.replay.len()
+    }
+
+    /// Same as [`Self::public_replay`] from the event at `start` on. A reader
+    /// that follows the game sees showdowns through [`Self::shown_hands`],
+    /// since the deal itself comes long before the cards are shown.
+    pub fn public_events(&self, start: usize) -> Vec<ReplayEvent> {
+        let events = self.replay.get(start..).unwrap_or_default();
         if self.status == TournamentStatus::Complete {
-            return self.replay.clone();
+            return events.to_vec();
         }
-        let live_hand = self.hand.as_ref().map(|hand| hand.hand_number);
-        let hide_live_deal = self.status == TournamentStatus::HandInProgress;
-        self.replay
+        events
             .iter()
             .filter_map(|event| match event {
                 ReplayEvent::TournamentStarted {
@@ -675,14 +687,66 @@ impl Tournament {
                     seed: 0,
                     seats: seats.clone(),
                 }),
-                ReplayEvent::HoleCardsDealt { hand_number, .. }
-                    if hide_live_deal && Some(*hand_number) == live_hand =>
-                {
-                    None
+                ReplayEvent::HoleCardsDealt {
+                    hand_number,
+                    cards_by_seat,
+                } => {
+                    let shown = self.shown_seats_of(*hand_number);
+                    (!shown.is_empty()).then(|| ReplayEvent::HoleCardsDealt {
+                        hand_number: *hand_number,
+                        cards_by_seat: cards_by_seat
+                            .iter()
+                            .filter(|(seat, _)| shown.contains(seat))
+                            .copied()
+                            .collect(),
+                    })
                 }
+                ReplayEvent::BoardDealt {
+                    hand_number,
+                    street,
+                    cards,
+                    ..
+                } => Some(ReplayEvent::BoardDealt {
+                    hand_number: *hand_number,
+                    street: *street,
+                    cards: cards.clone(),
+                    burn: None,
+                }),
                 _ => Some(event.clone()),
             })
             .collect()
+    }
+
+    fn shown_seats_of(&self, hand: u64) -> Vec<usize> {
+        self.replay
+            .iter()
+            .find_map(|event| match event {
+                ReplayEvent::HandEnded { result } if result.hand_number == hand => {
+                    Some(result.shown_seats())
+                }
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    /// Every recorded event, folded cards included, except the master seed. It
+    /// exists to verify finished hands offline against another engine and must
+    /// never reach a player.
+    pub fn audit_replay(&self) -> Result<Vec<ReplayEvent>, EngineError> {
+        if self.status == TournamentStatus::HandInProgress {
+            return Err(EngineError::IllegalAction(
+                "a live hand cannot be audited".to_owned(),
+            ));
+        }
+        let mut events = self.replay.clone();
+        if self.status != TournamentStatus::Complete {
+            for event in &mut events {
+                if let ReplayEvent::TournamentStarted { seed, .. } = event {
+                    *seed = 0;
+                }
+            }
+        }
+        Ok(events)
     }
 
     /// The seed-bearing replay is only legal once no future private cards remain.
@@ -697,6 +761,37 @@ impl Tournament {
 
     pub fn last_hand_result(&self) -> Option<&HandResult> {
         self.hand.as_ref().and_then(|hand| hand.result.as_ref())
+    }
+
+    /// Hands turned face up by the most recently completed hand, by seat. It is
+    /// empty while a hand is live and when everyone but the winner folded.
+    pub fn shown_hands(&self) -> Vec<ShownHand> {
+        let Some(hand) = &self.hand else {
+            return Vec::new();
+        };
+        let Some(result) = &hand.result else {
+            return Vec::new();
+        };
+        result
+            .shown_seats()
+            .into_iter()
+            .filter_map(|seat| {
+                let cards = hand.players[seat].hole_cards?;
+                let mut known = result.board.clone();
+                known.extend(cards);
+                Some(ShownHand {
+                    seat,
+                    cards,
+                    value: evaluate_seven(&known).ok()?,
+                })
+            })
+            .collect()
+    }
+
+    /// Cards that `seat` holds in the current or most recent hand. They are
+    /// private: a caller may only pass them on to the person in that seat.
+    pub fn own_cards(&self, seat: usize) -> Option<[Card; 2]> {
+        self.hand.as_ref()?.players.get(seat)?.hole_cards
     }
 
     /// Betting of the most recently completed hand, as everyone at the table
@@ -890,7 +985,7 @@ impl Tournament {
                 hand_number,
                 street: next_street,
                 cards: dealt,
-                burn,
+                burn: Some(burn),
             });
 
             if self.round_complete() {
@@ -1724,6 +1819,81 @@ mod tests {
         assert!(public
             .iter()
             .any(|event| matches!(event, ReplayEvent::TournamentStarted { seed: 0, .. })));
+    }
+
+    #[test]
+    fn a_running_tournament_never_reveals_folded_hands_or_burn_cards() {
+        let styles = [
+            BaselineStyle::Tag,
+            BaselineStyle::Lag,
+            BaselineStyle::CallingStation,
+            BaselineStyle::Nit,
+            BaselineStyle::CallingStation,
+            BaselineStyle::Random,
+        ];
+        let (mut showdowns, mut quiet_hands) = (0, 0);
+        for seed in 0..4u64 {
+            let mut tournament =
+                Tournament::new(TournamentConfig::default(), names(6), seed).unwrap();
+            let mut bots: Vec<BaselineBot> = (0..6)
+                .map(|seat| BaselineBot::new(styles[seat], seed ^ seat as u64))
+                .collect();
+            while tournament.status != TournamentStatus::Complete {
+                if tournament.status != TournamentStatus::HandInProgress {
+                    tournament.start_next_hand().unwrap();
+                }
+                if let Some(seat) = tournament.current_actor() {
+                    assert!(tournament.shown_hands().is_empty());
+                    let observation = tournament.observation(seat).unwrap();
+                    let own = tournament.own_cards(seat);
+                    assert_eq!(own, Some(observation.hero_hole_cards));
+                    let decision = bots[seat].decide(&observation);
+                    tournament.apply_decision(seat, &decision).unwrap();
+                }
+                let Some(result) = tournament.last_hand_result() else {
+                    continue;
+                };
+                let shown = tournament.shown_hands();
+                let seats: Vec<usize> = shown.iter().map(|hand| hand.seat).collect();
+                assert_eq!(seats, result.shown_seats());
+                for pot in result.pots.iter().filter(|pot| pot.eligible.len() > 1) {
+                    let hands = shown
+                        .iter()
+                        .filter(|hand| pot.eligible.contains(&hand.seat));
+                    assert_eq!(hands.map(|hand| hand.value).max(), pot.winning_hand);
+                }
+                showdowns += usize::from(!shown.is_empty());
+                quiet_hands += usize::from(shown.is_empty());
+                if tournament.status == TournamentStatus::Complete {
+                    break;
+                }
+                for event in tournament.public_replay() {
+                    match event {
+                        ReplayEvent::BoardDealt { burn, .. } => assert_eq!(burn, None),
+                        ReplayEvent::HoleCardsDealt {
+                            hand_number,
+                            cards_by_seat,
+                        } => {
+                            let shown = tournament.shown_seats_of(hand_number);
+                            let revealed: Vec<usize> =
+                                cards_by_seat.iter().map(|(seat, _)| *seat).collect();
+                            assert_eq!(revealed.len(), shown.len());
+                            assert!(revealed.iter().all(|seat| shown.contains(seat)));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            let complete = tournament.public_replay();
+            assert_eq!(complete, tournament.full_replay().unwrap());
+            assert!(complete
+                .iter()
+                .any(|event| matches!(event, ReplayEvent::BoardDealt { burn: Some(_), .. })));
+        }
+        assert!(
+            showdowns > 20 && quiet_hands > 20,
+            "{showdowns} {quiet_hands}"
+        );
     }
 
     fn play(seed: u64) -> Tournament {

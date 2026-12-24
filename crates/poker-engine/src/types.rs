@@ -281,6 +281,14 @@ pub struct CompletedBetting<'a> {
     pub actions: &'a [ActionRecord],
 }
 
+/// Hand turned face up at a showdown; see [`crate::Tournament::shown_hands`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShownHand {
+    pub seat: usize,
+    pub cards: [Card; 2],
+    pub value: HandValue,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentManifest {
     pub schema_version: u32,
@@ -361,6 +369,22 @@ pub struct HandResult {
     pub stack_total: u64,
 }
 
+impl HandResult {
+    /// Seats that had to show their cards to win or lose a pot. Someone who
+    /// folded, or who took the pot because everyone else folded, never shows.
+    pub fn shown_seats(&self) -> Vec<usize> {
+        let mut seats: Vec<usize> = self
+            .pots
+            .iter()
+            .filter(|pot| pot.winning_hand.is_some() && pot.eligible.len() > 1)
+            .flat_map(|pot| pot.eligible.iter().copied())
+            .collect();
+        seats.sort_unstable();
+        seats.dedup();
+        seats
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ReplayEvent {
@@ -398,7 +422,8 @@ pub enum ReplayEvent {
         hand_number: u64,
         street: Street,
         cards: Vec<Card>,
-        burn: Card,
+        /// Hidden in public events: a burn card is never shown at the table.
+        burn: Option<Card>,
     },
     PotAwarded {
         hand_number: u64,

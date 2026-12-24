@@ -183,6 +183,11 @@ pub fn play_baseline_tournament(
             tournament.apply_decision(seat, &decision)?;
             actions += 1;
         }
+        if let Some(betting) = tournament.completed_betting() {
+            for bot in bots.iter_mut() {
+                bot.hand_completed(&betting);
+            }
+        }
     }
     Ok(actions)
 }

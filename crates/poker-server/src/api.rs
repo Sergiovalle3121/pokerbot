@@ -1859,7 +1859,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Ana", "Vega", "Beto", "Orion", "Caro", "Sol"]
         );
-        assert_eq!(view["agentLabel"], "trained_candidate/experimental");
+        assert_eq!(view["agentLabel"], "trained_candidate/strong");
         let uri = format!(
             "/api/tournaments/{}",
             view["tournamentId"].as_str().unwrap()
@@ -2009,7 +2009,11 @@ mod tests {
         let status = get_json(&trained, "/api/models/onnx").await;
         assert_eq!(status["agentId"], "sng6_selfplay_v1");
         assert_eq!(status["trained"], true);
-        assert_eq!(status["strengthLabel"], "experimental");
+        // The published results are about these very weights and support the label.
+        assert_eq!(status["strengthLabel"], "strong");
+        let protocol = &status["evaluation"]["groups"][0];
+        assert_eq!(protocol["id"], "frozen_protocol");
+        assert_eq!(protocol["total"]["tournaments"], 700_014);
         assert_eq!(status["featureSchemaVersion"], "observation.v2");
     }
 

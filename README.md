@@ -9,7 +9,7 @@ bot de póker puede ganar siempre.
 
 ## Jugar
 
-Hace falta Node.js 22.13 o posterior, Rust y MSVC Build Tools.
+Hace falta Node.js 22.13 o posterior, Rust 1.88 o posterior y MSVC Build Tools.
 
 ```powershell
 npm.cmd install
@@ -42,9 +42,11 @@ si lo haces en una ventana nueva.
 bash scripts/start-local.sh
 ```
 
-Hace falta Node.js 22.13 o posterior, Rust y Python 3 con pip. La primera vez compila
-todo y tarda unos minutos. Ctrl+C lo detiene. Los datos se guardan en
-`~/.local/share/pokerlab`, o en `POKERLAB_DATA_ROOT` si la defines.
+Hace falta Node.js 22.13 o posterior, Rust 1.88 o posterior y Python 3 con pip. En
+Ubuntu o Debian instala además `build-essential`, `pkg-config`, `libssl-dev` y `curl`.
+
+La primera vez compila todo y tarda unos minutos. Ctrl+C lo detiene. Los datos se
+guardan en `~/.local/share/pokerlab`, o en `POKERLAB_DATA_ROOT` si la defines.
 
 La mesa solo se abre en el equipo donde corre: desde una sesión en la nube, tu
 navegador no llega a ella. Antes de compilar o probar otra cosa, por ejemplo con

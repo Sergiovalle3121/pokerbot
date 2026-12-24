@@ -47,25 +47,34 @@ Una prueba corta puede usar `--seed-blocks 2` al crear el plan o
 no genera reporte final. Para continuar se repite `run` con `--resume` y el
 mismo hash.
 
-Para congelar y ejecutar el ONNX smoke incluido (un bloque, no 700k):
+Para congelar y ejecutar el protocolo completo con el modelo entrenado:
 
 ```powershell
 target/release/poker-batch-eval.exe plan-onnx `
-  --output validation/onnx-smoke-plan.json `
-  --plan-id onnx-smoke-v1 `
-  --model-path models/ppo_sng6_gru_untrained_smoke_v1.onnx `
-  --manifest-path models/ppo_sng6_gru_untrained_smoke_v1.manifest.json `
-  --seed-blocks 1
+  --output D:/PokerBotData/evaluations/selfplay-plan.json `
+  --plan-id sng6-selfplay-v1 `
+  --model-path models/sng6_selfplay_v1.onnx `
+  --manifest-path models/sng6_selfplay_v1.manifest.json
 target/release/poker-batch-eval.exe run `
-  --plan validation/onnx-smoke-plan.json `
+  --plan D:/PokerBotData/evaluations/selfplay-plan.json `
   --approve-plan-hash <HASH_EXACTO> `
-  --output-dir D:/PokerBotData/evaluations/onnx-smoke
+  --output-dir D:/PokerBotData/evaluations/selfplay `
+  --threads 4 --strength-table D:/PokerBotData/strength_v1.bin
 ```
 
-`plan-onnx` carga el runtime compartido, verifica el manifiesto canónico y
+- `--threads N` reparte los torneos entre núcleos; si no se indica, usa todos. El
+  resultado es idéntico byte a byte al de un solo núcleo, y una corrida se puede
+  reanudar con otro número.
+- `--strength-table` usa la fuerza de las manos ya calculada en vez de calcularla en
+  cada decisión. No cambia ninguna jugada, solo tarda menos de la mitad. El archivo
+  (290 MB) se crea la primera vez; si en esa ruta hay otra cosa, no se toca.
+  También se lee de `POKERLAB_STRENGTH_TABLE`.
+
+`plan-onnx` carga el mismo código que usa la app, verifica el manifiesto canónico y
 congela rutas absolutas canónicas, SHA-256 de modelo/manifiesto, `agent_id`,
-`artifact_status`, `trained`, `observation.v1` y `discrete_bets.v1`. `run`
-revalida el contrato antes de crear archivos y carga una sola fábrica. Cada
+`artifact_status`, `trained` y las versiones de observación y acciones
+(`observation.v1` con `discrete_bets.v1`, u `observation.v2` con
+`discrete_bets.v2`). `run` revalida el contrato antes de crear archivos. Cada
 torneo/asiento recibe un agente nuevo con seed reproducible; los demás asientos
 son baselines. El par usa la misma semilla, asiento y rivales, sustituyendo sólo
 al candidato por TAG.
@@ -75,6 +84,7 @@ Archivos del directorio de salida:
 - `plan.lock.json`: copia inmutable del plan aprobado;
 - `samples.jsonl`: prefijo ordenado y validado al reanudar;
 - `progress.json`: checkpoint reemplazable; el JSONL es la autoridad;
+- `run.lock`: impide que dos corridas escriban a la vez en el mismo directorio;
 - `evaluation-report.json`: sólo aparece al completar exactamente el plan.
 
 ## Gate fail-closed
@@ -89,13 +99,15 @@ Aunque las métricas base resultaran positivas, la etiqueta se fuerza a
 - un par contra el baseline congelado por cada torneo;
 - al menos 100,000 torneos en cada lineup.
 
-La selección ONNX se ejecuta mediante la misma `OnnxAgentFactory` de
+La selección ONNX se ejecuta mediante la misma `ModelFactory` de
 `poker-server`, sin duplicar runtime. Si timeout/error produce una decisión con
 identidad fallback, el job aborta antes de aplicar esa acción o escribir la
 muestra. Además, el reporte añade el criterio visible
 `candidate_training_provenance`: sólo `trained=true` junto con
-`artifact_status=trained_candidate` puede pasar. El smoke incluido queda
-siempre `experimental` tanto por provenance como por geometría.
+`artifact_status=trained_candidate` puede pasar. El modelo de humo incluido queda
+siempre `experimental`.
+
+`docs/revision-2026-12.md` explica qué no mide este criterio.
 
 Detalles del contrato en
 [`docs/frozen-batch-evaluation.md`](../../docs/frozen-batch-evaluation.md).

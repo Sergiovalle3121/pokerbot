@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -25,6 +25,7 @@ pub const SAMPLE_LOG_NAME: &str = "samples.jsonl";
 pub const PROGRESS_NAME: &str = "progress.json";
 pub const REPORT_NAME: &str = "evaluation-report.json";
 pub const LOCKED_PLAN_NAME: &str = "plan.lock.json";
+const RUN_LOCK_NAME: &str = "run.lock";
 const ONNX_INFERENCE_TIMEOUT: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,6 +352,7 @@ pub fn execute_plan(
     }
 
     fs::create_dir_all(&options.output_dir)?;
+    let _running = lock_directory(&options.output_dir)?;
     lock_plan(&options.output_dir, committed)?;
     let total_jobs = committed
         .plan
@@ -362,6 +364,7 @@ pub fn execute_plan(
         if !options.resume {
             return Err(RunnerError::ResumeRequired(sample_path));
         }
+        drop_unfinished_line(&sample_path)?;
         load_sample_prefix(&sample_path, total_jobs, &seeds, &committed.plan)?
     } else {
         Vec::new()
@@ -693,6 +696,42 @@ fn validate_sample_for_job(
     Ok(())
 }
 
+/// Keeps a second run out of the directory until the returned file is dropped.
+fn lock_directory(output_dir: &Path) -> Result<File, RunnerError> {
+    let file = File::create(output_dir.join(RUN_LOCK_NAME))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(RunnerError::DirectoryInUse(output_dir.to_path_buf())),
+        Err(TryLockError::Error(error)) => Err(error.into()),
+    }
+}
+
+/// An interrupted write can leave a last line without its newline. It is
+/// removed, and its job played again with the same result.
+fn drop_unfinished_line(path: &Path) -> Result<(), RunnerError> {
+    const LONGEST_LINE: u64 = 1 << 16;
+    let mut file = OpenOptions::new().read(true).write(true).open(path)?;
+    let length = file.metadata()?.len();
+    let start = length.saturating_sub(LONGEST_LINE);
+    file.seek(SeekFrom::Start(start))?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail)?;
+    let finished = match tail.iter().rposition(|byte| *byte == b'\n') {
+        Some(newline) => start + newline as u64 + 1,
+        None if start == 0 => 0,
+        // Not a line this program wrote; reading the log will say so.
+        None => return Ok(()),
+    };
+    if finished < length {
+        eprintln!(
+            "dropped an unfinished last line of {} bytes",
+            length - finished
+        );
+        file.set_len(finished)?;
+    }
+    Ok(())
+}
+
 fn load_sample_prefix(
     path: &Path,
     total_jobs: u64,
@@ -931,6 +970,8 @@ pub enum RunnerError {
     CorruptSampleLog { line: usize, detail: String },
     #[error("sample log contains more records than the plan")]
     SampleLogExceedsPlan,
+    #[error("another run is writing to {0}")]
+    DirectoryInUse(PathBuf),
     #[error("sample log exists; pass --resume to continue: {0}")]
     ResumeRequired(PathBuf),
     #[error("output directory is locked to a different plan: {0}")]
@@ -958,7 +999,15 @@ mod tests {
 
     #[test]
     fn threads_change_the_time_but_not_a_single_byte_of_the_samples() {
-        let (model, manifest) = model_paths("sng6_selfplay_v1");
+        threads_agree(model_paths("sng6_selfplay_v1"));
+    }
+
+    #[test]
+    fn threads_do_not_compete_for_the_recurrent_model() {
+        threads_agree(smoke_model_paths());
+    }
+
+    fn threads_agree((model, manifest): (PathBuf, PathBuf)) {
         let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
         let plan = BatchEvaluationPlan::with_seed_blocks("threads", candidate, 1);
         let committed = PrecommittedEvaluationPlan::new(plan).unwrap();
@@ -985,6 +1034,48 @@ mod tests {
         assert_eq!(run(3, &[42]), expected);
         // Stopping half way and continuing gives the same file as well.
         assert_eq!(run(2, &[17, 25]), expected);
+    }
+
+    #[test]
+    fn a_run_survives_a_write_that_was_cut_short() {
+        let plan = BatchEvaluationPlan::with_seed_blocks(
+            "cut",
+            CandidatePlan::baseline("candidate", "tag"),
+            1,
+        );
+        let committed = PrecommittedEvaluationPlan::new(plan).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let log = directory.path().join(SAMPLE_LOG_NAME);
+        let run = |resume| {
+            let options = RunOptions {
+                output_dir: directory.path().to_path_buf(),
+                resume,
+                ..RunOptions::default()
+            };
+            execute_plan(&committed, &committed.plan_sha256, &options)
+        };
+        run(false).unwrap();
+        let whole = fs::read(&log).unwrap();
+        let line = whole.iter().position(|byte| *byte == b'\n').unwrap() + 1;
+        // Inside the first line, just before a newline, and just after one.
+        for cut in [1, line - 1, whole.len() - 1, whole.len() - 9, line] {
+            fs::write(&log, &whole[..cut]).unwrap();
+            let outcome = run(true).unwrap();
+            assert_eq!(outcome.progress.status, RunStatus::Complete);
+            assert_eq!(fs::read(&log).unwrap(), whole, "cut at {cut}");
+        }
+    }
+
+    #[test]
+    fn two_runs_cannot_share_a_directory() {
+        let directory = tempfile::tempdir().unwrap();
+        let first = lock_directory(directory.path()).unwrap();
+        assert!(matches!(
+            lock_directory(directory.path()),
+            Err(RunnerError::DirectoryInUse(_))
+        ));
+        drop(first);
+        lock_directory(directory.path()).unwrap();
     }
 
     #[test]

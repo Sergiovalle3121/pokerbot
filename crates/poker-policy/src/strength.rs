@@ -754,14 +754,19 @@ impl StrengthTable {
     /// Loads a table written by [`StrengthTable::save`], rejecting files whose
     /// layout or checksum does not match.
     pub fn load(path: &Path) -> io::Result<Self> {
-        let invalid = |message: &str| io::Error::new(io::ErrorKind::InvalidData, message);
-        let index = BoardIndex::build();
         let mut file = io::BufReader::with_capacity(1 << 20, fs::File::open(path)?);
-        let mut magic = [0u8; 16];
-        file.read_exact(&mut magic)?;
-        if &magic != TABLE_MAGIC {
-            return Err(invalid("strength table has an unknown format"));
+        let mut magic = Vec::with_capacity(TABLE_MAGIC.len());
+        file.by_ref()
+            .take(TABLE_MAGIC.len() as u64)
+            .read_to_end(&mut magic)?;
+        if magic != TABLE_MAGIC {
+            // Someone else's file: `load_or_build` must not replace it.
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!("{} is not a strength table", path.display()),
+            ));
         }
+        let index = BoardIndex::build();
         let mut checksum = [0u8; 8];
         file.read_exact(&mut checksum)?;
         let mut read = |boards: usize| -> io::Result<Vec<Strength>> {
@@ -777,7 +782,10 @@ impl StrengthTable {
             turns,
         };
         if table.checksum() != u64::from_le_bytes(checksum) {
-            return Err(invalid("strength table checksum mismatch"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "strength table checksum mismatch",
+            ));
         }
         Ok(table)
     }
@@ -798,6 +806,8 @@ impl StrengthTable {
         fs::rename(temporary, path)
     }
 
+    /// Builds the table if the file is missing or damaged. Any other file is
+    /// left alone and reported.
     pub fn load_or_build(path: &Path, threads: usize) -> io::Result<Self> {
         match Self::load(path) {
             Ok(table) => Ok(table),
@@ -960,6 +970,17 @@ mod tests {
         }
         assert_eq!(sizes.iter().sum::<usize>(), COMBO_COUNT);
         assert!(sizes.iter().all(|size| *size >= 30), "{sizes:?}");
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_table_is_never_replaced() {
+        let path = std::env::temp_dir().join(format!("not-a-table-{}", std::process::id()));
+        for content in [&b"notes"[..], b"", b"a file longer than the format's name"] {
+            fs::write(&path, content).unwrap();
+            assert!(StrengthTable::load_or_build(&path, 1).is_err());
+            assert_eq!(fs::read(&path).unwrap(), content);
+        }
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

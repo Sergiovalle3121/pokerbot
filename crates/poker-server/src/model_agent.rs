@@ -77,11 +77,11 @@ impl ModelFactory {
         }
     }
 
-    /// The same model for another thread, so that threads do not wait for one
-    /// another. The recurrent model already runs on a thread of its own.
+    /// The same model for another thread, so that threads do not get in each
+    /// other's way.
     pub fn for_worker(&self) -> Result<Self, OnnxAgentError> {
         match self {
-            Self::Recurrent(factory) => Ok(Self::Recurrent(factory.clone())),
+            Self::Recurrent(factory) => factory.for_worker().map(Self::Recurrent),
             Self::Policy(factory) => factory.for_worker().map(Self::Policy),
         }
     }

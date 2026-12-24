@@ -54,6 +54,7 @@ from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E4
 from pokerlab_training.selfplay.river_rule import FOLD, big_river_bets, with_rule  # noqa: E402
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
     IDLE,
+    LEARNER,
     TABLE_ENVIRONMENT_VARIABLE,
     Lineup,
     Simulator,
@@ -535,6 +536,39 @@ class TrainerTests(unittest.TestCase):
                     self.assertEqual(network.minimum_probability, 0.02)
             self.assertFalse(self.same(again.average, target.average))
 
+    def test_a_target_can_play_with_the_river_rule(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.train(directory / "target", self.CONFIG)
+            config = dataclasses.replace(
+                self.CONFIG,
+                against=str(directory / "target" / "checkpoint.pt"),
+                target_river_rule=True,
+            )
+            rival = Trainer(config, directory / "rival", resume=False)
+            names = list(rival.simulator.feature_names)
+            # The river, one opponent who bet two pots, and a hand that beats 85 % of all.
+            row = torch.zeros(1, len(names), dtype=torch.uint8)
+            row[0, -ACTION_COUNT:] = 1
+            for feature, value in {
+                "street[3]": 255,
+                "live_opponents[0]": 255,
+                "to_call_log[0]": 90,
+                "pot_odds[0]": round(255 * 2 / 5),
+                "strength[0]": round(255 * 0.85),
+            }.items():
+                row[0, names.index(feature)] = value
+            with torch.inference_mode():
+                for slot, network in rival.rivals.items():
+                    self.assertNotEqual(network(row)[0, FOLD].item(), ILLEGAL_LOGIT)
+                    self.assertEqual(rival.players[slot](row)[0, FOLD].item(), ILLEGAL_LOGIT)
+                # Whoever learns against it folds whatever it likes.
+                self.assertNotEqual(rival.players[LEARNER](row)[0, FOLD].item(), ILLEGAL_LOGIT)
+            trained = self.train(directory / "rival", config)
+            self.assertGreater(trained.progress.iteration, 0)
+            again = Trainer(config, directory / "rival", resume=True)
+            self.assertTrue(again.config.target_river_rule)
+
     @staticmethod
     def same(one: Policy, other: Policy) -> bool:
         return all(map(torch.equal, one.parameters(), other.parameters()))
@@ -646,6 +680,8 @@ class TrainerTests(unittest.TestCase):
                 call(*command, "--resume")
             with self.assertRaisesRegex(SystemExit, "needs --against"):
                 call(*command, "--target-minimum-probability", 0.02)
+            with self.assertRaisesRegex(SystemExit, "--target-river-rule needs --against"):
+                call(*command, "--target-river-rule")
             for option in ("--entropy", "--odd-sizes"):
                 with self.assertRaisesRegex(SystemExit, "--against settles"):
                     call(*command, "--against", "x.pt", option, 0.1)

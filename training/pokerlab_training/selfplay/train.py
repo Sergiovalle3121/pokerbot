@@ -28,7 +28,7 @@ import math
 import os
 import shutil
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, TextIO
@@ -46,6 +46,7 @@ from .network import (
     legal_mask,
     parameter_count,
 )
+from .river_rule import with_rule
 from .simulator import (
     BASELINES,
     LEARNER,
@@ -121,6 +122,8 @@ class TrainConfig:
     """Checkpoint whose averaged policy takes the other five seats."""
     target_minimum_probability: float = 0.0
     """What the manifest of the target says, if it was exported."""
+    target_river_rule: bool = False
+    """The target plays with the rule of ``river_rule``, as if its code had it."""
 
     def __post_init__(self) -> None:
         if self.against:
@@ -221,6 +224,10 @@ class Trainer:
                 network.load_state_dict(target["average"])
             for network in self.rivals.values():
                 network.minimum_probability = checked_minimum(config.target_minimum_probability)
+        self.players: dict[int, Callable[[Tensor], Tensor]] = {LEARNER: self.policy, **self.rivals}
+        if config.target_river_rule:
+            names = self.simulator.feature_names
+            self.players |= {slot: with_rule(rival, names) for slot, rival in self.rivals.items()}
         if state:
             self._restore(state)
         self._refresh_rivals()
@@ -309,12 +316,12 @@ class Trainer:
         actions = np.empty(simulator.tables, dtype=np.uint8)
         log_probabilities = np.zeros(simulator.tables, dtype=np.float32)
         while simulator.ready_rows < self.config.rows_per_iteration:
-            for slot, network in ((LEARNER, self.policy), *self.rivals.items()):
+            for slot, play in self.players.items():
                 selected = np.flatnonzero(simulator.policy == slot)
                 if len(selected) == 0:
                     continue
                 with self._autocast():
-                    logits = network(features[torch.from_numpy(selected)])
+                    logits = play(features[torch.from_numpy(selected)])
                 noise = torch.empty_like(logits).exponential_().log_()
                 choice = (logits - noise).argmax(dim=-1)
                 actions[selected] = choice.numpy()
@@ -588,7 +595,7 @@ def main() -> None:
     if resume:
         if not started:
             raise SystemExit(f"there is no run to continue in {run_directory}")
-        if given.keys() & {"against", "target_minimum_probability"}:
+        if given.keys() & {"against", "target_minimum_probability", "target_river_rule"}:
             raise SystemExit("a run keeps its target; start another one with --against")
         config = json.loads((run_directory / "run.json").read_text())["config"]
     elif started:
@@ -597,8 +604,10 @@ def main() -> None:
     if config.get("against"):
         if given.keys() & {"entropy", "odd_sizes"}:
             raise SystemExit("--against settles --entropy and --odd-sizes by itself")
-    elif "target_minimum_probability" in given:
-        raise SystemExit("--target-minimum-probability needs --against")
+    else:
+        for name in ("target_minimum_probability", "target_river_rule"):
+            if name in given:
+                raise SystemExit(f"--{name.replace('_', '-')} needs --against")
     trainer = Trainer(TrainConfig(**config), run_directory, resume=resume)
     trainer.run(minutes, until_rows)
 

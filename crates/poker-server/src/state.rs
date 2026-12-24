@@ -232,20 +232,21 @@ fn valid_allowed_origin(origin: &str) -> bool {
     else {
         return false;
     };
-    // Compared byte by byte with what a browser sends, so any other spelling of
-    // the same address, such as one with a final slash, would match nothing.
-    let address = authority.as_str().to_ascii_lowercase();
-    if origin != format!("{scheme}://{address}") || address.contains('@') {
+    // Compared byte by byte with what a browser sends, so any other spelling of the
+    // same address would match nothing: a final slash, capitals or the usual port.
+    let port = match (scheme, authority.port_u16()) {
+        ("http", Some(80)) | ("https", Some(443)) | (_, None) => String::new(),
+        (_, Some(port)) => format!(":{port}"),
+    };
+    let host = authority.host().to_ascii_lowercase();
+    if origin != format!("{scheme}://{host}{port}") {
         return false;
     }
-    let host = authority.host();
-    if host == "localhost" {
-        return true;
-    }
-    host.trim_start_matches('[')
-        .trim_end_matches(']')
-        .parse::<std::net::IpAddr>()
-        .is_ok_and(|address| address.is_loopback())
+    let address = host.trim_start_matches('[').trim_end_matches(']');
+    host == "localhost"
+        || address
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback() && ip.to_string() == address)
 }
 
 pub(crate) const SEATS: usize = 6;

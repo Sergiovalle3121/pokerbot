@@ -53,6 +53,11 @@ navegador no llega a ella. Con la mesa en marcha, la sesión puede jugar torneos
 repetir la prueba rápida con la API que describe `crates/poker-server/README.md`,
 siempre con `"agent": "trained"`: si falta, juegan las reglas fijas.
 
+### En una página web
+
+`browser/` construye la misma mesa como una página que lleva dentro el motor y el bot.
+Se juega sin instalar nada, también desde el teléfono. `browser/README.md` explica cómo.
+
 Antes de compilar o probar otra cosa, por ejemplo con `cargo test --workspace`,
 ejecuta `source scripts/onnxruntime-linux.sh`.
 
@@ -149,7 +154,8 @@ training/                  entrenamiento y exportación
 cloud/                     controlador de Google Cloud (ver el aviso de arriba)
 models/                    modelos, manifiestos y resultados
 docs/                      contratos, límites y revisión
-scripts/                   arranque en Windows y Linux, y pruebas en Windows
+browser/                   la misma mesa dentro de una página web, sin servidor
+scripts/                   arranque en Windows y Linux, entrenamiento en Linux y pruebas
 ```
 
 ## Criterio de fuerza

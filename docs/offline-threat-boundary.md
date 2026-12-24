@@ -28,6 +28,10 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
 4. **Entrenamiento cloud:** datasets/checkpoints salen únicamente por el
    controlador aprobado. Credenciales, tokens y claves nunca entran en el repo,
    replay ni manifiesto.
+5. **Versión del navegador (`browser/`):** no hay servidor. El motor, el bot y las
+   cartas de todos están en el navegador de quien juega. La mesa tapa lo que no le
+   toca ver, pero se puede leer con las herramientas de desarrollo: sirve para jugar,
+   no para certificar un resultado. No envía a ningún sitio jugadas ni cartas.
 
 ## Controles mínimos
 

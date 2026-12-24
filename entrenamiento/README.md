@@ -8,6 +8,8 @@ el bot que juega está en `models/`. Cómo se usa: `docs/continuar.md`.
 | `bot/` | El bot de la aplicación, con 23 versiones anteriores de sí mismo | 503.1 M | +163.6 % en el protocolo congelado |
 | `promedio/` | Una red que juega como el promedio de esas 23 versiones. Aún no está en la app | 60 M para aprenderlas | Empata con el bot (−1.8 % ±4.2) y es más difícil de explotar: 11.4 en la medida principal, frente a 19.2 |
 | `rival-promedio/` | Copia de `promedio` que entrenó solo contra él | +37.8 M | Gana 11.4 ciegas por cada 100 manos |
+| `promedio-regla/` | `promedio` después de aprender la regla de la última ronda (`distill --river-rule --rule-weight 10 --river-bets 0.25`). No quedó mejor, así que no se usa | 60 M para aprenderla | La fuga baja pero no se cierra: `rival-1` le sacaría +203 ±12 (a `promedio`, +283 ±13) y aún tira el 47 % de las manos que superan a entre el 80 y el 90 % (antes, el 80 %). 12.3 en la medida principal, frente a 11.4 |
+| `rival-promedio-regla/` | Copia de `promedio-regla` que entrenó solo contra él | +37.8 M | Gana 12.3 ciegas por cada 100 manos |
 | `rival-1/` | Copia del bot que entrenó 30 minutos solo contra él | +37.8 M | Gana 19.2 ciegas por cada 100 manos, un +34.0 % ±1.6 por torneo, entre cinco copias del bot |
 | `experimento-721m/` | El bot con 218 M de decisiones más, contra versiones de sí mismo y de `rival-1`. No quedó mejor, así que no se usa | 721.5 M | Le gana a `rival-1` (+9.7 % ±3.0) y empata con el bot |
 | `rival-2/` | Copia de `experimento-721m` que entrenó 30 minutos solo contra él | +34.4 M | Gana 25.3 ciegas por cada 100 manos, un +37.8 % ±1.7 por torneo, entre cinco copias de `experimento-721m` |

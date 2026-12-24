@@ -11,6 +11,7 @@ el bot que juega está en `models/`. Cómo se usa: `docs/continuar.md`.
 | `promedio-regla/` | `promedio` después de aprender la regla de la última ronda (`distill --river-rule --rule-weight 10 --river-bets 0.25`). No quedó mejor, así que no se usa | 60 M para aprenderla | La fuga baja pero no se cierra: `rival-1` le sacaría +203 ±12 (a `promedio`, +283 ±13) y aún tira el 47 % de las manos que superan a entre el 80 y el 90 % (antes, el 80 %). 12.3 en la medida principal, frente a 11.4 |
 | `rival-promedio-regla/` | Copia de `promedio-regla` que entrenó solo contra él | +37.8 M | Gana 12.3 ciegas por cada 100 manos |
 | `rival-1/` | Copia del bot que entrenó 30 minutos solo contra él | +37.8 M | Gana 19.2 ciegas por cada 100 manos, un +34.0 % ±1.6 por torneo, entre cinco copias del bot |
+| `rival-bot-3/` | Otra copia del bot que entrenó solo contra él, con otra semilla (la 3) | +37.8 M | Gana 17.2 ciegas por cada 100 manos: la medida cambia unas 2 ciegas de una semilla a otra |
 | `experimento-721m/` | El bot con 218 M de decisiones más, contra versiones de sí mismo y de `rival-1`. No quedó mejor, así que no se usa | 721.5 M | Le gana a `rival-1` (+9.7 % ±3.0) y empata con el bot |
 | `rival-2/` | Copia de `experimento-721m` que entrenó 30 minutos solo contra él | +34.4 M | Gana 25.3 ciegas por cada 100 manos, un +37.8 % ±1.7 por torneo, entre cinco copias de `experimento-721m` |
 

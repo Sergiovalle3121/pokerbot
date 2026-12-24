@@ -1010,6 +1010,7 @@ mod tests {
             ("7s 7d", "Ac 7h 2d Kc"),    // three of a kind
             ("As 3d", "2c 4h 9d"),       // a draw that needs the ace as the lowest card
             ("9s 8d", "7c 6h 5d"),       // straight
+            ("As Kd", "8c 7h 6d 5s"),    // a draw to straights that everybody makes
             ("2h 3h", "As Qs 7s 5s 2s"), // flush on the board
             ("2s 2d", "9c 9h 4d Kc 9s"), // full house
             ("As Kd", "Jc Jd Jh Js Qd"), // four of a kind

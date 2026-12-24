@@ -343,7 +343,7 @@ export default function PokerLab() {
                 <button type="button" className="secondary-button" onClick={() => game.completed ? abandon() : setDialog("abandon")}>Abandonar partida</button>
               </>
             )}
-            {rivals === "trained" && <p className="hint">Rivales: bot entrenado ({modelLabel(model).toLowerCase()}).</p>}
+            {rivals === "trained" && <p className="hint">Rivales: bot entrenado{model?.trained ? ` (${modelLabel(model).toLowerCase()})` : ""}.</p>}
             {rivals === "baseline" && <p className="hint">Rivales: reglas fijas.</p>}
             {rivals === "onnx_smoke" && <p className="hint">Rivales: modelo de prueba sin entrenar.</p>}
             {Boolean(game?.fallbackDecisions) && (

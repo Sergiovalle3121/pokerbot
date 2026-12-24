@@ -566,8 +566,10 @@ fn validate_backend(backend: &CandidateBackend) -> Result<(), BatchProtocolError
             )
             && (artifact_status != "untrained_smoke" || !*trained)
             && (artifact_status != "trained_candidate" || *trained)
-            && feature_version == "observation.v1"
-            && action_space_version == "discrete_bets.v1" =>
+            && matches!(
+                (feature_version.as_str(), action_space_version.as_str()),
+                ("observation.v1", "discrete_bets.v1") | ("observation.v2", "discrete_bets.v2")
+            ) =>
         {
             Ok(())
         }

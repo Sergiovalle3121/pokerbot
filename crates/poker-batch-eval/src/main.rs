@@ -62,6 +62,12 @@ enum Command {
         resume: bool,
         #[arg(long)]
         max_additional_jobs: Option<u64>,
+        /// Tournaments played at the same time (default: one per processor).
+        #[arg(long)]
+        threads: Option<usize>,
+        /// File that keeps precomputed hand strengths; created when missing.
+        #[arg(long, env = "POKERLAB_STRENGTH_TABLE")]
+        strength_table: Option<PathBuf>,
     },
     /// Finalize an already complete sample log without playing more games.
     Finalize {
@@ -151,6 +157,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             output_dir,
             resume,
             max_additional_jobs,
+            threads,
+            strength_table,
         } => {
             let committed = load_plan(&plan)?;
             let outcome = execute_plan(
@@ -160,6 +168,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     output_dir,
                     resume,
                     max_additional_jobs,
+                    threads: threads.unwrap_or_else(|| {
+                        std::thread::available_parallelism().map_or(1, |count| count.get())
+                    }),
+                    strength_table,
                 },
             )?;
             println!("completed_jobs={}", outcome.progress.completed_jobs);

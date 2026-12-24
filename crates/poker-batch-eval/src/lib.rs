@@ -1097,14 +1097,12 @@ mod tests {
         // A run holds the directory from its first sample to its last.
         std::thread::scope(|scope| {
             let running = scope.spawn(run);
-            while !directory.path().join(SAMPLE_LOG_NAME).exists() {
+            while !directory.path().join(SAMPLE_LOG_NAME).exists() && !running.is_finished() {
                 std::thread::yield_now();
             }
-            assert!(matches!(
-                lock_directory(directory.path()),
-                Err(RunnerError::DirectoryInUse(_))
-            ));
+            let second = lock_directory(directory.path());
             running.join().unwrap().unwrap();
+            assert!(matches!(second, Err(RunnerError::DirectoryInUse(_))));
         });
         lock_directory(directory.path()).unwrap();
     }

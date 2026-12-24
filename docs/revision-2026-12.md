@@ -33,10 +33,11 @@ conviene conocer al leer la etiqueta `strong`:
   retira ante cualquier subida gana +28.0 % de ROI en promedio, porque los rivales
   de tres de los siete grupos se eliminan entre ellos.
 - **Los márgenes salen estrechos.** Trata como independientes torneos que
-  comparten las mismas barajas. El margen real es entre un 12 y un 18 % mayor.
-- **No busca puntos débiles.** Sus rivales no aprenden. Uno entrenado 30 minutos solo
-  contra el bot, que lleva la etiqueta `strong`, gana +34.0 % sentado con cinco copias
-  suyas.
+  comparten las mismas barajas. El margen real del total es entre un 12 y un 18 % mayor,
+  y el de un grupo suelto puede serlo hasta un 69 %.
+- **No busca puntos débiles.** Sus rivales no aprenden. El bot lleva la etiqueta
+  `strong`, pero una copia suya que siguió entrenando 30 minutos solo contra él gana
+  +34.0 % sentada con cinco copias del original.
 
 Por eso los resultados publicados junto al modelo añaden otras pruebas y
 calculan el margen por bloques de barajas. Para una versión 2 del protocolo se

@@ -49,8 +49,11 @@ La primera vez compila todo y tarda unos minutos. Ctrl+C lo detiene. Los datos s
 guardan en `~/.local/share/pokerlab`, o en `POKERLAB_DATA_ROOT` si la defines.
 
 La mesa solo se abre en el equipo donde corre: desde una sesión en la nube, tu
-navegador no llega a ella. Antes de compilar o probar otra cosa, por ejemplo con
-`cargo test --workspace`, ejecuta `source scripts/onnxruntime-linux.sh`.
+navegador no llega a ella. Con la mesa en marcha, la sesión puede jugar torneos y
+repetir la prueba rápida con la API que describe `crates/poker-server/README.md`.
+
+Antes de compilar o probar otra cosa, por ejemplo con `cargo test --workspace`,
+ejecuta `source scripts/onnxruntime-linux.sh`.
 
 ## Qué tan bien juega
 
@@ -82,11 +85,15 @@ que parece: también la gana el nit, un bot de reglas fijas que nunca mira la me
 Significa que el bot entrenado les gana con claridad a estos programas, no que juegue
 como un profesional.
 
-**Su punto débil.** Con 25 ciegas o más es demasiado cauto: desde el botón solo sube el
-37 % de las manos, y en la ciega grande se retira el 47 % de las veces ante una subida.
-Un rival entrenado 30 minutos solo para ganarle lo aprovecha: uno sentado con cinco
-copias del bot gana +34.0 % (±1.6). No juega mejor en general, solo conoce a este bot:
-contra cinco nit pierde un 68 %. Con más entrenamiento podría ganarle más.
+**Su punto débil.** Con muchas fichas es demasiado cauto. Entre copias suyas, con 25
+ciegas o más y al menos cuatro jugadores, si nadie ha entrado solo sube el 37 % de las
+manos desde el botón y se retira del 45 % en la ciega pequeña. En la ciega grande se
+retira del 47 % cuando le suben.
+
+Una copia del bot que siguió entrenando 30 minutos, solo para ganarle, lo aprovecha:
+sentada con cinco copias del original gana +34.0 % (±1.6). Es un mínimo, porque aún
+mejoraba cuando se detuvo. No juega mejor en general, solo conoce a este bot: contra
+cinco nit pierde un 68 %.
 
 **Lo que esto no demuestra.** Todos los rivales son programas. Nadie ha medido al bot
 contra jugadores humanos fuertes, y no hace búsqueda en tiempo real como Pluribus.

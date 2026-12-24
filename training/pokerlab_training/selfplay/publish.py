@@ -188,8 +188,8 @@ def specialist_group(results: Rows) -> dict[str, Any]:
         "id": "specialist",
         "title": "Contra un rival que lo estudió",
         "description": (
-            "Cinco copias de un rival que se entrenó solo para ganarle a este bot. "
-            "Mide cuánto se puede explotar al bot, no quién juega mejor en general."
+            "Cinco copias de un rival que partió de este bot y siguió entrenando solo para "
+            "ganarle. Es lo mínimo que se le puede explotar, no quién juega mejor en general."
         ),
         "total": None,
         "opponents": [quick_result(name, row) for name, row in results.items()],

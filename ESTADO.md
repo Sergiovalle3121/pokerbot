@@ -148,11 +148,11 @@ un techo bastante por debajo.
    guarda las cartas y las jugadas de cada torneo terminado. De los que se abandonan o
    se cortan solo queda anotado que empezaron: juégalos hasta el final, o el resultado
    sale sesgado.
-3. **Taparle el punto débil.** Un rival entrenado 30 minutos solo contra el bot gana
-   +34.0 % entre cinco copias suyas, y nueve décimas partes de esa ventaja salen con 25
-   ciegas o más. Lo habitual es seguir entrenando al bot con rivales así entre los
-   contrarios. `training/README.md` explica cómo se crea uno; usarlo para entrenar al
-   bot todavía no se ha probado.
+3. **Taparle el punto débil.** Una copia del bot que siguió entrenando 30 minutos, solo
+   contra él, gana +34.0 % entre cinco copias del original. Unas cuatro quintas partes de
+   esa ventaja salen con 25 ciegas o más. Lo habitual es seguir entrenando al bot con
+   rivales así entre los contrarios. `training/README.md` explica cómo se crea uno; usarlo
+   para entrenar al bot todavía no se ha probado.
 4. **Búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y
    lo que más fuerza daría.
 5. **Entrenar más tiempo igual que hasta ahora.** Con esta red ya rinde poco: contra su
@@ -163,7 +163,7 @@ un techo bastante por debajo.
    nuevo puede jugar peor que el incluido. Las versiones anteriores que tenía como
    rivales no se entregan: mientras guarda otras, juega más contra sí mismo. Una red
    mayor empieza de cero.
-6. **Más tamaños de apuesta** que los 10 actuales.
+6. **Más tamaños de apuesta** que los 8 actuales.
 
 La nube no hace falta para entrenar y hoy tiene fallos que gastarían dinero sin
 entrenar; ver `docs/revision-2026-12.md`.

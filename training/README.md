@@ -65,9 +65,10 @@ million were played before a fault in the inputs was fixed: a bet larger than th
 player's stack made calling look cheaper than it is. The run went on with the same
 weights and the corrected inputs, so a new run will not end in exactly the same bot.
 
-Its weak point: with 25 big blinds or more it plays too few hands and folds the big
-blind too often. A rival trained against it for 30 minutes (`--against`, below) wins
-+34.0 % (±1.6) among five copies of it.
+Its weak point: with 25 big blinds or more it plays too few hands and folds both blinds
+too often. A copy of it that trained for 30 more minutes against it alone (`--against`,
+below) wins +34.0 % (±1.6) among five copies of it, and was still improving when it
+stopped.
 
 ## Measure and export
 
@@ -79,7 +80,7 @@ python -m pokerlab_training.selfplay.evaluate never-bets
 # Five copies of an earlier version, or of another bot; the name is optional.
 python -m pokerlab_training.selfplay.evaluate <checkpoint> --groups rivals --rival "Version 1=<snapshot>"
 
-# A rival that studies this one bot and nothing else, then what it wins.
+# A rival that starts as this bot and then studies only it, and what it wins.
 python -m pokerlab_training.selfplay.train --run-directory D:\PokerBotData\runs\rival `
   --minutes 30 --against <checkpoint>
 python -m pokerlab_training.selfplay.evaluate D:\PokerBotData\runs\rival\checkpoint.pt `

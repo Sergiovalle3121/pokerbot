@@ -8,6 +8,9 @@ en `127.0.0.1:3030`.
 cargo run -p poker-server --bin pokerlab-server
 ```
 
+En Linux usa `bash scripts/start-local.sh`, que además abre la mesa y guarda los datos
+fuera del repositorio.
+
 ## Configuración
 
 | Variable | Valor predeterminado |
@@ -70,6 +73,9 @@ Los errores tienen status HTTP apropiado y:
 ```json
 { "code": "machine_readable_code", "error": "Mensaje legible" }
 ```
+
+Una petición mal formada (400, 415 o 422) recibe en cambio texto plano en inglés, y una
+ruta o un método que no existen (404 o 405), una respuesta vacía.
 
 ## WebSocket
 

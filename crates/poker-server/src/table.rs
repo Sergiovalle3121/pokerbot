@@ -355,14 +355,6 @@ impl TableTracker {
         let Some(result) = tournament.last_hand_result() else {
             unreachable!("the tracker runs after every engine step");
         };
-        let shown = tournament.shown_hands();
-        let names = hand_names(&shown.iter().map(|hand| hand.value).collect::<Vec<_>>());
-        let hand_of = |seat: usize| {
-            shown
-                .iter()
-                .position(|hand| hand.seat == seat)
-                .map(|index| names[index].clone())
-        };
         // What the biggest bettor put in beyond everyone else was never matched:
         // it goes back to them and was not won.
         let mut invested: Vec<u64> = self.seats.iter().map(|seat| seat.invested).collect();
@@ -378,11 +370,22 @@ impl TableTracker {
                 winners.push(WinnerView {
                     seat: player.seat,
                     amount,
-                    hand: hand_of(player.seat),
+                    hand: None,
                 });
             }
         }
         winners.sort_by_key(|winner| std::cmp::Reverse(winner.amount));
+        let shown = tournament.shown_hands();
+        let won = |seat: usize| winners.iter().any(|winner| winner.seat == seat);
+        let hands: Vec<_> = shown
+            .iter()
+            .map(|hand| (hand.value, won(hand.seat)))
+            .collect();
+        let names = hand_names(&hands);
+        for winner in &mut winners {
+            let index = shown.iter().position(|hand| hand.seat == winner.seat);
+            winner.hand = index.map(|index| names[index].clone());
+        }
         self.street = StreetView::Showdown;
         self.pot = 0;
         for seat in &mut self.seats {
@@ -604,18 +607,21 @@ pub(crate) fn hand_name(value: HandValue) -> String {
     }
 }
 
-/// Names of the hands shown together. Some read the same although one beats the
-/// other; those also say the kickers that decide.
-fn hand_names(values: &[HandValue]) -> Vec<String> {
-    let names: Vec<String> = values.iter().map(|value| hand_name(*value)).collect();
+/// Names of the hands shown together, each with whether it won chips. When a
+/// winner and somebody else would read the same, the kickers that decide follow.
+fn hand_names(hands: &[(HandValue, bool)]) -> Vec<String> {
+    let names: Vec<String> = hands.iter().map(|(value, _)| hand_name(*value)).collect();
     let mut complete = names.clone();
-    for (value, name) in values.iter().zip(&mut complete) {
-        let alike: Vec<&HandValue> = (values.iter().zip(&names))
+    for ((value, _), name) in hands.iter().zip(&mut complete) {
+        let alike: Vec<&(HandValue, bool)> = (hands.iter().zip(&names))
             .filter(|(_, other)| *other == name)
-            .map(|(value, _)| value)
+            .map(|(hand, _)| hand)
             .collect();
-        let decisive = alike.iter().flat_map(|one| {
-            let differs = move |other: &&HandValue| {
+        if !alike.iter().any(|(_, won)| *won) {
+            continue;
+        }
+        let decisive = alike.iter().flat_map(|(one, _)| {
+            let differs = move |(other, _): &&(HandValue, bool)| {
                 (0..one.kickers.len()).find(|index| one.kickers[*index] != other.kickers[*index])
             };
             alike.iter().filter_map(differs)
@@ -845,21 +851,24 @@ mod tests {
 
     #[test]
     fn a_kicker_is_named_when_it_decides() {
-        let names = |board: &str, hands: &[&str]| {
-            let values: Vec<HandValue> = hands
+        let names = |board: &str, hands: &[(&str, bool)]| {
+            let hands: Vec<(HandValue, bool)> = hands
                 .iter()
-                .map(|hand| {
+                .map(|(hand, won)| {
                     let cards: Vec<Card> = format!("{board} {hand}")
                         .split(' ')
                         .map(|code| Card::parse(code).unwrap())
                         .collect();
-                    evaluate_seven(&cards).unwrap()
+                    (evaluate_seven(&cards).unwrap(), *won)
                 })
                 .collect();
-            hand_names(&values)
+            hand_names(&hands)
         };
         assert_eq!(
-            names("4d Ks 8s 5c 8h", &["Kd Td", "Kh Qs", "Ac Jc"]),
+            names(
+                "4d Ks 8s 5c 8h",
+                &[("Kd Td", false), ("Kh Qs", true), ("Ac Jc", false)]
+            ),
             [
                 "doble par: reyes y ochos, kicker diez",
                 "doble par: reyes y ochos, kicker reina",
@@ -868,12 +877,23 @@ mod tests {
         );
         // Both play the same five cards, so nothing decides.
         assert_eq!(
-            names("Ah Kd 9c 7s 5h", &["Kc 3d", "Kh 2c"]),
+            names("Ah Kd 9c 7s 5h", &[("Kc 3d", true), ("Kh 2c", true)]),
             ["par de reyes", "par de reyes"]
+        );
+        // The two pairs of eights differ, but neither of them won.
+        assert_eq!(
+            names(
+                "8h 8d 5c 3s 2h",
+                &[("5h 4c", true), ("Kd 9c", false), ("Qs Jd", false)]
+            ),
+            ["doble par: ochos y cincos", "par de ochos", "par de ochos"]
         );
         // The first kicker beats one of them and the second one, the other.
         assert_eq!(
-            names("8h 8d 5c 3s 2h", &["Kc Ts", "Kd 9c", "Qs Jd"]),
+            names(
+                "8h 8d 5c 3s 2h",
+                &[("Kc Ts", true), ("Kd 9c", false), ("Qs Jd", false)]
+            ),
             [
                 "par de ochos, kickers rey y diez",
                 "par de ochos, kickers rey y nueve",

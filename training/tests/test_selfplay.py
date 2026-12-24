@@ -14,6 +14,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,13 +30,15 @@ try:
 except ImportError as error:
     raise unittest.SkipTest("self-play needs numpy and torch") from error
 
+# Before ONNX Runtime, because the package turns its telemetry off.
+from pokerlab_training.selfplay import evaluate, publish  # noqa: E402
+
 try:
     import onnx  # noqa: F401
     import onnxruntime
 except ImportError:
     onnxruntime = None
 
-from pokerlab_training.selfplay import evaluate, publish  # noqa: E402
 from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
 from pokerlab_training.selfplay import train as train_module  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
@@ -520,6 +523,19 @@ class TrainerTests(unittest.TestCase):
 
 @unittest.skipIf(onnxruntime is None, "the export needs onnx and onnxruntime")
 class ExportTests(unittest.TestCase):
+    def test_onnx_runtime_is_told_to_report_nothing(self) -> None:
+        environment = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+        program = "import os, pokerlab_training; print(os.environ['ORT_DISABLE_TELEMETRY'])"
+        answer = subprocess.run(
+            [sys.executable, "-c", program],
+            cwd=TRAINING_ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(answer.stdout.strip(), "1")
+
     def test_graph_plays_like_the_network(self) -> None:
         from pokerlab_training.selfplay.export import build_graph, compare
 

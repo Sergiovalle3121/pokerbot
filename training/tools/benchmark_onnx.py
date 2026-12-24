@@ -15,7 +15,9 @@ import statistics
 import time
 
 import numpy as np
-import onnxruntime as ort
+
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+import onnxruntime as ort  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:

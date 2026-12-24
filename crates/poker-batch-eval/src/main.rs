@@ -104,6 +104,8 @@ impl PolicyArg {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Recent versions of ONNX Runtime report their use to Microsoft unless this says no.
+    std::env::set_var("ORT_DISABLE_TELEMETRY", "1");
     match Cli::parse().command {
         Command::Plan {
             output,

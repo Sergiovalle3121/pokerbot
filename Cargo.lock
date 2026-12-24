@@ -959,6 +959,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "poker-policy"
+version = "0.1.0"
+dependencies = [
+ "poker-engine",
+ "serde",
+ "sha2",
+]
+
+[[package]]
 name = "poker-server"
 version = "0.1.0"
 dependencies = [
@@ -980,6 +989,14 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "poker-sim"
+version = "0.1.0"
+dependencies = [
+ "poker-engine",
+ "poker-policy",
 ]
 
 [[package]]

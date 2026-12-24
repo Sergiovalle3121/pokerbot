@@ -1,0 +1,17 @@
+[package]
+name = "poker-sim"
+version = "0.1.0"
+edition = "2021"
+description = "Vectorised offline self-play simulator for PokerLab training"
+license = "MIT"
+publish = false
+
+[lib]
+name = "poker_sim"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The only crate allowed to look at live hole cards; see `privileged_hand`.
+poker-engine = { path = "../poker-engine", features = ["privileged-training"] }
+poker-policy = { path = "../poker-policy" }

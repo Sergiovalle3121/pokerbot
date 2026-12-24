@@ -1,9 +1,11 @@
 [workspace]
 members = [
     "crates/poker-engine",
+    "crates/poker-policy",
     "crates/poker-eval",
     "crates/poker-batch-eval",
     "crates/poker-server",
+    "crates/poker-sim",
 ]
 resolver = "2"
 

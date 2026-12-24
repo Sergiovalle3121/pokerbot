@@ -1,0 +1,15 @@
+[package]
+name = "poker-policy"
+version = "0.1.0"
+edition = "2021"
+description = "Shared observation.v2 encoder, exact hand-strength features and reference styles for PokerLab"
+license = "MIT"
+
+[lib]
+name = "poker_policy"
+path = "src/lib.rs"
+
+[dependencies]
+poker-engine = { path = "../poker-engine" }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"

@@ -356,11 +356,12 @@ impl TableTracker {
             unreachable!("the tracker runs after every engine step");
         };
         let shown = tournament.shown_hands();
+        let names = hand_names(&shown.iter().map(|hand| hand.value).collect::<Vec<_>>());
         let hand_of = |seat: usize| {
             shown
                 .iter()
-                .find(|hand| hand.seat == seat)
-                .map(|hand| hand_name(hand.value))
+                .position(|hand| hand.seat == seat)
+                .map(|index| names[index].clone())
         };
         // What the biggest bettor put in beyond everyone else was never matched:
         // it goes back to them and was not won.
@@ -425,10 +426,11 @@ impl TableTracker {
         }
         let shown = shown
             .iter()
-            .map(|hand| ShownHandView {
+            .zip(names)
+            .map(|(hand, name)| ShownHandView {
                 seat: hand.seat,
                 cards: hand.cards.into_iter().map(card_view).collect(),
-                hand: hand_name(hand.value),
+                hand: name,
             })
             .collect();
         (
@@ -600,6 +602,38 @@ pub(crate) fn hand_name(value: HandValue) -> String {
         HandCategory::StraightFlush if value.kickers[0] == ACE => "escalera real".to_owned(),
         HandCategory::StraightFlush => format!("escalera de color {}", up_to(0)),
     }
+}
+
+/// Names of the hands shown together. Some read the same although one beats the
+/// other; those also say the kickers that decide.
+fn hand_names(values: &[HandValue]) -> Vec<String> {
+    let names: Vec<String> = values.iter().map(|value| hand_name(*value)).collect();
+    let mut complete = names.clone();
+    for (value, name) in values.iter().zip(&mut complete) {
+        let alike: Vec<&HandValue> = (values.iter().zip(&names))
+            .filter(|(_, other)| *other == name)
+            .map(|(value, _)| value)
+            .collect();
+        let decisive = alike.iter().flat_map(|one| {
+            let differs = move |other: &&HandValue| {
+                (0..one.kickers.len()).find(|index| one.kickers[*index] != other.kickers[*index])
+            };
+            alike.iter().filter_map(differs)
+        });
+        let (Some(from), Some(to)) = (decisive.clone().min(), decisive.max()) else {
+            continue;
+        };
+        let kickers: Vec<&str> = value.kickers[from..=to]
+            .iter()
+            .map(|rank| RANK_NAMES[usize::from(*rank)].0)
+            .collect();
+        *name += &match kickers.as_slice() {
+            [kicker] => format!(", kicker {kicker}"),
+            [first @ .., last] => format!(", kickers {} y {last}", first.join(", ")),
+            [] => unreachable!("the range holds at least one kicker"),
+        };
+    }
+    complete
 }
 
 #[cfg(test)]
@@ -807,5 +841,44 @@ mod tests {
         assert_eq!(name("7h 7d 7c 7s 4s 2d Jc"), "póker de sietes");
         assert_eq!(name("9h 8h 7h 6h 5h Kd Jc"), "escalera de color al nueve");
         assert_eq!(name("Ah Kh Qh Jh Th 2d 3c"), "escalera real");
+    }
+
+    #[test]
+    fn a_kicker_is_named_when_it_decides() {
+        let names = |board: &str, hands: &[&str]| {
+            let values: Vec<HandValue> = hands
+                .iter()
+                .map(|hand| {
+                    let cards: Vec<Card> = format!("{board} {hand}")
+                        .split(' ')
+                        .map(|code| Card::parse(code).unwrap())
+                        .collect();
+                    evaluate_seven(&cards).unwrap()
+                })
+                .collect();
+            hand_names(&values)
+        };
+        assert_eq!(
+            names("4d Ks 8s 5c 8h", &["Kd Td", "Kh Qs", "Ac Jc"]),
+            [
+                "doble par: reyes y ochos, kicker diez",
+                "doble par: reyes y ochos, kicker reina",
+                "par de ochos",
+            ]
+        );
+        // Both play the same five cards, so nothing decides.
+        assert_eq!(
+            names("Ah Kd 9c 7s 5h", &["Kc 3d", "Kh 2c"]),
+            ["par de reyes", "par de reyes"]
+        );
+        // The first kicker beats one of them and the second one, the other.
+        assert_eq!(
+            names("8h 8d 5c 3s 2h", &["Kc Ts", "Kd 9c", "Qs Jd"]),
+            [
+                "par de ochos, kickers rey y diez",
+                "par de ochos, kickers rey y nueve",
+                "par de ochos, kickers reina y jota",
+            ]
+        );
     }
 }

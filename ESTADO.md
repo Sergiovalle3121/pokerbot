@@ -161,24 +161,26 @@ un techo bastante por debajo.
    lo que más fuerza daría.
 5. **Entrenar más tiempo igual que hasta ahora.** Con esta red ya rinde poco: contra su
    propia versión de 403 millones de decisiones, el bot gana +0.5 % (±3.0). Se reanuda
-   con el punto de control (sección 8) y `training/README.md`. La primera vez añade
+   con el punto de control y sus versiones anteriores (sección 8). La primera vez añade
    `--schedule-rows 1000000000`: el bot ya completó su calendario de 500 millones de
    decisiones, y sin esa opción sigue con los pasos más pequeños. Hasta completar el
-   nuevo puede jugar peor que el incluido. Las versiones anteriores que tenía como
-   rivales no se entregan: mientras guarda otras, juega más contra sí mismo. Una red
-   mayor empieza de cero.
+   nuevo puede jugar peor que el incluido. Una red mayor empieza de cero.
 6. **Más tamaños de apuesta** que los 8 actuales.
 
-La nube no hace falta para entrenar y hoy tiene fallos que gastarían dinero sin
-entrenar; ver `docs/revision-2026-12.md`.
+`docs/continuar.md` convierte esta lista en experimentos concretos, con los comandos.
+
+El controlador de Google Cloud no hace falta para entrenar y hoy tiene fallos que
+gastarían dinero sin entrenar; ver `docs/revision-2026-12.md`.
 
 ## 8. Dónde vive cada cosa
 
 - Código: `D:\dev\pokerlab-sng6`
 - Datos, checkpoints y SQLite: `D:\PokerBotData` (fuera del repo, configurable con `POKERLAB_DATA_ROOT`)
-- Punto de control del bot incluido: `checkpoint.pt` y `run.json`, entregados aparte
-  porque los checkpoints no se versionan. Su sitio es
-  `D:\PokerBotData\runs\sng6_selfplay_v1`.
+- Puntos de control, versiones anteriores, rivales dedicados y mediciones: en
+  [pokerbot-entrenamiento](https://github.com/Sergiovalle3121/pokerbot-entrenamiento),
+  porque aquí los checkpoints no se versionan. Su `bot/` es la ejecución del bot
+  incluido. Para seguirla, copia esa carpeta a tus datos, por ejemplo a
+  `D:\PokerBotData\runs\bot`, y entrena sobre la copia.
 - Caches de herramientas: `D:\dev\.cache\{npm,pip,tmp}`
 - Git: inicializado el 2026-08-18; Task 1 está separado en commits de driver,
   entrenamiento y benchmark/documentación.

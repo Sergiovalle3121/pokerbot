@@ -7,9 +7,14 @@ SNG6 simulator. It does **not** connect to poker sites.
 - The rest is the earlier recurrent trainer. It works end to end but does not
   produce a useful player; `docs/revision-2026-12.md` lists the reasons.
 
+To improve the bot that ships, start with `docs/continuar.md` (in Spanish): what is done,
+what did not work and the next experiments, with their commands.
+
 ## Train a bot
 
-From the repository root, once:
+On Linux, `source scripts/training-linux.sh` prepares any terminal, and from then on the
+Python commands below work as written, with paths of that machine. On Windows, from the
+repository root, once:
 
 ```powershell
 cargo build --release -p poker-sim
@@ -102,7 +107,9 @@ they disagree. `crates/poker-batch-eval/README.md` explains the frozen protocol,
 which alone can label a model `strong`. `python -m pokerlab_training.selfplay.publish`
 writes the results the app shows; `--help` lists the files it needs.
 
-Checkpoints, tables and runs belong outside the repository.
+Checkpoints, tables and runs belong outside the repository. Those of the bot that ships,
+its earlier versions and the rivals trained against it are in
+[pokerbot-entrenamiento](https://github.com/Sergiovalle3121/pokerbot-entrenamiento).
 
 # Earlier recurrent trainer
 

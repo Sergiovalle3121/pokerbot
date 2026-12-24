@@ -7,7 +7,7 @@ import { applyDemoAction, createDemoHand } from "./demo-game";
 import { connectionLost, EngineClient, EngineError, type NewGame } from "./engine";
 import { formatNumber } from "./format";
 import { EvaluationReport, LOCAL_TOURNAMENTS, type LocalTest, modelLabel, ModelsReport, Stat } from "./Reports";
-import { Setup } from "./Setup";
+import { EMPTY_DRAFT, Setup } from "./Setup";
 import { Standings } from "./Standings";
 import { STREET_NAMES, TableView } from "./Table";
 import {
@@ -103,7 +103,7 @@ export default function PokerLab() {
   const [tab, setTab] = useState<Tab>("table");
   const [connection, setConnection] = useState<Connection>({ state: "checking" });
   const [table, setTable] = useState<TableState | null>(null);
-  const [lastSetup, setLastSetup] = useState<NewGame | null>(null);
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [pace, setPace] = useState<Pace>("normal");
   /** Decision whose cards the person at the screen asked to see. */
   const [revealed, setRevealed] = useState<string | null>(null);
@@ -215,7 +215,6 @@ export default function PokerLab() {
 
   const start = (setup: NewGame) => run(async () => {
     if (!engine) return;
-    setLastSetup(setup);
     const created = await engine.create(setup);
     sessionStorage.setItem(SAVED_GAME, created.tournamentId);
     setRevealed(null);
@@ -233,12 +232,17 @@ export default function PokerLab() {
       // Nobody waits for the answer if the game was abandoned meanwhile.
       setTable((state) => state && receive(state, next));
     } catch (reason) {
+      // The engine was started again since then: say so instead of its answer.
+      if (reason instanceof EngineError && reason.code === "tournament_not_found") {
+        await look();
+        return;
+      }
       // Another tab may have moved first. A lost connection is looked at later.
       const latest = connectionLost(reason) ? null : await engine.tournament(game.tournamentId).catch(() => null);
       if (latest) setTable((state) => receiveSnapshot(state, latest));
       throw reason;
     }
-  }), [engine, game, run]);
+  }), [engine, game, look, run]);
 
   const download = (id: string) => run(async () => {
     // The standings stay on screen without an engine; it may be back by now.
@@ -286,7 +290,8 @@ export default function PokerLab() {
   const shown = frame ?? game;
   const level = blindLevelAt(shown?.levelIndex ?? 0);
   const standings = finished && !demo;
-  const noEngine = tab === "table" && connection.state === "unavailable" && !standings ? connection.reason : null;
+  // What is left of a finished game needs no engine, so nothing covers it.
+  const noEngine = tab === "table" && connection.state === "unavailable" && !game?.completed ? connection.reason : null;
 
   return (
     <main className="app-shell">
@@ -350,7 +355,7 @@ export default function PokerLab() {
             {noEngine !== null ? (
               <NoEngine reason={noEngine} onRetry={reconnect} onDemo={demonstrate} />
             ) : !table || !shown || !game ? (
-              <Setup model={model} connected={Boolean(engine)} busy={pending} initial={lastSetup} onStart={(setup) => void start(setup)} />
+              <Setup model={model} connected={Boolean(engine)} busy={pending} draft={draft} onChange={setDraft} onStart={(setup) => void start(setup)} />
             ) : standings ? (
               <Standings game={game} onAgain={leaveGame} onDownload={() => void download(game.tournamentId)} />
             ) : (

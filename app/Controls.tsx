@@ -92,6 +92,7 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [canFold, choose, legal.canCheckCall, legal.canRaise]);
 
+  /** Taken at any time, because an amount commits nothing by itself. */
   function resize(value: string) {
     setAmount(value);
     setConfirming(null);
@@ -137,7 +138,10 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
                 type="button"
                 aria-pressed={preset.raiseTo === raiseTo}
                 disabled={!enabled}
-                onClick={() => { if (settled()) resize(String(preset.raiseTo)); }}
+                onClick={() => {
+                  if (!settled()) settle();
+                  resize(String(preset.raiseTo));
+                }}
               >
                 {preset.label}
               </button>
@@ -216,6 +220,7 @@ export function Narration({ frame, waits, enabled, onContinue, onSkip }: {
 export function SettledButton({ enabled = true, focus = false, strict = false, className, onPress, children }: {
   /** False while something in front of it takes the input. */
   enabled?: boolean;
+  /** Takes the focus when it appears; never later, from somebody who is using it. */
   focus?: boolean;
   /** What it does cannot be undone: a series of blind clicks never presses it. */
   strict?: boolean;
@@ -224,9 +229,10 @@ export function SettledButton({ enabled = true, focus = false, strict = false, c
   children: React.ReactNode;
 }) {
   const { element, settle, settled } = useSettling<HTMLButtonElement>(enabled);
+  const focusFirst = useRef(focus);
   useEffect(() => {
-    if (focus) element.current?.focus();
-  }, [element, focus]);
+    if (focusFirst.current) element.current?.focus();
+  }, [element]);
   function press() {
     if (settled()) onPress();
     else if (strict) settle();

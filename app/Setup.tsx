@@ -1,10 +1,20 @@
-import { useState } from "react";
 import { useSettling } from "./Controls";
 import type { NewGame } from "./engine";
 import { formatNumber } from "./format";
 import type { AgentSelection, ModelStatus } from "./types";
 
 const SEATS = 6;
+
+/** What the form holds, as typed. The page keeps it, so that it survives a look at
+ *  another section, a whole tournament and an engine that stopped. */
+export interface SetupDraft {
+  people: number;
+  names: string[];
+  /** Null until someone chooses. */
+  agent: AgentSelection | null;
+}
+
+export const EMPTY_DRAFT: SetupDraft = { people: 1, names: Array<string>(SEATS).fill(""), agent: null };
 
 function crowd(people: number): string {
   const bots = SEATS - people;
@@ -14,23 +24,19 @@ function crowd(people: number): string {
   return `${people} personas ${rivals}. Comparten esta pantalla: en cada turno las cartas siguen tapadas hasta que quien juega pulsa un botón.`;
 }
 
-export function Setup({ model, connected, busy, initial, onStart }: {
+export function Setup({ model, connected, busy, draft, onChange, onStart }: {
   model: ModelStatus | null;
   connected: boolean;
   /** The engine is still answering something else. */
   busy: boolean;
-  initial: NewGame | null;
+  draft: SetupDraft;
+  onChange: (draft: SetupDraft) => void;
   onStart: (game: NewGame) => void;
 }) {
-  const [people, setPeople] = useState(initial?.people.length ?? 1);
-  const [names, setNames] = useState<string[]>(() => (
-    Array.from({ length: SEATS }, (_, index) => initial?.people[index] ?? "")
-  ));
-  const [chosen, setChosen] = useState<AgentSelection | null>(initial?.agent ?? null);
+  const { people, names } = draft;
   const { element, settled } = useSettling<HTMLButtonElement>();
 
   const trained = Boolean(model?.available && model.trained);
-  const agent = chosen ?? (trained ? "trained" : "baseline");
   const decisions = model?.training?.decisions;
   const rivals: { value: AgentSelection; title: string; detail: string; disabled?: boolean }[] = [
     {
@@ -54,14 +60,16 @@ export function Setup({ model, connected, busy, initial, onStart }: {
       detail: "Sin entrenar: solo sirve para comprobar el motor.",
     });
   }
+  // The engine may have come back with another model than the one chosen.
+  const chosen = rivals.find((rival) => rival.value === draft.agent && !rival.disabled);
+  const agent = chosen?.value ?? (trained ? "trained" : "baseline");
+  const placeholder = (index: number) => people === 1 ? "Tú" : `Persona ${index + 1}`;
 
   function start(event: React.FormEvent) {
     event.preventDefault();
     if (!settled()) return;
     onStart({
-      people: names.slice(0, people).map((name, index) => (
-        name.trim() || (people === 1 ? "Tú" : `Persona ${index + 1}`)
-      )),
+      people: names.slice(0, people).map((name, index) => name.trim() || placeholder(index)),
       agent,
     });
   }
@@ -75,7 +83,7 @@ export function Setup({ model, connected, busy, initial, onStart }: {
         <div className="people">
           {Array.from({ length: SEATS + 1 }, (_, count) => (
             <label key={count}>
-              <input type="radio" name="people" checked={people === count} onChange={() => setPeople(count)} />
+              <input type="radio" name="people" checked={people === count} onChange={() => onChange({ ...draft, people: count })} />
               <span>{count === 0 ? "Solo bots" : count}</span>
             </label>
           ))}
@@ -92,9 +100,9 @@ export function Setup({ model, connected, busy, initial, onStart }: {
                 aria-label={`Nombre de la persona ${index + 1}`}
                 maxLength={20}
                 autoComplete="off"
-                placeholder={people === 1 ? "Tú" : `Persona ${index + 1}`}
+                placeholder={placeholder(index)}
                 value={name}
-                onChange={(event) => setNames(names.map((old, seat) => seat === index ? event.target.value : old))}
+                onChange={(event) => onChange({ ...draft, names: names.with(index, event.target.value) })}
               />
             ))}
           </div>
@@ -111,7 +119,7 @@ export function Setup({ model, connected, busy, initial, onStart }: {
                   name="agent"
                   checked={agent === rival.value}
                   disabled={rival.disabled}
-                  onChange={() => setChosen(rival.value)}
+                  onChange={() => onChange({ ...draft, agent: rival.value })}
                 />
                 <b>{rival.title}</b>
                 <small>{rival.detail}</small>

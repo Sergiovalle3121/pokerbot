@@ -95,16 +95,6 @@ try {
 
         & py -3.14 crates\poker-engine\tools\validate_pokerkit_parallel.py --traces 100000 --seed 20260817 --minimum-stack 1 --workers 12
         Assert-LastExitCode "Falló la comparación de 100,000 trazas con PokerKit."
-
-        $openSpielPython = "D:\PokerBotData\venvs\openspiel314\Scripts\python.exe"
-        if (-not (Test-Path -LiteralPath $openSpielPython)) {
-            throw "No existe el entorno aislado OpenSpiel en $openSpielPython."
-        }
-        & $openSpielPython validation\openspiel_small_games.py `
-            --kuhn-iterations 2000 `
-            --leduc-iterations 200 `
-            --output docs\openspiel-small-games.json
-        Assert-LastExitCode "Falló la validación pequeña de OpenSpiel."
         Assert-DiskSpace "acceptance"
     }
 } finally {

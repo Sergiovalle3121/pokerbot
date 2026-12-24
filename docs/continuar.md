@@ -35,8 +35,8 @@ mkdir -p ~/ejecuciones
 - Un comando en segundo plano se corta a los 30 minutos si no pides más. Pide siempre el
   máximo, dos horas (`timeout` de 7200000). `rival.sh` y `experimento-2.sh` se repiten tal
   cual y siguen donde se quedaron; `evaluate` y `selfplay.distill` empiezan de cero.
-- Mientras corre uno, trabaja en la mesa (sección 7). Si no queda nada que hacer, termina tu
-  turno y espera el aviso: mirarlo cada pocos minutos solo gasta tokens.
+- Mientras corre uno, adelanta el código del paso siguiente. Si no queda nada que hacer,
+  termina tu turno y espera el aviso: mirarlo cada pocos minutos solo gasta tokens.
 - Cada comando es una terminal nueva: empieza con `source scripts/training-linux.sh` y vuelve
   a definir las variables que use.
 - La máquina se borra al cerrar la sesión. Al terminar cada paso guarda lo entrenado con
@@ -205,6 +205,13 @@ y `poker-sim`, quizá otras entradas de la red, su propio entrenamiento y su pro
 Antes de empezar uno, acuerda con el dueño cuál, y termina primero los experimentos 1 y 2:
 lo que haga al bot más difícil de explotar sirve en todos.
 
+### Un chat para dirigir al bot (lo pidió el dueño; para después)
+
+Más adelante el dueño quiere una IA pequeña con la que hablar: darle instrucciones al bot,
+seguir su entrenamiento y supervisarlo mientras juega solo. Siempre dentro de PokerLab (su
+mesa, su simulador, la mesa con amigos), nunca en aplicaciones de otros (sección 9). Sin
+empezar: primero el bot. Antes de escribir nada, acuerda con él qué quiere poder pedirle.
+
 ### 4. Buscar antes de decidir (código nuevo)
 
 Es lo que más distingue a Pluribus. Va al final porque hereda los errores de la red. Aquí
@@ -328,6 +335,7 @@ muchos: con 1,100 torneos el margen todavía es de ±10 %.
 ## 8. Segundas opiniones
 
 El dueño quiere que otra IA (ChatGPT, en su navegador) revise el bot y discuta las ideas.
+El repositorio es público: puede leerlo en GitHub.
 
 - Cuéntale el estado del bot, lo ya probado (sección 4) y los últimos resultados, y pídele qué
   cambiaría y por qué. Dile en qué no estás de acuerdo y que rebata lo tuyo.

@@ -42,10 +42,11 @@ as long on four cores of a laptop without it. It takes 4.5 GB of memory and no
 GPU. `metrics.jsonl` grows by one line per iteration; `gain_*` is what the bot wins
 per hand, in big blinds, against each kind of opponent.
 
-After the schedule a run goes on with its last and smallest steps. To take a finished
-one much further, such as the bot that ships, add a longer schedule to the first
-`--resume`, for example `--schedule-rows 1000000000`. It explores more again, so it can
-play worse than before until that schedule ends too.
+After the schedule a run goes on with its last and smallest steps. To hold other values,
+give the same number to `--learning-rate` and `--final-learning-rate`, and to `--entropy`
+and `--final-entropy`. Do not just make the schedule longer: that turns both up at once,
+and the one time it was done the bot did not get better. `--until-rows` stops at a total
+of decisions, so an interrupted command can be repeated as it is.
 
 How it learns:
 
@@ -67,16 +68,17 @@ million were played before a fault in the inputs was fixed: a bet larger than th
 player's stack made calling look cheaper than it is. The run went on with the same
 weights and the corrected inputs, so a new run will not end in exactly the same bot.
 
-Its weak point: with 25 big blinds or more it plays too few hands and folds both blinds
-too often. A copy of it that trained for 30 more minutes against it alone (`--against`,
-below) wins +34.0 % (±1.6) among five copies of it, and was still improving when it
-stopped.
+Its weak point: it folds the river too often to bets larger than the pot. A copy of it
+that trained for 30 more minutes against it alone (`--against`, below) lives on that. It
+wins +34.0 % (±1.6) among five copies of the bot, and was still improving when it stopped.
+`tools/river_answers.py` shows the leak and what it costs, and `tools/bot_habits.py` counts
+the habits of a policy beside those of Pluribus.
 
 One attempt to fix it did not work. The bot trained for 218 million more decisions with
 four versions of that rival among its opponents. The result beats that rival (+9.7 %
 ±3.0), but a new one, made the same way against it, wins +37.8 % (±1.7). It also only
 ties with the bot that ships, so it is not included. A single rival teaches the bot to
-beat that rival; the next thing to try is a new one every so often.
+beat that rival. `docs/continuar.md` lists what to try next.
 
 ## Measure and export
 
@@ -104,9 +106,9 @@ they disagree. `crates/poker-batch-eval/README.md` explains the frozen protocol,
 which alone can label a model `strong`. `python -m pokerlab_training.selfplay.publish`
 writes the results the app shows; `--help` lists the files it needs.
 
-Checkpoints, tables and runs belong outside the repository. Those of the bot that ships,
-its earlier versions and the rivals trained against it are in
-[pokerbot-entrenamiento](https://github.com/Sergiovalle3121/pokerbot-entrenamiento).
+Runs and tables belong outside the repository. What is needed to go on with the bot that
+ships, its earlier versions and the rivals trained against it are in `entrenamiento/`,
+with the scripts that measure and save a run.
 
 ## Tests
 

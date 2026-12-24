@@ -60,9 +60,6 @@ invalidaría esa certificación:
 
 ## Pendiente de tu decisión
 
-- **Jugar desde varios equipos.** Hoy todos comparten una pantalla. Abrir el
-  servidor a la red local cambia el límite escrito en
-  `docs/offline-threat-boundary.md`, así que no se hizo.
 - **Protocolo de evaluación v2**, con los cambios de arriba.
 - **Integración continua.** El repositorio no ejecuta ninguna prueba al subir
   cambios, y `scripts/test-all.ps1` solo funciona en un equipo con disco `D:`.

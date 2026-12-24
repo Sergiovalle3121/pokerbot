@@ -91,15 +91,22 @@ que parece: también la gana el nit, un bot de reglas fijas que nunca mira la me
 Significa que el bot entrenado les gana con claridad a estos programas, no que juegue
 como un profesional.
 
-**Su punto débil.** Con muchas fichas es demasiado cauto. Entre copias suyas, con 25
-ciegas o más y al menos cuatro jugadores, si nadie ha entrado solo sube el 37 % de las
-manos desde el botón y se retira del 45 % en la ciega pequeña. En la ciega grande se
-retira del 47 % cuando le suben.
+**Su punto débil.** En la última ronda se retira demasiado ante apuestas más grandes que
+el bote. Contra un rival que las hace a menudo tira el 82 % de las manos que superan a
+entre el 80 y el 90 % de todas, y pagando con ellas ganaría el 84 % de las veces.
 
-Una copia del bot que siguió entrenando 30 minutos, solo para ganarle, lo aprovecha:
+Una copia del bot que siguió entrenando 30 minutos, solo para ganarle, vive de eso:
 sentada con cinco copias del original gana +34.0 % (±1.6). Es un mínimo, porque aún
-mejoraba cuando se detuvo. No juega mejor en general, solo conoce a este bot: contra
-cinco nit pierde un 68 %.
+mejoraba cuando se detuvo. Si el bot solo dejara de retirarse ahí con manos decentes, ese
+mismo rival perdería un 43 % (±2). No juega mejor en general, solo conoce a este bot:
+contra cinco nit pierde un 68 %.
+
+**Al lado de Pluribus.** Pluribus nunca se publicó, así que nadie puede jugar contra él. Sí
+se publicaron 10,000 manos suyas contra profesionales, y las costumbres se pueden comparar.
+En el primer nivel de ciegas y antes del flop se parecen: si nadie ha entrado, desde el
+botón el bot sube el 38 % de las manos, Pluribus el 42 % y los profesionales el 43 %; en la
+ciega grande, ante una subida, se retiran del 41, el 48 y el 43 %. Parecerse no demuestra
+que juegue igual de bien: en esas manos casi no hay apuestas enormes, que es donde falla.
 
 **Lo que esto no demuestra.** Todos los rivales son programas. Nadie ha medido al bot
 contra jugadores humanos fuertes, y no hace búsqueda en tiempo real como Pluribus.
@@ -108,8 +115,10 @@ Las tablas completas están en la app, en **Evaluación**.
 
 ## Seguir entrenando y volver a medir
 
-`training/README.md` explica cómo entrenar, exportar y evaluar. Un modelo exportado
-en `models/` se puede jugar de inmediato.
+`docs/continuar.md` dice cómo seguir desde aquí: qué está medido, qué no funcionó y qué
+probar después. Lo necesario para seguir entrenando al bot está en `entrenamiento/`.
+`training/README.md` explica cómo entrenar, exportar y evaluar. Un modelo exportado en
+`models/` se puede jugar de inmediato.
 
 ## Pruebas
 
@@ -145,7 +154,8 @@ crates/poker-sim/          simulador rápido para entrenar
 crates/poker-eval/         base de datos, estadística y criterio de promoción
 crates/poker-batch-eval/   protocolo congelado de evaluación
 crates/poker-server/       servidor local
-training/                  entrenamiento y exportación
+training/                  programas para entrenar, medir y exportar
+entrenamiento/             punto de control del bot, versiones anteriores y rivales
 models/                    modelos, manifiestos y resultados
 docs/                      contratos, límites y revisión
 browser/                   la misma mesa dentro de una página web, sin servidor

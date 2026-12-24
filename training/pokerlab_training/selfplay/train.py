@@ -129,8 +129,8 @@ class TrainConfig:
         for name in ("learning_rate", "final_learning_rate", "entropy", "final_entropy"):
             if getattr(self, name) <= 0.0:
                 raise ValueError(f"{name} must be greater than zero")
-        if self.snapshot_limit < 3:
-            raise ValueError("snapshot_limit must be at least 3")
+        if self.snapshot_every < 1 or self.snapshot_limit < 3:
+            raise ValueError("snapshot_every must be at least 1 and snapshot_limit at least 3")
 
 
 def training_lineups(config: TrainConfig) -> dict[str, Lineup]:

@@ -511,7 +511,7 @@ class TrainerTests(unittest.TestCase):
                 call(*command, "--resume", "--against", "x.pt")
 
     def test_settings_that_cannot_work_are_refused(self) -> None:
-        for setting in ({"final_entropy": 0.0}, {"snapshot_limit": 2}):
+        for setting in ({"final_entropy": 0.0}, {"snapshot_limit": 2}, {"snapshot_every": 0}):
             with self.assertRaises(ValueError):
                 TrainConfig(**setting)
 

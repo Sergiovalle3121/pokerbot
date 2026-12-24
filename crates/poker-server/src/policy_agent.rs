@@ -468,7 +468,7 @@ mod tests {
         assert!(first.len() > 100);
         let hash = &factory.manifest.model_sha256;
         assert!(first.iter().all(|decision| decision.model_hash == *hash));
-        // Neither another session nor the precomputed strengths change a play.
+        // Another session of the same model plays the same.
         assert_eq!(play(&factory.for_worker().unwrap(), 60), first);
     }
 
@@ -546,10 +546,15 @@ mod tests {
         assert_eq!(unmeasured.status().strength_label, "experimental");
         assert!(unmeasured.view().evaluation.is_none());
 
-        let result = json!({
-            "name": "Todos", "tournaments": 100_002, "roi": 1.2, "roi_low": 1.1,
-            "roi_high": 1.3, "first_rate": 0.4, "cash_rate": 0.6,
-        });
+        let result = |name: String| {
+            json!({
+                "name": name, "tournaments": 100_002, "roi": 1.2, "roi_low": 1.1,
+                "roi_high": 1.3, "first_rate": 0.4, "cash_rate": 0.6,
+            })
+        };
+        let rivals: Vec<_> = (1..=7)
+            .map(|rival| result(format!("Rival {rival}")))
+            .collect();
         let mut evaluation = json!({
             "schema_version": "model_evaluation.v1",
             "model_sha256": unmeasured.manifest.model_sha256,
@@ -557,7 +562,7 @@ mod tests {
             "strength_label": "strong",
             "groups": [{
                 "id": "frozen_protocol", "title": "Protocolo", "description": "Siete rivales",
-                "total": result, "opponents": vec![&result; 7], "references": [],
+                "total": result("Todos".into()), "opponents": rivals, "references": [],
             }],
         });
         let publish = |evaluation: &Value| {
@@ -573,11 +578,22 @@ mod tests {
         assert_eq!(measured.storage_manifest(), unmeasured.storage_manifest());
 
         // The label is worth nothing without the results it stands for.
-        let mut short = evaluation.clone();
-        short["groups"][0]["opponents"][6]["tournaments"] = json!(99_999);
-        publish(&short);
-        assert_eq!(load().status().strength_label, "experimental");
-        assert!(load().view().evaluation.is_some());
+        for (result, field, value) in [
+            ("/opponents/6", "tournaments", json!(99_999)),
+            ("/opponents/6", "roi", json!(-0.06)),
+            ("/opponents/6", "name", json!("Rival 1")),
+            ("/total", "roi_low", json!(-0.01)),
+        ] {
+            let mut weaker = evaluation.clone();
+            weaker["groups"][0].pointer_mut(result).unwrap()[field] = value;
+            publish(&weaker);
+            assert_eq!(
+                load().status().strength_label,
+                "experimental",
+                "{result} {field}"
+            );
+            assert!(load().view().evaluation.is_some());
+        }
 
         evaluation["model_sha256"] = json!("0".repeat(64));
         publish(&evaluation);

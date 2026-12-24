@@ -1,8 +1,9 @@
 //! Published measurements of a model's playing strength.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use poker_eval::{REQUIRED_BATCH_LINEUPS, REQUIRED_TOURNAMENTS_PER_LINEUP};
+use poker_eval::{PromotionRules, REQUIRED_BATCH_LINEUPS};
 use serde::{Deserialize, Serialize};
 
 const EVALUATION_VERSION: &str = "model_evaluation.v1";
@@ -73,7 +74,7 @@ impl ModelEvaluation {
                     && evaluation.model_sha256 == model_sha256
                     && evaluation.manifest_sha256 == manifest_sha256 =>
             {
-                if !evaluation.has_complete_protocol() {
+                if !evaluation.passes_protocol() {
                     evaluation.strength_label = StrengthLabel::Experimental;
                 }
                 Some(evaluation)
@@ -89,15 +90,24 @@ impl ModelEvaluation {
         }
     }
 
-    /// Whether the file shows the results that a `strong` label stands for.
-    fn has_complete_protocol(&self) -> bool {
+    /// Whether the file shows the results that a `strong` label stands for: every
+    /// line-up of the protocol, complete, and good enough to be promoted. The
+    /// comparison with the baselines is not in the file, only in the report.
+    fn passes_protocol(&self) -> bool {
+        let rules = PromotionRules::default();
         self.groups.iter().any(|group| {
+            let names: BTreeSet<_> = group.opponents.iter().map(|result| &result.name).collect();
             group.id == PROTOCOL_GROUP
                 && group.opponents.len() == REQUIRED_BATCH_LINEUPS.len()
+                && names.len() == REQUIRED_BATCH_LINEUPS.len()
+                && group.opponents.iter().all(|result| {
+                    result.tournaments >= rules.min_tournaments_per_lineup
+                        && result.roi >= rules.min_lineup_roi
+                })
                 && group
-                    .opponents
-                    .iter()
-                    .all(|result| result.tournaments >= REQUIRED_TOURNAMENTS_PER_LINEUP)
+                    .total
+                    .as_ref()
+                    .is_some_and(|total| total.roi_low > rules.min_aggregate_roi_ci_lower)
         })
     }
 }

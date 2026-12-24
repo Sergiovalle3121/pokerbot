@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -145,7 +146,7 @@ def export(
     if not 0.0 <= minimum_probability < 0.1:
         raise ValueError("minimum_probability must be in [0, 0.1)")
     checkpoint_bytes = checkpoint_path.read_bytes()
-    state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    state = torch.load(io.BytesIO(checkpoint_bytes), map_location="cpu", weights_only=True)
     progress, spec = state["progress"], NetworkSpec(**state["spec"])
     if progress["iteration"] < 1 or progress["rows"] < 1:
         raise ValueError("the checkpoint has not been trained")

@@ -24,7 +24,7 @@ from typing import Any
 
 import numpy as np
 
-from .evaluate import NEVER_BETS
+from .evaluate import NEVER_BETS, describe
 
 EVALUATION_VERSION = "model_evaluation.v1"
 Z95 = 1.96
@@ -203,23 +203,51 @@ def quick_results(path: Path, player: Mapping[str, Any]) -> Mapping[str, Rows]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("model", type=Path, help="path of the model without its extension")
-    parser.add_argument("--protocol", type=Path, required=True)
-    parser.add_argument("--reference", type=Path, action="append", default=[], metavar="DIRECTORY")
-    parser.add_argument("--styles", type=Path, required=True)
-    parser.add_argument("--never-bets", type=Path, required=True)
-    parser.add_argument("--earlier", type=Path)
+    parser.add_argument(
+        "--protocol",
+        type=Path,
+        required=True,
+        metavar="DIRECTORY",
+        help="output of poker-batch-eval run for this model",
+    )
+    parser.add_argument(
+        "--reference",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="DIRECTORY",
+        help="output of poker-batch-eval run for a built-in bot; may be repeated",
+    )
+    parser.add_argument(
+        "--styles",
+        type=Path,
+        required=True,
+        metavar="JSON",
+        help="from evaluate <checkpoint> --groups styles --json",
+    )
+    parser.add_argument(
+        "--never-bets",
+        type=Path,
+        required=True,
+        metavar="JSON",
+        help=f"from evaluate {NEVER_BETS} --json",
+    )
+    parser.add_argument(
+        "--earlier",
+        type=Path,
+        metavar="JSON",
+        help="from evaluate <checkpoint> --groups rivals --rival NAME=PATH ... --json",
+    )
     parser.add_argument("--note", default="", help="added to the description of --earlier")
     arguments = parser.parse_args()
 
     model = arguments.model.with_name(arguments.model.name + ".onnx")
     manifest = arguments.model.with_name(arguments.model.name + ".manifest.json")
     about = json.loads(manifest.read_text(encoding="utf-8"))
-    bot = {
-        "checkpoint_sha256": about["training"]["checkpoint_sha256"],
-        "weights": about["training"]["weights"],
-        "greedy": False,
-        "minimum_probability": about["minimum_probability"],
-    }
+    training = about["training"]
+    bot = describe(
+        training["checkpoint_sha256"], training["weights"], False, about["minimum_probability"]
+    )
     protocol = Protocol(arguments.protocol)
     frozen = json.dumps(protocol.plan["candidate"])
     for path in (model, manifest):

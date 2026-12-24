@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import math
 from collections.abc import Callable, Mapping
@@ -18,7 +19,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from .network import ILLEGAL_LOGIT, NetworkSpec, Policy, legal_mask
+from .network import ILLEGAL_LOGIT, NetworkSpec, Policy, half_precision, legal_mask
 from .simulator import BASELINES, IDLE, LEARNER, STYLES, Lineup, Simulator, layout_sha256
 
 ENTRY_FEE = 100.0
@@ -39,10 +40,14 @@ def never_bets(features: Tensor) -> Tensor:
     return logits
 
 
-def load_policy(path: Path, *, weights: str = "average") -> Policy:
-    """Accepts a training checkpoint, or a snapshot, which holds nothing but
-    weights and leaves the rest to its run."""
-    state = torch.load(path, map_location="cpu", weights_only=True)
+def load_policy(
+    path: Path, *, weights: str = "average", minimum_probability: float = 0.0
+) -> tuple[Policy, str]:
+    """The policy and the SHA-256 of its file: a training checkpoint, or a
+    snapshot, which holds nothing but weights and leaves the rest to its run."""
+    # Read only once: a run that is still training replaces its checkpoint.
+    data = path.read_bytes()
+    state = torch.load(io.BytesIO(data), map_location="cpu", weights_only=True)
     if "spec" in state:
         about, state = state, state[weights]
     else:
@@ -51,7 +56,8 @@ def load_policy(path: Path, *, weights: str = "average") -> Policy:
         raise RuntimeError(f"{path} was trained on a different feature layout")
     policy = Policy(NetworkSpec(**about["spec"]))
     policy.load_state_dict(state)
-    return policy.eval()
+    policy.minimum_probability = minimum_probability
+    return policy.eval(), hashlib.sha256(data).hexdigest()
 
 
 def frozen_protocol_lineups() -> dict[str, Lineup]:
@@ -80,13 +86,11 @@ def play(
     seed: int = 1,
     odd_sizes: float = 0.0,
     greedy: bool = False,
-    minimum_probability: float = 0.0,
 ) -> dict[str, dict[str, float]]:
     """Results of seat code 0 in about ``tournaments`` per lineup.
 
     Every table plays the same number of tournaments to the end, so long ones
-    are not left out. ``minimum_probability`` applies to seat code 0, as in the
-    manifest of an exported model.
+    are not left out.
     """
     names = list(lineups)
     total = tournaments * len(names)
@@ -110,11 +114,8 @@ def play(
                 selected = np.flatnonzero(simulator.policy == slot)
                 if len(selected) == 0:
                     continue
-                with torch.autocast("cpu", dtype=torch.bfloat16):
+                with half_precision():
                     logits = network(features[torch.from_numpy(selected)])
-                if slot == LEARNER and minimum_probability > 0.0:
-                    rare = logits.softmax(dim=-1) < minimum_probability
-                    logits = logits.masked_fill(rare, -math.inf)
                 if not greedy:
                     logits = logits - torch.empty_like(logits).exponential_(generator=noise).log_()
                 actions[selected] = logits.argmax(dim=-1).numpy()
@@ -151,12 +152,12 @@ def summarise(tally: Mapping[str, float]) -> dict[str, float]:
     }
 
 
-def describe(path: Path, weights: str, greedy: bool, minimum_probability: float) -> dict[str, Any]:
+def describe(
+    checkpoint_sha256: str, weights: str, greedy: bool, minimum_probability: float
+) -> dict[str, Any]:
     """Says exactly who was measured; ``publish`` compares it with the model."""
-    if path == Path(NEVER_BETS):
-        return {"name": NEVER_BETS}
     return {
-        "checkpoint_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "checkpoint_sha256": checkpoint_sha256,
         "weights": weights,
         "greedy": greedy,
         "minimum_probability": minimum_probability,
@@ -165,12 +166,12 @@ def describe(path: Path, weights: str, greedy: bool, minimum_probability: float)
 
 def named_path(text: str) -> tuple[str, Path]:
     """``NAME=PATH``, or a path that is named after its run and its file."""
-    name, separator, path = text.rpartition("=")
-    if separator:
+    name, separator, path = text.partition("=")
+    if separator and not Path(text).is_file():
         return name, Path(path)
-    file = Path(path).resolve()
+    file = Path(text).resolve()
     run = file.parent.parent if file.parent.name == "snapshots" else file.parent
-    return f"{run.name}/{file.stem}", Path(path)
+    return f"{run.name}/{file.stem}", Path(text)
 
 
 def report(title: str, results: Mapping[str, Mapping[str, float]]) -> str:
@@ -204,37 +205,50 @@ def main() -> None:
     parser.add_argument("--groups", choices=("all", "protocol", "styles", "rivals"), default="all")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--greedy", action="store_true")
-    parser.add_argument("--minimum-probability", type=float, default=0.0)
+    parser.add_argument(
+        "--minimum-probability", type=float, default=0.0, help="as in the manifest of the model"
+    )
+    parser.add_argument(
+        "--rival-minimum-probability", type=float, default=0.0, help="the same for every --rival"
+    )
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args()
     rivals = dict(arguments.rival)
     if len(rivals) < len(arguments.rival):
         parser.error("two rivals have the same name; write them as NAME=PATH")
 
+    # Whatever is missing should be noticed before playing for an hour.
     policy: Player = never_bets
+    player: dict[str, Any] = {"name": NEVER_BETS}
     if arguments.policy != Path(NEVER_BETS):
-        policy = load_policy(arguments.policy, weights=arguments.weights)
+        minimum = arguments.minimum_probability
+        policy, digest = load_policy(
+            arguments.policy, weights=arguments.weights, minimum_probability=minimum
+        )
+        player = describe(digest, arguments.weights, arguments.greedy, minimum)
+    minimum = arguments.rival_minimum_probability
+    opponents = {
+        name: load_policy(path, minimum_probability=minimum)[0] for name, path in rivals.items()
+    }
+    if arguments.json:
+        arguments.json.parent.mkdir(parents=True, exist_ok=True)
     output: dict[str, dict[str, dict[str, float]]] = {}
     options = {
         "tournaments": arguments.tournaments,
         "seed": arguments.seed,
         "greedy": arguments.greedy,
-        "minimum_probability": arguments.minimum_probability,
     }
     if arguments.groups in ("all", "protocol"):
         output["protocolo"] = play({0: policy}, frozen_protocol_lineups(), **options)
     if arguments.groups in ("all", "styles"):
         output["estilos"] = play({0: policy}, style_lineups(), **options)
-    for name, path in rivals.items():
+    for name, opponent in opponents.items():
         lineups = {name: Lineup((0, 1, 1, 1, 1, 1))}
-        rows = play({0: policy, 1: load_policy(path)}, lineups, **options)
+        rows = play({0: policy, 1: opponent}, lineups, **options)
         output.setdefault("rivales", {}).update(rows)
     for title, results in output.items():
         print(report(title, results), flush=True)
     if arguments.json:
-        player = describe(
-            arguments.policy, arguments.weights, arguments.greedy, arguments.minimum_probability
-        )
         measured = {"player": player, "seed": arguments.seed, "results": output}
         arguments.json.write_text(json.dumps(measured, indent=2) + "\n", encoding="utf-8")
 

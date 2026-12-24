@@ -1,13 +1,15 @@
 """Self-play training and measuring.
 
-The simulator tests need ``cargo build --release -p poker-sim`` and the strength
-table named by ``POKERLAB_STRENGTH_TABLE``; they are skipped without them.
+The simulator tests need ``cargo build --release -p poker-sim`` and the variable
+``POKERLAB_STRENGTH_TABLE``, which names the strength table; the first run writes
+that file. Without them those tests are skipped.
 """
 
 from __future__ import annotations
 
 import contextlib
 import dataclasses
+import hashlib
 import io
 import json
 import os
@@ -33,9 +35,9 @@ try:
 except ImportError:
     onnxruntime = None
 
+from pokerlab_training.selfplay import evaluate, publish  # noqa: E402
 from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
 from pokerlab_training.selfplay import train as train_module  # noqa: E402
-from pokerlab_training.selfplay.evaluate import NEVER_BETS, describe, named_path  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
     ILLEGAL_LOGIT,
@@ -43,11 +45,7 @@ from pokerlab_training.selfplay.network import (  # noqa: E402
     NetworkSpec,
     Policy,
 )
-from pokerlab_training.selfplay.publish import (  # noqa: E402
-    FIRST_PRIZE,
-    measured,
-    quick_results,
-)
+from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E402
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
     IDLE,
     TABLE_ENVIRONMENT_VARIABLE,
@@ -55,6 +53,7 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
     Simulator,
     SimulatorError,
     find_library,
+    layout_sha256,
 )
 from pokerlab_training.selfplay.train import (  # noqa: E402
     TrainConfig,
@@ -111,6 +110,15 @@ class AdvantageTests(unittest.TestCase):
         )
 
 
+def call(module: object, *arguments: object) -> str:
+    """Runs a command of the package as from a terminal; returns what it prints."""
+    printed = io.StringIO()
+    with mock.patch.object(sys, "argv", ["command", *map(str, arguments)]):
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+            module.main()
+    return printed.getvalue()
+
+
 class NetworkTests(unittest.TestCase):
     def test_policy_never_offers_an_illegal_action(self) -> None:
         torch.manual_seed(1)
@@ -120,6 +128,21 @@ class NetworkTests(unittest.TestCase):
         self.assertTrue(torch.all(logits[~legal] == ILLEGAL_LOGIT))
         self.assertTrue(torch.all(logits.softmax(-1)[~legal] == 0.0))
         self.assertTrue(torch.all(logits[legal].abs() < 10.0))
+
+    def test_rare_actions_are_never_taken(self) -> None:
+        torch.manual_seed(1)
+        features, policy = torch.from_numpy(_positions(64)), Policy(SPEC)
+        with torch.no_grad():
+            policy.tower[-1].weight.mul_(300.0)
+        before = policy(features).softmax(-1)
+        policy.minimum_probability = 0.05
+        after = policy(features).softmax(-1)
+        rare = before < 0.05
+        self.assertTrue(torch.any(rare & (before > 0.0)))
+        self.assertTrue(torch.all(after[rare] == 0.0))
+        expected = before.masked_fill(rare, 0.0)
+        expected /= expected.sum(-1, keepdim=True)
+        self.assertTrue(torch.allclose(after, expected, atol=1e-5))
 
     def test_policy_cannot_see_the_critics_inputs(self) -> None:
         policy, critic = Policy(SPEC), Critic(SPEC)
@@ -143,33 +166,139 @@ class PublishTests(unittest.TestCase):
         )
         self.assertAlmostEqual(result["first_rate"], (luck == FIRST_PRIZE).mean())
 
-    def test_results_of_another_player_are_refused(self) -> None:
+    def test_the_published_file_holds_the_results_of_this_model(self) -> None:
         with tempfile.TemporaryDirectory() as name:
-            checkpoint, results = Path(name, "checkpoint.pt"), Path(name, "results.json")
-            checkpoint.write_bytes(b"weights")
-            bot = describe(checkpoint, "average", False, 0.03)
-            results.write_text(json.dumps({"player": bot, "results": {"estilos": {}}}))
-            self.assertEqual(quick_results(results, bot), {"estilos": {}})
+            directory = Path(name)
+            model = directory / "bot"
+            model.with_suffix(".onnx").write_bytes(b"network")
+            about = {
+                "training": {"checkpoint_sha256": "ab", "weights": "average"},
+                "minimum_probability": 0.03,
+            }
+            manifest = directory / "bot.manifest.json"
+            manifest.write_text(json.dumps(about))
+            digests = [
+                hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in (model.with_suffix(".onnx"), manifest)
+            ]
+            self.write_protocol(directory / "bot-run", {"model": digests}, [390, 0, 210, 0, 0, 0])
+            lag = {"policy_id": "lag"}
+            self.write_protocol(directory / "lag-run", lag, [210, 0, 0, 0, 0, 0])
+
+            bot = evaluate.describe("ab", "average", False, 0.03)
+            waiting = {"name": evaluate.NEVER_BETS}
+            row = {"tournaments": 10.0, "roi_ci95": 0.1, "wins": 0.2, "cashes": 0.4}
+            groups = {
+                "protocolo": dict.fromkeys(publish.PROTOCOL_LINEUPS, row | {"roi": -0.2}),
+                "estilos": dict.fromkeys(publish.STYLE_LINEUPS, row | {"roi": 0.5}),
+                "rivales": {"Versión 1": row | {"roi": 0.05}},
+            }
+            for file, player in (("bot", bot), ("never", waiting)):
+                content = {"player": player, "results": groups}
+                (directory / f"{file}.json").write_text(json.dumps(content))
+            command = [model, "--protocol", directory / "bot-run", "--reference", directory / "lag-run"]
+            command += ["--never-bets", directory / "never.json", "--earlier", directory / "bot.json"]
+
+            call(publish, *command, "--styles", directory / "bot.json")
+            written = (directory / "bot.evaluation.json").read_bytes()
+            self.assertNotIn(b"\r", written)
+            evaluation = json.loads(written)
+            protocol, styles, earlier = evaluation["groups"]
+            self.assertAlmostEqual(protocol["total"]["roi"], 0.0)
+            references = {row["name"]: row["roi"] for row in protocol["references"]}
+            self.assertEqual(list(references), ["Cauto (TAG)", "Agresivo (LAG)", "Nunca apuesta"])
+            self.assertAlmostEqual(references["Cauto (TAG)"], -1.0)
+            self.assertAlmostEqual(references["Agresivo (LAG)"], -0.65)
+            self.assertAlmostEqual(references["Nunca apuesta"], -0.2)
+            self.assertAlmostEqual(styles["total"]["roi"], 0.5)
+            self.assertEqual([row["name"] for row in earlier["opponents"]], ["Versión 1"])
 
             others = [
-                describe(Path(NEVER_BETS), "average", False, 0.03),
-                describe(checkpoint, "policy", False, 0.03),
-                describe(checkpoint, "average", True, 0.03),
-                describe(checkpoint, "average", False, 0.0),
+                waiting,
+                evaluate.describe("cd", "average", False, 0.03),
+                evaluate.describe("ab", "policy", False, 0.03),
+                evaluate.describe("ab", "average", True, 0.03),
+                evaluate.describe("ab", "average", False, 0.0),
             ]
-            checkpoint.write_bytes(b"other weights")
-            others.append(describe(checkpoint, "average", False, 0.03))
-            for other in others:
-                with self.subTest(other), self.assertRaises(SystemExit):
-                    quick_results(results, other)
+            for player in others:
+                content = {"player": player, "results": groups}
+                (directory / "other.json").write_text(json.dumps(content))
+                with self.subTest(player), self.assertRaises(SystemExit):
+                    call(publish, *command, "--styles", directory / "other.json")
 
-    def test_rivals_of_different_runs_have_different_names(self) -> None:
-        names = [
-            named_path(text)[0]
-            for text in ("runs/a/checkpoint.pt", "runs/b/checkpoint.pt", "runs/a/snapshots/000680.pt")
+    def write_protocol(self, directory: Path, backend: dict[str, object], payouts: list[int]) -> None:
+        """The smallest output of the evaluator: two blocks of seeds, six seats."""
+        directory.mkdir()
+        plan = {"master_seed": 1, "seed_blocks_per_lineup": 2, "candidate": {"backend": backend}}
+        (directory / "plan.lock.json").write_text(json.dumps({"plan": plan}))
+        report = {"promotion": {"label": "experimental"}}
+        (directory / "evaluation-report.json").write_text(json.dumps({"report": report}))
+        samples = [
+            {
+                "lineup_id": lineup,
+                "entry_fee": 100,
+                "payout": payout,
+                "paired_baselines": [{"payout": 0}],
+            }
+            for lineup in publish.PROTOCOL_LINEUPS
+            for _ in range(2)
+            for payout in payouts
         ]
+        (directory / "samples.jsonl").write_text("\n".join(map(json.dumps, samples)) + "\n")
+
+
+class EvaluateTests(unittest.TestCase):
+    ROW = dict.fromkeys(
+        "tournaments roi roi_ci95 wins bb_per_100 bb_per_100_ci95 entered raised".split(), 1.0
+    )
+
+    def test_results_say_who_played(self) -> None:
+        """Even if the checkpoint is replaced while the tournaments are played."""
+        policy = Policy(SPEC)
+        state = {
+            "spec": SPEC.to_json(),
+            "layout_sha256": "layout",
+            "average": policy.state_dict(),
+            "policy": policy.state_dict(),
+        }
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            checkpoint, output = directory / "checkpoint.pt", directory / "new" / "results.json"
+            torch.save(state, checkpoint)
+            played = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+            limits = []
+
+            def play(networks, lineups, **options):
+                checkpoint.write_bytes(b"a later iteration")
+                limits.append([networks[slot].minimum_probability for slot in sorted(networks)])
+                return dict.fromkeys(lineups, self.ROW)
+
+            with (
+                mock.patch.object(evaluate, "layout_sha256", return_value="layout"),
+                mock.patch.object(evaluate, "play", side_effect=play),
+            ):
+                call(
+                    evaluate, checkpoint, "--groups", "rivals", "--rival", f"Copia={checkpoint}",
+                    "--weights", "policy", "--minimum-probability", "0.03",
+                    "--rival-minimum-probability", "0.01", "--json", output,
+                )  # fmt: skip
+            results = json.loads(output.read_text())
+        self.assertEqual(results["player"], evaluate.describe(played, "policy", False, 0.03))
+        self.assertEqual(results["results"], {"rivales": {"Copia": self.ROW}})
+        self.assertEqual(limits, [[0.03, 0.01]])
+
+    def test_rivals_have_different_names(self) -> None:
+        texts = ("runs/a/checkpoint.pt", "runs/b/checkpoint.pt", "runs/a/snapshots/000680.pt")
+        names = [evaluate.named_path(text)[0] for text in texts]
         self.assertEqual(names, ["a/checkpoint", "b/checkpoint", "a/000680"])
-        self.assertEqual(named_path("Primera=a=b/x.pt"), ("Primera=a", Path("b/x.pt")))
+        with tempfile.TemporaryDirectory() as name:
+            odd = Path(name, "lr=0.001", "checkpoint.pt")
+            odd.parent.mkdir()
+            odd.touch()
+            self.assertEqual(evaluate.named_path(str(odd)), ("lr=0.001/checkpoint", odd))
+            self.assertEqual(evaluate.named_path(f"Primera={odd}"), ("Primera", odd))
+        with self.assertRaises(SystemExit):
+            call(evaluate, "never-bets", "--rival", "Una=a.pt", "--rival", "Una=b.pt")
 
 
 def _simulator_is_ready() -> bool:
@@ -177,7 +306,7 @@ def _simulator_is_ready() -> bool:
         find_library()
     except SimulatorError:
         return False
-    return Path(os.environ.get(TABLE_ENVIRONMENT_VARIABLE, "")).is_file()
+    return bool(os.environ.get(TABLE_ENVIRONMENT_VARIABLE))
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -186,6 +315,9 @@ class SimulatorTests(unittest.TestCase):
         with mock.patch.object(simulator_module, "INTERFACE_VERSION", 0):
             with self.assertRaisesRegex(SimulatorError, "does not match this package"):
                 Simulator([Lineup((0,) * 6)], tables=1, threads=1, seed=1)
+            # Asked for its layout, it must not make a good checkpoint look old.
+            with self.assertRaisesRegex(SimulatorError, "does not match this package"):
+                layout_sha256()
 
     def test_every_table_plays_its_quota_to_the_end(self) -> None:
         tables, quota = 60, 3
@@ -263,18 +395,69 @@ class TrainerTests(unittest.TestCase):
             directory = Path(name)
             target = self.train(directory / "target", self.CONFIG)
             config = dataclasses.replace(
-                self.CONFIG, against=str(directory / "target" / "checkpoint.pt")
+                self.CONFIG,
+                against=str(directory / "target" / "checkpoint.pt"),
+                target_minimum_probability=0.02,
             )
             with mock.patch.object(train_module, "Simulator", wraps=Simulator) as simulator:
                 rival = Trainer(config, directory / "rival", resume=False)
             # Nobody changes the sizes that the target chooses.
             self.assertEqual(simulator.call_args.kwargs["odd_sizes"], 0.0)
-            for network in (rival.policy, *rival.rivals.values()):
-                for mine, its in zip(network.parameters(), target.average.parameters()):
-                    self.assertTrue(torch.equal(mine, its))
+            self.assertTrue(self.same(rival.policy, target.average))
             # And it does not begin by unlearning what the target knows.
             rows = rival.collect()
             self.assertEqual(rival.learn(rows)["entropy_weight"], config.final_entropy)
+            self.assertEqual(rival.config.entropy, config.final_entropy)
+
+            # It keeps facing the same target when both runs go on.
+            self.train(directory / "rival", config)
+            self.train(directory / "target", self.CONFIG, resume=True)
+            again = Trainer(config, directory / "rival", resume=True)
+            again._refresh_rivals()
+            for five in (rival, again):
+                self.assertEqual(five.policy.minimum_probability, 0.0)
+                for network in five.rivals.values():
+                    self.assertTrue(self.same(network, target.average))
+                    self.assertEqual(network.minimum_probability, 0.02)
+            self.assertFalse(self.same(again.average, target.average))
+
+    @staticmethod
+    def same(one: Policy, other: Policy) -> bool:
+        return all(map(torch.equal, one.parameters(), other.parameters()))
+
+    def test_an_interrupted_run_can_go_on(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            trainer = Trainer(self.CONFIG, directory, resume=False)
+
+            def learn(rows):
+                if trainer.progress.iteration == 2:
+                    raise KeyboardInterrupt
+                return Trainer.learn(trainer, rows)
+
+            with mock.patch.object(trainer, "learn", learn):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    trainer.run(1.0)
+            again = Trainer(self.CONFIG, directory, resume=True)
+            self.assertEqual(again.progress.iteration, 2)
+            self.assertTrue(self.same(again.average, trainer.average))
+
+    def test_options_that_would_be_ignored_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            command = [train_module, "--minutes", 1, "--run-directory", name]
+            with self.assertRaisesRegex(SystemExit, "no run to continue"):
+                call(*command, "--resume")
+            for option in ("--entropy", "--odd-sizes"):
+                with self.assertRaisesRegex(SystemExit, "--against settles"):
+                    call(*command, "--against", "x.pt", option, 0.1)
+            Path(name, "checkpoint.pt").touch()
+            Path(name, "run.json").write_text('{"config": {"against": "x.pt"}}')
+            with self.assertRaisesRegex(SystemExit, "--against settles"):
+                call(*command, "--resume", "--entropy", 0.1)
+            with self.assertRaisesRegex(SystemExit, "already holds a run"):
+                call(*command)
+            with self.assertRaisesRegex(SystemExit, "keeps its target"):
+                call(*command, "--resume", "--against", "x.pt")
 
     def test_rates_that_cannot_decay_are_refused(self) -> None:
         with self.assertRaises(ValueError):

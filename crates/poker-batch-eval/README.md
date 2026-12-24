@@ -42,10 +42,10 @@ target/release/poker-batch-eval.exe run `
   --output-dir D:/PokerBotData/evaluations/final-v1
 ```
 
-Una prueba corta puede usar `--seed-blocks 2` al crear el plan o
-`--max-additional-jobs 10` al correr. Siempre queda `partial`/`experimental` y
-no genera reporte final. Para continuar se repite `run` con `--resume` y el
-mismo hash.
+Hay dos formas de hacer una prueba corta. Un plan creado con `--seed-blocks 2`
+termina y escribe su reporte, siempre con la etiqueta `experimental`. Con
+`--max-additional-jobs 10` al correr, la corrida queda `partial` y sin reporte;
+para continuarla se repite `run` con `--resume` y el mismo hash.
 
 Para congelar y ejecutar el protocolo completo con el modelo entrenado:
 

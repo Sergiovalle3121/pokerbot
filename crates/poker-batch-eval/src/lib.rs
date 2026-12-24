@@ -395,7 +395,7 @@ pub fn execute_plan(
         }
         next = stop;
         if next.is_multiple_of(checkpoint_every) {
-            writer.flush()?;
+            save(&mut writer)?;
             let checkpoint = write_progress(
                 &options.output_dir,
                 committed,
@@ -411,7 +411,7 @@ pub fn execute_plan(
             );
         }
     }
-    writer.flush()?;
+    save(&mut writer)?;
     let progress = write_progress(
         &options.output_dir,
         committed,
@@ -704,6 +704,13 @@ fn lock_directory(output_dir: &Path) -> Result<File, RunnerError> {
         Err(TryLockError::WouldBlock) => Err(RunnerError::DirectoryInUse(output_dir.to_path_buf())),
         Err(TryLockError::Error(error)) => Err(error.into()),
     }
+}
+
+/// Puts the results on the disk before anything says that they are there, so
+/// that a power cut can only damage what came after the last checkpoint.
+fn save(writer: &mut BufWriter<File>) -> std::io::Result<()> {
+    writer.flush()?;
+    writer.get_ref().sync_data()
 }
 
 /// An interrupted write can leave a last line without its newline. It is
@@ -1069,12 +1076,36 @@ mod tests {
     #[test]
     fn two_runs_cannot_share_a_directory() {
         let directory = tempfile::tempdir().unwrap();
-        let first = lock_directory(directory.path()).unwrap();
-        assert!(matches!(
-            lock_directory(directory.path()),
-            Err(RunnerError::DirectoryInUse(_))
-        ));
-        drop(first);
+        let plan = BatchEvaluationPlan::with_seed_blocks(
+            "shared",
+            CandidatePlan::baseline("candidate", "tag"),
+            1,
+        );
+        let committed = PrecommittedEvaluationPlan::new(plan).unwrap();
+        let options = RunOptions {
+            output_dir: directory.path().to_path_buf(),
+            threads: 1,
+            ..RunOptions::default()
+        };
+        let run = || execute_plan(&committed, &committed.plan_sha256, &options);
+
+        let other = lock_directory(directory.path()).unwrap();
+        assert!(matches!(run(), Err(RunnerError::DirectoryInUse(_))));
+        assert!(!directory.path().join(SAMPLE_LOG_NAME).exists());
+        drop(other);
+
+        // A run holds the directory from its first sample to its last.
+        std::thread::scope(|scope| {
+            let running = scope.spawn(run);
+            while !directory.path().join(SAMPLE_LOG_NAME).exists() {
+                std::thread::yield_now();
+            }
+            assert!(matches!(
+                lock_directory(directory.path()),
+                Err(RunnerError::DirectoryInUse(_))
+            ));
+            running.join().unwrap().unwrap();
+        });
         lock_directory(directory.path()).unwrap();
     }
 

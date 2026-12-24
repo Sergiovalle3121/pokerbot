@@ -14,8 +14,8 @@ revisar el repositorio entero ni repetir lo que ya está medido.
 - **El bot** `models/sng6_selfplay_v1` ya juega en la app y en la versión del navegador
   (`browser/`). Aprendió jugando contra sí mismo, 503 millones de decisiones.
 - **Su entrenamiento** está en `entrenamiento/`: el punto de control para seguirlo, sus
-  versiones anteriores y los rivales que le ganan. Su README tiene la tabla de resultados,
-  que se va completando.
+  versiones anteriores, los rivales que le ganan y `promedio`, una versión mejorada que aún
+  no está en la app. Su README tiene la tabla de resultados, que se va completando.
 - **Su fuga principal** está medida. En la última ronda se retira demasiado ante apuestas
   muy grandes: tira el 82 % de las manos que superan a entre el 80 y el 90 % de todas, y
   ganaría el 84 % de las veces que pagara con ellas. `rival-1` vive de eso: le gana un 34 %
@@ -80,52 +80,60 @@ Para no volver a gastar tiempo en ello:
 La idea que une los tres primeros: frenar las vueltas del autojuego. Escribe cada resultado
 en la tabla de `entrenamiento/README.md`, también si sale mal.
 
-### 1. El promedio de sus versiones (una hora y media)
+### 1. El promedio de sus versiones: funcionó, falta confirmarlo y publicarlo
 
-```bash
-python -m pokerlab_training.selfplay.distill entrenamiento/bot/checkpoint.pt \
-  entrenamiento/bot/snapshots/001*.pt --output ~/ejecuciones/promedio
-bash entrenamiento/rival.sh ~/ejecuciones/promedio/checkpoint.pt ~/ejecuciones/rival-promedio
-bash entrenamiento/rival.sh entrenamiento/bot/checkpoint.pt ~/ejecuciones/rival-bot-2
-```
+`entrenamiento/promedio` es una sola red que aprendió a jugar como el promedio de 23
+versiones del bot (`selfplay.distill`, 60 millones de decisiones, 25 minutos). No está
+todavía en la app.
 
-Una sola red aprende a jugar como el promedio de 23 versiones del bot, y un rival nuevo la
-mide. El último comando repite la medida del bot con otra semilla, para saber cuánto cambia
-por azar.
+| | Bot actual | Promedio |
+|---|---:|---:|
+| Lo que le gana un rival nuevo, entrenado solo contra él | 19.2 | **11.4** |
+| Lo que le gana `rival-1` | +34.0 % (±1.6) | +14.7 % (±4.4) |
+| La fuga de la última ronda | +355 | +283: sigue abierta |
+| Partido directo | | −1.8 % (±4.2): empate |
 
-- **Es el nuevo punto de partida si mide 14 o menos**, al menos 4 menos que el bot con
-  cualquiera de las dos semillas, y pierde menos de un 5 % contra él.
-- Si mide 17 o más, promediar solo despistaba a un rival hecho para otro bot: sigue desde
-  `entrenamiento/bot`.
+Es la candidata más rápida a versión 2. Para confirmarla, unas dos horas:
+
+1. Repite las dos medidas con otra semilla, para saber cuánto cambian por azar:
+   ```bash
+   bash entrenamiento/rival.sh entrenamiento/promedio/checkpoint.pt ~/ejecuciones/rival-promedio-3 3
+   bash entrenamiento/rival.sh entrenamiento/bot/checkpoint.pt ~/ejecuciones/rival-bot-3 3
+   ```
+2. Juega el partido directo con 40,000 torneos (sección 3).
+3. **Publícala como versión 2 (sección 6) si** sigue al menos 4 ciegas por debajo del bot,
+   no pierde más del 2 % contra él y su protocolo congelado queda a menos de 5 puntos de
+   +163.6 %. Si no, sigue siendo el punto de partida del paso 2.
 
 ### 2. Autojuego con freno (unas cinco horas)
 
 ```bash
-bash entrenamiento/experimento-2.sh <punto de partida> ~/ejecuciones/e2
+bash entrenamiento/experimento-2.sh entrenamiento/promedio ~/ejecuciones/e2
 ```
 
 Sigue 200 millones de decisiones de dos maneras: con más azar fijo (`azar`) y además con un
 imán hacia su propio promedio (`iman`). Luego mide cada una con un rival nuevo. Dos horas
 por tanda: repite el comando hasta que imprima las dos medidas.
 
-- **Vale la que mida 14 o menos.** Si las dos quedan a menos de 2, quédate con `azar`.
+- **Vale la que mida 9 o menos**, que es mejorar lo que ya da el promedio. Si las dos quedan
+  a menos de 2 entre sí, quédate con `azar`.
 - Buena señal a medio camino: en `metrics.jsonl`, `fold_to_bet` por debajo de 0.40 (hoy
   0.45) y `bet_share` por encima de 0.34 (hoy 0.29).
-- Si las dos miden 17 o más: otra con `--entropy 0.014 --final-entropy 0.014 --magnet 0.3`
+- Si las dos miden 12 o más: otra con `--entropy 0.014 --final-entropy 0.014 --magnet 0.3`
   y ritmo 1e-4. Si tampoco, dale una dosis de verdad a los rivales: en `train.py`, baja la
   parte de mesas contra sí mismo de 0.56 a 0.32, sube la de versiones pasadas de 0.16 a 0.40
   y mete en `snapshots/` los rivales nuevos de cada vuelta. Para tras tres vueltas sin bajar.
 
 ### 3. La corrida larga (6 a 10 horas)
 
-Solo si algún paso anterior bajó de 14. Sobre una copia de esa ejecución, tres tramos con
+Solo si el paso 2 funcionó. Sobre una copia de esa ejecución, tres tramos con
 valores fijos: 300 millones con azar 0.02 y ritmo 2e-4, 100 con 0.01 y 1e-4, y 60 con 0.006
 y 5e-5. Después promedia sus últimas 15 versiones con `selfplay.distill` y mide las dos
 redes, la última y el promedio.
 
-- **Es la versión 2 si mide 10 o menos**, 12 o menos con otra semilla, los rivales guardados
-  ya no le ganan, no pierde más del 2 % contra el bot actual y su protocolo congelado queda
-  a menos de 5 puntos de +163.6 %.
+- **Reemplaza al bot de la app si mide 8 o menos**, 10 o menos con otra semilla, los rivales
+  guardados ya no le ganan, no pierde más del 2 % contra el bot de la app y su protocolo
+  congelado queda a menos de 5 puntos de +163.6 %.
 - Si no llega, no se cambia el bot de la app. Se anotan los números y ya.
 
 ¿Una red más grande? Compruébalo antes de la corrida larga, sin entrenar al bot: aprende el

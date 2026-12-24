@@ -1,4 +1,4 @@
-# Límite de seguridad: simulador estrictamente offline
+# Límite de seguridad: simulador local y privado
 
 ## Alcance permitido
 
@@ -8,10 +8,20 @@ No se conecta a PokerStars ni a otra sala, no captura pantalla, no inyecta
 mouse/teclado, no lee memoria de terceros y no ofrece una API para automatizar
 juego con dinero real.
 
-El proceso de juego local debe enlazar HTTP/WebSocket solo a loopback
-(`127.0.0.1`/`::1`), validar `Origin`, usar un token efímero por lanzamiento y no
-aceptar conexiones LAN. La inferencia local no necesita internet; el lanzador
-puede bloquear egress del motor una vez descargado/verificado el modelo.
+El proceso de juego local enlaza HTTP/WebSocket solo a loopback
+(`127.0.0.1`/`::1`), valida `Origin` y usa un token efímero por lanzamiento.
+La inferencia local no necesita internet; el lanzador puede bloquear egress del
+motor una vez descargado/verificado el modelo.
+
+La única excepción es la **mesa para amigos**, que el dueño autorizó el
+2026-12-24: mientras él tenga una abierta, el motor escucha también en las
+direcciones privadas de este equipo (la red de casa u oficina, o una red privada
+como Tailscale), en otro puerto (3031) y solo para esa mesa. Nunca escucha en una
+dirección pública ni abre puertos del router. Deja de escuchar cuando el dueño
+cierra la mesa, 30 minutos después de abrirla si nadie empieza, 5 minutos
+después de terminar el torneo o al detener PokerLab. Con
+`POKERLAB_FRIENDS_LAN=0` la mesa queda solo en este equipo. Es para jugar entre
+conocidos y sin dinero real.
 
 ## Fronteras de confianza
 
@@ -27,7 +37,20 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
    simulación.
 4. **Repositorio y archivos:** credenciales, tokens y claves nunca entran en el repo,
    replay ni manifiesto.
-5. **Versión del navegador (`browser/`):** no hay servidor. El motor, el bot y las
+5. **Mesa para amigos ↔ invitados:** cada asiento tiene una clave al azar de 132
+   bits que va en su enlace, después de `#`: el navegador no la manda en la
+   dirección, sino en una cabecera. Con ella recibe la mesa como la ve ese
+   asiento: sus cartas, sacadas de su propia `Observation`, y lo público. Las
+   cartas de los demás llegan solo cuando la mano las muestra. Sin clave no se ve
+   nada. Ese puerto no sirve la API del dueño (torneos, replays, evaluaciones,
+   token), y el panel del dueño no recibe cartas de nadie. Se comprueban `Host`
+   (solo las direcciones en las que escucha, contra DNS rebinding) y `Origin`.
+   Quien tiene el enlace de un asiento juega ese asiento: cada enlace se manda
+   solo a su persona. La conexión es HTTP sin cifrar: quien pueda espiar esa red
+   puede leer la clave y las cartas de un asiento, así que no se usa en una red
+   pública ni se abre a internet. Quien abre la mesa es de confianza: su pantalla
+   no muestra las cartas de nadie, pero el motor que las reparte corre en su equipo.
+6. **Versión del navegador (`browser/`):** no hay servidor. El motor, el bot y las
    cartas de todos están en el navegador de quien juega. La mesa tapa lo que no le
    toca ver, pero se puede leer con las herramientas de desarrollo: sirve para jugar,
    no para certificar un resultado. No envía a ningún sitio jugadas ni cartas.
@@ -46,6 +69,10 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
   credenciales.
 - Desactivar cualquier adaptador de OCR, browser automation, accesibilidad o
   captura global; no forma parte de este producto.
+- La mesa para amigos lleva sus pruebas de no filtración en
+  `crates/poker-server/src/friends/tests.rs`: nada sin clave, ninguna carta
+  ajena antes de mostrarse y nada de la API del dueño en el puerto de invitados.
+  Cualquier cambio en `friends.rs` las tiene que pasar.
 
 SQLite v1 no cifra en reposo. Si otra cuenta del sistema o malware local está en
 el modelo de amenaza, usar cifrado de volumen/BitLocker y controles del sistema

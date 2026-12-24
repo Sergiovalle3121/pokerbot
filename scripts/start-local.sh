@@ -38,7 +38,7 @@ trap 'kill "$engine" "$page" 2>/dev/null || true' EXIT
 answers() { curl --silent --fail --noproxy '*' --output /dev/null "$1"; }
 for _ in $(seq 60); do
     if answers http://127.0.0.1:3030/api/health && answers http://127.0.0.1:3000/; then
-        echo "PokerLab está en http://127.0.0.1:3000 y solo se abre en este equipo. Ctrl+C lo detiene."
+        echo "PokerLab está en http://127.0.0.1:3000. Solo se abre en este equipo, y en tu red local mientras tengas abierta una mesa con amigos. Ctrl+C lo detiene."
         wait -n "$engine" "$page" || true
         echo "PokerLab se detuvo." >&2
         exit 1

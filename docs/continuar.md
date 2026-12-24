@@ -242,38 +242,39 @@ cargo build --release -p poker-server && node --test "browser/tests/*.test.mjs"
 
 ## 7. La mesa para amigos
 
-Hoy juegan hasta seis personas en la misma pantalla. Falta que cada una entre desde su
-propio equipo.
+**Ya está hecha** (diciembre de 2026). Además de jugar varias personas en la misma pantalla,
+cada una puede entrar desde su propio teléfono o computadora.
 
-**Cómo debe funcionar.** Quien invita abre la mesa en su computadora, dice cuántos amigos
-juegan y recibe un enlace por asiento, también como código QR. Cada amigo lo abre en el
-navegador sin instalar nada, ve solo sus cartas y juega en su turno. El bot juega solo los
-asientos que sobran.
+**Cómo se usa.** Quien invita arranca PokerLab, elige cuántas personas juegan, marca «Cada
+quien en su teléfono o computadora» y pulsa **Abrir la mesa**. Recibe un enlace y un código
+QR por persona. Cada amigo lo abre en su navegador sin instalar nada, ve solo sus cartas y
+juega en su turno. El bot juega solo los asientos que sobran. Cuando están todos, quien
+invita pulsa **Empezar**; al acabar, **Cerrar la mesa**.
 
-**Qué hay que cambiar:**
+**Cómo está hecha:**
 
-- `crates/poker-server/src/api.rs`: `tournament_view` manda las cartas de quien tiene el
-  turno, y `take_frames` entrega las jugadas solo a quien actuó. Hace falta una clave por
-  asiento, que cada vista salga de la `Observation` de ese asiento y que las jugadas lleguen
-  a todos por el WebSocket.
-- Un límite de tiempo por turno, para que una desconexión no pare la mesa, y volver a entrar
-  con el mismo enlace.
-- Sin invitados, el servidor sigue solo en `127.0.0.1`. Al invitar escucha en la red local,
-  comprueba el `Origin` y deja de hacerlo al terminar. No abre puertos del router: para
-  amigos en otra casa, una red privada como Tailscale en cada equipo.
-- `main.rs` rechaza cualquier dirección que no sea de este equipo, y `app/engine.ts` lleva fijo
-  `127.0.0.1:3030`. La página la sirve otro proceso, en el puerto 3000, pero el motor ya sabe
-  servir archivos (`static_directory`).
+- `crates/poker-server/src/friends.rs` es todo el servidor de esa mesa, con su página para
+  invitados al lado (`friends/index.html`, `mesa.js`, `mesa.css`: sin React ni compilación).
+  La pantalla del dueño es `app/Friends.tsx`.
+- Cada asiento tiene su clave, que va en el enlace. Cada vista sale de la `Observation` de
+  ese asiento, y las jugadas llegan a todos por WebSocket, cada quien con sus cartas.
+- Hay un tiempo por turno (30 s si no se elige otro). Si alguien no juega, la mesa pasa o se
+  retira por esa persona y la marca ausente; con el mismo enlace vuelve a su asiento.
+- Sin mesa abierta, el servidor sigue solo en `127.0.0.1`. Con una abierta escucha además
+  en las direcciones privadas del equipo, puerto 3031 (`POKERLAB_FRIENDS_PORT`), y deja de
+  hacerlo al cerrarla. No abre puertos del router: para amigos en otra casa, una red privada
+  como Tailscale en cada equipo. `docs/offline-threat-boundary.md` dice qué protege y qué no.
+- Es un contrato aparte (`pokerlab.mesa.v1`). La mesa de una sola pantalla sigue igual.
 - `browser/prepare.py` copia trozos de `api.rs` y `state.rs`: si los cambias, reconstruye la
   versión del navegador y pasa sus pruebas.
-- Es un contrato nuevo. La mesa de una sola pantalla y sus esquemas siguen igual.
-- `docs/offline-threat-boundary.md` prohíbe hoy las conexiones de la red local, y solo el
-  dueño puede cambiarlo. Si su mensaje no lo autoriza, pregúntale antes. Actualiza ese texto
-  a la vez que el código.
 
-**Pruebas que no pueden faltar:** dos navegadores a la vez, ninguna respuesta ni evento con
-cartas ajenas antes de mostrarse, nada visible sin clave, una desconexión a media mano y un
-torneo entero con tres personas y tres bots.
+**Pruebas que no pueden faltar** (están en `crates/poker-server/src/friends/tests.rs`): varios
+navegadores a la vez, ninguna respuesta ni evento con cartas ajenas antes de mostrarse, nada
+visible sin clave, una desconexión a media mano y un torneo entero con tres personas y tres
+bots.
+
+**Lo que falta, si se quiere:** cifrar la conexión (hoy es HTTP dentro de la red), elegir
+asiento o cambiar nombres desde el teléfono, y que la mesa siga en pie si se reinicia PokerLab.
 
 La app ya guarda cada torneo terminado. Es la única medida contra personas, y necesita
 muchos: con 1,100 torneos el margen todavía es de ±10 %.

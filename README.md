@@ -1,8 +1,9 @@
 # PokerLab SNG6
 
 Mesa local y privada de Texas Hold'em sin límite para seis jugadores, con un bot
-entrenado sobre todo jugando contra sí mismo. Juegan de una a seis personas en la
-misma pantalla y el bot ocupa los demás asientos.
+entrenado sobre todo jugando contra sí mismo. Juegan de una a seis personas, en la
+misma pantalla o cada una desde su teléfono o computadora, y el bot ocupa los demás
+asientos.
 
 PokerLab no automatiza salas, no lee pantallas y no juega por dinero real. Ningún
 bot de póker puede ganar siempre.
@@ -22,6 +23,23 @@ Se abre `http://127.0.0.1:3000`. Elige cuántas personas juegan, escribe sus
 nombres y pulsa **Empezar**. Con más de una persona, las cartas quedan tapadas
 hasta que quien tiene el turno confirma que está frente a la pantalla. Si recargas
 la página, vuelves a la misma partida.
+
+### Con amigos, cada quien en su dispositivo
+
+En la misma pantalla de inicio, marca **Cada quien en su teléfono o computadora** y
+pulsa **Abrir la mesa**. Sale un enlace y un código QR por persona: cada amigo abre
+el suyo en su navegador, sin instalar nada, y ve solo sus cartas. Cuando estén todos,
+pulsa **Empezar**.
+
+- Tienen que estar en la misma red que tu equipo (la misma Wi-Fi) o en una red privada
+  como Tailscale. PokerLab no abre puertos del router.
+- Cada enlace es la llave de un asiento: mándalo solo a esa persona. Si alguien cierra
+  la página o se queda sin señal, vuelve a su asiento con el mismo enlace.
+- Si alguien no juega a tiempo, la mesa pasa o se retira por esa persona.
+- El equipo solo acepta conexiones de la red mientras la mesa está abierta. Al pulsar
+  **Cerrar la mesa** deja de hacerlo. La primera vez, Windows pregunta si permites el
+  acceso: acepta solo para redes privadas. Si un teléfono no abre el enlace, permite el
+  puerto 3031 en el cortafuegos de tu equipo.
 
 Para detenerlo:
 
@@ -48,8 +66,8 @@ Ubuntu o Debian instala además `build-essential`, `pkg-config`, `libssl-dev` y 
 La primera vez compila todo y tarda unos minutos. Ctrl+C lo detiene. Los datos se
 guardan en `~/.local/share/pokerlab`, o en `POKERLAB_DATA_ROOT` si la defines.
 
-La mesa solo se abre en el equipo donde corre: desde una sesión en la nube, tu
-navegador no llega a ella. Con la mesa en marcha, la sesión puede jugar torneos y
+La mesa solo se abre en el equipo donde corre y, si invitas amigos, en su red local:
+desde una sesión en la nube, tu navegador no llega a ella. Con la mesa en marcha, la sesión puede jugar torneos y
 repetir la prueba rápida con la API que describe `crates/poker-server/README.md`,
 siempre con `"agent": "trained"`: si falta, juegan las reglas fijas.
 

@@ -1,3 +1,4 @@
+import { SettledButton } from "./Controls";
 import { formatNumber, formatPlace } from "./format";
 import type { TournamentView } from "./types";
 
@@ -30,7 +31,7 @@ export function Standings({ game, onAgain, onDownload }: {
         ))}
       </ol>
       <div className="button-row">
-        <button type="button" className="primary-button" onClick={onAgain}>Jugar otra vez</button>
+        <SettledButton strict className="primary-button" onPress={onAgain}>Jugar otra vez</SettledButton>
         <button type="button" className="secondary-button" onClick={onDownload}>Descargar historial</button>
       </div>
       <p className="hint">Semilla {game.seed}: con ella se puede repetir y comprobar cada carta.</p>

@@ -7,17 +7,26 @@ import type { ActionKind, Card, LegalActions, SeatView, TableFrame } from "./typ
 /** As long as Windows waits for the second half of a double click. */
 const SETTLE_MS = 500;
 
-/** Controls that just appeared, or just changed what they do, ignore input for
- *  a moment: a click or key meant for what was on screen before must not play a
- *  hand or uncover somebody's cards. */
-function useSettling() {
+/** Controls that just appeared, came back from behind a dialog or changed what
+ *  they do look dim and ignore input for a moment: a click or key meant for what
+ *  was on screen before must not play a hand or uncover somebody's cards. */
+export function useSettling<T extends HTMLElement>(enabled = true) {
+  const element = useRef<T>(null);
   const readyAt = useRef(Number.POSITIVE_INFINITY);
   const settle = useCallback(() => {
     readyAt.current = performance.now() + SETTLE_MS;
+    element.current?.animate({ opacity: [0.5, 0.5, 1] }, SETTLE_MS);
   }, []);
   const settled = useCallback(() => performance.now() >= readyAt.current, []);
-  useEffect(settle, [settle]);
-  return { settle, settled };
+  useEffect(() => {
+    if (enabled) settle();
+  }, [enabled, settle]);
+  return { element, settle, settled };
+}
+
+/** A key that is held down presses a focused button again and again. */
+function pressOnce(event: React.KeyboardEvent) {
+  if (event.repeat && event.key === "Enter") event.preventDefault();
 }
 
 export function OwnCards({ cards, seat }: { cards?: Card[]; seat: SeatView }) {
@@ -43,7 +52,7 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
 }) {
   const [amount, setAmount] = useState(String(legal.minRaiseTo));
   const [confirming, setConfirming] = useState<ActionKind | null>(null);
-  const { settle, settled } = useSettling();
+  const { element, settle, settled } = useSettling<HTMLDivElement>(enabled);
 
   const raiseTo = clampRaise(legal, Number.parseInt(amount, 10) || legal.minRaiseTo);
   const sizes = legal.canRaise && legal.minRaiseTo < legal.maxRaiseTo;
@@ -52,7 +61,10 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
   const opens = seat.bet + legal.callAmount === 0;
 
   const choose = useCallback((kind: "fold" | "check_call" | "raise") => {
-    if (!enabled || !settled()) return;
+    if (!enabled) return;
+    // Every early press starts the wait again: a series of blind clicks must
+    // not get past the question about an all-in.
+    if (!settled()) return settle();
     const everything = (kind === "check_call" && callIsAllIn) || (kind === "raise" && raiseIsAllIn);
     if (everything && confirming !== kind) {
       setConfirming(kind);
@@ -68,8 +80,9 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-      // A slider has no use for letters, and people leave the focus on it.
-      if (event.target instanceof Element && event.target.closest('input:not([type="range"]), select, textarea')) return;
+      // Only the amount needs the keys. Sliders and radio buttons have no use for
+      // letters, and people leave the focus on them.
+      if (event.target instanceof Element && event.target.closest('input[type="number"]')) return;
       const key = event.key.toLowerCase();
       if (key === "f" && canFold) choose("fold");
       if (key === "c" && legal.canCheckCall) choose("check_call");
@@ -92,7 +105,7 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
     : `${opens ? "Apostar" : "Subir a"} ${formatNumber(raiseTo)}`;
 
   return (
-    <div className="decision">
+    <div className="decision" ref={element}>
       {sizes && (
         <div className="raise-control">
           <label>
@@ -124,7 +137,7 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
                 type="button"
                 aria-pressed={preset.raiseTo === raiseTo}
                 disabled={!enabled}
-                onClick={() => resize(String(preset.raiseTo))}
+                onClick={() => { if (settled()) resize(String(preset.raiseTo)); }}
               >
                 {preset.label}
               </button>
@@ -138,6 +151,7 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
           className="action"
           disabled={!enabled || !canFold}
           title={canFold ? undefined : "Puedes pasar sin poner fichas"}
+          onKeyDown={pressOnce}
           onClick={() => choose("fold")}
         >
           Retirarse <kbd>F</kbd>
@@ -146,6 +160,7 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
           type="button"
           className={"action action-call" + (confirming === "check_call" ? " is-confirming" : "")}
           disabled={!enabled || !legal.canCheckCall}
+          onKeyDown={pressOnce}
           onClick={() => choose("check_call")}
         >
           {confirming === "check_call" ? "¿Confirmas all-in?" : callLabel} <kbd>C</kbd>
@@ -155,6 +170,7 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
             type="button"
             className={"action action-raise" + (confirming === "raise" ? " is-confirming" : "")}
             disabled={!enabled}
+            onKeyDown={pressOnce}
             onClick={() => choose("raise")}
           >
             {confirming === "raise" ? "¿Confirmas all-in?" : raiseLabel} <kbd>R</kbd>
@@ -166,10 +182,11 @@ export function Decision({ legal, seat, pot, enabled, onAct }: {
 }
 
 /** What is being played back, with a way to get past it. */
-export function Narration({ frame, waits, onContinue, onSkip }: {
+export function Narration({ frame, waits, enabled, onContinue, onSkip }: {
   frame: TableFrame;
   /** Nothing moves until someone presses the button. */
   waits: boolean;
+  enabled: boolean;
   onContinue: () => void;
   onSkip: () => void;
 }) {
@@ -177,7 +194,7 @@ export function Narration({ frame, waits, onContinue, onSkip }: {
     return (
       <div className="narration">
         <p>{frame.message}</p>
-        <SettledButton className="secondary-button" onPress={onSkip}>Saltar</SettledButton>
+        <SettledButton enabled={enabled} className="secondary-button" onPress={onSkip}>Saltar</SettledButton>
       </div>
     );
   }
@@ -190,36 +207,43 @@ export function Narration({ frame, waits, onContinue, onSkip }: {
         ))}
       </div>
       {/* It takes the focus only when the game stops for it. */}
-      <SettledButton key={frame.handIndex} focus={waits} className="primary-button" onPress={onContinue}>Continuar</SettledButton>
+      <SettledButton key={frame.handIndex} enabled={enabled} focus={waits} className="primary-button" onPress={onContinue}>Continuar</SettledButton>
     </div>
   );
 }
 
 /** Mount it with a `key` for every new meaning it takes. */
-function SettledButton({ focus = false, className, onPress, children }: {
+export function SettledButton({ enabled = true, focus = false, strict = false, className, onPress, children }: {
+  /** False while something in front of it takes the input. */
+  enabled?: boolean;
   focus?: boolean;
+  /** What it does cannot be undone: a series of blind clicks never presses it. */
+  strict?: boolean;
   className: string;
   onPress: () => void;
   children: React.ReactNode;
 }) {
-  const button = useRef<HTMLButtonElement>(null);
-  const { settled } = useSettling();
+  const { element, settle, settled } = useSettling<HTMLButtonElement>(enabled);
   useEffect(() => {
-    if (focus) button.current?.focus();
-  }, [focus]);
+    if (focus) element.current?.focus();
+  }, [element, focus]);
+  function press() {
+    if (settled()) onPress();
+    else if (strict) settle();
+  }
   return (
-    <button type="button" ref={button} className={className} onClick={() => { if (settled()) onPress(); }}>
+    <button type="button" ref={element} className={className} onKeyDown={pressOnce} onClick={press}>
       {children}
     </button>
   );
 }
 
 /** Keeps the cards covered until the person whose turn it is has the screen. */
-export function Reveal({ name, onReveal }: { name: string; onReveal: () => void }) {
+export function Reveal({ name, enabled, onReveal }: { name: string; enabled: boolean; onReveal: () => void }) {
   return (
     <div className="narration">
       <p>Turno de <b>{name}</b>. Que nadie más mire la pantalla.</p>
-      <SettledButton className="primary-button" onPress={onReveal}>Soy {name}: ver mis cartas</SettledButton>
+      <SettledButton strict enabled={enabled} className="primary-button" onPress={onReveal}>Soy {name}: ver mis cartas</SettledButton>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSettling } from "./Controls";
 import type { NewGame } from "./engine";
 import { formatNumber } from "./format";
 import type { AgentSelection, ModelStatus } from "./types";
@@ -26,6 +27,7 @@ export function Setup({ model, connected, busy, initial, onStart }: {
     Array.from({ length: SEATS }, (_, index) => initial?.people[index] ?? "")
   ));
   const [chosen, setChosen] = useState<AgentSelection | null>(initial?.agent ?? null);
+  const { element, settled } = useSettling<HTMLButtonElement>();
 
   const trained = Boolean(model?.available && model.trained);
   const agent = chosen ?? (trained ? "trained" : "baseline");
@@ -55,6 +57,7 @@ export function Setup({ model, connected, busy, initial, onStart }: {
 
   function start(event: React.FormEvent) {
     event.preventDefault();
+    if (!settled()) return;
     onStart({
       people: names.slice(0, people).map((name, index) => (
         name.trim() || (people === 1 ? "Tú" : `Persona ${index + 1}`)
@@ -117,7 +120,7 @@ export function Setup({ model, connected, busy, initial, onStart }: {
           </div>
         </fieldset>
       )}
-      <button className="primary-button" disabled={!connected || busy}>
+      <button className="primary-button" ref={element} disabled={!connected || busy}>
         {!connected ? "Buscando motor…" : busy ? "Un momento…" : "Empezar"}
       </button>
     </form>

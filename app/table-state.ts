@@ -37,6 +37,17 @@ export function receiveSnapshot(state: TableState | null, game: TournamentView):
   return { game, playback: null };
 }
 
+/** What stays on the table once the engine has been looked for again. `found` is
+ *  the saved game, or null if the engine does not have it any more. */
+export function reattach(state: TableState | null, found: TournamentView | null): TableState | null {
+  // A finished game needs nothing from the engine to show its standings.
+  if (state?.game.completed) return state;
+  if (!found) return null;
+  // The same game may be in the middle of showing its last moves.
+  if (state?.game.tournamentId === found.tournamentId) return receiveSnapshot(state, found);
+  return { game: found, playback: null };
+}
+
 export function advance(state: TableState): TableState {
   if (!state.playback) return state;
   const index = state.playback.index + 1;

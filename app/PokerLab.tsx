@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { blindLevelAt, SNG6_CONFIG } from "./config";
-import { Decision, Narration, OwnCards, Reveal } from "./Controls";
+import { Decision, Narration, OwnCards, Reveal, SettledButton } from "./Controls";
 import { applyDemoAction, createDemoHand } from "./demo-game";
 import { connectionLost, EngineClient, EngineError, type NewGame } from "./engine";
 import { formatNumber } from "./format";
@@ -15,6 +15,7 @@ import {
   currentFrame,
   frameDelay,
   type Pace,
+  reattach,
   receive,
   receiveSnapshot,
   skip,
@@ -44,10 +45,16 @@ const CONNECTION_NAMES: Record<Connection["state"], string> = {
   unavailable: "Sin motor",
   demo: "Demostración",
 };
+const PACES: [Pace, string][] = [["normal", "Normal"], ["fast", "Rápido"], ["step", "Esperar tras cada mano"]];
 /** Tournament to go back to when the page is reloaded; its standings too. */
 const SAVED_GAME = "pokerlab.tournament";
 
+function engineOf(connection: Connection): EngineClient | null {
+  return connection.state === "connected" ? connection.engine : null;
+}
+
 function messageOf(reason: unknown): string {
+  if (connectionLost(reason) && reason.code !== null) return "El motor se reinició: inténtalo otra vez.";
   return reason instanceof Error ? reason.message : "Algo salió mal.";
 }
 
@@ -59,15 +66,18 @@ interface Arrival {
   notice: string | null;
 }
 
-async function findEngine(): Promise<Arrival> {
+/** `ended` is the finished game on screen, which needs nothing from the engine. */
+async function findEngine(ended: string | null): Promise<Arrival> {
   try {
     const engine = await EngineClient.connect();
     const [model, replays] = await Promise.all([engine.model(), engine.replays()]);
     const arrival: Arrival = { connection: { state: "connected", engine, model }, replays, game: null, notice: null };
     const saved = sessionStorage.getItem(SAVED_GAME);
-    if (!saved) return arrival;
+    if (!saved || saved === ended) return arrival;
     try {
-      return { ...arrival, game: await engine.tournament(saved) };
+      const game = await engine.tournament(saved);
+      // Nobody wants it back if it was abandoned while the engine was answering.
+      return { ...arrival, game: sessionStorage.getItem(SAVED_GAME) === saved ? game : null };
     } catch (reason) {
       if (!(reason instanceof EngineError) || reason.code === null) throw reason;
       sessionStorage.removeItem(SAVED_GAME);
@@ -103,30 +113,40 @@ export default function PokerLab() {
   const [pending, setPending] = useState(false);
   const [localTest, setLocalTest] = useState<LocalTest>({ running: false, summary: null });
   const busy = useRef(false);
+  /** Goes up when the page turns to another engine, or to none. */
+  const visit = useRef(0);
+  const ended = useRef<string | null>(null);
 
-  const engine = connection.state === "connected" ? connection.engine : null;
+  const engine = engineOf(connection);
   const model = connection.state === "connected" ? connection.model : null;
   const demo = connection.state === "demo";
   const game = table?.game ?? null;
 
-  const arrive = useCallback((arrival: Arrival) => {
+  /** Looks for the engine and shows what it finds, unless the page has turned
+   *  to something else by then. */
+  const look = useCallback(async () => {
+    visit.current += 1;
+    const mine = visit.current;
+    const arrival = await findEngine(ended.current);
+    if (visit.current !== mine) return null;
     setConnection(arrival.connection);
     setReplays(arrival.replays);
-    setTable(arrival.game && { game: arrival.game, playback: null });
+    setTable((state) => reattach(state, arrival.game));
     setError(arrival.notice);
+    return arrival;
   }, []);
 
-  /** Shows what went wrong. If the engine went away, looks for it again. */
-  const fail = useCallback(async (reason: unknown) => {
-    if (!connectionLost(reason)) {
+  /** Shows what went wrong. If the engine that was in use at `since` went away
+   *  and nobody has looked for it yet, does so. */
+  const fail = useCallback(async (reason: unknown, since: number) => {
+    if (!connectionLost(reason) || visit.current !== since) {
       setError(messageOf(reason));
       return;
     }
-    const arrival = await findEngine();
-    arrive(arrival);
-    if (arrival.notice || arrival.connection.state === "unavailable") return;
-    setError(reason.code === null ? reason.message : "El motor se había reiniciado. Ya está conectado: inténtalo otra vez.");
-  }, [arrive]);
+    const arrival = await look();
+    if (!arrival || arrival.notice) return;
+    setError(arrival.connection.state === "unavailable" ? arrival.connection.reason : messageOf(reason));
+  }, [look]);
 
   /** One request at a time; whatever goes wrong is shown to the person. */
   const run = useCallback(async (work: () => Promise<void>) => {
@@ -134,10 +154,11 @@ export default function PokerLab() {
     busy.current = true;
     setPending(true);
     setError(null);
+    const since = visit.current;
     try {
       await work();
     } catch (reason) {
-      await fail(reason);
+      await fail(reason, since);
     } finally {
       busy.current = false;
       setPending(false);
@@ -145,13 +166,19 @@ export default function PokerLab() {
   }, [fail]);
 
   useEffect(() => {
-    void findEngine().then(arrive);
-  }, [arrive]);
+    void look();
+  }, [look]);
 
   function reconnect() {
     setConnection({ state: "checking" });
     setTable(null);
-    void findEngine().then(arrive);
+    void look();
+  }
+
+  function demonstrate() {
+    visit.current += 1;
+    setTable({ game: createDemoHand(), playback: null });
+    setConnection({ state: "demo" });
   }
 
   // Follow the same game if it is being played in another tab.
@@ -166,7 +193,11 @@ export default function PokerLab() {
   const frame = table ? currentFrame(table) : null;
   // The last hand is still being shown when the engine already knows the end.
   const finished = Boolean(game?.completed && !frame);
-  const finishedId = finished ? game!.tournamentId : null;
+  const endedId = game?.completed ? game.tournamentId : null;
+  useEffect(() => {
+    ended.current = endedId;
+  }, [endedId]);
+  const finishedId = finished ? endedId : null;
   useEffect(() => {
     if (engine && finishedId) engine.replays().then(setReplays, () => undefined);
   }, [engine, finishedId]);
@@ -184,9 +215,9 @@ export default function PokerLab() {
 
   const start = (setup: NewGame) => run(async () => {
     if (!engine) return;
+    setLastSetup(setup);
     const created = await engine.create(setup);
     sessionStorage.setItem(SAVED_GAME, created.tournamentId);
-    setLastSetup(setup);
     setRevealed(null);
     setTable(receive(null, created));
   });
@@ -210,8 +241,11 @@ export default function PokerLab() {
   }), [engine, game, run]);
 
   const download = (id: string) => run(async () => {
-    if (!engine) return;
-    const url = URL.createObjectURL(new Blob([await engine.replayText(id)], { type: "application/json" }));
+    // The standings stay on screen without an engine; it may be back by now.
+    const arrival = engine ? null : await look();
+    const source = engine ?? (arrival && engineOf(arrival.connection));
+    if (!source) throw new EngineError("El motor no responde en este equipo.", null);
+    const url = URL.createObjectURL(new Blob([await source.replayText(id)], { type: "application/json" }));
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = `${id}.replay.json`;
@@ -222,13 +256,14 @@ export default function PokerLab() {
   /** Kept here so that the result survives a look at another section. */
   async function test(agent: AgentSelection) {
     if (!engine) return;
+    const since = visit.current;
     setError(null);
     setLocalTest((last) => ({ ...last, running: true }));
     let summary: EvaluationSummary | null = null;
     try {
       summary = await engine.evaluate(agent, LOCAL_TOURNAMENTS);
     } catch (reason) {
-      await fail(reason);
+      await fail(reason, since);
     }
     setLocalTest({ running: false, summary });
   }
@@ -240,8 +275,18 @@ export default function PokerLab() {
     setTable(null);
   }
 
+  /** A tournament whose last hands are still being shown has ended for the
+   *  engine: leaving it means going to the standings. */
+  function abandon() {
+    if (demo || !game?.completed) return leaveGame();
+    setDialog(null);
+    setTable({ game, playback: null });
+  }
+
   const shown = frame ?? game;
   const level = blindLevelAt(shown?.levelIndex ?? 0);
+  const standings = finished && !demo;
+  const noEngine = tab === "table" && connection.state === "unavailable" && !standings ? connection.reason : null;
 
   return (
     <main className="app-shell">
@@ -258,7 +303,7 @@ export default function PokerLab() {
         <p className={`engine-status is-${connection.state}`}>{CONNECTION_NAMES[connection.state]}</p>
       </header>
 
-      {error && (
+      {error && noEngine === null && (
         <div className="error-banner" role="alert">
           <p>{error}</p>
           <button type="button" onClick={() => setError(null)} aria-label="Cerrar aviso">×</button>
@@ -281,16 +326,16 @@ export default function PokerLab() {
             <button type="button" className="secondary-button" onClick={() => setDialog("structure")}>Ver las ciegas</button>
             {game && !finished && (
               <>
-                <label className="field">
-                  <span>Ritmo</span>
-                  {/* Without the focus, so that the keys of the game work again. */}
-                  <select value={pace} onChange={(event) => { setPace(event.target.value as Pace); event.target.blur(); }}>
-                    <option value="normal">Normal</option>
-                    <option value="fast">Rápido</option>
-                    <option value="step">Esperar tras cada mano</option>
-                  </select>
-                </label>
-                <button type="button" className="secondary-button" onClick={() => setDialog("abandon")}>Abandonar partida</button>
+                <fieldset className="paces">
+                  <legend>Ritmo</legend>
+                  {PACES.map(([id, name]) => (
+                    <label key={id}>
+                      <input type="radio" name="pace" checked={pace === id} onChange={() => setPace(id)} />
+                      <span>{name}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <button type="button" className="secondary-button" onClick={() => game.completed ? abandon() : setDialog("abandon")}>Abandonar partida</button>
               </>
             )}
             {rivals === "trained" && <p className="hint">Rivales: bot entrenado ({modelLabel(model).toLowerCase()}).</p>}
@@ -302,15 +347,11 @@ export default function PokerLab() {
           </aside>
 
           <section className="table-column">
-            {connection.state === "unavailable" ? (
-              <NoEngine
-                reason={connection.reason}
-                onRetry={reconnect}
-                onDemo={() => { setTable({ game: createDemoHand(), playback: null }); setConnection({ state: "demo" }); }}
-              />
+            {noEngine !== null ? (
+              <NoEngine reason={noEngine} onRetry={reconnect} onDemo={demonstrate} />
             ) : !table || !shown || !game ? (
-              <Setup key={lastSetup ? "again" : "first"} model={model} connected={Boolean(engine)} busy={pending} initial={lastSetup} onStart={(setup) => void start(setup)} />
-            ) : finished && !demo ? (
+              <Setup model={model} connected={Boolean(engine)} busy={pending} initial={lastSetup} onStart={(setup) => void start(setup)} />
+            ) : standings ? (
               <Standings game={game} onAgain={leaveGame} onDownload={() => void download(game.tournamentId)} />
             ) : (
               <>
@@ -375,10 +416,10 @@ export default function PokerLab() {
       )}
       {dialog === "abandon" && (
         <Dialog title="¿Abandonar esta partida?" onClose={() => setDialog(null)}>
-          <p>El torneo queda sin terminar y no se puede retomar.</p>
+          <p>{game?.completed ? "El torneo ya terminó: verás la clasificación." : "El torneo queda sin terminar y no se puede retomar."}</p>
           <form method="dialog" className="button-row">
             <button className="primary-button">Seguir jugando</button>
-            <button type="button" className="secondary-button" onClick={leaveGame}>Abandonar</button>
+            <SettledButton strict className="secondary-button" onPress={abandon}>Abandonar</SettledButton>
           </form>
         </Dialog>
       )}
@@ -429,11 +470,11 @@ function GamePanel({ table, enabled, waits, revealed, onReveal, onAct, onContinu
       <p className="sr-only" aria-live="polite">{(frame ?? game).message}</p>
       <div className="game-panel-main">
         {frame ? (
-          <Narration frame={frame} waits={waits} onContinue={onContinue} onSkip={onSkip} />
+          <Narration frame={frame} waits={waits} enabled={enabled} onContinue={onContinue} onSkip={onSkip} />
         ) : own && game.legalActions && !covered ? (
           <Decision key={decision} legal={game.legalActions} seat={own} pot={game.pot} enabled={enabled} onAct={onAct} />
         ) : own && covered ? (
-          <Reveal key={decision} name={own.name} onReveal={() => onReveal(decision)} />
+          <Reveal key={decision} name={own.name} enabled={enabled} onReveal={() => onReveal(decision)} />
         ) : (
           <p>{game.message}</p>
         )}

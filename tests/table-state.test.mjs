@@ -6,6 +6,7 @@ import {
   currentFrame,
   frameDelay,
   raisePresets,
+  reattach,
   receive,
   receiveSnapshot,
   skip,
@@ -58,6 +59,20 @@ test("una copia atrasada o de otra partida no toca la mesa", () => {
   assert.equal(newer.game.decisionRevision, 8);
   assert.equal(currentFrame(newer), null);
   assert.equal(receiveSnapshot(null, game()), null);
+});
+
+test("al volver a encontrar el motor no se pierde lo que hay en la mesa", () => {
+  const playing = receive(null, game({ decisionRevision: 7, frames: [frame("a")] }));
+  assert.equal(reattach(playing, game({ decisionRevision: 7 })), playing);
+  assert.equal(reattach(playing, game({ decisionRevision: 9 })).game.decisionRevision, 9);
+  assert.equal(reattach(playing, null), null);
+  // The standings need nothing from the engine.
+  const ended = receive(null, game({ completed: true }));
+  assert.equal(reattach(ended, null), ended);
+  assert.equal(reattach(ended, game({ tournamentId: "u" })), ended);
+  // A page that has just been loaded.
+  assert.equal(reattach(null, game()).game.tournamentId, "t");
+  assert.equal(reattach(null, null), null);
 });
 
 test("el final de una mano espera cuando hay varias personas", () => {

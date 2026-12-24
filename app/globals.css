@@ -15,7 +15,7 @@
 }
 
 * { box-sizing: border-box; }
-html { background: #080a09; }
+html { background: #080a09; color-scheme: dark; }
 body {
   margin: 0;
   color: var(--ink);
@@ -89,6 +89,7 @@ select { width: 100%; min-height: 42px; padding: 0 10px; border: 1px solid var(-
 
 .felt {
   position: relative;
+  container-type: inline-size;
   width: min(100% - 40px, 820px, (100dvh - 366px) * 1.95);
   min-width: min(100% - 40px, 560px);
   aspect-ratio: 1.95;
@@ -138,6 +139,10 @@ select { width: 100%; min-height: 42px; padding: 0 10px; border: 1px solid var(-
 .seat-1 .seat-bet, .seat-2 .seat-bet { left: calc(100% + 9px); bottom: 16px; }
 .seat-3 .seat-bet { left: 50%; top: calc(100% + 9px); transform: translateX(-50%); }
 .seat-4 .seat-bet, .seat-5 .seat-bet { right: calc(100% + 9px); bottom: 16px; }
+/* On a small felt larger cards would cover the pot and the board. */
+@container (max-width: 605px) {
+  .seat-cards.is-shown { --card-width: 28px; }
+}
 
 .game-panel { width: min(100%, 820px); min-height: 132px; display: flex; align-items: center; gap: 20px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; background: rgba(14, 18, 16, .96); }
 .game-panel-main { flex: 1; min-width: 0; }
@@ -235,7 +240,7 @@ dialog > p { margin: 6px 0 18px; color: var(--muted); }
   .table-column { grid-column: 1; grid-row: 1 / span 2; }
 }
 
-@media (max-width: 920px) {
+@media (max-width: 959px) {
   .app-shell { padding: 12px; }
   .workspace { display: flex; flex-direction: column; align-items: stretch; }
   .table-column { order: -1; }
@@ -257,6 +262,7 @@ dialog > p { margin: 6px 0 18px; color: var(--muted); }
   .seat-4 { left: 87%; top: 24%; }
   .seat-5 { left: 87%; top: 75%; }
   .seat-cards.is-shown { --card-width: 33px; }
+  .seat-1 .seat-cards.is-shown, .seat-5 .seat-cards.is-shown { bottom: auto; top: calc(100% + 4px); }
   .game-panel { position: sticky; z-index: 5; bottom: 0; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
   .own-cards { display: flex; align-items: center; gap: 12px; }
   .own-cards > div { --card-width: 42px; }

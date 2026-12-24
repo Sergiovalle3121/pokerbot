@@ -24,7 +24,7 @@ explícitamente: *"Ningún bot de póker puede ganar siempre."*
 | `crates/poker-policy/` | Rust | ~4,000 | Lo que ve el bot: fuerza de la mano, apuestas, ICM y memoria de cada rival |
 | `crates/poker-sim/` | Rust | ~1,700 | Miles de mesas a la vez para entrenar |
 | `crates/poker-eval/` | Rust | ~3,800 | SQLite, métricas, rotaciones de asiento, bootstrap, criterio de promoción |
-| `crates/poker-server/` | Rust | ~6,200 | Servidor local, mesa para varias personas, inferencia ONNX |
+| `crates/poker-server/` | Rust | ~6,300 | Servidor local, mesa para varias personas, inferencia ONNX |
 | `crates/poker-batch-eval/` | Rust | ~1,600 | Protocolo de evaluación congelado, reanudable y en varios núcleos |
 | `training/` | Python | ~9,500 | Entrenamiento por autojuego (`selfplay/`), entrenador anterior y exportación |
 | `cloud/` | Python | ~1,900 | Controlador de Google Cloud con aprobación manual |
@@ -39,7 +39,7 @@ repetirlas.
 - **1,000,000 manos** de 7 cartas contra Treys 0.1.8 → PASS. (`docs/treys-evaluator-acceptance.json`)
 - **El modelo exportado juega igual que el entrenado.** El exportador compara ambos
   en miles de posiciones y no escribe el archivo si difieren.
-- **269 pruebas** en verde: Rust 162, entrenamiento 69, nube 22 y web 16.
+- **270 pruebas** en verde: Rust 163, entrenamiento 69, nube 22 y web 16.
   También pasan `cargo fmt`, Clippy con avisos como errores, ESLint y TypeScript.
 - Durante la validación diferencial se encontraron y corrigieron **dos bugs reales de apuestas**: subida imposible sin respondedor, y ciega grande all-in incompleta.
 

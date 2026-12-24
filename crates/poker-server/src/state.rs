@@ -360,7 +360,7 @@ impl ManagedTournament {
         let tournament = Tournament::new(TournamentConfig::default(), names, seed)?;
         let model = match selection {
             AgentSelection::Baseline => None,
-            AgentSelection::Trained => Some(selected_model(model, selection).ok_or_else(|| {
+            AgentSelection::Trained => Some(model.ok_or_else(|| {
                 EngineError::InvalidConfig("requested ONNX model is unavailable".to_owned())
             })?),
         };
@@ -528,15 +528,6 @@ impl ManagedTournament {
                 }),
         }
     }
-}
-
-/// The loaded model, if it is what the request asked for.
-pub(crate) fn selected_model(
-    model: Option<&ModelFactory>,
-    selection: AgentSelection,
-) -> Option<&ModelFactory> {
-    let trained = selection == AgentSelection::Trained;
-    model.filter(|factory| factory.status().trained == trained)
 }
 
 /// Policy measured by a local evaluation run.

@@ -20,12 +20,13 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
    Si juegan varias personas, comparten equipo, pantalla y token: la página tapa
    las cartas hasta que cada una confirma que es su turno.
 2. **Motor ↔ agente:** cada asiento obtiene una `Observation` nueva con cartas
-   propias y estado público. No se comparte memoria recurrente entre asientos;
-   el actor puede compartir pesos inmutables, no hidden state ni buffers.
+   propias y estado público. Cada asiento lleva su propia memoria de los rivales,
+   hecha con apuestas públicas; los pesos del modelo sí se comparten, porque no cambian.
 3. **Motor ↔ almacenamiento:** SQLite y replays contienen secretos de auditoría,
    incluidos decks/cartas. Se consideran datos sensibles aunque sean de una
    simulación.
-4. Credenciales, tokens y claves nunca entran en el repo, replay ni manifiesto.
+4. **Repositorio y archivos:** credenciales, tokens y claves nunca entran en el repo,
+   replay ni manifiesto.
 5. **Versión del navegador (`browser/`):** no hay servidor. El motor, el bot y las
    cartas de todos están en el navegador de quien juega. La mesa tapa lo que no le
    toca ver, pero se puede leer con las herramientas de desarrollo: sirve para jugar,
@@ -33,7 +34,7 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
 
 ## Controles mínimos
 
-- Mantener la base y checkpoints bajo una carpeta con ACL exclusiva del usuario;
+- Mantener la base de partidas bajo una carpeta con ACL exclusiva del usuario;
   no servir `D:\PokerBotData` como contenido estático.
 - Redactar cartas rivales, seeds del mazo y payloads `audit_private` de logs,
   errores, telemetría y WebSocket durante juego humano.

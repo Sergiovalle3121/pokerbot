@@ -58,7 +58,7 @@ prueba. **No está demostrado** que les gane a jugadores humanos fuertes: nadie 
 medido. Tiene un punto débil medido: en la última ronda se retira demasiado ante apuestas
 enormes, y un rival entrenado solo contra él vive de eso.
 
-## 6. Distancia real hasta Pluribus
+## 5. Distancia real hasta Pluribus
 
 Pluribus (CMU/Meta, 2019) no es lo mismo que este diseño:
 
@@ -74,7 +74,7 @@ La pieza que más pesaba en la fuerza de Pluribus fue la **búsqueda en tiempo r
 no el blueprint. Aquí no existe. Un PPO sin búsqueda, con 10 acciones fijas, tiene
 un techo bastante por debajo.
 
-## 7. Ruta de mejora, por rendimiento sobre esfuerzo
+## 6. Ruta de mejora, por rendimiento sobre esfuerzo
 
 1. ~~Vectorizar el puente motor↔entrenamiento~~ y ~~entrenar de verdad~~ — hecho.
 2. **Jugar contra personas y guardar las partidas.** Es la medida que falta. La app
@@ -98,7 +98,7 @@ un techo bastante por debajo.
 
 `docs/continuar.md` convierte esta lista en experimentos concretos, con los comandos.
 
-## 8. Dónde vive cada cosa
+## 7. Dónde vive cada cosa
 
 - Código: `D:\dev\pokerlab-sng6`
 - Datos, ejecuciones en marcha y SQLite: `D:\PokerBotData` (fuera del repo, configurable con `POKERLAB_DATA_ROOT`)
@@ -108,7 +108,7 @@ un techo bastante por debajo.
 - Caches de herramientas: `D:\dev\.cache\{npm,pip,tmp}`
 - Git: inicializado el 2026-08-18.
 
-## 9. Arranque
+## 8. Arranque
 
 ```powershell
 cd D:\dev\pokerlab-sng6

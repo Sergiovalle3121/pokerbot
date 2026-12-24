@@ -40,7 +40,7 @@ use crate::model::{
 };
 use crate::model_status::ModelView;
 use crate::state::{
-    player_names, selected_model, AppState, Candidate, LocalBot, ManagedTournament, BASELINE_STYLES,
+    player_names, AppState, Candidate, LocalBot, ManagedTournament, BASELINE_STYLES,
 };
 
 pub fn build_router(state: AppState, static_directory: Option<&Path>) -> Router {
@@ -235,9 +235,7 @@ async fn create_tournament(
     }
     let people = player_names(&request.players)
         .map_err(|reason| AppError::bad_request("invalid_players", reason))?;
-    if request.agent != AgentSelection::Baseline
-        && selected_model(state.onnx_factory.as_ref(), request.agent).is_none()
-    {
+    if request.agent == AgentSelection::Trained && state.onnx_factory.is_none() {
         return Err(AppError::model_unavailable());
     }
     let mut managed = ManagedTournament::new(
@@ -411,7 +409,9 @@ async fn run_evaluation(
     }
     let candidate = match request.agent {
         AgentSelection::Baseline => Candidate::Tag,
-        selection => selected_model(state.onnx_factory.as_ref(), selection)
+        AgentSelection::Trained => state
+            .onnx_factory
+            .as_ref()
             .ok_or_else(AppError::model_unavailable)?
             .for_worker()
             .map(Candidate::Model)
@@ -2178,19 +2178,20 @@ mod tests {
     #[tokio::test]
     async fn completed_tournament_persists_all_game_tables_and_replay_idempotently() {
         let (app, state) = test_app_and_state(2);
+        // With this seed the blinds put everybody all in, so a hand ends before anyone acts.
         let response = app
             .clone()
             .oneshot(api_request(
                 Method::POST,
                 "/api/tournaments",
-                Body::from(r#"{"mode":"auto","seed":707070}"#),
+                Body::from(r#"{"mode":"auto","seed":2}"#),
             ))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let completed = json_body(response).await;
         assert_eq!(completed["completed"], true);
-        assert_eq!(completed["seed"], "707070");
+        assert_eq!(completed["seed"], "2");
         let tournament_id = completed["tournamentId"].as_str().unwrap().to_owned();
 
         let replay_response = app
@@ -2206,7 +2207,7 @@ mod tests {
         let replay_body = json_body(replay_response).await;
         assert_eq!(replay_body["replayHash"].as_str().unwrap().len(), 64);
         assert_eq!(replay_body["replay"]["tournament_id"], tournament_id);
-        assert_eq!(replay_body["replay"]["tournament_seed"], 707070);
+        assert_eq!(replay_body["replay"]["tournament_seed"], 2);
         assert!(replay_body["replay"]["events"]
             .as_array()
             .unwrap()

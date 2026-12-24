@@ -124,7 +124,6 @@ pub struct ModelFactory(Rc<Network>);
 pub struct ModelStatus {
     pub artifact_status: Option<String>,
     pub strength_label: &'static str,
-    pub trained: bool,
     pub model_sha256: Option<String>,
 }
 
@@ -139,7 +138,6 @@ impl ModelFactory {
         ModelStatus {
             artifact_status: Some(bot::ARTIFACT_STATUS.to_owned()),
             strength_label: bot::STRENGTH_LABEL,
-            trained: true,
             model_sha256: Some(bot::MODEL_SHA256.to_owned()),
         }
     }

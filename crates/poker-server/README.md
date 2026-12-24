@@ -111,8 +111,8 @@ identidad de ese sustituto y `fallbackDecisions` cuenta cuántas hubo.
 Solo se admite `agent_manifest.v2`: una red sin estado sobre `observation.v2`. Lo que
 recuerda de cada rival sale de las apuestas públicas de la partida.
 
-En Windows, el build de `ort` copia `DirectML.dll` junto al ejecutable aunque la
-sesión de v1 use el execution provider CPU. El paquete local debe conservar ese
+En Windows, el build de `ort` copia `DirectML.dll` junto al ejecutable aunque el motor
+solo use el procesador. El paquete local debe conservar ese
 archivo al lado de `pokerlab-server.exe`.
 
 ## API Rust interna de investigación

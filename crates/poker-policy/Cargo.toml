@@ -11,5 +11,4 @@ path = "src/lib.rs"
 
 [dependencies]
 poker-engine = { path = "../poker-engine" }
-serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"

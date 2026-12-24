@@ -130,7 +130,7 @@ pub fn evaluate(
 ) -> Result<EvaluationSummary, AppError> {
     let candidate = match request.agent {
         AgentSelection::Baseline => Candidate::Tag,
-        _ => Candidate::Model(model.clone()),
+        AgentSelection::Trained => Candidate::Model(model.clone()),
     };
     let computation = compute_evaluation(
         "web".to_owned(),

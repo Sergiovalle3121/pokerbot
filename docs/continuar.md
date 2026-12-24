@@ -267,8 +267,9 @@ asientos que sobran.
 - `browser/prepare.py` copia trozos de `api.rs` y `state.rs`: si los cambias, reconstruye la
   versión del navegador y pasa sus pruebas.
 - Es un contrato nuevo. La mesa de una sola pantalla y sus esquemas siguen igual.
-- `docs/offline-threat-boundary.md` prohíbe hoy las conexiones de la red local. El dueño del
-  proyecto pidió este cambio: actualiza ese texto a la vez que el código.
+- `docs/offline-threat-boundary.md` prohíbe hoy las conexiones de la red local, y solo el
+  dueño puede cambiarlo. Si su mensaje no lo autoriza, pregúntale antes. Actualiza ese texto
+  a la vez que el código.
 
 **Pruebas que no pueden faltar:** dos navegadores a la vez, ninguna respuesta ni evento con
 cartas ajenas antes de mostrarse, nada visible sin clave, una desconexión a media mano y un

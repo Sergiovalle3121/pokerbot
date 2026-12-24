@@ -208,12 +208,13 @@ class PublishTests(unittest.TestCase):
                 (directory / f"{file}.json").write_text(json.dumps(content))
             command = [model, "--protocol", directory / "bot-run", "--reference", directory / "lag-run"]
             command += ["--never-bets", directory / "never.json", "--earlier", directory / "bot.json"]
+            command += ["--specialist", directory / "bot.json"]
 
             call(publish, *command, "--styles", directory / "bot.json")
             written = (directory / "bot.evaluation.json").read_bytes()
             self.assertNotIn(b"\r", written)
             evaluation = json.loads(written)
-            protocol, styles, earlier = evaluation["groups"]
+            protocol, styles, earlier, specialist = evaluation["groups"]
             self.assertAlmostEqual(protocol["total"]["roi"], 0.0)
             references = {row["name"]: row["roi"] for row in protocol["references"]}
             self.assertEqual(list(references), ["Cauto (TAG)", "Agresivo (LAG)", "Nunca apuesta"])
@@ -221,7 +222,8 @@ class PublishTests(unittest.TestCase):
             self.assertAlmostEqual(references["Agresivo (LAG)"], -0.65)
             self.assertAlmostEqual(references["Nunca apuesta"], -0.2)
             self.assertAlmostEqual(styles["total"]["roi"], 0.5)
-            self.assertEqual([row["name"] for row in earlier["opponents"]], ["Versión 1"])
+            for group in (earlier, specialist):
+                self.assertEqual([row["name"] for row in group["opponents"]], ["Versión 1"])
 
             others = [
                 waiting,

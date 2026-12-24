@@ -3,7 +3,8 @@
     python -m pokerlab_training.selfplay.publish models/sng6_selfplay_v1 \\
         --protocol <output directory of poker-batch-eval> \\
         --reference <another one, played by a built-in bot> \\
-        --styles styles.json --never-bets never.json --earlier rivals.json
+        --styles styles.json --never-bets never.json --earlier rivals.json \\
+        --specialist specialist.json
 
 The ``.json`` files come from ``evaluate --json``; ``never.json`` measures the
 player ``never-bets``, the scale for all other results, and the others have to
@@ -182,6 +183,20 @@ def earlier_group(results: Rows, note: str) -> dict[str, Any]:
     }
 
 
+def specialist_group(results: Rows) -> dict[str, Any]:
+    return {
+        "id": "specialist",
+        "title": "Contra un rival que lo estudió",
+        "description": (
+            "Cinco copias de un rival que se entrenó solo para ganarle a este bot. "
+            "Mide cuánto se puede explotar al bot, no quién juega mejor en general."
+        ),
+        "total": None,
+        "opponents": [quick_result(name, row) for name, row in results.items()],
+        "references": [],
+    }
+
+
 def paired_difference(first: Protocol, second: np.ndarray) -> str:
     blocks = (first.payouts - second).mean(axis=(0, 2))
     margin = Z95 * blocks.std(ddof=1) / math.sqrt(len(blocks))
@@ -239,6 +254,12 @@ def main() -> None:
         help="from evaluate <checkpoint> --groups rivals --rival NAME=PATH ... --json",
     )
     parser.add_argument("--note", default="", help="added to the description of --earlier")
+    parser.add_argument(
+        "--specialist",
+        type=Path,
+        metavar="JSON",
+        help="like --earlier, with a rival from train --against <checkpoint>",
+    )
     arguments = parser.parse_args()
 
     model = arguments.model.with_name(arguments.model.name + ".onnx")
@@ -265,6 +286,8 @@ def main() -> None:
     if arguments.earlier:
         rivals = quick_results(arguments.earlier, bot)["rivales"]
         groups.append(earlier_group(rivals, arguments.note))
+    if arguments.specialist:
+        groups.append(specialist_group(quick_results(arguments.specialist, bot)["rivales"]))
     evaluation = {
         "schema_version": EVALUATION_VERSION,
         "model_sha256": _digest(model),

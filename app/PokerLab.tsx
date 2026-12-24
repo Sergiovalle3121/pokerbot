@@ -438,7 +438,7 @@ function NoEngine({ reason, onRetry, onDemo }: { reason: string; onRetry: () => 
       <p className="eyebrow">SIN MOTOR</p>
       <h2>No se puede jugar todavía</h2>
       <p>{reason}</p>
-      <p>Inicia PokerLab con <code>scripts\start-local.ps1</code> y abre exactamente <code>http://127.0.0.1:3000</code>: con otra dirección, como <code>localhost</code>, el motor no acepta la conexión.</p>
+      <p>Inicia PokerLab con <code>scripts\start-local.ps1</code> (en Linux, <code>scripts/start-local.sh</code>) y abre exactamente <code>http://127.0.0.1:3000</code>: con otra dirección, como <code>localhost</code>, el motor no acepta la conexión.</p>
       <div className="button-row">
         <button type="button" className="primary-button" onClick={onRetry}>Reintentar</button>
         <button type="button" className="secondary-button" onClick={onDemo}>Ver una mano de demostración</button>

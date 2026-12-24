@@ -21,7 +21,8 @@ source scripts/onnxruntime-linux.sh
 [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci
 # Si la red falló un instante, npm da por buena una instalación sin alguno de los paquetes
 # que la página necesita para compilar. Instalar otra vez añade solo lo que falte.
-npm run build || { npm install --no-save --no-audit --no-fund && npm run build; }
+# Con «&&» en vez de «;», `set -e` seguiría adelante aunque esa instalación fallara.
+npm run build || { npm install --no-save --no-audit --no-fund; npm run build; }
 cargo build --release -p poker-server
 
 mkdir -p "$POKERLAB_DATA_ROOT"

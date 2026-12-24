@@ -50,7 +50,8 @@ guardan en `~/.local/share/pokerlab`, o en `POKERLAB_DATA_ROOT` si la defines.
 
 La mesa solo se abre en el equipo donde corre: desde una sesión en la nube, tu
 navegador no llega a ella. Con la mesa en marcha, la sesión puede jugar torneos y
-repetir la prueba rápida con la API que describe `crates/poker-server/README.md`.
+repetir la prueba rápida con la API que describe `crates/poker-server/README.md`,
+siempre con `"agent": "trained"`: si falta, juegan las reglas fijas.
 
 Antes de compilar o probar otra cosa, por ejemplo con `cargo test --workspace`,
 ejecuta `source scripts/onnxruntime-linux.sh`.

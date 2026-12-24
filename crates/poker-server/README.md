@@ -42,7 +42,7 @@ camelCase `TournamentView` de `app/types.ts`, sin envelope.
   `{ "mode": "human" | "auto", "agent"?: "baseline" | "trained" | "onnx_smoke", "players"?: string[], "seed"?: number }`.
   `players` lleva de uno a seis nombres distintos, de hasta 20 caracteres y que no
   use un bot de esa mesa; sin él juega una persona. Los bots ocupan los demás
-  asientos
+  asientos, y sin `agent` son los de reglas fijas (`baseline`)
 - `GET /api/models/onnx` devuelve disponibilidad, hashes, descripción, datos del
   entrenamiento y los resultados publicados en `<modelo>.evaluation.json`. Un
   archivo de resultados cuyos hashes no coincidan con el modelo cargado se ignora,
@@ -62,11 +62,11 @@ camelCase `TournamentView` de `app/types.ts`, sin envelope.
   `{ "tournaments": number, "agent"?: "baseline" | "trained" | "onnx_smoke", "seed"?: number, "bootstrapIterations"?: number }`
 
 Evaluación responde directamente un `EvaluationSummary` camelCase más
-`evaluationId` y `candidateAgentId`, que identifica al jugador medido: el TAG de
-reglas fijas o el modelo cargado. Si el modelo falla en alguna decisión, la
-evaluación termina con error en vez de contar jugadas de un sustituto. Solo se
-permite una evaluación simultánea. Los límites se validan antes de iniciar trabajo
-y cada torneo tiene un límite independiente de acciones.
+`evaluationId` y `candidateAgentId`, que identifica al jugador medido: el modelo
+cargado o, si falta `agent`, el TAG de reglas fijas. Si el modelo falla en alguna
+decisión, la evaluación termina con error en vez de contar jugadas de un sustituto.
+Solo se permite una evaluación simultánea. Los límites se validan antes de iniciar
+trabajo y cada torneo tiene un límite independiente de acciones.
 
 Los errores tienen status HTTP apropiado y:
 
@@ -74,8 +74,8 @@ Los errores tienen status HTTP apropiado y:
 { "code": "machine_readable_code", "error": "Mensaje legible" }
 ```
 
-Una petición mal formada (400, 415 o 422) recibe en cambio texto plano en inglés, y una
-ruta o un método que no existen (404 o 405), una respuesta vacía.
+Una petición mal formada (400, 413, 415 o 422) recibe en cambio texto plano en inglés, y
+una ruta o un método que no existen (404 o 405), una respuesta vacía.
 
 ## WebSocket
 

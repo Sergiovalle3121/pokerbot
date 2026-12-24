@@ -9,6 +9,10 @@ const SUITS = { "♠": "picas", "♥": "corazones", "♦": "diamantes", "♣": "
 const SEATS = 6;
 /** Milliseconds a step stays on screen; faster when many are waiting. */
 const STEP = 750, RESULT = 3500, HURRY = 8;
+/** Why the server turns a socket away: too many pages on this link, and a closed table. */
+const TOO_MANY = 1013, TABLE_CLOSED = 4000;
+/** Failed connections in a row before giving up, and how long hidden counts as asleep. */
+const GIVE_UP = 20, ASLEEP = 30000;
 
 const key = location.hash.slice(1);
 const $ = (id) => document.getElementById(id);
@@ -23,10 +27,14 @@ let stepTimer = null;
 /** When the turn on the table ends, by this device's clock. */
 let turn = null;
 let socket = null;
+let online = false;
 let attempts = 0;
+let retry = null;
+let hiddenAt = null;
 let sending = false;
-/** Decision whose all-in is waiting for a second press, and by which button. */
+/** Decision whose all-in is waiting for a second press, by which button, and since when. */
 let confirming = null;
+let asked = 0;
 /** Decision that the amount on screen belongs to. */
 let sized = null;
 
@@ -62,6 +70,14 @@ function status(text, state) {
   $("status").className = `status is-${state}`;
 }
 
+/** Gives up after a while, also in the browsers that cannot say so in one word. */
+function within(milliseconds) {
+  if (AbortSignal.timeout) return AbortSignal.timeout(milliseconds);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), milliseconds);
+  return controller.signal;
+}
+
 async function call(path, body) {
   const init = { headers: { authorization: `Bearer ${key}` } };
   if (body !== undefined) {
@@ -71,7 +87,7 @@ async function call(path, body) {
   }
   let response;
   try {
-    response = await fetch(path, { ...init, signal: AbortSignal.timeout(15000) });
+    response = await fetch(path, { ...init, signal: within(15000) });
   } catch {
     throw Object.assign(new Error("No hay conexión con la mesa."), { code: null });
   }
@@ -85,8 +101,9 @@ function receive(next) {
   if (view && next.tableId === view.tableId && next.revision <= view.revision) return;
   const mine = (table) => table?.phase === "playing" && table.actingSeat === table.seat;
   if (mine(next) && !mine(view)) navigator.vibrate?.(180);
+  // The buttons come back with a new decision, not with news of who came or went.
+  if (next.decisionRevision !== view?.decisionRevision) sending = false;
   view = next;
-  sending = false;
   queue.push(...(next.frames ?? []));
   turn = next.turn && { seat: next.turn.seat, ends: performance.now() + next.turn.remainingMs, total: next.turn.totalMs };
   notice(next.phase === "closed" ? "La mesa se cerró. Gracias por jugar." : null);
@@ -203,7 +220,9 @@ function renderTable() {
   renderControls(myTurn ? view.legalActions : null, own);
   renderEnd();
   $("log").replaceChildren(...view.logs.slice(0, 30).map((log) => element("li", log.tone ? `is-${log.tone}` : "", log.text)));
-  document.title = myTurn ? "¡Tu turno! · PokerLab" : "Mesa de PokerLab";
+  // Also while earlier moves are still on screen: the tab may be in the background.
+  const waited = view.phase === "playing" && view.actingSeat === view.seat;
+  document.title = waited ? "¡Tu turno! · PokerLab" : "Mesa de PokerLab";
 }
 
 function clamp(legal, value) {
@@ -277,9 +296,12 @@ function choose(kind, everything, raiseTo) {
   if (sending) return;
   if (everything && confirming !== kind) {
     confirming = kind;
+    asked = performance.now();
     render();
     return;
   }
+  // A double tap is one press, not the question and its answer.
+  if (everything && performance.now() - asked < 400) return;
   void act(kind, raiseTo);
 }
 
@@ -291,10 +313,11 @@ async function act(kind, raiseTo) {
   try {
     receive(await call("/api/seat/actions", body));
   } catch (error) {
-    sending = false;
     notice(error.message);
     // Somebody may have moved first: the clock, or this seat in another window.
     if (error.code) await load().catch(() => undefined);
+  } finally {
+    sending = false;
     render();
   }
 }
@@ -332,6 +355,8 @@ function render() {
   if (!view) return;
   const me = view.people.find((person) => person.seat === view.seat);
   const closed = view.phase === "closed";
+  // Whoever else has this link sees these cards too.
+  if (online && !closed) status(me?.devices > 1 ? `Conectado · enlace abierto en ${me.devices} dispositivos` : "Conectado", "on");
   $("away").hidden = closed || !me?.away || view.phase !== "playing";
   $("lobby").hidden = view.phase !== "lobby";
   $("game").hidden = view.phase === "lobby" || closed;
@@ -345,22 +370,48 @@ async function load() {
 }
 
 function connect() {
-  socket = new WebSocket(`ws://${location.host}/ws`, [PROTOCOL, `key.${key}`]);
-  socket.onopen = () => {
-    attempts = 0;
+  clearTimeout(retry);
+  const mine = new WebSocket(`ws://${location.host}/ws`, [PROTOCOL, `key.${key}`]);
+  socket = mine;
+  mine.onopen = () => {
+    online = true;
     status("Conectado", "on");
+    render();
   };
-  socket.onmessage = (message) => {
+  mine.onmessage = (message) => {
+    // Only news proves that the table lets this page in: a refusal also opens first.
+    attempts = 0;
     try {
       receive(JSON.parse(message.data));
     } catch { /* A broken message says nothing; the next one will. */ }
   };
-  socket.onclose = () => {
-    if (view?.phase === "closed") return status("Mesa cerrada", "off");
-    status("Sin conexión: reintentando…", "off");
+  mine.onclose = (event) => {
+    // Replaced on purpose by a newer one.
+    if (socket !== mine) return;
+    online = false;
+    if (view?.phase === "closed" || event.code === TABLE_CLOSED) return status("Mesa cerrada", "off");
+    if (event.code === TOO_MANY) {
+      status("Demasiadas ventanas", "off");
+      return notice("Este enlace ya está abierto en demasiadas ventanas. Cierra las que no uses y vuelve a abrirlo.");
+    }
     attempts += 1;
-    setTimeout(connect, Math.min(5000, 400 * 2 ** attempts));
+    if (attempts > GIVE_UP) {
+      status("Sin conexión", "off");
+      return notice("Se perdió la conexión con la mesa. Si sigue abierta, vuelve a abrir tu enlace.");
+    }
+    status("Sin conexión: reintentando…", "off");
+    retry = setTimeout(connect, Math.min(5000, 400 * 2 ** attempts));
   };
+}
+
+/** Starts over with a new socket, whatever the old one says about itself. */
+function reconnect() {
+  const old = socket;
+  socket = null;
+  online = false;
+  old?.close();
+  attempts = 0;
+  connect();
 }
 
 async function start() {
@@ -380,9 +431,19 @@ async function start() {
   $("amount").onchange = () => render();
   $("slider").oninput = () => resize($("slider").value);
   setInterval(renderClock, 250);
-  // A phone that slept comes back with a dead socket and an old table.
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && view?.phase !== "closed") load().catch(() => undefined);
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      return;
+    }
+    const asleep = hiddenAt !== null && Date.now() - hiddenAt > ASLEEP;
+    hiddenAt = null;
+    if (!socket || view?.phase === "closed") return;
+    // What happened meanwhile is old news, and the turn may be running: straight to now.
+    skip();
+    // A phone that slept comes back with a socket that looks open and is not.
+    if (asleep || socket.readyState !== WebSocket.OPEN) reconnect();
+    load().catch(() => undefined);
   });
   try {
     await load();

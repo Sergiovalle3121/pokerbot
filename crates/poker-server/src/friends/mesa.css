@@ -29,6 +29,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 
 main {
   width: min(100%, 760px);
+  min-height: 100vh;
   min-height: 100dvh;
   margin: 0 auto;
   padding: 10px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
@@ -69,6 +70,7 @@ main {
 .felt {
   position: relative;
   width: 100%;
+  height: clamp(300px, 52vh, 430px);
   height: clamp(300px, 52dvh, 430px);
   margin: 34px 0 30px;
   border: 8px solid #26201a;

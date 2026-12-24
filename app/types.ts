@@ -218,6 +218,8 @@ export interface InvitedPerson {
   seat: number;
   name: string;
   connected: boolean;
+  /** Pages that have this seat's link open: more than one may be someone else's. */
+  devices: number;
   /** Let a turn pass: the table plays for them until they are back. */
   away: boolean;
   /** One per network of this computer; none if it has no network. */

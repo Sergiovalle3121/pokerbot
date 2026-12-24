@@ -27,6 +27,7 @@ use rand::{random, RngCore};
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
 use tokio::sync::{broadcast, watch, Notify};
+use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
 use crate::api::{
@@ -55,9 +56,17 @@ const LOBBY_LIFE: Duration = Duration::from_secs(30 * 60);
 const AFTER_THE_END: Duration = Duration::from_secs(5 * 60);
 /// A phone that wakes up opens a socket before it notices the old one is gone.
 const SOCKETS_PER_SEAT: usize = 4;
+/// Why a socket is turned away, for the page: try again later, and never again.
+const TOO_MANY: u16 = 1013;
+const TABLE_CLOSED: u16 = 4000;
 const PING: Duration = Duration::from_secs(20);
 /// How long a socket that is told goodbye has to answer.
 const GOODBYE: Duration = Duration::from_secs(2);
+/// A browser answers every ping by itself: one that left this many in a row unanswered
+/// is gone, whatever its connection looks like.
+const UNANSWERED: u8 = 2;
+/// And so is one that takes nothing for this long.
+const SEND_LIMIT: Duration = Duration::from_secs(10);
 const PAGE: &str = include_str!("friends/index.html");
 const SCRIPT: &str = include_str!("friends/mesa.js");
 const STYLE: &str = include_str!("friends/mesa.css");
@@ -126,6 +135,8 @@ struct Pace {
     /// turn begins to count.
     frame: Duration,
     result: Duration,
+    /// Between one question to a page, whether it is still there, and the next.
+    ping: Duration,
 }
 
 impl Pace {
@@ -135,6 +146,7 @@ impl Pace {
             away: Duration::from_millis(1500),
             frame: Duration::from_millis(800),
             result: Duration::from_millis(4500),
+            ping: PING,
         }
     }
 
@@ -191,6 +203,8 @@ struct PersonView {
     seat: usize,
     name: String,
     connected: bool,
+    /// Pages that have this seat's link open: more than one may be someone else's.
+    devices: usize,
     away: bool,
 }
 
@@ -254,6 +268,8 @@ struct InvitedView {
     seat: usize,
     name: String,
     connected: bool,
+    /// Pages that have this seat's link open: more than one may be someone else's.
+    devices: usize,
     away: bool,
     /// One per network address of this computer; none if it has no network.
     links: Vec<LinkView>,
@@ -424,6 +440,11 @@ impl Inner {
             });
         }
         let update = self.publish(table, &frames);
+        if driven.is_err() {
+            // Nobody can move a table whose bots cannot play: better closed than waiting,
+            // and listening, for ever.
+            self.close(table);
+        }
         driven.map(|_| update).map_err(AppError::engine)
     }
 
@@ -498,7 +519,12 @@ impl Inner {
         };
         let seat = turn.seat;
         let current = turn.decision == self.game.decision_revision && self.acting() == Some(seat);
-        if !current || Instant::now() < turn.ends {
+        if !current {
+            // It was answered some other way: there is nothing left to wake up for.
+            self.turn = None;
+            return Ok(());
+        }
+        if Instant::now() < turn.ends {
             return Ok(());
         }
         // Whatever goes wrong, this turn is not tried again and again.
@@ -573,6 +599,7 @@ impl Inner {
                     seat: person.seat,
                     name: person.name.clone(),
                     connected: person.sockets > 0,
+                    devices: person.sockets,
                     away: person.away,
                     links: person.links.clone(),
                     local: person.local.clone(),
@@ -599,6 +626,7 @@ fn person_view(person: &Person) -> PersonView {
         seat: person.seat,
         name: person.name.clone(),
         connected: person.sockets > 0,
+        devices: person.sockets,
         away: person.away,
     }
 }
@@ -793,12 +821,12 @@ pub(crate) async fn open(
             let links = addresses
                 .iter()
                 .filter(|address| !address.ip().is_loopback())
-                .map(|address| link_view(address.ip().to_string(), link(address.to_string())))
+                .map(|address| link_view(address.ip().to_string(), link(host_name(*address))))
                 .collect::<Result<_, _>>()?;
             Ok(Person {
                 seat: *seat,
                 name: name.clone(),
-                local: link(format!("127.0.0.1:{port}")),
+                local: link(host_name((Ipv4Addr::LOCALHOST, port).into())),
                 key,
                 links,
                 sockets: 0,
@@ -809,7 +837,7 @@ pub(crate) async fn open(
 
     let table = Arc::new(OpenTable {
         id: game.id.clone(),
-        hosts: addresses.iter().map(SocketAddr::to_string).collect(),
+        hosts: addresses.iter().copied().map(host_name).collect(),
         inner: Mutex::new(Inner {
             people,
             game,
@@ -882,31 +910,51 @@ fn link_view(address: String, url: String) -> Result<LinkView, AppError> {
     })
 }
 
-/// Addresses of this computer that only its own networks reach: those of a home
-/// or office network and of a private one such as Tailscale. Asking the system
-/// which address it would use to reach another sends nothing anywhere.
+/// The address as a browser names it: without the port when it is the usual one.
+fn host_name(address: SocketAddr) -> String {
+    if address.port() == 80 {
+        address.ip().to_string()
+    } else {
+        address.to_string()
+    }
+}
+
+/// Addresses of this computer that only its own networks reach: the one of its home
+/// or office network and, if it has one, the one of a private network such as
+/// Tailscale. Asking the system which address it would use to reach another sends
+/// nothing anywhere.
 fn private_addresses() -> Vec<IpAddr> {
-    let mut found = Vec::new();
-    for far in ["192.0.2.1:9", "100.100.100.100:9"] {
-        let address = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
+    let towards = |far: &str| {
+        UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
             .and_then(|socket| socket.connect(far).and_then(|()| socket.local_addr()))
-            .map(|address| address.ip());
-        if let Ok(address) = address {
-            if is_private(address) && !found.contains(&address) {
-                found.push(address);
-            }
+            .map(|address| address.ip())
+            .ok()
+    };
+    chosen(towards("192.0.2.1:9"), towards("100.100.100.100:9"))
+}
+
+/// `usual` is the address this computer uses to reach anything, and `tailnet` the one
+/// it uses to reach where Tailscale answers. The range that providers also hand out
+/// counts only when it has a route of its own: otherwise it is the provider's network,
+/// not the owner's.
+fn chosen(usual: Option<IpAddr>, tailnet: Option<IpAddr>) -> Vec<IpAddr> {
+    let mut found: Vec<IpAddr> = usual.into_iter().filter(|usual| is_home(*usual)).collect();
+    if let Some(address) = tailnet.filter(|tailnet| Some(*tailnet) != usual) {
+        if (is_home(address) || is_shared(address)) && !found.contains(&address) {
+            found.push(address);
         }
     }
     found
 }
 
-fn is_private(address: IpAddr) -> bool {
-    let IpAddr::V4(address) = address else {
-        return false;
-    };
-    let [first, second, ..] = address.octets();
-    // The last one is the range that providers and private networks share out.
-    address.is_private() || address.is_link_local() || (first == 100 && second & 0xc0 == 64)
+/// A home or office network, or two computers joined by a cable.
+fn is_home(address: IpAddr) -> bool {
+    matches!(address, IpAddr::V4(address) if address.is_private() || address.is_link_local())
+}
+
+/// The range that providers and private networks such as Tailscale share out.
+fn is_shared(address: IpAddr) -> bool {
+    matches!(address, IpAddr::V4(address) if address.octets()[0] == 100 && address.octets()[1] & 0xc0 == 64)
 }
 
 /// Listens on this computer and, if asked, on each of its private addresses.
@@ -974,6 +1022,8 @@ async fn run_clock(table: Arc<OpenTable>, state: AppState) {
                     inner.close(&table);
                 } else if let Err(error) = inner.expire(&table, &state) {
                     tracing::error!(code = error.code, "a turn that ran out could not be played");
+                    // Nothing would ever move it again.
+                    inner.close(&table);
                 }
             }
             () = table.clock.notified() => {}
@@ -1008,6 +1058,10 @@ fn guest_router(guest: Guest) -> Router {
 /// its own addresses, may ask anything. A name that someone points at this
 /// computer is no address of it.
 async fn guard(State(guest): State<Guest>, request: Request, next: Next) -> Response {
+    // Also for a connection that was already open when the table closed.
+    if guest.table.is_closed() {
+        return table_closed().into_response();
+    }
     let headers = request.headers();
     let host = headers
         .get(header::HOST)
@@ -1117,14 +1171,27 @@ async fn follow(mut socket: WebSocket, table: Arc<OpenTable>, seat: usize) {
     // Before going in: a table that closes from now on is noticed.
     let mut closed = table.closed.subscribe();
     let Some((first, mut updates)) = table.enter(seat) else {
+        let (code, reason) = if table.is_closed() {
+            (TABLE_CLOSED, "La mesa se cerró.")
+        } else {
+            (
+                TOO_MANY,
+                "Este enlace ya está abierto en demasiadas ventanas.",
+            )
+        };
         let frame = CloseFrame {
-            code: 1013,
-            reason: "Este enlace ya está abierto en demasiadas ventanas.".into(),
+            code,
+            reason: reason.into(),
         };
         return farewell(socket, Some(frame)).await;
     };
-    let mut beat = tokio::time::interval(PING);
-    let mut open = socket.send(Message::Text(first.into())).await.is_ok();
+    let ping = table.inner().pace.ping;
+    let mut beat = tokio::time::interval(ping);
+    // After a pause of this computer the questions do not come all at once, with no time
+    // to answer them.
+    beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut unanswered = 0;
+    let mut open = send(&mut socket, Message::Text(first.into())).await;
     while open {
         tokio::select! {
             biased;
@@ -1136,7 +1203,7 @@ async fn follow(mut socket: WebSocket, table: Arc<OpenTable>, seat: usize) {
                     Err(broadcast::error::RecvError::Closed) => break,
                 };
                 if let Some(view) = view {
-                    open = socket.send(Message::Text(view.into())).await.is_ok();
+                    open = send(&mut socket, Message::Text(view.into())).await;
                 }
             }
             _ = closed.changed() => {
@@ -1145,14 +1212,27 @@ async fn follow(mut socket: WebSocket, table: Arc<OpenTable>, seat: usize) {
                 return table.leave(seat);
             }
             incoming = socket.recv() => {
+                unanswered = 0;
                 open = matches!(incoming, Some(Ok(message)) if !matches!(message, Message::Close(_)));
             }
             _ = beat.tick() => {
-                open = socket.send(Message::Ping(Default::default())).await.is_ok();
+                // A phone that vanished keeps its connection, and with it one of the few
+                // that a seat may have, until something notices.
+                open = unanswered < UNANSWERED
+                    && send(&mut socket, Message::Ping(Default::default())).await;
+                unanswered += 1;
             }
         }
     }
     table.leave(seat);
+}
+
+/// Whether the page took it in time.
+async fn send(socket: &mut WebSocket, message: Message) -> bool {
+    matches!(
+        tokio::time::timeout(SEND_LIMIT, socket.send(message)).await,
+        Ok(Ok(()))
+    )
 }
 
 /// Says goodbye and waits for the answer. A connection that is dropped with

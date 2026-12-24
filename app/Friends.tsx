@@ -38,6 +38,8 @@ function presence(person: InvitedPerson, table: FriendsTable): { text: string; t
   if (person.place) return { text: `${person.place}.º lugar`, tone: "" };
   if (!person.connected) return { text: table.phase === "lobby" ? "Sin entrar" : "Desconectado", tone: " is-away" };
   if (person.away) return { text: "Ausente", tone: " is-away" };
+  // Whoever else has the link sees the same cards: the owner should know.
+  if (person.devices > 1) return { text: `Conectado en ${person.devices} dispositivos`, tone: " is-away" };
   return { text: "Conectado", tone: " is-on" };
 }
 

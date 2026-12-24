@@ -291,7 +291,63 @@ fn hurry(state: &AppState, turn: Duration) {
         away: Duration::from_millis(20),
         frame: Duration::ZERO,
         result: Duration::ZERO,
+        ping: PING,
     };
+}
+
+#[tokio::test]
+async fn a_link_open_in_several_places_is_counted_and_a_page_that_vanishes_is_let_go() {
+    let (app, state) = server(false);
+    let table = open_table(&app, json!({"players": ["Ana", "Beto"]})).await;
+    let ana = friends(&state, &table).remove(0);
+    state.friends.current().unwrap().inner().pace.ping = Duration::from_millis(40);
+    let devices = |view: &Value| view["people"][0]["devices"].as_u64().unwrap();
+    let silent_page = || async {
+        let origin = format!("http://{}", ana.host);
+        let protocols = format!("{PROTOCOL}, {KEY_PROTOCOL}{}", ana.key);
+        let request = socket_request(&ana.host, &origin, &protocols);
+        tokio_tungstenite::connect_async(request).await.unwrap().0
+    };
+
+    // Whoever else opens the link of a seat sees its cards: the seat and the owner are told.
+    let mut first = ana.follow().await;
+    assert_eq!(devices(&first.next().await.unwrap()), 1);
+    let second = ana.follow().await;
+    first.until(|view| devices(view) == 2).await;
+    let (_, seen) = owner(&app, "GET", "/api/friends", None).await;
+    let people = &seen["table"]["people"];
+    assert_eq!(
+        (&people[0]["devices"], &people[1]["devices"]),
+        (&json!(2), &json!(0))
+    );
+
+    // Only so many pages fit in a seat, and the one left out is told why.
+    let more = [ana.follow().await, ana.follow().await];
+    first.until(|view| devices(view) == 4).await;
+    let mut fifth = silent_page().await;
+    match fifth.next().await {
+        Some(Ok(ClientMessage::Close(Some(frame)))) => {
+            assert_eq!(u16::from(frame.code), TOO_MANY);
+        }
+        other => panic!("the fifth page was not turned away: {other:?}"),
+    }
+    for page in more {
+        page.hang_up().await;
+    }
+    first.until(|view| devices(view) == 2).await;
+
+    // A phone that vanishes says nothing. It stops answering, and its place is free again;
+    // the pages that are still there keep theirs.
+    let vanished = silent_page().await;
+    first.until(|view| devices(view) == 3).await;
+    first.until(|view| devices(view) == 2).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let (_, seen) = owner(&app, "GET", "/api/friends", None).await;
+    assert_eq!(seen["table"]["people"][0]["devices"], 2);
+    drop(vanished);
+    second.hang_up().await;
+    first.hang_up().await;
+    owner(&app, "POST", "/api/friends/close", None).await;
 }
 
 #[tokio::test]
@@ -838,14 +894,25 @@ async fn one_table_at_a_time_and_it_closes_by_itself() {
     assert!(socket.next().await.is_none());
     let (_, after) = owner(&app, "GET", "/api/friends", None).await;
     assert_eq!(after["table"], Value::Null);
-    // The key of a closed table opens nothing, not even where it still answers.
-    let (status, _) = friend.call("POST", "/api/seat/back", Some(json!({}))).await;
-    assert_eq!(status, StatusCode::OK);
-    let (status, refusal) = friend.act("fold", &json!(0)).await;
-    assert_eq!(
-        (status, &refusal["code"]),
-        (StatusCode::CONFLICT, &json!("table_closed"))
-    );
+    // The key of a closed table opens nothing, not even where it still answers: a
+    // connection that was open before the table closed.
+    for (method, path, body) in [
+        ("GET", "/api/seat", None),
+        ("GET", "/", None),
+        ("POST", "/api/seat/back", Some(json!({}))),
+        (
+            "POST",
+            "/api/seat/actions",
+            Some(json!({"kind": "fold", "expectedRevision": 0})),
+        ),
+    ] {
+        let (status, refusal) = friend.call(method, path, body).await;
+        assert_eq!(
+            (status, &refusal["code"]),
+            (StatusCode::CONFLICT, &json!("table_closed")),
+            "{method} {path}"
+        );
+    }
 
     // Another one can be opened then, with other keys.
     let second = open_table(&app, json!({"players": ["Ana"]})).await;
@@ -856,24 +923,51 @@ async fn one_table_at_a_time_and_it_closes_by_itself() {
 
 #[test]
 fn links_go_only_to_private_addresses() {
-    for (address, private) in [
-        ("192.168.1.20", true),
-        ("10.0.0.7", true),
-        ("172.16.4.4", true),
-        ("172.32.0.1", false),
-        ("169.254.10.10", true),
-        ("100.64.0.1", true),
-        ("100.127.255.254", true),
-        ("100.128.0.1", false),
-        ("8.8.8.8", false),
-        ("203.0.113.9", false),
-        ("fe80::1", false),
-        ("2001:db8::1", false),
+    let address = |text: &str| text.parse::<IpAddr>().unwrap();
+    for (text, home, shared) in [
+        ("192.168.1.20", true, false),
+        ("10.0.0.7", true, false),
+        ("172.16.4.4", true, false),
+        ("172.32.0.1", false, false),
+        ("169.254.10.10", true, false),
+        ("100.64.0.1", false, true),
+        ("100.127.255.254", false, true),
+        ("100.128.0.1", false, false),
+        ("8.8.8.8", false, false),
+        ("203.0.113.9", false, false),
+        ("fe80::1", false, false),
+        ("2001:db8::1", false, false),
     ] {
-        assert_eq!(is_private(address.parse().unwrap()), private, "{address}");
+        assert_eq!(
+            (is_home(address(text)), is_shared(address(text))),
+            (home, shared),
+            "{text}"
+        );
     }
+
+    let chosen = |usual: Option<&str>, tailnet: Option<&str>| {
+        let found = super::chosen(usual.map(address), tailnet.map(address));
+        found.iter().map(IpAddr::to_string).collect::<Vec<_>>()
+    };
+    let (home, tailscale, provider, public) = (
+        "192.168.1.20",
+        "100.101.102.103",
+        "100.64.0.9",
+        "203.0.113.9",
+    );
+    // A home network, without and with a private network of its own on top.
+    assert_eq!(chosen(Some(home), Some(home)), [home]);
+    assert_eq!(chosen(Some(home), Some(tailscale)), [home, tailscale]);
+    // The provider's own network is not the owner's, however it is reached.
+    assert_eq!(chosen(Some(provider), Some(provider)), [""; 0]);
+    assert_eq!(chosen(Some(provider), Some(tailscale)), [tailscale]);
+    // Nor is the internet, nor a computer with no network at all.
+    assert_eq!(chosen(Some(public), Some(public)), [""; 0]);
+    assert_eq!(chosen(Some(public), Some(tailscale)), [tailscale]);
+    assert_eq!(chosen(None, None), [""; 0]);
+
     for address in private_addresses() {
-        assert!(is_private(address), "{address}");
+        assert!(is_home(address) || is_shared(address), "{address}");
     }
 }
 

@@ -46,7 +46,11 @@ conocidos y sin dinero real.
    token), y el panel del dueño no recibe cartas de nadie. Se comprueban `Host`
    (solo las direcciones en las que escucha, contra DNS rebinding) y `Origin`.
    Quien tiene el enlace de un asiento juega ese asiento: cada enlace se manda
-   solo a su persona. La conexión es HTTP sin cifrar: quien pueda espiar esa red
+   solo a su persona, y tanto ese asiento como el dueño ven en cuántos
+   dispositivos está abierto. Solo escucha en la red de la casa u oficina y en
+   una red privada como Tailscale: la red compartida de un proveedor de internet
+   no cuenta. Al cerrarse no contesta ni a las conexiones que ya estaban
+   abiertas. La conexión es HTTP sin cifrar: quien pueda espiar esa red
    puede leer la clave y las cartas de un asiento, así que no se usa en una red
    pública ni se abre a internet. Quien abre la mesa es de confianza: su pantalla
    no muestra las cartas de nadie, pero el motor que las reparte corre en su equipo.

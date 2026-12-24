@@ -945,6 +945,12 @@ struct EvaluationComputation {
     report: poker_eval::EvaluationReport,
 }
 
+/// The six tournaments of a block play the same decks, one from each seat. The step
+/// between blocks is large so that tests with neighbouring seeds share no deck.
+fn deck_seed(seed: u64, index: u32) -> u64 {
+    seed.wrapping_add(u64::from(index / 6).wrapping_mul(0xd134_2543_de82_ef95))
+}
+
 fn compute_evaluation(
     evaluation_id: String,
     candidate: &Candidate,
@@ -962,7 +968,7 @@ fn compute_evaluation(
     let mut samples = Vec::with_capacity(tournaments as usize);
     for index in 0..tournaments {
         let candidate_seat = index as usize % 6;
-        let tournament_seed = seed.wrapping_add((index / 6) as u64);
+        let tournament_seed = deck_seed(seed, index);
         let names = (0..6)
             .map(|seat| {
                 if seat == candidate_seat {
@@ -1325,6 +1331,8 @@ impl IntoResponse for AppError {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use axum::body::Body;
     use http_body_util::BodyExt;
     use serde_json::Value;
@@ -1722,6 +1730,18 @@ mod tests {
         let summary = json_body(response).await;
         assert_eq!(summary["candidateAgentId"], "baseline-tag-candidate-v1");
         assert_eq!(summary["tournaments"], 1);
+    }
+
+    #[test]
+    fn evaluations_with_neighbouring_seeds_share_no_deck() {
+        let decks = |seed| {
+            (0..1_000)
+                .map(|index| deck_seed(seed, index))
+                .collect::<HashSet<_>>()
+        };
+        let first = decks(1);
+        assert_eq!(first.len(), 167);
+        assert!((2..500).all(|seed| first.is_disjoint(&decks(seed))));
     }
 
     #[tokio::test]

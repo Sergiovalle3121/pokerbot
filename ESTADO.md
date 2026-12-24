@@ -39,7 +39,7 @@ repetirlas.
 - **1,000,000 manos** de 7 cartas contra Treys 0.1.8 → PASS. (`docs/treys-evaluator-acceptance.json`)
 - **El modelo exportado juega igual que el entrenado.** El exportador compara ambos
   en miles de posiciones y no escribe el archivo si difieren.
-- **270 pruebas** en verde: Rust 163, entrenamiento 69, nube 22 y web 16.
+- **271 pruebas** en verde: Rust 164, entrenamiento 69, nube 22 y web 16.
   También pasan `cargo fmt`, Clippy con avisos como errores, ESLint y TypeScript.
 - Durante la validación diferencial se encontraron y corrigieron **dos bugs reales de apuestas**: subida imposible sin respondedor, y ciega grande all-in incompleta.
 

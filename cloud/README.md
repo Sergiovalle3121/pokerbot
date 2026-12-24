@@ -1,5 +1,11 @@
 # PokerLab Google Cloud controller
 
+> **December 2026: do not pay for a launch with this package as it stands.** Each
+> launch makes one update of 64 decisions, whatever phase was approved, so the model
+> comes out untrained. On Windows the controller cannot find `gcloud`, so it cannot
+> stop a machine either. The bot that ships was trained without it. The faults are
+> listed in `docs/revision-2026-12.md`.
+
 This package plans bounded Compute Engine Spot jobs for PokerLab. Its default is
 a **dry run**: `plan`, `launch` without `--execute`, `preflight` without
 `--live`, `price` without `--live-query`, and `terminate` without `--execute`

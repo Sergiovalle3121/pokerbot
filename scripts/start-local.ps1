@@ -69,7 +69,7 @@ if (-not $webNeedsBuild) {
 if ($Rebuild -or $webNeedsBuild) {
     Push-Location $projectRoot
     try { & npm.cmd run build } finally { Pop-Location }
-    if ($LASTEXITCODE -ne 0) { throw "No se pudo compilar la interfaz." }
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo compilar la interfaz. Si falta un paquete, ejecute npm.cmd install." }
 }
 
 $modelManifest = Get-Content -Raw -LiteralPath $onnxManifest | ConvertFrom-Json

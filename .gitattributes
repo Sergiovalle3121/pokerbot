@@ -3,3 +3,6 @@
 models/*.json text eol=lf
 # Bash does not accept Windows line endings.
 scripts/*.sh text eol=lf
+browser/*.sh text eol=lf
+entrenamiento/*.sh text eol=lf
+*.pt binary

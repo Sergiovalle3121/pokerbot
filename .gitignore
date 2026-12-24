@@ -42,6 +42,8 @@ yarn-error.log*
 # Rust / Python build products
 /target/
 **/target/
+/browser/generated/
+/browser/site/
 **/__pycache__/
 *.py[cod]
 *.tsbuildinfo
@@ -52,9 +54,9 @@ yarn-error.log*
 
 # Generated training artifacts and local databases
 *.pt
+!/entrenamiento/**/*.pt
 *.pth
 *.onnx.tmp
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
-/cloud/.ledger/

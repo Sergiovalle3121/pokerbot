@@ -1,22 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$Acceptance,
-    [switch]$Performance,
-    [string]$TrainingPython = "D:\PokerBotData\venvs\training312\Scripts\python.exe",
-    [string]$CloudPython = "D:\PokerBotData\venvs\cloud312\Scripts\python.exe",
-    [ValidateRange(0, 256)]
-    [int]$BenchmarkProcesses = 4,
-    [ValidateRange(1, 4096)]
-    [int]$BenchmarkBatchSize = 16,
-    [ValidateRange(1, 99)]
-    [int]$BenchmarkPairs = 7,
-    [ValidateRange(1, 1000000)]
-    [int]$BenchmarkTournaments = 256,
-    [ValidateRange(0, 1000000)]
-    [int]$BenchmarkWarmupTournaments = 16,
-    [ValidateRange(0, 3600)]
-    [double]$BenchmarkMinimumArmSeconds = 10,
-    [string]$BenchmarkOutput = ""
+    [string]$TrainingPython = "D:\PokerBotData\venvs\training312\Scripts\python.exe"
 )
 
 $ErrorActionPreference = "Stop"
@@ -45,14 +30,9 @@ if (-not $cargoCommand) { $env:Path = (Split-Path -Parent $cargoExe) + ";" + $en
 if (-not (Test-Path -LiteralPath $TrainingPython -PathType Leaf)) {
     throw "No existe el entorno de training en D: $TrainingPython"
 }
-if (-not (Test-Path -LiteralPath $CloudPython -PathType Leaf)) {
-    throw "No existe el entorno cloud en D: $CloudPython"
-}
-foreach ($pythonPath in @($TrainingPython, $CloudPython)) {
-    $resolvedPython = (Resolve-Path -LiteralPath $pythonPath).Path
-    if ([System.IO.Path]::GetPathRoot($resolvedPython) -ne "D:\") {
-        throw "Los entornos Python de esta tarea deben residir en D:, no en $resolvedPython"
-    }
+$resolvedPython = (Resolve-Path -LiteralPath $TrainingPython).Path
+if ([System.IO.Path]::GetPathRoot($resolvedPython) -ne "D:\") {
+    throw "El entorno Python de esta tarea debe residir en D:, no en $resolvedPython"
 }
 
 function Assert-LastExitCode([string]$Message) {
@@ -97,8 +77,6 @@ try {
     Assert-LastExitCode "Falló cargo clippy."
     Assert-DiskSpace "rust-release"
 
-    & $CloudPython -m unittest discover -s cloud\tests -v
-    Assert-LastExitCode "Fallaron las pruebas del controlador cloud."
     # Sin el simulador y su tabla de fuerza se saltarían las pruebas del autojuego.
     & $cargoExe build --release -p poker-sim
     Assert-LastExitCode "Falló la compilación del simulador. Si hay un entrenamiento en marcha, espera a que termine."
@@ -107,35 +85,6 @@ try {
     }
     Invoke-TrainingTests
     Assert-DiskSpace "python"
-
-    if ($Performance) {
-        & $cargoExe build --release -p poker-engine --bin poker_training_driver
-        Assert-LastExitCode "Falló la compilación release del driver para benchmark."
-
-        if (-not $BenchmarkOutput) {
-            $benchmarkDirectory = "D:\PokerBotData\benchmarks"
-            New-Item -ItemType Directory -Force -Path $benchmarkDirectory | Out-Null
-            $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-            $BenchmarkOutput = Join-Path $benchmarkDirectory "bridge-vector-$stamp.json"
-        }
-        $BenchmarkOutput = [System.IO.Path]::GetFullPath($BenchmarkOutput)
-        if ([System.IO.Path]::GetPathRoot($BenchmarkOutput) -ne "D:\") {
-            throw "El resultado del benchmark debe guardarse en D:, no en $BenchmarkOutput"
-        }
-        & $TrainingPython training\tools\benchmark_bridge.py `
-            --driver (Join-Path $projectRoot "target\release\poker_training_driver.exe") `
-            --pairs $BenchmarkPairs `
-            --tournaments $BenchmarkTournaments `
-            --warmup-tournaments $BenchmarkWarmupTournaments `
-            --processes $BenchmarkProcesses `
-            --batch-size $BenchmarkBatchSize `
-            --minimum-arm-seconds $BenchmarkMinimumArmSeconds `
-            --require-speedup `
-            --output $BenchmarkOutput
-        Assert-LastExitCode "El benchmark vectorial no superó sus gates de validez/determinismo/rendimiento."
-        Write-Host "Benchmark guardado en $BenchmarkOutput"
-        Assert-DiskSpace "performance"
-    }
 
     if ($Acceptance) {
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\test-local-e2e.ps1
@@ -146,16 +95,6 @@ try {
 
         & py -3.14 crates\poker-engine\tools\validate_pokerkit_parallel.py --traces 100000 --seed 20260817 --minimum-stack 1 --workers 12
         Assert-LastExitCode "Falló la comparación de 100,000 trazas con PokerKit."
-
-        $openSpielPython = "D:\PokerBotData\venvs\openspiel314\Scripts\python.exe"
-        if (-not (Test-Path -LiteralPath $openSpielPython)) {
-            throw "No existe el entorno aislado OpenSpiel en $openSpielPython."
-        }
-        & $openSpielPython validation\openspiel_small_games.py `
-            --kuhn-iterations 2000 `
-            --leduc-iterations 200 `
-            --output docs\openspiel-small-games.json
-        Assert-LastExitCode "Falló la validación pequeña de OpenSpiel."
         Assert-DiskSpace "acceptance"
     }
 } finally {

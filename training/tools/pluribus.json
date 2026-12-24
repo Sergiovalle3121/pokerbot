@@ -1,0 +1,990 @@
+{
+ "Pluribus": {
+  "rows": {
+   "BTN against a raise": {
+    "fold": 693,
+    "call": 92,
+    "raise": 57
+   },
+   "HJ, CO, BTN against a raise": {
+    "fold": 1505,
+    "call": 133,
+    "raise": 111
+   },
+   "enters before the flop": {
+    "no": 7359,
+    "yes": 2641
+   },
+   "raises before the flop": {
+    "no": 8234,
+    "yes": 1766
+   },
+   "sees the flop": {
+    "no": 8120,
+    "yes": 1880
+   },
+   "reaches the showdown": {
+    "no": 9424,
+    "yes": 576
+   },
+   "CO against a raise": {
+    "fold": 506,
+    "raise": 36,
+    "call": 30
+   },
+   "BB against a raise": {
+    "call": 415,
+    "fold": 458,
+    "raise": 86
+   },
+   "BB against a raise from CO": {
+    "call": 95,
+    "fold": 106,
+    "raise": 19
+   },
+   "two, before the last raiser, flop": {
+    "check": 478,
+    "bet": 4
+   },
+   "against a bet": {
+    "fold": 494,
+    "call": 477,
+    "raise": 98
+   },
+   "against a bet of 42-62 %": {
+    "fold": 136,
+    "call": 129,
+    "raise": 29
+   },
+   "against a bet, flop": {
+    "fold": 204,
+    "call": 212,
+    "raise": 45
+   },
+   "reaches the showdown after seeing the flop": {
+    "no": 1304,
+    "yes": 576
+   },
+   "open SB": {
+    "call": 122,
+    "fold": 161,
+    "raise": 137
+   },
+   "two, nobody raised, flop": {
+    "check": 59,
+    "bet": 50
+   },
+   "against a bet of 62-87 %": {
+    "call": 117,
+    "fold": 154,
+    "raise": 23
+   },
+   "two, before the last raiser, turn": {
+    "check": 289,
+    "bet": 83
+   },
+   "against a bet, turn": {
+    "call": 162,
+    "fold": 159,
+    "raise": 19
+   },
+   "two, before the last raiser, river": {
+    "check": 173,
+    "bet": 76
+   },
+   "more, the last raiser checked, flop": {
+    "check": 35,
+    "bet": 17
+   },
+   "more, the last raiser checked, turn": {
+    "check": 11,
+    "bet": 4
+   },
+   "more, the last raiser checked, river": {
+    "bet": 4,
+    "check": 5
+   },
+   "bet size river": {
+    "87-125 %": 44,
+    "over 125 %": 49,
+    "42-62 %": 121,
+    "62-87 %": 48
+   },
+   "bet size": {
+    "87-125 %": 217,
+    "over 125 %": 126,
+    "up to 42 %": 168,
+    "42-62 %": 631,
+    "62-87 %": 55
+   },
+   "all-in among bets": {
+    "less": 1180,
+    "all-in": 17
+   },
+   "open HJ": {
+    "raise": 320,
+    "fold": 1011
+   },
+   "open size HJ": {
+    "up to 2": 160,
+    "2-2.5": 149,
+    "2.5-3": 11
+   },
+   "two, last raiser, flop": {
+    "check": 321,
+    "bet": 425
+   },
+   "two, last raiser, turn": {
+    "check": 273,
+    "bet": 213
+   },
+   "two, last raiser, river": {
+    "check": 185,
+    "bet": 137
+   },
+   "open raise of HJ wins at once": {
+    "no": 215,
+    "yes": 105
+   },
+   "open UTG": {
+    "fold": 1356,
+    "raise": 305,
+    "call": 2
+   },
+   "open BTN": {
+    "fold": 430,
+    "raise": 317
+   },
+   "open CO": {
+    "fold": 745,
+    "raise": 329
+   },
+   "BB against a raise from HJ": {
+    "call": 66,
+    "fold": 94,
+    "raise": 9
+   },
+   "bet size turn": {
+    "up to 42 %": 116,
+    "42-62 %": 130,
+    "87-125 %": 62,
+    "over 125 %": 50,
+    "62-87 %": 7
+   },
+   "SB against a raise": {
+    "fold": 794,
+    "call": 127,
+    "raise": 78
+   },
+   "BB against a raise from BTN": {
+    "fold": 99,
+    "call": 127,
+    "raise": 30
+   },
+   "open size CO": {
+    "2-2.5": 153,
+    "up to 2": 160,
+    "2.5-3": 14,
+    "over 3": 2
+   },
+   "bet size flop": {
+    "42-62 %": 380,
+    "87-125 %": 111,
+    "over 125 %": 27,
+    "up to 42 %": 52
+   },
+   "against a bet, river": {
+    "fold": 131,
+    "call": 103,
+    "raise": 34
+   },
+   "open raise of CO wins at once": {
+    "no": 236,
+    "yes": 93
+   },
+   "more, last raiser, flop": {
+    "bet": 23,
+    "check": 66
+   },
+   "against a raise, more players": {
+    "fold": 7,
+    "raise": 2
+   },
+   "BB against a limp of SB": {
+    "check": 52,
+    "raise": 43
+   },
+   "more, before the last raiser, flop": {
+    "check": 121,
+    "bet": 9
+   },
+   "more, before the last raiser, turn": {
+    "bet": 11,
+    "check": 54
+   },
+   "open size BTN": {
+    "2-2.5": 226,
+    "up to 2": 75,
+    "2.5-3": 16
+   },
+   "open raise of BTN wins at once": {
+    "yes": 87,
+    "no": 230
+   },
+   "first raiser against a re-raise": {
+    "call": 110,
+    "fold": 149,
+    "raise": 39
+   },
+   "two, the last raiser checked, flop": {
+    "check": 72,
+    "bet": 41
+   },
+   "two, the last raiser checked, turn": {
+    "bet": 34,
+    "check": 65
+   },
+   "against a bet of 87-125 %": {
+    "fold": 63,
+    "call": 34,
+    "raise": 5
+   },
+   "against a bet of up to 42 %": {
+    "call": 170,
+    "fold": 97,
+    "raise": 39
+   },
+   "open size UTG": {
+    "2-2.5": 113,
+    "up to 2": 177,
+    "over 3": 5,
+    "2.5-3": 10
+   },
+   "open raise of UTG wins at once": {
+    "no": 196,
+    "yes": 109
+   },
+   "against a bet, more players": {
+    "fold": 73,
+    "call": 40,
+    "raise": 13
+   },
+   "BB against a raise from SB": {
+    "fold": 53,
+    "raise": 25,
+    "call": 68
+   },
+   "open size SB": {
+    "2.5-3": 34,
+    "2-2.5": 50,
+    "up to 2": 50,
+    "over 3": 3
+   },
+   "open raise of SB wins at once": {
+    "yes": 37,
+    "no": 100
+   },
+   "HJ against a raise": {
+    "fold": 306,
+    "raise": 18,
+    "call": 11
+   },
+   "BB against a raise from UTG": {
+    "fold": 106,
+    "call": 59,
+    "raise": 3
+   },
+   "two, nobody raised, turn": {
+    "check": 23,
+    "bet": 11
+   },
+   "against a bet of over 125 %": {
+    "fold": 44,
+    "call": 27,
+    "raise": 2
+   },
+   "two, the last raiser checked, river": {
+    "bet": 31,
+    "check": 50
+   },
+   "more, before the last raiser, river": {
+    "check": 25,
+    "bet": 4
+   },
+   "against a raise": {
+    "call": 48,
+    "fold": 57,
+    "raise": 8
+   },
+   "two, nobody raised, river": {
+    "bet": 6,
+    "check": 10
+   },
+   "more, last raiser, turn": {
+    "check": 24,
+    "bet": 9
+   },
+   "more, last raiser, river": {
+    "check": 12,
+    "bet": 4
+   },
+   "more, nobody raised, flop": {
+    "check": 4,
+    "bet": 1
+   },
+   "more, nobody raised, turn": {
+    "check": 1
+   }
+  },
+  "sums": {
+   "BTN against a raise": [
+    842,
+    1845.989999999999,
+    4065.571299999999
+   ],
+   "HJ, CO, BTN against a raise": [
+    1749,
+    3831.9899999999934,
+    8431.971299999987
+   ],
+   "result": [
+    10000,
+    -708.6399999999996,
+    776965.9031999994
+   ],
+   "CO against a raise": [
+    572,
+    1246.049999999998,
+    2726.1574999999975
+   ],
+   "BB against a raise": [
+    959,
+    2294.0799999999986,
+    5617.152199999988
+   ],
+   "BB against a raise from CO": [
+    220,
+    494.12000000000006,
+    1111.7571999999996
+   ],
+   "against a bet": [
+    1069,
+    39338.72760840882,
+    1584351.537260161
+   ],
+   "against a bet of 42-62 %": [
+    294,
+    9900.347819843822,
+    334147.6367872957
+   ],
+   "against a bet, flop": [
+    461,
+    14849.920162701232,
+    509311.0889639171
+   ],
+   "against a bet of 62-87 %": [
+    294,
+    12482.54574693545,
+    530940.2571965324
+   ],
+   "against a bet, turn": [
+    340,
+    13395.886809503974,
+    569712.288951426
+   ],
+   "open size HJ": [
+    320,
+    698.82,
+    1541.9184
+   ],
+   "BB against a raise from HJ": [
+    169,
+    369.10999999999984,
+    811.1984999999999
+   ],
+   "SB against a raise": [
+    999,
+    2278.8599999999874,
+    5637.639200000001
+   ],
+   "BB against a raise from BTN": [
+    256,
+    624.2800000000017,
+    1534.2646000000007
+   ],
+   "open size CO": [
+    329,
+    721.9300000000001,
+    1604.2541000000003
+   ],
+   "against a bet, river": [
+    268,
+    11092.920636203744,
+    505328.1593448242
+   ],
+   "against a raise, more players": [
+    9,
+    455.15378078115,
+    23292.648063270557
+   ],
+   "open size BTN": [
+    317,
+    729.6700000000001,
+    1695.8529000000005
+   ],
+   "first raiser against a re-raise": [
+    298,
+    2807.5599999999995,
+    27845.6626
+   ],
+   "against a bet of 87-125 %": [
+    102,
+    5111.703290465041,
+    256685.24972691695
+   ],
+   "against a bet of up to 42 %": [
+    306,
+    7324.88057762275,
+    180227.21887823255
+   ],
+   "open size UTG": [
+    305,
+    662.7,
+    1462.8690000000004
+   ],
+   "against a bet, more players": [
+    126,
+    4110.603499737165,
+    143841.74447772495
+   ],
+   "BB against a raise from SB": [
+    146,
+    443.75000000000034,
+    1373.5875000000005
+   ],
+   "open size SB": [
+    137,
+    332.0,
+    824.5
+   ],
+   "HJ against a raise": [
+    335,
+    739.9500000000004,
+    1640.2424999999994
+   ],
+   "BB against a raise from UTG": [
+    168,
+    362.8200000000003,
+    786.3443999999996
+   ],
+   "against a bet of over 125 %": [
+    73,
+    4519.250173541832,
+    282351.17467118916
+   ],
+   "against a raise": [
+    113,
+    6064.618380265238,
+    334106.70178348763
+   ]
+  }
+ },
+ "professionals": {
+  "rows": {
+   "open UTG": {
+    "fold": 6829,
+    "raise": 1487,
+    "call": 21
+   },
+   "open HJ": {
+    "raise": 1427,
+    "fold": 5410,
+    "call": 17
+   },
+   "open size HJ": {
+    "2-2.5": 1069,
+    "up to 2": 351,
+    "2.5-3": 7
+   },
+   "CO against a raise": {
+    "fold": 2447,
+    "call": 156,
+    "raise": 206
+   },
+   "HJ, CO, BTN against a raise": {
+    "fold": 7174,
+    "call": 588,
+    "raise": 562
+   },
+   "SB against a raise": {
+    "call": 351,
+    "fold": 4163,
+    "raise": 512
+   },
+   "two, before the last raiser, flop": {
+    "check": 2582,
+    "bet": 20
+   },
+   "two, last raiser, flop": {
+    "check": 1620,
+    "bet": 1951
+   },
+   "two, before the last raiser, turn": {
+    "check": 1588,
+    "bet": 366
+   },
+   "two, last raiser, turn": {
+    "check": 1390,
+    "bet": 1015
+   },
+   "two, before the last raiser, river": {
+    "bet": 369,
+    "check": 915
+   },
+   "bet size river": {
+    "42-62 %": 275,
+    "62-87 %": 533,
+    "up to 42 %": 233,
+    "87-125 %": 191,
+    "over 125 %": 191
+   },
+   "bet size": {
+    "42-62 %": 1551,
+    "62-87 %": 1699,
+    "up to 42 %": 1701,
+    "87-125 %": 467,
+    "over 125 %": 374
+   },
+   "all-in among bets": {
+    "less": 5629,
+    "all-in": 163
+   },
+   "against a bet": {
+    "fold": 2854,
+    "call": 2422,
+    "raise": 444
+   },
+   "against a bet of 42-62 %": {
+    "fold": 872,
+    "call": 781,
+    "raise": 159
+   },
+   "against a bet, river": {
+    "fold": 834,
+    "call": 447,
+    "raise": 117
+   },
+   "enters before the flop": {
+    "yes": 13149,
+    "no": 36851
+   },
+   "raises before the flop": {
+    "no": 41235,
+    "yes": 8765
+   },
+   "sees the flop": {
+    "yes": 9381,
+    "no": 40619
+   },
+   "reaches the showdown": {
+    "no": 47174,
+    "yes": 2826
+   },
+   "reaches the showdown after seeing the flop": {
+    "no": 6555,
+    "yes": 2826
+   },
+   "open raise of HJ wins at once": {
+    "no": 1013,
+    "yes": 414
+   },
+   "open size UTG": {
+    "2-2.5": 1053,
+    "2.5-3": 4,
+    "up to 2": 429,
+    "over 3": 1
+   },
+   "HJ against a raise": {
+    "fold": 1328,
+    "call": 61,
+    "raise": 68
+   },
+   "BTN against a raise": {
+    "fold": 3399,
+    "call": 371,
+    "raise": 288
+   },
+   "BB against a raise": {
+    "call": 2374,
+    "fold": 2064,
+    "raise": 390
+   },
+   "BB against a raise from UTG": {
+    "call": 377,
+    "fold": 508,
+    "raise": 29
+   },
+   "bet size flop": {
+    "42-62 %": 882,
+    "62-87 %": 430,
+    "up to 42 %": 1143,
+    "87-125 %": 121,
+    "over 125 %": 11
+   },
+   "against a bet, flop": {
+    "call": 1200,
+    "fold": 1137,
+    "raise": 236
+   },
+   "bet size turn": {
+    "62-87 %": 736,
+    "42-62 %": 394,
+    "87-125 %": 155,
+    "up to 42 %": 325,
+    "over 125 %": 172
+   },
+   "against a bet of 62-87 %": {
+    "fold": 730,
+    "call": 606,
+    "raise": 81
+   },
+   "against a bet, turn": {
+    "fold": 883,
+    "call": 775,
+    "raise": 91
+   },
+   "open raise of UTG wins at once": {
+    "no": 982,
+    "yes": 505
+   },
+   "open CO": {
+    "raise": 1618,
+    "fold": 3726,
+    "call": 3
+   },
+   "open size CO": {
+    "2-2.5": 1359,
+    "2.5-3": 8,
+    "up to 2": 251
+   },
+   "open raise of CO wins at once": {
+    "no": 1130,
+    "yes": 488
+   },
+   "open BTN": {
+    "fold": 2108,
+    "raise": 1616
+   },
+   "BB against a limp of SB": {
+    "check": 331,
+    "raise": 224
+   },
+   "two, nobody raised, flop": {
+    "bet": 175,
+    "check": 365
+   },
+   "two, last raiser, river": {
+    "check": 886,
+    "bet": 797
+   },
+   "more, before the last raiser, flop": {
+    "check": 590,
+    "bet": 11
+   },
+   "more, last raiser, flop": {
+    "check": 305,
+    "bet": 123
+   },
+   "more, before the last raiser, turn": {
+    "check": 231,
+    "bet": 61
+   },
+   "more, last raiser, turn": {
+    "check": 106,
+    "bet": 53
+   },
+   "more, before the last raiser, river": {
+    "check": 106,
+    "bet": 26
+   },
+   "more, last raiser, river": {
+    "check": 53,
+    "bet": 17
+   },
+   "against a bet, more players": {
+    "fold": 395,
+    "call": 144,
+    "raise": 43
+   },
+   "against a bet of 87-125 %": {
+    "fold": 338,
+    "call": 211,
+    "raise": 24
+   },
+   "two, the last raiser checked, flop": {
+    "check": 343,
+    "bet": 198
+   },
+   "two, the last raiser checked, turn": {
+    "check": 311,
+    "bet": 193
+   },
+   "two, the last raiser checked, river": {
+    "check": 239,
+    "bet": 161
+   },
+   "more, the last raiser checked, flop": {
+    "bet": 107,
+    "check": 117
+   },
+   "against a bet of up to 42 %": {
+    "fold": 605,
+    "call": 718,
+    "raise": 169
+   },
+   "against a bet of over 125 %": {
+    "fold": 309,
+    "call": 106,
+    "raise": 11
+   },
+   "open SB": {
+    "call": 528,
+    "raise": 693,
+    "fold": 897
+   },
+   "two, nobody raised, turn": {
+    "check": 173,
+    "bet": 72
+   },
+   "two, nobody raised, river": {
+    "bet": 38,
+    "check": 85
+   },
+   "open size SB": {
+    "2.5-3": 510,
+    "over 3": 42,
+    "up to 2": 3,
+    "2-2.5": 138
+   },
+   "BB against a raise from SB": {
+    "call": 414,
+    "fold": 176,
+    "raise": 94
+   },
+   "open raise of SB wins at once": {
+    "no": 501,
+    "yes": 192
+   },
+   "open size BTN": {
+    "2-2.5": 1400,
+    "2.5-3": 131,
+    "up to 2": 85
+   },
+   "BB against a raise from BTN": {
+    "fold": 480,
+    "call": 629,
+    "raise": 156
+   },
+   "open raise of BTN wins at once": {
+    "yes": 492,
+    "no": 1124
+   },
+   "first raiser against a re-raise": {
+    "fold": 684,
+    "raise": 191,
+    "call": 607,
+    "all-in": 4
+   },
+   "BB against a raise from CO": {
+    "fold": 475,
+    "call": 528,
+    "raise": 71
+   },
+   "against a raise": {
+    "fold": 260,
+    "call": 233,
+    "raise": 29
+   },
+   "BB against a raise from HJ": {
+    "call": 426,
+    "fold": 425,
+    "raise": 40
+   },
+   "more, the last raiser checked, turn": {
+    "bet": 18,
+    "check": 42
+   },
+   "against a raise, more players": {
+    "fold": 54
+   },
+   "more, nobody raised, flop": {
+    "check": 25,
+    "bet": 2
+   },
+   "more, nobody raised, turn": {
+    "check": 13,
+    "bet": 4
+   },
+   "more, nobody raised, river": {
+    "check": 6,
+    "bet": 3
+   },
+   "more, the last raiser checked, river": {
+    "check": 25,
+    "bet": 12
+   }
+  },
+  "sums": {
+   "open size HJ": [
+    1427,
+    3117.5499999999956,
+    6840.240099999996
+   ],
+   "CO against a raise": [
+    2809,
+    6148.050000000007,
+    13943.039899999958
+   ],
+   "HJ, CO, BTN against a raise": [
+    8324,
+    18238.949999999943,
+    41421.39690000053
+   ],
+   "SB against a raise": [
+    5026,
+    11284.930000000057,
+    25532.97690000012
+   ],
+   "against a bet": [
+    5720,
+    211659.0431336566,
+    8567796.18118862
+   ],
+   "against a bet of 42-62 %": [
+    1812,
+    60817.328509946456,
+    2044712.0072426463
+   ],
+   "against a bet, river": [
+    1398,
+    58778.2490366749,
+    2669992.2473189584
+   ],
+   "result": [
+    50000,
+    708.6399999999991,
+    4134273.885399999
+   ],
+   "open size UTG": [
+    1487,
+    3258.199999999993,
+    7573.536799999989
+   ],
+   "HJ against a raise": [
+    1457,
+    3180.949999999994,
+    7396.163299999993
+   ],
+   "BTN against a raise": [
+    4058,
+    8909.950000000026,
+    20082.193699999974
+   ],
+   "BB against a raise": [
+    4828,
+    11216.880000000032,
+    26880.554199999988
+   ],
+   "BB against a raise from UTG": [
+    914,
+    2018.1599999999985,
+    4890.478599999999
+   ],
+   "against a bet, flop": [
+    2573,
+    84324.3132689722,
+    2980330.7947202376
+   ],
+   "against a bet of 62-87 %": [
+    1417,
+    60070.6773697787,
+    2550568.5153395585
+   ],
+   "against a bet, turn": [
+    1749,
+    68556.48082800844,
+    2917473.139149573
+   ],
+   "open size CO": [
+    1618,
+    3573.1399999999953,
+    7921.311800000006
+   ],
+   "against a bet, more players": [
+    582,
+    19749.246446680838,
+    716534.8308772774
+   ],
+   "against a bet of 87-125 %": [
+    573,
+    28733.082590842594,
+    1442462.2288124543
+   ],
+   "against a bet of up to 42 %": [
+    1492,
+    35416.429272637535,
+    856979.9919537877
+   ],
+   "against a bet of over 125 %": [
+    426,
+    26621.525390451618,
+    1673073.4378403407
+   ],
+   "open size SB": [
+    693,
+    2026.0299999999966,
+    5987.748900000001
+   ],
+   "BB against a raise from SB": [
+    684,
+    1914.279999999998,
+    5438.661400000001
+   ],
+   "open size BTN": [
+    1616,
+    3845.0399999999754,
+    9211.012999999988
+   ],
+   "BB against a raise from BTN": [
+    1265,
+    2972.4999999999864,
+    7033.686799999977
+   ],
+   "first raiser against a re-raise": [
+    1486,
+    14047.650000000018,
+    140545.38249999986
+   ],
+   "BB against a raise from CO": [
+    1074,
+    2362.529999999995,
+    5230.132499999998
+   ],
+   "against a raise": [
+    522,
+    28644.061689802074,
+    1621669.0891264856
+   ],
+   "BB against a raise from HJ": [
+    891,
+    1949.4099999999983,
+    4287.594899999996
+   ],
+   "against a raise, more players": [
+    54,
+    2988.6347699646876,
+    171083.5514850928
+   ]
+  }
+ }
+}

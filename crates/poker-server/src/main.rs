@@ -3,8 +3,15 @@ use std::net::SocketAddr;
 use poker_server::{build_router, AppState, ServerConfig, DEFAULT_LISTEN_ADDRESS};
 use tracing_subscriber::EnvFilter;
 
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Recent versions of ONNX Runtime report their use to Microsoft unless this says no.
+    // Nothing may leave this machine. It is set while there is only one thread.
+    std::env::set_var("ORT_DISABLE_TELEMETRY", "1");
+    serve()
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()

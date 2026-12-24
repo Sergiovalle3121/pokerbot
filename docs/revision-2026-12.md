@@ -19,6 +19,7 @@ comprobó ejecutando o siguiendo el código antes de anotarlo aquí.
 | `start-local.ps1` rechazaba cualquier modelo entrenado, y la app los llamaba «sin entrenar». | Los carga, y la etiqueta sale del manifiesto. |
 | El historial público de una mano incluía las cartas de quien se retiró y las cartas quemadas. | Son privadas hasta que termina el torneo. |
 | La acción all-in cambiaba de número según las fichas, así que una red tenía que aprenderla varias veces. | En `discrete_bets.v2` el all-in es siempre la misma acción. |
+| El entrenador anterior no producía un jugador útil, y el controlador de Google Cloud habría gastado dinero sin entrenar nada. | Se retiraron los dos. El bot se entrena con `pokerlab_training.selfplay`, en CPU. |
 
 ## Lo que mide el protocolo congelado, y lo que no
 
@@ -57,29 +58,8 @@ invalidaría esa certificación:
 - Si dos jugadores con las mismas fichas caen en la misma mano al borde de los
   premios, cobra uno solo en vez de repartirse.
 
-## Entrenador anterior y nube
-
-`pokerlab-train train-phase` y el controlador de Google Cloud siguen en el
-repositorio, pero **no deben usarse para gastar dinero** tal como están. El bot
-actual no los necesita: se entrenó con `pokerlab_training.selfplay` en CPU.
-
-| Problema | Consecuencia |
-|---|---|
-| Cada lanzamiento en la nube hace una sola actualización de 64 decisiones, sea cual sea la fase aprobada. | Se paga la máquina y el modelo sale sin entrenar. |
-| Cada actualización descarta los torneos en curso. | El bot casi no ve ciegas altas, pilas cortas ni finales. |
-| Durante los primeros 10 millones de decisiones, casi todos los rivales son la red sin entrenar. | Aprende a ganarle a un jugador al azar. |
-| Parte de los ajustes de los archivos TOML se ignora (recorte, entropía, pesos de la pérdida, GAE y reparto de rivales), pero se guarda el hash del archivo entero. | Dos experimentos que parecen distintos pueden ser el mismo. |
-| Guarda 17 MB en cada actualización y no borra nada. | Llena el disco en horas. |
-| En Windows el controlador no encuentra `gcloud`. | No puede lanzar, y tampoco apagar, una máquina. |
-| `reconcile` cobra el máximo por lanzamientos rechazados y no avisa de máquinas detenidas que siguen costando. | El presupuesto se agota sin haber gastado, o se gasta sin saberlo. |
-| Los comandos para reanudar de `training/README.md` (`train-phase`) y `cloud/README.md` fallan tal como están escritos. | La corrida no continúa. Hay que repetir las opciones con las que empezó y, en la nube, indicar la carpeta entera de la corrida. |
-
 ## Pendiente de tu decisión
 
-- **Jugar desde varios equipos.** Hoy todos comparten una pantalla. Abrir el
-  servidor a la red local cambia el límite escrito en
-  `docs/offline-threat-boundary.md`, así que no se hizo.
 - **Protocolo de evaluación v2**, con los cambios de arriba.
-- **Entrenador anterior y nube:** arreglarlos o retirarlos.
 - **Integración continua.** El repositorio no ejecuta ninguna prueba al subir
   cambios, y `scripts/test-all.ps1` solo funciona en un equipo con disco `D:`.

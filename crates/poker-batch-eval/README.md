@@ -73,11 +73,10 @@ target/release/poker-batch-eval.exe run `
 `plan-onnx` carga el mismo código que usa la app, verifica el manifiesto canónico y
 congela rutas absolutas canónicas, SHA-256 de modelo/manifiesto, `agent_id`,
 `artifact_status`, `trained` y las versiones de observación y acciones
-(`observation.v1` con `discrete_bets.v1`, u `observation.v2` con
-`discrete_bets.v2`). `run` revalida el contrato antes de crear archivos. Cada
-torneo/asiento recibe un agente nuevo con seed reproducible; los demás asientos
-son baselines. El par usa la misma semilla, asiento y rivales, sustituyendo sólo
-al candidato por TAG.
+(`observation.v2` con `discrete_bets.v2`). `run` revalida el contrato antes de
+crear archivos. Cada torneo/asiento recibe un agente nuevo con seed
+reproducible; los demás asientos son baselines. El par usa la misma semilla,
+asiento y rivales, sustituyendo sólo al candidato por TAG.
 
 Archivos del directorio de salida:
 
@@ -100,12 +99,11 @@ Aunque las métricas base resultaran positivas, la etiqueta se fuerza a
 - al menos 100,000 torneos en cada lineup.
 
 La selección ONNX se ejecuta mediante la misma `ModelFactory` de
-`poker-server`, sin duplicar runtime. Si timeout/error produce una decisión con
+`poker-server`, sin duplicar runtime. Si un error produce una decisión con
 identidad fallback, el job aborta antes de aplicar esa acción o escribir la
 muestra. Además, el reporte añade el criterio visible
 `candidate_training_provenance`: sólo `trained=true` junto con
-`artifact_status=trained_candidate` puede pasar. El modelo de humo incluido queda
-siempre `experimental`.
+`artifact_status=trained_candidate` puede pasar.
 
 `docs/revision-2026-12.md` explica qué no mide este criterio.
 

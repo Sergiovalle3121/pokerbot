@@ -3,7 +3,7 @@
 ## Alcance permitido
 
 PokerLab ejecuta torneos creados por su propio motor, entrenamiento, replays y
-evaluaciones locales o trabajos de entrenamiento controlados en Google Cloud.
+evaluaciones locales.
 No se conecta a PokerStars ni a otra sala, no captura pantalla, no inyecta
 mouse/teclado, no lee memoria de terceros y no ofrece una API para automatizar
 juego con dinero real.
@@ -20,18 +20,21 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
    Si juegan varias personas, comparten equipo, pantalla y token: la página tapa
    las cartas hasta que cada una confirma que es su turno.
 2. **Motor ↔ agente:** cada asiento obtiene una `Observation` nueva con cartas
-   propias y estado público. No se comparte memoria recurrente entre asientos;
-   el actor puede compartir pesos inmutables, no hidden state ni buffers.
+   propias y estado público. Cada asiento lleva su propia memoria de los rivales,
+   hecha con apuestas públicas; los pesos del modelo sí se comparten, porque no cambian.
 3. **Motor ↔ almacenamiento:** SQLite y replays contienen secretos de auditoría,
    incluidos decks/cartas. Se consideran datos sensibles aunque sean de una
    simulación.
-4. **Entrenamiento cloud:** datasets/checkpoints salen únicamente por el
-   controlador aprobado. Credenciales, tokens y claves nunca entran en el repo,
+4. **Repositorio y archivos:** credenciales, tokens y claves nunca entran en el repo,
    replay ni manifiesto.
+5. **Versión del navegador (`browser/`):** no hay servidor. El motor, el bot y las
+   cartas de todos están en el navegador de quien juega. La mesa tapa lo que no le
+   toca ver, pero se puede leer con las herramientas de desarrollo: sirve para jugar,
+   no para certificar un resultado. No envía a ningún sitio jugadas ni cartas.
 
 ## Controles mínimos
 
-- Mantener la base y checkpoints bajo una carpeta con ACL exclusiva del usuario;
+- Mantener la base de partidas bajo una carpeta con ACL exclusiva del usuario;
   no servir `D:\PokerBotData` como contenido estático.
 - Redactar cartas rivales, seeds del mazo y payloads `audit_private` de logs,
   errores, telemetría y WebSocket durante juego humano.
@@ -39,8 +42,8 @@ puede bloquear egress del motor una vez descargado/verificado el modelo.
   aporta integridad comparativa, no autenticidad ante un atacante con escritura.
 - Usar consultas parametrizadas (la API de `SqliteStore` ya lo hace), claves
   foráneas y límites de tamaño en JSON antes de aceptar datos externos.
-- Separar el controlador cloud del servicio de juego. Ningún endpoint web local
-  puede lanzar VMs, gastar presupuesto o acceder a credenciales.
+- Ningún endpoint web local puede lanzar VMs, gastar presupuesto o acceder a
+  credenciales.
 - Desactivar cualquier adaptador de OCR, browser automation, accesibilidad o
   captura global; no forma parte de este producto.
 

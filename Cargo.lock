@@ -955,7 +955,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tempfile",
  "thiserror",
 ]
 
@@ -964,7 +963,6 @@ name = "poker-policy"
 version = "0.1.0"
 dependencies = [
  "poker-engine",
- "serde",
  "sha2",
 ]
 

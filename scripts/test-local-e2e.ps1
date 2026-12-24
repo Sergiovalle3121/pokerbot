@@ -13,12 +13,9 @@ $origin = "http://127.0.0.1:3000"
 $port = Get-Random -Minimum 35000 -Maximum 50000
 $apiRoot = "http://127.0.0.1:$port"
 $token = "e2e_" + ("a" * 60)
-$modelPath = Join-Path $projectRoot "models\ppo_sng6_gru_untrained_smoke_v1.onnx"
-$manifestPath = Join-Path $projectRoot "models\ppo_sng6_gru_untrained_smoke_v1.manifest.json"
-$modelSha256 = "2928afc063370661ce2480e513701d470e7ded2cc0a20186cfe2e5b49793961b"
-$trainedModelPath = Join-Path $projectRoot "models\sng6_selfplay_v1.onnx"
-$trainedManifestPath = Join-Path $projectRoot "models\sng6_selfplay_v1.manifest.json"
-$trainedModelSha256 = (Get-FileHash -LiteralPath $trainedModelPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$modelPath = Join-Path $projectRoot "models\sng6_selfplay_v1.onnx"
+$manifestPath = Join-Path $projectRoot "models\sng6_selfplay_v1.manifest.json"
+$modelSha256 = (Get-FileHash -LiteralPath $modelPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $workRoot = [System.IO.Path]::GetFullPath((Join-Path $projectRoot ("work\e2e-" + [guid]::NewGuid().ToString("N"))))
 $databasePath = Join-Path $workRoot "pokerlab.sqlite"
 $server = $null
@@ -39,7 +36,7 @@ function Stop-TestServer {
     }
 }
 
-function Start-TestServer([string]$LogSuffix, [string]$Model = $modelPath, [string]$Manifest = $manifestPath) {
+function Start-TestServer([string]$LogSuffix) {
     $names = @(
         "POKERLAB_LISTEN_ADDRESS",
         "POKERLAB_DB_PATH",
@@ -48,7 +45,6 @@ function Start-TestServer([string]$LogSuffix, [string]$Model = $modelPath, [stri
         "POKERLAB_ONNX_ENABLED",
         "POKERLAB_ONNX_MODEL_PATH",
         "POKERLAB_ONNX_MANIFEST_PATH",
-        "POKERLAB_ONNX_TIMEOUT_MS",
         "POKERLAB_MAX_EVALUATION_TOURNAMENTS",
         "POKERLAB_MAX_BOOTSTRAP_ITERATIONS"
     )
@@ -60,9 +56,8 @@ function Start-TestServer([string]$LogSuffix, [string]$Model = $modelPath, [stri
         $env:POKERLAB_ALLOWED_ORIGIN = $origin
         $env:POKERLAB_AUTH_TOKEN = $token
         $env:POKERLAB_ONNX_ENABLED = "true"
-        $env:POKERLAB_ONNX_MODEL_PATH = $Model
-        $env:POKERLAB_ONNX_MANIFEST_PATH = $Manifest
-        $env:POKERLAB_ONNX_TIMEOUT_MS = "100"
+        $env:POKERLAB_ONNX_MODEL_PATH = $modelPath
+        $env:POKERLAB_ONNX_MANIFEST_PATH = $manifestPath
         $env:POKERLAB_MAX_EVALUATION_TOURNAMENTS = "2"
         $env:POKERLAB_MAX_BOOTSTRAP_ITERATIONS = "100"
         $script:server = Start-Process `
@@ -121,10 +116,8 @@ try {
     Assert-True ($session.allowedOrigin -eq $origin) "la sesión cambió el origen exacto"
     $headers = @{ Origin = $origin; Authorization = "Bearer $($session.accessToken)" }
     $modelStatus = Invoke-RestMethod -Uri "$apiRoot/api/models/onnx" -Headers $headers
-    Assert-True $modelStatus.available "el ONNX de humo no quedó disponible"
-    Assert-True ($modelStatus.modelSha256 -eq $modelSha256) "el servidor cargó otro SHA ONNX"
-    Assert-True (-not $modelStatus.trained) "el ONNX de humo fue etiquetado como entrenado"
-    Assert-True ($modelStatus.strengthLabel -eq "experimental") "el ONNX de humo recibió una etiqueta de fuerza"
+    Assert-True ($modelStatus.available -and $modelStatus.trained) "el modelo entrenado no quedó disponible"
+    Assert-True ($modelStatus.modelSha256 -eq $modelSha256) "el servidor cargó otro modelo"
 
     $human = Invoke-RestMethod `
         -Method Post `
@@ -217,21 +210,6 @@ try {
     Assert-True ($replay.replayHash -match '^[0-9a-f]{64}$') "el replay no tiene SHA-256"
     Assert-True ($replay.replay.tournament_seed -eq 424242) "el replay cambió la semilla"
 
-    $onnxTournament = Invoke-RestMethod `
-        -Method Post `
-        -Uri "$apiRoot/api/tournaments" `
-        -Headers $headers `
-        -ContentType "application/json" `
-        -Body '{"mode":"auto","agent":"onnx_smoke","seed":515151}'
-    Assert-True $onnxTournament.completed "el torneo ONNX de humo no terminó"
-    $onnxReplay = Invoke-RestMethod -Uri "$apiRoot/api/tournaments/$($onnxTournament.tournamentId)/replay" -Headers $headers
-    $onnxDecisionHashes = @(
-        $onnxReplay.replay.events |
-            Where-Object { $_.event_type -eq "action" -and $_.payload.record.decision_model_hash } |
-            ForEach-Object { [string]$_.payload.record.decision_model_hash }
-    )
-    Assert-True ($onnxDecisionHashes -contains $modelSha256) "el replay ONNX no contiene ninguna decisión atribuida al SHA verificado"
-
     $evaluation = Invoke-RestMethod `
         -Method Post `
         -Uri "$apiRoot/api/evaluations" `
@@ -244,17 +222,13 @@ try {
     $autoTournamentId = $auto.tournamentId
     $replayHash = $replay.replayHash
     Stop-TestServer
-    Start-TestServer "restart" $trainedModelPath $trainedManifestPath
+    Start-TestServer "restart"
     $session = Invoke-RestMethod -Uri "$apiRoot/api/session" -Headers @{ Origin = $origin }
     $headers = @{ Origin = $origin; Authorization = "Bearer $($session.accessToken)" }
     $listing = @(Invoke-RestMethod -Uri "$apiRoot/api/tournaments" -Headers $headers)
     Assert-True ($listing.tournamentId -contains $autoTournamentId) "el torneo no sobrevivió el reinicio"
     $reloaded = Invoke-RestMethod -Uri "$apiRoot/api/tournaments/$autoTournamentId/replay" -Headers $headers
     Assert-True ($reloaded.replayHash -eq $replayHash) "el hash del replay cambió tras reiniciar"
-
-    $trainedStatus = Invoke-RestMethod -Uri "$apiRoot/api/models/onnx" -Headers $headers
-    Assert-True ($trainedStatus.available -and $trainedStatus.trained) "el modelo entrenado no quedó disponible"
-    Assert-True ($trainedStatus.modelSha256 -eq $trainedModelSha256) "el servidor cargó otro modelo entrenado"
 
     $trainedTournament = Invoke-RestMethod `
         -Method Post `
@@ -269,7 +243,7 @@ try {
         $trainedReplay.replay.events |
             Where-Object { $_.event_type -eq "action" } |
             ForEach-Object { [string]$_.payload.record.decision_model_hash } |
-            Where-Object { $_ -ne $trainedModelSha256 }
+            Where-Object { $_ -ne $modelSha256 }
     )
     Assert-True ($otherHashes.Count -eq 0) "el replay atribuye jugadas a otro modelo"
 

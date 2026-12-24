@@ -1,0 +1,238 @@
+# Continuar desde aquí
+
+Para la sesión que siga con PokerLab. Con esta página basta para empezar: no hace falta
+revisar el repositorio entero ni repetir lo que ya está medido.
+
+**Qué se busca:**
+
+1. Un bot bastante más difícil de ganar que el actual, medido como dice la sección 3.
+2. Una mesa a la que cada amigo entre desde su propio teléfono o computadora, con el bot
+   jugando solo los demás asientos. Es para jugar entre conocidos, sin dinero real.
+
+## 1. Qué hay
+
+- **El bot** `models/sng6_selfplay_v1` ya juega en la app y en la versión del navegador
+  (`browser/`). Aprendió jugando contra sí mismo, 503 millones de decisiones.
+- **Su entrenamiento** está en `entrenamiento/`: el punto de control para seguirlo, sus
+  versiones anteriores, los rivales que le ganan y `promedio`, una versión mejorada que aún
+  no está en la app. Su README tiene la tabla de resultados, que se va completando.
+- **Su fuga principal** está medida. En la última ronda se retira demasiado ante apuestas
+  muy grandes: tira el 82 % de las manos que superan a entre el 80 y el 90 % de todas, y
+  ganaría el 84 % de las veces que pagara con ellas. `rival-1` vive de eso: le gana un 34 %
+  por torneo, y perdería un 43 % si el bot solo dejara de retirarse ahí con manos decentes.
+  Antes del flop juega parecido a Pluribus y a los profesionales.
+
+## 2. Preparar la máquina
+
+```bash
+source scripts/training-linux.sh    # en cada terminal; unos tres minutos la primera vez
+mkdir -p ~/ejecuciones
+```
+
+- La nube da 4 núcleos y 15 GB de memoria, sin GPU. Entrena a entre 17,000 y 60,000
+  decisiones por segundo, así que solo cabe un entrenamiento a la vez.
+- Un comando en segundo plano dura dos horas como máximo. Los de entrenamiento se repiten
+  tal cual y siguen donde se quedaron. Lanza uno, termina tu turno y espera el aviso:
+  mirarlo cada pocos minutos solo gasta tokens.
+- La máquina se borra al cerrar la sesión. Al terminar cada paso guarda lo entrenado con
+  `bash entrenamiento/guardar.sh <carpeta> <nombre> "<mensaje>"`.
+
+## 3. Cómo se mide
+
+| Pregunta | Comando, con `X` como carpeta del bot nuevo | Tarda | Bot actual |
+|---|---|---:|---:|
+| **¿Cuánto se le puede ganar?** Es la medida principal: menos es mejor | `bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x` | 30 min | 19.2 |
+| ¿Le gana al bot actual? | `python -m pokerlab_training.selfplay.evaluate X/checkpoint.pt --groups rivals --rival "v1=entrenamiento/bot/checkpoint.pt" --tournaments 40000` | 10 min | 0 % |
+| ¿Le siguen ganando los rivales guardados? | `python -m pokerlab_training.selfplay.evaluate entrenamiento/rival-1/snapshots/000144.pt --groups rivals --rival "nuevo=X/checkpoint.pt" --tournaments 40000` | 10 min | +34.0 % |
+| ¿Se cerró la fuga de la última ronda? | `python training/tools/river_answers.py rival=entrenamiento/rival-1/snapshots/000144.pt --others nuevo=X/checkpoint.pt` | 1 min | +355 |
+| ¿Qué costumbres tiene, junto a las de Pluribus? | `python training/tools/bot_habits.py nuevo=X/checkpoint.pt --beside training/tools/pluribus.json` | 1 min | |
+
+La primera son ciegas grandes por cada 100 manos que gana una copia suya entrenada solo
+contra él, siempre con la misma práctica. El partido directo contra el bot actual no mide
+el progreso: solo sirve para comprobar que no pierde mucho.
+
+## 4. Lo que ya se sabe
+
+Para no volver a gastar tiempo en ello:
+
+- **Más de lo mismo no sirve.** Contra su propia versión de 403 millones de decisiones, el
+  bot gana +0.5 % (±3.0).
+- **Unos pocos rivales entre los contrarios tampoco.** Tras 218 millones más con cuatro
+  versiones de `rival-1`, le gana a ese rival pero uno nuevo le gana más: 25.3 en la medida
+  principal, frente a 19.2 (`experimento-721m`, `rival-2`). Eran solo un 3 % de los asientos.
+- **El autojuego da vueltas:** cada versión tapa una fuga y abre otra. `rival-1` le gana un
+  33.5 % (±3.3) al bot, pero solo un 12.0 % (±3.5) a una mesa con cinco versiones antiguas.
+- **`--schedule-rows 1000000000` no «continúa»:** sube de golpe el ritmo y el azar. Para
+  mantener un valor, dale el mismo número a la opción inicial y a la final.
+- **La memoria de rivales no es la fuga.** Sin ella, `rival-1` gana todavía más (+40.0 %).
+- **Un crítico que valora cada jugada** da medidas con menos ruido, pero ni un rival aprende
+  más rápido con él ni basta un paso de mejora sobre el bot para ganarle.
+- **El reparto de fichas al entrenar está bien:** el 64 % de las decisiones son con 25
+  ciegas o más, que es donde el rival gana casi todo (del 88 al 91 %).
+- **Contra Pluribus no se puede jugar.** Nunca se publicó y jugaba otro formato: fichas
+  repuestas en cada mano, sin premios ni ciegas que suben. Usó 12,400 horas de procesador y
+  búsqueda al decidir; este bot, 16 horas y ninguna búsqueda. No se puede afirmar que lo
+  supera. Sí se puede decir cuánto le gana un rival entrenado solo contra él y qué resultado
+  tuvo contra personas, con sus márgenes.
+
+## 5. Experimentos, en orden
+
+La idea que une los tres primeros: frenar las vueltas del autojuego. Escribe cada resultado
+en la tabla de `entrenamiento/README.md`, también si sale mal.
+
+### 1. El promedio de sus versiones: funcionó, falta confirmarlo y publicarlo
+
+`entrenamiento/promedio` es una sola red que aprendió a jugar como el promedio de 23
+versiones del bot (`selfplay.distill`, 60 millones de decisiones, 25 minutos). No está
+todavía en la app.
+
+| | Bot actual | Promedio |
+|---|---:|---:|
+| Lo que le gana un rival nuevo, entrenado solo contra él | 19.2 | **11.4** |
+| Lo que le gana `rival-1` | +34.0 % (±1.6) | +14.7 % (±4.4) |
+| La fuga de la última ronda | +355 | +283: sigue abierta |
+| Partido directo | | −1.8 % (±4.2): empate |
+
+Es la candidata más rápida a versión 2. Para confirmarla, unas dos horas:
+
+1. Repite las dos medidas con otra semilla, para saber cuánto cambian por azar:
+   ```bash
+   bash entrenamiento/rival.sh entrenamiento/promedio/checkpoint.pt ~/ejecuciones/rival-promedio-3 3
+   bash entrenamiento/rival.sh entrenamiento/bot/checkpoint.pt ~/ejecuciones/rival-bot-3 3
+   ```
+2. Juega el partido directo con 40,000 torneos (sección 3).
+3. **Publícala como versión 2 (sección 6) si** sigue al menos 4 ciegas por debajo del bot,
+   no pierde más del 2 % contra él y su protocolo congelado queda a menos de 5 puntos de
+   +163.6 %. Si no, sigue siendo el punto de partida del paso 2.
+
+### 2. Autojuego con freno (unas cinco horas)
+
+```bash
+bash entrenamiento/experimento-2.sh entrenamiento/promedio ~/ejecuciones/e2
+```
+
+Sigue 200 millones de decisiones de dos maneras: con más azar fijo (`azar`) y además con un
+imán hacia su propio promedio (`iman`). Luego mide cada una con un rival nuevo. Dos horas
+por tanda: repite el comando hasta que imprima las dos medidas.
+
+- **Vale la que mida 9 o menos**, que es mejorar lo que ya da el promedio. Si las dos quedan
+  a menos de 2 entre sí, quédate con `azar`.
+- Buena señal a medio camino: en `metrics.jsonl`, `fold_to_bet` por debajo de 0.40 (hoy
+  0.45) y `bet_share` por encima de 0.34 (hoy 0.29).
+- Si las dos miden 12 o más: otra con `--entropy 0.014 --final-entropy 0.014 --magnet 0.3`
+  y ritmo 1e-4. Si tampoco, dale una dosis de verdad a los rivales: en `train.py`, baja la
+  parte de mesas contra sí mismo de 0.56 a 0.32, sube la de versiones pasadas de 0.16 a 0.40
+  y mete en `snapshots/` los rivales nuevos de cada vuelta. Para tras tres vueltas sin bajar.
+
+### 3. La corrida larga (6 a 10 horas)
+
+Solo si el paso 2 funcionó. Sobre una copia de esa ejecución, tres tramos con
+valores fijos: 300 millones con azar 0.02 y ritmo 2e-4, 100 con 0.01 y 1e-4, y 60 con 0.006
+y 5e-5. Después promedia sus últimas 15 versiones con `selfplay.distill` y mide las dos
+redes, la última y el promedio.
+
+- **Reemplaza al bot de la app si mide 8 o menos**, 10 o menos con otra semilla, los rivales
+  guardados ya no le ganan, no pierde más del 2 % contra el bot de la app y su protocolo
+  congelado queda a menos de 5 puntos de +163.6 %.
+- Si no llega, no se cambia el bot de la app. Se anotan los números y ya.
+
+¿Una red más grande? Compruébalo antes de la corrida larga, sin entrenar al bot: aprende el
+mismo promedio con `selfplay.distill --width 513` y `--width 1024`, 120 millones de
+decisiones cada una. Usa 1024 solo si su última distancia es al menos un 15 % menor.
+
+### 4. Buscar antes de decidir (código nuevo)
+
+Es lo que más distingue a Pluribus. Va al final porque hereda los errores de la red. Aquí
+cabe: con 4 núcleos, un segundo da unas 3,000 muestras por jugada posible.
+
+- En `poker-engine`, junto a `privileged_hand` y solo para el simulador: una copia de la
+  mano con otras cartas ocultas. En `poker-sim`: muchas muestras de cartas por cada jugada
+  legal, con las mismas para todas, hasta la siguiente decisión propia o el final.
+- Las cartas de cada rival se sortean según lo que la red habría hecho con ellas en cada
+  apuesta de esa mano. Al cortar, el crítico pone el valor.
+- La jugada nueva es la de la red corregida por esos valores, sin alejarse mucho de ella.
+- **Vale si** un bot que busca les gana a cinco copias suyas que no buscan, con el margen
+  por encima de cero, y si cinco que buscan dejan en la mitad lo que gana su rival.
+
+## 6. Cambiar el bot de la app
+
+Solo cuando una versión cumpla lo de la sección 5. Con `X` como su carpeta y `R` como la de
+su rival:
+
+```bash
+N=sng6_selfplay_v2; M=~/ejecuciones/medidas-v2; mkdir -p $M
+python -m pokerlab_training.selfplay.export X/checkpoint.pt --agent-id $N \
+  --description "..." --output-directory models
+
+# Protocolo congelado, unos 35 minutos. plan-onnx imprime el hash que pide run.
+cargo build --release -p poker-batch-eval
+target/release/poker-batch-eval plan-onnx --plan-id sng6-selfplay-v2 --output $M/plan.json \
+  --model-path models/$N.onnx --manifest-path models/$N.manifest.json
+target/release/poker-batch-eval run --plan $M/plan.json --approve-plan-hash <HASH> \
+  --output-dir $M/protocolo --threads 4 --strength-table $POKERLAB_STRENGTH_TABLE
+
+# Lo que enseña la pestaña Evaluación, una media hora.
+E="python -m pokerlab_training.selfplay.evaluate"
+$E X/checkpoint.pt --groups styles --tournaments 20000 --json $M/estilos.json
+$E never-bets --groups all --tournaments 20000 --json $M/nunca.json
+$E X/checkpoint.pt --groups rivals --tournaments 40000 --json $M/v1.json \
+  --rival "Versión 1=entrenamiento/bot/checkpoint.pt"
+$E X/checkpoint.pt --groups rivals --tournaments 40000 --json $M/rival.json \
+  --rival "Rival entrenado solo contra él=R/checkpoint.pt"
+python -m pokerlab_training.selfplay.publish models/$N --protocol $M/protocolo \
+  --styles $M/estilos.json --never-bets $M/nunca.json --earlier $M/v1.json --specialist $M/rival.json
+```
+
+`git grep -l sng6_selfplay_v1` dice dónde cambiar el nombre. Reconstruye la versión del
+navegador con `bash browser/build.sh $N` y pasa todas las pruebas:
+
+```bash
+source scripts/onnxruntime-linux.sh
+cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --release --workspace
+(cd training && python -m pytest)
+npm ci && npm run lint && npx tsc --noEmit && npm test
+cargo build --release -p poker-server && node --test "browser/tests/*.test.mjs"
+```
+
+## 7. La mesa para amigos
+
+Hoy juegan hasta seis personas en la misma pantalla. Falta que cada una entre desde su
+propio equipo.
+
+**Cómo debe funcionar.** Quien invita abre la mesa en su computadora, dice cuántos amigos
+juegan y recibe un enlace por asiento, también como código QR. Cada amigo lo abre en el
+navegador sin instalar nada, ve solo sus cartas y juega en su turno. El bot juega solo los
+asientos que sobran.
+
+**Qué hay que cambiar:**
+
+- `crates/poker-server/src/api.rs`: `tournament_view` manda las cartas de quien tiene el
+  turno, y `take_frames` entrega las jugadas solo a quien actuó. Hace falta una clave por
+  asiento, que cada vista salga de la `Observation` de ese asiento y que las jugadas lleguen
+  a todos por el WebSocket.
+- Un límite de tiempo por turno, para que una desconexión no pare la mesa, y volver a entrar
+  con el mismo enlace.
+- Sin invitados, el servidor sigue solo en `127.0.0.1`. Al invitar escucha en la red local,
+  comprueba el `Origin` y deja de hacerlo al terminar. No abre puertos del router: para
+  amigos en otra casa, una red privada como Tailscale en cada equipo.
+- Es un contrato nuevo. La mesa de una sola pantalla y sus esquemas siguen igual.
+- `docs/offline-threat-boundary.md` prohíbe hoy las conexiones de la red local. El dueño del
+  proyecto pidió este cambio: actualiza ese texto a la vez que el código.
+
+**Pruebas que no pueden faltar:** dos navegadores a la vez, ninguna respuesta ni evento con
+cartas ajenas antes de mostrarse, nada visible sin clave, una desconexión a media mano y un
+torneo entero con tres personas y tres bots.
+
+La app ya guarda cada torneo terminado. Es la única medida contra personas, y necesita
+muchos: con 1,100 torneos el margen todavía es de ±10 %.
+
+## 8. Límites
+
+- Nada de salas de póker ni aplicaciones de otros, ni leer la pantalla (OCR), ni clics
+  automáticos. En la mesa propia no hacen falta: el motor le da al bot sus cartas y él juega
+  solo.
+- Sin dinero real, y sin gastar en máquinas o servicios si el dueño no lo aprueba antes.
+- La computadora del dueño no se usa para entrenar.
+- Ningún bot gana siempre. Cada resultado se cuenta con su margen, también los malos.
+- Trabaja en tu rama, con commits pequeños, y fusiona con `master` solo con todas las
+  pruebas en verde.

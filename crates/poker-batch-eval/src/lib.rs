@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use poker_engine::{
     BaselineBot, BaselineStyle, Bot, CompletedBetting, EngineError, Tournament, TournamentConfig,
@@ -26,7 +26,6 @@ pub const PROGRESS_NAME: &str = "progress.json";
 pub const REPORT_NAME: &str = "evaluation-report.json";
 pub const LOCKED_PLAN_NAME: &str = "plan.lock.json";
 const RUN_LOCK_NAME: &str = "run.lock";
-const ONNX_INFERENCE_TIMEOUT: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvaluationJob {
@@ -114,11 +113,7 @@ impl CandidateRuntime {
             } => {
                 validate_canonical_frozen_path(model_path)?;
                 validate_canonical_frozen_path(manifest_path)?;
-                let factory = ModelFactory::load(
-                    Path::new(model_path),
-                    Path::new(manifest_path),
-                    ONNX_INFERENCE_TIMEOUT,
-                )?;
+                let factory = ModelFactory::load(Path::new(model_path), Path::new(manifest_path))?;
                 let status = factory.status();
                 if !status.available
                     || status.agent_id.as_deref() != Some(plan.candidate.agent_id.as_str())
@@ -196,7 +191,7 @@ pub fn freeze_onnx_candidate(
 ) -> Result<CandidatePlan, RunnerError> {
     let model_path = fs::canonicalize(model_path)?;
     let manifest_path = fs::canonicalize(manifest_path)?;
-    let factory = ModelFactory::load(&model_path, &manifest_path, ONNX_INFERENCE_TIMEOUT)?;
+    let factory = ModelFactory::load(&model_path, &manifest_path)?;
     let status = factory.status();
     let manifest_agent_id = status.agent_id.ok_or(RunnerError::OnnxContractMismatch)?;
     if candidate_id.is_some_and(|candidate| candidate != manifest_agent_id) {
@@ -992,29 +987,17 @@ mod tests {
     use super::*;
     use poker_eval::{CandidatePlan, REQUIRED_BATCH_LINEUPS};
 
-    fn model_paths(name: &str) -> (PathBuf, PathBuf) {
+    fn model_paths() -> (PathBuf, PathBuf) {
         let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models");
         (
-            models.join(format!("{name}.onnx")),
-            models.join(format!("{name}.manifest.json")),
+            models.join("sng6_selfplay_v1.onnx"),
+            models.join("sng6_selfplay_v1.manifest.json"),
         )
-    }
-
-    fn smoke_model_paths() -> (PathBuf, PathBuf) {
-        model_paths("ppo_sng6_gru_untrained_smoke_v1")
     }
 
     #[test]
     fn threads_change_the_time_but_not_a_single_byte_of_the_samples() {
-        threads_agree(model_paths("sng6_selfplay_v1"));
-    }
-
-    #[test]
-    fn threads_do_not_compete_for_the_recurrent_model() {
-        threads_agree(smoke_model_paths());
-    }
-
-    fn threads_agree((model, manifest): (PathBuf, PathBuf)) {
+        let (model, manifest) = model_paths();
         let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
         let plan = BatchEvaluationPlan::with_seed_blocks("threads", candidate, 1);
         let committed = PrecommittedEvaluationPlan::new(plan).unwrap();
@@ -1237,9 +1220,9 @@ mod tests {
 
     #[test]
     fn onnx_contract_freezes_canonical_paths_hashes_and_exact_schemas() {
-        let (model, manifest) = smoke_model_paths();
+        let (model, manifest) = model_paths();
         let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
-        assert_eq!(candidate.agent_id, "ppo_sng6_gru_untrained_smoke_v1");
+        assert_eq!(candidate.agent_id, "sng6_selfplay_v1");
         let CandidateBackend::Onnx {
             model_path,
             model_sha256,
@@ -1260,23 +1243,23 @@ mod tests {
         );
         assert_eq!(
             model_sha256,
-            "2928afc063370661ce2480e513701d470e7ded2cc0a20186cfe2e5b49793961b"
+            "7543e438f6fafd001f4569408480d905bd574137f22899e867bc4bc4fe820dee"
         );
         assert_eq!(
             manifest_sha256,
-            "d7f82707be978436f9f4a2124e8db67f973845a8201bb0040e63b8ecadb86617"
+            "147b1aaadb13c3028a8ad2c91a1a5c0cf8f4756dededfd7daf2f19ad10d472bb"
         );
-        assert_eq!(feature_version, "observation.v1");
-        assert_eq!(action_space_version, "discrete_bets.v1");
-        assert_eq!(artifact_status, "untrained_smoke");
-        assert!(!trained);
+        assert_eq!(feature_version, "observation.v2");
+        assert_eq!(action_space_version, "discrete_bets.v2");
+        assert_eq!(artifact_status, "trained_candidate");
+        assert!(trained);
     }
 
     #[test]
     fn changed_onnx_identity_fails_before_creating_output() {
         let directory = tempfile::tempdir().unwrap();
         let output = directory.path().join("onnx-must-not-run");
-        let (model, manifest) = smoke_model_paths();
+        let (model, manifest) = model_paths();
         let mut candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
         let CandidateBackend::Onnx { model_sha256, .. } = &mut candidate.backend else {
             panic!("expected ONNX candidate");
@@ -1313,7 +1296,7 @@ mod tests {
 
     #[test]
     fn onnx_job_seed_recreates_independent_agent_state() {
-        let (model, manifest) = smoke_model_paths();
+        let (model, manifest) = model_paths();
         let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
         let plan = BatchEvaluationPlan::with_seed_blocks("onnx-seed", candidate, 1);
         let runtime = CandidateRuntime::load(&plan).unwrap();
@@ -1325,11 +1308,11 @@ mod tests {
     }
 
     #[test]
-    fn complete_one_block_onnx_smoke_is_experimental() {
+    fn one_block_is_experimental_and_so_is_an_untrained_candidate() {
         let directory = tempfile::tempdir().unwrap();
-        let (model, manifest) = smoke_model_paths();
+        let (model, manifest) = model_paths();
         let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
-        let mut plan = BatchEvaluationPlan::with_seed_blocks("onnx-smoke", candidate, 1);
+        let mut plan = BatchEvaluationPlan::with_seed_blocks("onnx-one-block", candidate, 1);
         plan.bootstrap.iterations = 100;
         let committed = PrecommittedEvaluationPlan::new(plan).unwrap();
         let outcome = execute_plan(
@@ -1351,17 +1334,26 @@ mod tests {
             committed.plan.candidate.agent_id
         );
         assert_eq!(report.promotion.label, PromotionLabel::Experimental);
-        let provenance = report
-            .promotion
-            .criteria
-            .iter()
-            .find(|criterion| criterion.key == "candidate_training_provenance")
-            .unwrap();
-        assert!(!provenance.passed);
-        assert!(provenance.detail.contains("untrained_smoke"));
+        let proven = |report: &EvaluationReport| {
+            let key = "candidate_training_provenance";
+            let mut criteria = report.promotion.criteria.iter();
+            criteria
+                .find(|criterion| criterion.key == key)
+                .unwrap()
+                .passed
+        };
+        assert!(proven(&report));
 
+        let mut backend = committed.plan.candidate.backend.clone();
         report.promotion.label = PromotionLabel::Strong;
-        apply_candidate_provenance_gate(&mut report, &committed.plan.candidate.backend);
+        apply_candidate_provenance_gate(&mut report, &backend);
+        assert_eq!(report.promotion.label, PromotionLabel::Strong);
+        let CandidateBackend::Onnx { trained, .. } = &mut backend else {
+            panic!("expected ONNX candidate");
+        };
+        *trained = false;
+        apply_candidate_provenance_gate(&mut report, &backend);
+        assert!(!proven(&report));
         assert_eq!(report.promotion.label, PromotionLabel::Experimental);
     }
 }

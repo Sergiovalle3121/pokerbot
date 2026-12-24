@@ -9,14 +9,12 @@ pub enum TournamentMode {
     Auto,
 }
 
-/// Who plays the seats without a person. A model can only be requested by what
-/// its manifest declares, so an untrained one never passes for a trained one.
+/// Who plays the seats without a person: the fixed rules or the loaded model.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentSelection {
     #[default]
     Baseline,
-    OnnxSmoke,
     Trained,
 }
 
@@ -56,7 +54,7 @@ pub struct ActionRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EvaluationRequest {
     pub tournaments: u32,
-    /// `baseline` measures the scripted TAG, the others the loaded model.
+    /// `baseline` measures the scripted TAG and `trained` the loaded model.
     #[serde(default)]
     pub agent: AgentSelection,
     #[serde(default)]

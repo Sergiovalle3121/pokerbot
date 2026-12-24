@@ -560,16 +560,10 @@ fn validate_backend(backend: &CandidateBackend) -> Result<(), BatchProtocolError
             && std::path::Path::new(manifest_path).is_absolute()
             && is_lower_sha256(model_sha256)
             && is_lower_sha256(manifest_sha256)
-            && matches!(
-                artifact_status.as_str(),
-                "untrained_smoke" | "trained_candidate" | "experimental" | "strong"
-            )
-            && (artifact_status != "untrained_smoke" || !*trained)
-            && (artifact_status != "trained_candidate" || *trained)
-            && matches!(
-                (feature_version.as_str(), action_space_version.as_str()),
-                ("observation.v1", "discrete_bets.v1") | ("observation.v2", "discrete_bets.v2")
-            ) =>
+            && artifact_status == "trained_candidate"
+            && *trained
+            && feature_version == "observation.v2"
+            && action_space_version == "discrete_bets.v2" =>
         {
             Ok(())
         }
@@ -643,10 +637,10 @@ mod tests {
                     .to_string_lossy()
                     .into_owned(),
                 manifest_sha256: "b".repeat(64),
-                artifact_status: "untrained_smoke".to_owned(),
-                trained: false,
-                feature_version: "observation.v1".to_owned(),
-                action_space_version: "discrete_bets.v1".to_owned(),
+                artifact_status: "trained_candidate".to_owned(),
+                trained: true,
+                feature_version: "observation.v2".to_owned(),
+                action_space_version: "discrete_bets.v2".to_owned(),
             },
         };
         let plan = BatchEvaluationPlan::with_seed_blocks("onnx-contract", candidate, 1);
@@ -667,15 +661,9 @@ mod tests {
         );
 
         let mut invalid = plan;
-        let CandidateBackend::Onnx {
-            artifact_status,
-            trained,
-            ..
-        } = &mut invalid.candidate.backend
-        else {
+        let CandidateBackend::Onnx { trained, .. } = &mut invalid.candidate.backend else {
             panic!("expected ONNX backend");
         };
-        *artifact_status = "trained_candidate".to_owned();
         *trained = false;
         assert_eq!(
             invalid.validate(),

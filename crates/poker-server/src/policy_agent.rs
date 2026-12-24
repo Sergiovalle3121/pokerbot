@@ -27,11 +27,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::model_agent::ModelView;
 use crate::model_evaluation::{ModelEvaluation, StrengthLabel};
-use crate::onnx_agent::{OnnxAgentError, OnnxModelStatus};
+use crate::model_status::{ModelView, OnnxAgentError, OnnxModelStatus};
 
-pub(crate) const MANIFEST_VERSION: &str = "agent_manifest.v2";
+const MANIFEST_VERSION: &str = "agent_manifest.v2";
 const RULESET_ID: &str = "sng6_regular_65_35_v1";
 
 #[derive(Debug, Clone, Deserialize)]
@@ -114,7 +113,7 @@ impl PolicyManifest {
 
 /// A verified model, ready to create independent agents.
 #[derive(Clone)]
-pub struct PolicyAgentFactory {
+pub struct ModelFactory {
     model: Arc<[u8]>,
     session: Arc<Mutex<Session>>,
     manifest: Arc<PolicyManifest>,
@@ -123,9 +122,18 @@ pub struct PolicyAgentFactory {
     strength: Option<Arc<StrengthTable>>,
 }
 
-impl PolicyAgentFactory {
+impl ModelFactory {
     pub fn load(model_path: &Path, manifest_path: &Path) -> Result<Self, OnnxAgentError> {
+        #[derive(Deserialize)]
+        struct Version {
+            manifest_version: String,
+        }
         let manifest_bytes = std::fs::read(manifest_path)?;
+        // Before the rest, because a manifest of another version has other fields.
+        let version: Version = serde_json::from_slice(&manifest_bytes)?;
+        if version.manifest_version != MANIFEST_VERSION {
+            return Err(OnnxAgentError::InvalidManifest("manifest_version"));
+        }
         let manifest: PolicyManifest = serde_json::from_slice(&manifest_bytes)?;
         manifest.validate(model_path)?;
         // The bytes that were hashed are the ones that get loaded.
@@ -164,8 +172,8 @@ impl PolicyAgentFactory {
         })
     }
 
-    pub fn create_agent(&self, seed: u64, fallback_style: BaselineStyle) -> PolicyAgent {
-        PolicyAgent {
+    pub fn create_agent(&self, seed: u64, fallback_style: BaselineStyle) -> ModelAgent {
+        ModelAgent {
             factory: self.clone(),
             memory: TableMemory::new(),
             random: SplitMix64(seed),
@@ -193,11 +201,13 @@ impl PolicyAgentFactory {
         }
     }
 
+    /// Identity under which decisions are stored. The database keeps every
+    /// agent forever, so a retrained model that keeps its name needs a new id.
     pub(crate) fn storage_manifest(&self) -> StorageAgentManifest {
         let manifest = &self.manifest;
         StorageAgentManifest {
             schema_version: poker_eval::AGENT_MANIFEST_SCHEMA_VERSION,
-            agent_id: manifest.agent_id.clone(),
+            agent_id: format!("{}@{}", manifest.agent_id, &self.manifest_sha256[..12]),
             display_name: manifest.agent_id.clone(),
             model_hash: manifest.model_sha256.clone(),
             model_format: manifest.model_format.clone(),
@@ -303,8 +313,8 @@ fn normalise(weights: &mut [f32; ACTION_COUNT]) {
 }
 
 /// One seat's player. Agents share the model and nothing else.
-pub struct PolicyAgent {
-    factory: PolicyAgentFactory,
+pub struct ModelAgent {
+    factory: ModelFactory,
     memory: TableMemory,
     random: SplitMix64,
     /// Strength of the current cards, kept for the rest of the street.
@@ -312,7 +322,7 @@ pub struct PolicyAgent {
     fallback: BaselineBot,
 }
 
-impl PolicyAgent {
+impl ModelAgent {
     fn strength(&mut self, observation: &Observation) -> Option<Strength> {
         let key = (observation.hand_number, observation.board.len());
         if let Some((hand, cards, strength)) = self.known_strength {
@@ -366,7 +376,7 @@ impl PolicyAgent {
     }
 }
 
-impl Bot for PolicyAgent {
+impl Bot for ModelAgent {
     fn decide(&mut self, observation: &Observation) -> Decision {
         let started = Instant::now();
         let probabilities = match self.distribution(observation) {
@@ -426,8 +436,8 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models")
     }
 
-    fn factory() -> PolicyAgentFactory {
-        PolicyAgentFactory::load(
+    fn factory() -> ModelFactory {
+        ModelFactory::load(
             &models().join("sng6_selfplay_v1.onnx"),
             &models().join("sng6_selfplay_v1.manifest.json"),
         )
@@ -435,10 +445,10 @@ mod tests {
     }
 
     /// Plays `hands` hands with six agents and returns every decision.
-    fn play(factory: &PolicyAgentFactory, hands: u64) -> Vec<Decision> {
+    fn play(factory: &ModelFactory, hands: u64) -> Vec<Decision> {
         let names = (0..6).map(|seat| format!("P{seat}")).collect();
         let mut game = Tournament::new(TournamentConfig::default(), names, 9).unwrap();
-        let mut agents: Vec<PolicyAgent> = (0..6)
+        let mut agents: Vec<ModelAgent> = (0..6)
             .map(|seat| factory.create_agent(100 + seat, BaselineStyle::Tag))
             .collect();
         let mut decisions = Vec::new();
@@ -474,10 +484,15 @@ mod tests {
 
     #[test]
     fn a_broken_model_is_replaced_and_leaves_a_trace() {
-        let smoke = std::fs::read(models().join("ppo_sng6_gru_untrained_smoke_v1.onnx")).unwrap();
         let mut broken = factory();
-        // This model has other inputs, so every inference fails.
-        broken.session = Arc::new(Mutex::new(open_session(&smoke).unwrap()));
+        let mut model = broken.model.to_vec();
+        // Its input gets another name of the same length, so every inference fails.
+        for at in 0..model.len() - 8 {
+            if model[at..].starts_with(b"features") {
+                model[at..at + 8].copy_from_slice(b"fixtures");
+            }
+        }
+        broken.session = Arc::new(Mutex::new(open_session(&model).unwrap()));
         let decisions = play(&broken, 5);
         let substitute = baseline_model_hash(BaselineStyle::Tag);
         assert!(decisions
@@ -496,7 +511,7 @@ mod tests {
         let load = |model: &[u8], manifest: &Value| {
             std::fs::write(&model_path, model).unwrap();
             std::fs::write(&manifest_path, manifest.to_string()).unwrap();
-            PolicyAgentFactory::load(&model_path, &manifest_path).err()
+            ModelFactory::load(&model_path, &manifest_path).err()
         };
         assert!(load(&model, &manifest).is_none());
 
@@ -507,6 +522,7 @@ mod tests {
             Some(OnnxAgentError::ModelHashMismatch)
         ));
         for (pointer, value) in [
+            ("/manifest_version", json!("agent_manifest.v1")),
             ("/layout_sha256", json!("0".repeat(64))),
             ("/feature_schema_version", json!("observation.v1")),
             ("/artifact_status", json!("strong")),
@@ -541,7 +557,7 @@ mod tests {
             let source = models().join(format!("sng6_selfplay_v1.{suffix}"));
             std::fs::copy(source, name(suffix)).unwrap();
         }
-        let load = || PolicyAgentFactory::load(&name("onnx"), &name("manifest.json")).unwrap();
+        let load = || ModelFactory::load(&name("onnx"), &name("manifest.json")).unwrap();
         let unmeasured = load();
         assert_eq!(unmeasured.status().strength_label, "experimental");
         assert!(unmeasured.view().evaluation.is_none());

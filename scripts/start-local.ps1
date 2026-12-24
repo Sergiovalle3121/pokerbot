@@ -80,9 +80,8 @@ if ($expectedModelSha256 -notmatch '^[0-9a-f]{64}$' -or $actualModelSha256 -ne $
 }
 $expectedStatus = [string]$modelManifest.artifact_status
 $expectedTrained = $modelManifest.training.trained
-if (-not (($expectedStatus -eq "trained_candidate" -and $expectedTrained -eq $true) -or
-        ($expectedStatus -eq "untrained_smoke" -and $expectedTrained -eq $false))) {
-    throw "El manifest debe declarar trained_candidate / trained=true o untrained_smoke / trained=false."
+if (-not ($expectedStatus -eq "trained_candidate" -and $expectedTrained -eq $true)) {
+    throw "El manifest debe declarar trained_candidate / trained=true."
 }
 
 $occupiedPorts = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
@@ -101,7 +100,6 @@ $launchEnvironment = [ordered]@{
     POKERLAB_ONNX_ENABLED = "true"
     POKERLAB_ONNX_MODEL_PATH = $onnxModel
     POKERLAB_ONNX_MANIFEST_PATH = $onnxManifest
-    POKERLAB_ONNX_TIMEOUT_MS = "100"
     POKERLAB_MAX_EVALUATION_TOURNAMENTS = "100"
     POKERLAB_MAX_BOOTSTRAP_ITERATIONS = "10000"
 }

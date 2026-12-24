@@ -345,7 +345,6 @@ export default function PokerLab() {
             )}
             {rivals === "trained" && <p className="hint">Rivales: bot entrenado{model?.trained ? ` (${modelLabel(model).toLowerCase()})` : ""}.</p>}
             {rivals === "baseline" && <p className="hint">Rivales: reglas fijas.</p>}
-            {rivals === "onnx_smoke" && <p className="hint">Rivales: modelo de prueba sin entrenar.</p>}
             {Boolean(game?.fallbackDecisions) && (
               <p className="warning-note">El modelo falló en {game!.fallbackDecisions} decisiones y jugó por él un bot de reglas fijas.</p>
             )}

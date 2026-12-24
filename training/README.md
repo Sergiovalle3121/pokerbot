@@ -40,6 +40,11 @@ as long on four cores of a laptop without it. It takes 4.5 GB of memory and no
 GPU. `metrics.jsonl` grows by one line per iteration; `gain_*` is what the bot wins
 per hand, in big blinds, against each kind of opponent.
 
+After the schedule a run goes on with its last and smallest steps. To take a finished
+one much further, such as the bot that ships, add a longer schedule to the first
+`--resume`, for example `--schedule-rows 1000000000`. It explores more again, so it can
+play worse than before until that schedule ends too.
+
 How it learns:
 
 - Every seat of most tables is the current policy. The others are past versions
@@ -83,8 +88,8 @@ powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1 -Model my_bot_v
 
 The export plays thousands of positions with both networks and writes nothing if
 they disagree. `crates/poker-batch-eval/README.md` explains the frozen protocol,
-which alone can label a model `strong`. `python -m
-pokerlab_training.selfplay.publish --help` writes the results the app shows.
+which alone can label a model `strong`. `python -m pokerlab_training.selfplay.publish`
+writes the results the app shows; `--help` lists the files it needs.
 
 Checkpoints, tables and runs belong outside the repository.
 
@@ -291,8 +296,9 @@ are in `docs/task1-vectorization-report.md`.
   It says nothing about poker strength, convergence or professional play.
 
 Checkpoints, rollouts and datasets should live in `D:\PokerBotData`, not in the
-repository. Strength labels are assigned only from the frozen holdout criteria
-in `configs/evaluation_holdout_v1.json`.
+repository. Strength labels are assigned only by `poker-batch-eval`, with the rules in
+`crates/poker-eval/src/metrics.rs`. `configs/evaluation_holdout_v1.json` describes them,
+but changing it changes no label, and nothing checks its latency and memory limits.
 
 ## Entrenador matemático sin PyTorch
 

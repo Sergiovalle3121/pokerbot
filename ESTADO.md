@@ -32,7 +32,8 @@ explícitamente: *"Ningún bot de póker puede ganar siempre."*
 
 ## 3. Qué está genuinamente validado
 
-Esto no son afirmaciones sueltas; hay artefactos con hash en el repo.
+El resultado de las dos primeras está guardado en el repositorio, con la semilla para
+repetirlas.
 
 - **100,000 trazas** completas contra PokerKit 0.7.4 → 944,643 acciones, 86,116 con side pots, stacks finales exactos. (`crates/poker-engine/pokerkit_acceptance_2026-08-17.json`)
 - **1,000,000 manos** de 7 cartas contra Treys 0.1.8 → PASS. (`docs/treys-evaluator-acceptance.json`)
@@ -47,7 +48,7 @@ El motor es sólido. Esa es la parte cara de construir y ya está hecha.
 ## 4. El estado real del "bot"
 
 **El modelo incluido está entrenado y es el rival por defecto de la mesa.** Se llama
-`sng6_selfplay_v1.onnx`. Jugó unas 100 millones de manos contra sí mismo, contra sus
+`sng6_selfplay_v1.onnx`. Jugó unos 100 millones de manos contra sí mismo, contra sus
 versiones anteriores y contra estilos fijos al azar, en 4.0 horas con
 4 núcleos.
 
@@ -55,8 +56,9 @@ Les gana con claridad a los bots de reglas fijas; los números están en el READ
 **No está demostrado** que les gane a jugadores humanos fuertes: nadie lo ha medido.
 
 **Lo que falta de este trabajo:** terminar la medición oficial (700,014 torneos) y las
-pruebas contra rivales que el bot no conocía. Después se añaden el archivo de resultados que muestra la pestaña **Evaluación** y las cifras definitivas
-de estos documentos.
+pruebas contra rivales que el bot no conocía. Después se añaden el archivo de
+resultados que muestra la pestaña **Evaluación** y las cifras definitivas de estos
+documentos.
 
 El modelo de humo `ppo_sng6_gru_untrained_smoke_v1.onnx` sigue en el repositorio solo
 para probar que los modelos antiguos todavía cargan.
@@ -144,12 +146,17 @@ un techo bastante por debajo.
 ## 7. Ruta de mejora, por rendimiento sobre esfuerzo
 
 1. ~~Vectorizar el puente motor↔entrenamiento~~ y ~~entrenar de verdad~~ — hecho.
-2. **Jugar contra personas y guardar las partidas.** Es la medida que falta. Las
-   repeticiones de la app ya guardan todo lo necesario.
+2. **Jugar contra personas y guardar las partidas.** Es la medida que falta. La app
+   guarda las cartas y las jugadas de cada torneo terminado. De los que se abandonan o
+   se cortan solo queda anotado que empezaron: juégalos hasta el final, o el resultado
+   sale sesgado.
 3. **Búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y
    lo que más fuerza daría.
-4. **Entrenar más tiempo.** Se puede reanudar donde quedó con el punto de control
-   (sección 8) y `training/README.md`. Una red mayor empieza de cero.
+4. **Entrenar más tiempo.** Se reanuda con el punto de control (sección 8) y
+   `training/README.md`. La primera vez añade `--schedule-rows 1000000000`: el bot ya
+   completó su calendario de 500 millones de decisiones, y sin esa opción sigue con los
+   pasos más pequeños. Hasta completar el nuevo puede jugar peor que el incluido. Una
+   red mayor empieza de cero.
 5. **Más tamaños de apuesta** que los 10 actuales.
 
 La nube no hace falta para el punto 4 y hoy tiene fallos que gastarían dinero sin

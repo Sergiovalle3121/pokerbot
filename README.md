@@ -9,11 +9,11 @@ bot de póker puede ganar siempre.
 
 ## Jugar
 
-Hace falta Node.js 22, Rust y MSVC Build Tools.
+Hace falta Node.js 22.13 o posterior, Rust y MSVC Build Tools.
 
 ```powershell
-npm install
-npm run build
+npm.cmd install
+npm.cmd run build
 cargo build --release -p poker-server
 powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1
 ```
@@ -32,12 +32,13 @@ powershell -ExecutionPolicy Bypass -File scripts\stop-local.ps1
 El lanzador comprueba que el modelo coincida con su manifiesto, rechaza puertos
 ocupados y reconstruye lo que esté desactualizado. Para jugar contra otro modelo de
 `models\`, añade `-Model <nombre>`. Los datos y los PID se guardan en
-`D:\PokerBotData`; se cambia con `POKERLAB_DATA_ROOT`.
+`D:\PokerBotData`. Para usar otra carpeta, define `POKERLAB_DATA_ROOT` con el mismo
+valor antes de iniciar y también antes de detener.
 
 ## Qué tan bien juega
 
 El bot es `models/sng6_selfplay_v1.onnx`: 503 millones de decisiones en
-unas 100 millones de manos, 4.0 horas en 4 núcleos de un servidor sin GPU.
+unos 100 millones de manos, 4.0 horas en 4 núcleos de un servidor sin GPU.
 
 **La medición oficial de 700,014 torneos está en marcha.** Sus resultados se
 publicarán aquí y en la app. Hasta entonces el bot lleva la etiqueta `experimental`.
@@ -56,7 +57,7 @@ es la ganancia media por torneo respecto a la entrada:
 | Todo o nada | 19,968 | +159.2 % | ±1.2 |
 | Uno de cada, sin azar | 19,996 | +156.9 % | ±2.3 |
 
-Son rivales fáciles: un jugador que nunca apuesta también les gana, cerca de +26 %.
+Son rivales fáciles: un jugador que nunca apuesta gana, en promedio, cerca de +26 %.
 
 **Lo que esto no demuestra.** Todos los rivales son programas. Nadie ha medido al bot
 contra jugadores humanos fuertes, y no hace búsqueda en tiempo real como Pluribus.
@@ -76,9 +77,15 @@ pero tienen fallos que harían gastar dinero sin entrenar nada. Lee
 powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1
 ```
 
-Ejecuta las pruebas web, Rust, de entrenamiento y de nube, más los linters. Pide un
-disco `D:` con los entornos de Python del proyecto. `scripts\test-local-e2e.ps1`
-levanta el servidor real y comprueba sesión, privacidad, WebSocket, repeticiones,
+Ejecuta las pruebas web, Rust, de entrenamiento y de nube, más los linters. Solo
+funciona con el proyecto en `D:`, la carpeta `D:\dev\.cache\tmp`, los entornos de
+Python `D:\PokerBotData\venvs\training312` y `cloud312`, y 20 GB libres en `C:`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\test-local-e2e.ps1
+```
+
+Levanta el servidor real y comprueba sesión, privacidad, WebSocket, repeticiones,
 reinicio, el modelo entrenado y una mesa de tres personas.
 
 Validaciones de referencia:
@@ -109,8 +116,9 @@ scripts/                   arranque y pruebas en Windows
 
 Un modelo es `experimental` hasta que supera el protocolo congelado completo:
 700,014 torneos en siete grupos de rivales, seis asientos y semillas fijadas de
-antemano. Tiene que ganar más que TAG, tener ROI positivo en conjunto y no perder
-más del 5 % en ningún grupo. La prueba corta de la app nunca cuenta para esto.
+antemano. Tiene que ganar más que TAG y tener ROI positivo en conjunto, las dos cosas
+con el margen del 95 % incluido, y no perder más del 5 % en ningún grupo. La prueba
+corta de la app nunca cuenta para esto.
 
 `docs/revision-2026-12.md` explica los límites de ese criterio.
 

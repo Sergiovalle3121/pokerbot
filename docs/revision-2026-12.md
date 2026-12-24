@@ -30,8 +30,8 @@ conviene conocer al leer la etiqueta `strong`:
   el mejor de los bots de reglas fijas. El propio bot `nit`, que nunca mira la
   mesa, pasaría el criterio.
 - **El cero no es el punto de partida.** Un jugador que nunca apuesta y se
-  retira ante cualquier subida gana cerca de +28 % de ROI, porque tres de los
-  siete grupos de rivales se eliminan entre ellos.
+  retira ante cualquier subida gana cerca de +26 % de ROI en promedio, porque los
+  rivales de tres de los siete grupos se eliminan entre ellos.
 - **Los márgenes salen estrechos.** Trata como independientes torneos que
   comparten las mismas barajas. El margen real es entre un 10 y un 15 % mayor.
 
@@ -64,11 +64,11 @@ actual no los necesita: se entrenó con `pokerlab_training.selfplay` en CPU.
 | Cada lanzamiento en la nube hace una sola actualización de 64 decisiones, sea cual sea la fase aprobada. | Se paga la máquina y el modelo sale sin entrenar. |
 | Cada actualización descarta los torneos en curso. | El bot casi no ve ciegas altas, pilas cortas ni finales. |
 | Durante los primeros 10 millones de decisiones, casi todos los rivales son la red sin entrenar. | Aprende a ganarle a un jugador al azar. |
-| Los ajustes de PPO en los archivos TOML se ignoran, pero su hash sí se guarda. | Dos experimentos distintos pueden ser el mismo. |
+| Parte de los ajustes de los archivos TOML se ignora (recorte, entropía, pesos de la pérdida, GAE y reparto de rivales), pero se guarda el hash del archivo entero. | Dos experimentos que parecen distintos pueden ser el mismo. |
 | Guarda 17 MB en cada actualización y no borra nada. | Llena el disco en horas. |
 | En Windows el controlador no encuentra `gcloud`. | No puede lanzar, y tampoco apagar, una máquina. |
 | `reconcile` cobra el máximo por lanzamientos rechazados y no avisa de máquinas detenidas que siguen costando. | El presupuesto se agota sin haber gastado, o se gasta sin saberlo. |
-| Los comandos de reanudación de ambos README fallan tal como están escritos. | |
+| Los comandos para reanudar de `training/README.md` (`train-phase`) y `cloud/README.md` fallan tal como están escritos. | La corrida no continúa. Hay que repetir las opciones con las que empezó y, en la nube, indicar la carpeta entera de la corrida. |
 
 ## Pendiente de tu decisión
 

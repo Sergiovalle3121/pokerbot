@@ -12,6 +12,8 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
+INTERFACE_VERSION = 1
+"""The same number as in ``crates/poker-sim/src/ffi.rs``."""
 
 LEARNER = 0
 """Seat code of the policy being trained; 1, 2, ... are frozen networks."""
@@ -196,9 +198,13 @@ class Simulator:
             self.code_count,
             tally_fields,
             _seats,
-        ) = (int(dimension(index)) for index in range(7))
-        if tally_fields != len(TALLY_FIELDS):
-            raise SimulatorError("the simulator library does not match this package")
+            interface,
+        ) = (int(dimension(index)) for index in range(8))
+        if interface != INTERFACE_VERSION or tally_fields != len(TALLY_FIELDS):
+            raise SimulatorError(
+                "the simulator library does not match this package; "
+                "build it again with `cargo build --release -p poker-sim`"
+            )
         fingerprint, *names = self._library.sim_layout().decode().split("\n")
         self.layout_sha256 = fingerprint
         self.feature_names = tuple(names)

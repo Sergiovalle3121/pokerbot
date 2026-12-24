@@ -14,6 +14,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 TRAINING_ROOT = Path(__file__).resolve().parents[1]
 if str(TRAINING_ROOT) not in sys.path:
@@ -31,6 +32,7 @@ try:
 except ImportError:
     onnxruntime = None
 
+from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
     ILLEGAL_LOGIT,
@@ -145,6 +147,11 @@ def _simulator_is_ready() -> bool:
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
 class SimulatorTests(unittest.TestCase):
+    def test_a_library_with_other_arguments_is_refused(self) -> None:
+        with mock.patch.object(simulator_module, "INTERFACE_VERSION", 0):
+            with self.assertRaisesRegex(SimulatorError, "does not match this package"):
+                Simulator([Lineup((0,) * 6)], tables=1, threads=1, seed=1)
+
     def test_every_table_plays_its_quota_to_the_end(self) -> None:
         tables, quota = 60, 3
         random = np.random.default_rng(4)

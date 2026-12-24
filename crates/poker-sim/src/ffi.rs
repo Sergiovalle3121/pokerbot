@@ -31,8 +31,13 @@ pub extern "C" fn sim_last_error() -> *const c_char {
     LAST_ERROR.with(|slot| slot.borrow().as_ptr())
 }
 
+/// Goes up with every change to a function of this file. Its callers do not see
+/// Rust types: an older library would take new arguments without a complaint.
+const INTERFACE_VERSION: usize = 1;
+
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
-/// fields, seats.
+/// fields, seats. The version of this interface comes last; libraries from
+/// before it answer 0, as for any other unknown index.
 #[no_mangle]
 pub extern "C" fn sim_dimension(index: u32) -> u32 {
     let sizes = [
@@ -43,6 +48,7 @@ pub extern "C" fn sim_dimension(index: u32) -> u32 {
         CODE_COUNT,
         TALLY_FIELDS,
         MAX_SEATS,
+        INTERFACE_VERSION,
     ];
     sizes.get(index as usize).map_or(0, |size| *size as u32)
 }

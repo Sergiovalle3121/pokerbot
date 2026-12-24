@@ -1,22 +1,8 @@
 [CmdletBinding()]
 param(
     [switch]$Acceptance,
-    [switch]$Performance,
     [string]$TrainingPython = "D:\PokerBotData\venvs\training312\Scripts\python.exe",
-    [string]$CloudPython = "D:\PokerBotData\venvs\cloud312\Scripts\python.exe",
-    [ValidateRange(0, 256)]
-    [int]$BenchmarkProcesses = 4,
-    [ValidateRange(1, 4096)]
-    [int]$BenchmarkBatchSize = 16,
-    [ValidateRange(1, 99)]
-    [int]$BenchmarkPairs = 7,
-    [ValidateRange(1, 1000000)]
-    [int]$BenchmarkTournaments = 256,
-    [ValidateRange(0, 1000000)]
-    [int]$BenchmarkWarmupTournaments = 16,
-    [ValidateRange(0, 3600)]
-    [double]$BenchmarkMinimumArmSeconds = 10,
-    [string]$BenchmarkOutput = ""
+    [string]$CloudPython = "D:\PokerBotData\venvs\cloud312\Scripts\python.exe"
 )
 
 $ErrorActionPreference = "Stop"
@@ -107,35 +93,6 @@ try {
     }
     Invoke-TrainingTests
     Assert-DiskSpace "python"
-
-    if ($Performance) {
-        & $cargoExe build --release -p poker-engine --bin poker_training_driver
-        Assert-LastExitCode "Falló la compilación release del driver para benchmark."
-
-        if (-not $BenchmarkOutput) {
-            $benchmarkDirectory = "D:\PokerBotData\benchmarks"
-            New-Item -ItemType Directory -Force -Path $benchmarkDirectory | Out-Null
-            $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-            $BenchmarkOutput = Join-Path $benchmarkDirectory "bridge-vector-$stamp.json"
-        }
-        $BenchmarkOutput = [System.IO.Path]::GetFullPath($BenchmarkOutput)
-        if ([System.IO.Path]::GetPathRoot($BenchmarkOutput) -ne "D:\") {
-            throw "El resultado del benchmark debe guardarse en D:, no en $BenchmarkOutput"
-        }
-        & $TrainingPython training\tools\benchmark_bridge.py `
-            --driver (Join-Path $projectRoot "target\release\poker_training_driver.exe") `
-            --pairs $BenchmarkPairs `
-            --tournaments $BenchmarkTournaments `
-            --warmup-tournaments $BenchmarkWarmupTournaments `
-            --processes $BenchmarkProcesses `
-            --batch-size $BenchmarkBatchSize `
-            --minimum-arm-seconds $BenchmarkMinimumArmSeconds `
-            --require-speedup `
-            --output $BenchmarkOutput
-        Assert-LastExitCode "El benchmark vectorial no superó sus gates de validez/determinismo/rendimiento."
-        Write-Host "Benchmark guardado en $BenchmarkOutput"
-        Assert-DiskSpace "performance"
-    }
 
     if ($Acceptance) {
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\test-local-e2e.ps1

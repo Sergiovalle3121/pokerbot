@@ -26,7 +26,7 @@ explícitamente: *"Ningún bot de póker puede ganar siempre."*
 | `crates/poker-eval/` | Rust | ~3,800 | SQLite, métricas, rotaciones de asiento, bootstrap, criterio de promoción |
 | `crates/poker-server/` | Rust | ~6,300 | Servidor local, mesa para varias personas, inferencia ONNX |
 | `crates/poker-batch-eval/` | Rust | ~1,600 | Protocolo de evaluación congelado, reanudable y en varios núcleos |
-| `training/` | Python | ~9,500 | Entrenamiento por autojuego (`selfplay/`), entrenador anterior y exportación |
+| `training/` | Python | ~9,500 | Entrenamiento por autojuego (`selfplay/`), medición y exportación |
 | `cloud/` | Python | ~1,900 | Controlador de Google Cloud con aprobación manual |
 | `app/` | TypeScript | ~2,000 | Mesa web |
 
@@ -60,70 +60,6 @@ entrenado solo contra él le roba las ciegas.
 
 El modelo de humo `ppo_sng6_gru_untrained_smoke_v1.onnx` sigue en el repositorio solo
 para probar que los modelos antiguos todavía cargan.
-
-## 5. Vectorización completada el 2026-08-23 (entrenador anterior)
-
-> Histórico. Esta sección y la 5b describen `train-phase`. El bot actual usa otro
-> entrenador, que llega a unas 40,000 decisiones por segundo en 4 núcleos de un
-> servidor Xeon, no en esta laptop. `docs/revision-2026-12.md` explica por qué se
-> reemplazó.
-
-El cuello de botella secuencial de Task 1 ya no describe el código actual:
-
-- Rust mantiene N torneos independientes y acepta `reset_many`/`step_many` con
-  `env_id`, sin romper el protocolo escalar.
-- Python conserva varios drivers persistentes, los ejecuta en paralelo y reúne
-  respuestas en orden canónico.
-- El collector agrupa inferencia GRU, pero conserva hidden, RNG, ICM, recompensas,
-  bootstrap y GAE por entorno/asiento.
-- PPO usa chunks recurrentes reales, padding y máscara válida.
-- `snapshot_interval_decisions` gobierna snapshots usando transiciones learner,
-  no updates ni acciones totales del motor.
-
-### Medición real en esta laptop
-
-Después de un barrido determinista de 20 topologías, la medición formal de 7
-pares y 256 torneos por brazo produjo:
-
-| Métrica | Escalar | Vectorial |
-|---|---:|---:|
-| Acciones del motor/s (mediana) | 1,765.74 | 4,749.19 |
-| Torneos/s (mediana) | 7.72 | 20.77 |
-
-Speedup geométrico **2.839×**, bootstrap IC95% **[2.600, 3.190]**, con cero
-diferencias en replay hash, puestos o conteo de acciones. El benchmark end-to-end
-CPU separado midió **22.20 transiciones learner/s** sobre 768 transiciones reales
-y 329.34 MB de RSS pico.
-
-El valor histórico de 2,604 acciones/s no era comparable: omitía resets y sumaba
-latencias individuales. Las cifras y artefactos actuales están documentados en
-`docs/task1-vectorization-report.md`.
-
-Task 1 demuestra que la arquitectura vectorial funciona. No demuestra fuerza del
-agente ni permite proyectar costo L4: ese dato exige un piloto GPU aprobado.
-
-## 5b. Bug corregido el 2026-08-19
-
-`crates/poker-engine/src/bin/poker_training_driver.rs`
-
-El driver mataba el entrenamiento en **3 de cada 60 torneos (5%)** con
-`engine has no actor while a hand is in progress`.
-
-Causa: cuando las ciegas y antes cubren todos los stacks restantes, el motor
-resuelve la mano completa dentro de `start_next_hand()` —corre el board, paga el
-bote y vuelve a `BetweenHands`— sin exponer nunca un actor. Eso es comportamiento
-correcto del motor y se vuelve común en niveles altos de ciegas. El driver leía
-el estado **una sola vez, antes** de repartir, y luego exigía un actor que
-legítimamente no existía.
-
-El arreglo reparte hasta que un asiento pueda actuar de verdad o el torneo
-termine. Verificado: el repro de 60 torneos pasó de 3 fallos a 0, y la regresión
-`keeps_dealing_through_hands_that_settle_before_anyone_acts` falla sin el parche
-con el error exacto.
-
-Esto importa porque una corrida larga de PPO habría muerto casi con certeza:
-con 5% de mortalidad por torneo, la probabilidad de completar cientos de
-torneos seguidos es prácticamente nula.
 
 ## 6. Distancia real hasta Pluribus
 
@@ -182,8 +118,7 @@ gastarían dinero sin entrenar; ver `docs/revision-2026-12.md`.
   incluido. Para seguirla, copia esa carpeta a tus datos, por ejemplo a
   `D:\PokerBotData\runs\bot`, y entrena sobre la copia.
 - Caches de herramientas: `D:\dev\.cache\{npm,pip,tmp}`
-- Git: inicializado el 2026-08-18; Task 1 está separado en commits de driver,
-  entrenamiento y benchmark/documentación.
+- Git: inicializado el 2026-08-18.
 
 ## 9. Arranque
 

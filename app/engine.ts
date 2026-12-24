@@ -5,7 +5,9 @@ import type {
   AgentSelection,
   CompletedTournamentView,
   EvaluationSummary,
+  FriendsTable,
   ModelStatus,
+  TableHost,
   TournamentView,
 } from "./types";
 
@@ -98,6 +100,20 @@ export class EngineClient {
 
   async model(): Promise<ModelStatus> {
     return await (await this.get("/api/models/onnx")).json() as ModelStatus;
+  }
+
+  /** The table that friends join from their own devices. Only then does the
+   *  engine answer anyone but this computer. */
+  readonly friends: TableHost | null = {
+    status: () => this.friendsTable(this.get("/api/friends")),
+    open: ({ people, agent, turnSeconds }) =>
+      this.friendsTable(this.post("/api/friends", { players: people, agent, turnSeconds })),
+    start: () => this.friendsTable(this.post("/api/friends/start", {})),
+    close: () => this.friendsTable(this.post("/api/friends/close", {})),
+  };
+
+  private async friendsTable(response: Promise<Response>): Promise<FriendsTable | null> {
+    return (await (await response).json() as { table: FriendsTable | null }).table;
   }
 
   async create({ people, agent }: NewGame): Promise<TournamentView> {

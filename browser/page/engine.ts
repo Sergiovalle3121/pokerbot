@@ -7,6 +7,7 @@ import type {
   CompletedTournamentView,
   EvaluationSummary,
   ModelStatus,
+  TableHost,
   TournamentView,
 } from "../generated/app/types";
 import modelStatus from "../generated/model.json";
@@ -127,6 +128,9 @@ export class EngineClient {
     this.engine = engine;
     this.table = new EngineWorker(engine);
   }
+
+  /** A page that plays by itself has no table to invite anyone to. */
+  readonly friends: TableHost | null = null;
 
   static async connect(): Promise<EngineClient> {
     const engine = await download().catch(() => {

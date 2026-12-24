@@ -48,6 +48,25 @@ test("una mesa con personas manda sus nombres y una de bots no", async () => {
   ]);
 });
 
+test("la mesa para amigos se abre, empieza y cierra con el token del dueño", async () => {
+  const table = { tableId: "t", phase: "lobby", people: [] };
+  answers["/api/friends"] = () => Response.json({ table });
+  answers["/api/friends/start"] = () => Response.json({ table: { ...table, phase: "playing" } });
+  answers["/api/friends/close"] = () => Response.json({ table: null });
+  const engine = await EngineClient.connect();
+  assert.deepEqual(await engine.friends.status(), table);
+  assert.deepEqual(await engine.friends.open({ people: ["Ana", "Luis"], agent: "trained", turnSeconds: 45 }), table);
+  assert.equal((await engine.friends.start()).phase, "playing");
+  assert.equal(await engine.friends.close(), null);
+  const sent = requests.slice(2);
+  assert.deepEqual(sent.map((request) => request.path), ["/api/friends", "/api/friends", "/api/friends/start", "/api/friends/close"]);
+  assert.deepEqual(sent[1].body, { players: ["Ana", "Luis"], agent: "trained", turnSeconds: 45 });
+  for (const request of sent) {
+    assert.ok(request.url.startsWith("http://127.0.0.1:3030/"));
+    assert.equal(request.headers.authorization, "Bearer secreto");
+  }
+});
+
 test("el historial conserva intactas las semillas de 64 bits", async () => {
   const text = '{"replay":{"tournament_seed":18446744073709551615}}';
   answers["/api/tournaments/x/replay"] = () => new Response(text);

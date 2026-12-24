@@ -6,6 +6,7 @@ import { Decision, Narration, OwnCards, Reveal, SettledButton } from "./Controls
 import { applyDemoAction, createDemoHand } from "./demo-game";
 import { connectionLost, EngineClient, EngineError, type NewGame } from "./engine";
 import { formatNumber } from "./format";
+import { FriendsHost } from "./Friends";
 import { EvaluationReport, LOCAL_TOURNAMENTS, type LocalTest, modelLabel, ModelsReport, Stat } from "./Reports";
 import { EMPTY_DRAFT, Setup } from "./Setup";
 import { Standings } from "./Standings";
@@ -27,7 +28,9 @@ import type {
   AgentSelection,
   CompletedTournamentView,
   EvaluationSummary,
+  FriendsTable,
   ModelStatus,
+  NewTable,
   TournamentView,
 } from "./types";
 
@@ -63,6 +66,8 @@ interface Arrival {
   replays: CompletedTournamentView[];
   /** Game that was being played before the page was reloaded. */
   game: TournamentView | null;
+  /** The table for friends that this engine has open. */
+  friends: FriendsTable | null;
   notice: string | null;
 }
 
@@ -70,8 +75,8 @@ interface Arrival {
 async function findEngine(ended: string | null): Promise<Arrival> {
   try {
     const engine = await EngineClient.connect();
-    const [model, replays] = await Promise.all([engine.model(), engine.replays()]);
-    const arrival: Arrival = { connection: { state: "connected", engine, model }, replays, game: null, notice: null };
+    const [model, replays, friends] = await Promise.all([engine.model(), engine.replays(), engine.friends?.status() ?? null]);
+    const arrival: Arrival = { connection: { state: "connected", engine, model }, replays, game: null, friends, notice: null };
     const saved = sessionStorage.getItem(SAVED_GAME);
     if (!saved || saved === ended) return arrival;
     try {
@@ -84,7 +89,7 @@ async function findEngine(ended: string | null): Promise<Arrival> {
       return { ...arrival, notice: "La partida anterior ya no está en el motor. Puedes empezar otra." };
     }
   } catch (reason) {
-    return { connection: { state: "unavailable", reason: messageOf(reason) }, replays: [], game: null, notice: null };
+    return { connection: { state: "unavailable", reason: messageOf(reason) }, replays: [], game: null, friends: null, notice: null };
   }
 }
 
@@ -103,6 +108,7 @@ export default function PokerLab() {
   const [tab, setTab] = useState<Tab>("table");
   const [connection, setConnection] = useState<Connection>({ state: "checking" });
   const [table, setTable] = useState<TableState | null>(null);
+  const [friends, setFriends] = useState<FriendsTable | null>(null);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [pace, setPace] = useState<Pace>("normal");
   /** Decision whose cards the person at the screen asked to see. */
@@ -132,6 +138,7 @@ export default function PokerLab() {
     setConnection(arrival.connection);
     setReplays(arrival.replays);
     setTable((state) => reattach(state, arrival.game));
+    setFriends(arrival.friends);
     setError(arrival.notice);
     return arrival;
   }, []);
@@ -190,6 +197,29 @@ export default function PokerLab() {
     });
   }, [engine, liveId]);
 
+  // The owner of a table for friends sees who is in and how it goes, no more.
+  const host = engine?.friends ?? null;
+  const hosting = friends !== null;
+  useEffect(() => {
+    if (!host || !hosting) return;
+    const since = visit.current;
+    const timer = window.setInterval(() => {
+      host.status().then(
+        (latest) => {
+          if (visit.current === since && !busy.current) setFriends(latest);
+        },
+        (reason) => {
+          if (connectionLost(reason)) void fail(reason, since);
+        },
+      );
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [fail, host, hosting]);
+  const savedTable = friends?.saved ? friends.tableId : null;
+  useEffect(() => {
+    if (engine && savedTable) engine.replays().then(setReplays, () => undefined);
+  }, [engine, savedTable]);
+
   const frame = table ? currentFrame(table) : null;
   // The last hand is still being shown when the engine already knows the end.
   const finished = Boolean(game?.completed && !frame);
@@ -204,7 +234,9 @@ export default function PokerLab() {
 
   const people = game?.seats.filter((seat) => seat.isHuman) ?? [];
   // With six people there is no bot to describe.
-  const rivals = game && people.length < game.seats.length ? game.agentSelection : undefined;
+  const rivals = game
+    ? people.length < game.seats.length ? game.agentSelection : undefined
+    : friends && friends.people.length < friends.seats.length ? friends.rivals : undefined;
   const wait = frame ? frameDelay(frame, pace, people.length) : null;
   const paused = dialog !== null || tab !== "table";
   useEffect(() => {
@@ -219,6 +251,16 @@ export default function PokerLab() {
     sessionStorage.setItem(SAVED_GAME, created.tournamentId);
     setRevealed(null);
     setTable(receive(null, created));
+  });
+
+  const invite = (setup: NewTable) => run(async () => {
+    if (host) setFriends(await host.open(setup));
+  });
+  const startFriends = () => run(async () => {
+    if (host) setFriends(await host.start());
+  });
+  const closeFriends = () => run(async () => {
+    if (host) setFriends(await host.close());
   });
 
   const act = useCallback((kind: ActionKind, raiseTo: number) => run(async () => {
@@ -288,7 +330,9 @@ export default function PokerLab() {
   }
 
   const shown = frame ?? game;
-  const level = blindLevelAt(shown?.levelIndex ?? 0);
+  // Without a game on this screen, the numbers are those of the table for friends.
+  const progress = shown ?? friends;
+  const level = blindLevelAt(progress?.levelIndex ?? 0);
   const standings = finished && !demo;
   // What is left of a finished game needs no engine, so nothing covers it.
   const noEngine = tab === "table" && connection.state === "unavailable" && !game?.completed ? connection.reason : null;
@@ -324,8 +368,8 @@ export default function PokerLab() {
             <p className="hint">{formatNumber(SNG6_CONFIG.startingStack)} fichas por persona. Cobran los dos primeros.</p>
             <div className="stat-grid">
               <Stat label="Ciegas" value={`${level.smallBlind} / ${level.bigBlind}`} accent />
-              <Stat label="Nivel" value={String((shown?.levelIndex ?? 0) + 1)} />
-              <Stat label="Mano del nivel" value={`${((Math.max(1, shown?.handIndex ?? 1) - 1) % SNG6_CONFIG.handsPerLevel) + 1} de ${SNG6_CONFIG.handsPerLevel}`} />
+              <Stat label="Nivel" value={String((progress?.levelIndex ?? 0) + 1)} />
+              <Stat label="Mano del nivel" value={`${((Math.max(1, progress?.handIndex ?? 1) - 1) % SNG6_CONFIG.handsPerLevel) + 1} de ${SNG6_CONFIG.handsPerLevel}`} />
               <Stat label="Premios" value={SNG6_CONFIG.payouts.join(" / ")} />
             </div>
             <button type="button" className="secondary-button" onClick={() => setDialog("structure")}>Ver las ciegas</button>
@@ -353,8 +397,24 @@ export default function PokerLab() {
           <section className="table-column">
             {noEngine !== null ? (
               <NoEngine reason={noEngine} onRetry={reconnect} onDemo={demonstrate} />
+            ) : (!table || !shown || !game) && friends ? (
+              <FriendsHost
+                table={friends}
+                busy={pending}
+                onStart={() => void startFriends()}
+                onClose={() => void closeFriends()}
+                onDownload={() => void download(friends.tableId)}
+              />
             ) : !table || !shown || !game ? (
-              <Setup model={model} connected={Boolean(engine)} busy={pending} draft={draft} onChange={setDraft} onStart={(setup) => void start(setup)} />
+              <Setup
+                model={model}
+                connected={Boolean(engine)}
+                busy={pending}
+                draft={draft}
+                onChange={setDraft}
+                onStart={(setup) => void start(setup)}
+                onInvite={host ? (setup) => void invite(setup) : undefined}
+              />
             ) : standings ? (
               <Standings game={game} onAgain={leaveGame} onDownload={() => void download(game.tournamentId)} />
             ) : (
@@ -388,7 +448,7 @@ export default function PokerLab() {
             <h2>Registro</h2>
             {table
               ? <ol>{visibleLogs(table).slice(0, 14).map((log) => <li key={log.id} className={log.tone ? `is-${log.tone}` : undefined}>{log.text}</li>)}</ol>
-              : <p className="hint">Aquí aparecerá cada jugada.</p>}
+              : <p className="hint">{friends ? "Cada persona sigue las jugadas en su propio dispositivo." : "Aquí aparecerá cada jugada."}</p>}
             <div className="integrity"><b>Información protegida</b><p>Cada bot recibe solo sus cartas y lo que está a la vista. No hay comunicación entre ellos.</p></div>
             {replays.length > 0 && (
               <div className="replays">
@@ -412,7 +472,7 @@ export default function PokerLab() {
           <p>Cada nivel dura {SNG6_CONFIG.handsPerLevel} manos. No hay ante.</p>
           <ol className="blind-list">
             {SNG6_CONFIG.blindLevels.map((item, index) => (
-              <li key={item.bigBlind} aria-current={index === shown?.levelIndex ? "true" : undefined}><span>Nivel {index + 1}</span><strong>{formatNumber(item.smallBlind)} / {formatNumber(item.bigBlind)}</strong></li>
+              <li key={item.bigBlind} aria-current={index === progress?.levelIndex ? "true" : undefined}><span>Nivel {index + 1}</span><strong>{formatNumber(item.smallBlind)} / {formatNumber(item.bigBlind)}</strong></li>
             ))}
           </ol>
           <form method="dialog"><button className="primary-button">Cerrar</button></form>

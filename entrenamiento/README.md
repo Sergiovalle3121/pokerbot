@@ -6,11 +6,15 @@ el bot que juega está en `models/`. Cómo se usa: `docs/continuar.md`.
 | Carpeta | Qué es | Decisiones | Resultado medido |
 |---|---|---:|---|
 | `bot/` | El bot de la aplicación, con 23 versiones anteriores de sí mismo | 503.1 M | +163.6 % en el protocolo congelado |
-| `rival-1/` | Copia del bot que entrenó 30 minutos solo contra él | +37.8 M | Gana +34.0 % ±1.6 entre cinco copias del bot |
+| `promedio/` | Una red que juega como el promedio de esas 23 versiones. Aún no está en la app | 60 M para aprenderlas | Empata con el bot (−1.8 % ±4.2) y es más difícil de explotar: 11.4 en la medida principal, frente a 19.2 |
+| `rival-promedio/` | Copia de `promedio` que entrenó solo contra él | +37.8 M | Gana 11.4 ciegas por cada 100 manos |
+| `rival-1/` | Copia del bot que entrenó 30 minutos solo contra él | +37.8 M | Gana 19.2 ciegas por cada 100 manos, un +34.0 % ±1.6 por torneo, entre cinco copias del bot |
 | `experimento-721m/` | El bot con 218 M de decisiones más, contra versiones de sí mismo y de `rival-1`. No quedó mejor, así que no se usa | 721.5 M | Le gana a `rival-1` (+9.7 % ±3.0) y empata con el bot |
-| `rival-2/` | Copia de `experimento-721m` que entrenó 30 minutos solo contra él | +34.4 M | Gana +37.8 % ±1.7 entre cinco copias de `experimento-721m` |
+| `rival-2/` | Copia de `experimento-721m` que entrenó 30 minutos solo contra él | +34.4 M | Gana 25.3 ciegas por cada 100 manos, un +37.8 % ±1.7 por torneo, entre cinco copias de `experimento-721m` |
 
-Los porcentajes son la ganancia por torneo respecto a la entrada, con su margen de 95 %.
+Los porcentajes son la ganancia por torneo respecto a la entrada, con su margen de 95 %. Las
+ciegas por cada 100 manos son la medida principal, la que imprime `medida.py`: menos es mejor
+para el bot que se mide.
 
 - `checkpoint.pt`: todo lo necesario para seguir entrenando esa ejecución: la red que
   juega, el crítico, el promedio de pesos (lo que se exporta), los optimizadores y el avance.

@@ -1,8 +1,9 @@
 # poker-server
 
-Servicio HTTP/WebSocket estrictamente local para PokerLab SNG6. El binario se
-llama `pokerlab-server` (`pokerlab-server.exe` en Windows) y escucha por defecto
-en `127.0.0.1:3030`.
+Servicio HTTP/WebSocket local para PokerLab SNG6. El binario se llama
+`pokerlab-server` (`pokerlab-server.exe` en Windows) y escucha por defecto en
+`127.0.0.1:3030`. Solo mientras el dueño tiene abierta una mesa para amigos escucha
+además en la red local, en otro puerto y con otro contrato (más abajo).
 
 ```powershell
 cargo run -p poker-server --bin pokerlab-server
@@ -25,6 +26,8 @@ fuera del repositorio.
 | `POKERLAB_ONNX_MANIFEST_PATH` | `models/sng6_selfplay_v1.manifest.json` |
 | `POKERLAB_MAX_EVALUATION_TOURNAMENTS` | `100`, con límite absoluto de `1000` |
 | `POKERLAB_MAX_BOOTSTRAP_ITERATIONS` | `10000`, con límite absoluto de `20000` |
+| `POKERLAB_FRIENDS_PORT` | `3031`: puerto de la mesa para amigos |
+| `POKERLAB_FRIENDS_LAN` | `true`; con `false` esa mesa solo se abre en este equipo |
 
 Si `web-dist/` existe, se sirve como fallback estático. La API no depende de
 esa carpeta.
@@ -88,6 +91,38 @@ Cada conexión exige `?tournamentId=<id>` y los subprotocolos `pokerlab.v1` y
 torneo suscrito; no se mezclan otros torneos ni evaluaciones. Cualquier `Origin`
 distinto del valor exacto configurado se rechaza antes del upgrade.
 
+## Mesa para amigos
+
+Cada persona juega desde su propio navegador. El dueño la maneja con su token, desde
+la API de siempre:
+
+- `GET /api/friends` devuelve `{ "table": … }`, o `{ "table": null }` si no hay ninguna.
+  La mesa trae quién entró, cómo va y un enlace por persona (`links`, con el código QR
+  como filas de `0` y `1`, y `local` para abrirlo en este equipo). No trae cartas.
+- `POST /api/friends` con `{ "players": ["Ana", "Beto"], "agent": "trained", "turnSeconds": 30 }`
+  abre la mesa: de una a seis personas, y bots en los demás asientos. Solo puede haber una.
+- `POST /api/friends/start` empieza el torneo y `POST /api/friends/close` cierra la mesa.
+
+Al abrirla, el servidor escucha en `127.0.0.1:3031` y en cada dirección privada del
+equipo (red local, o una red privada como Tailscale), nunca en una pública. Ahí sirve
+solo la página de invitados y esto, con el esquema `pokerlab.mesa.v1`:
+
+- `GET /api/seat` con `Authorization: Bearer <clave del asiento>`: la mesa como la ve ese
+  asiento. Lleva sus cartas y `legalActions` si es su turno; las cartas de los demás solo
+  dentro de `frames[].result.shown`, cuando una mano las muestra.
+- `POST /api/seat/actions` con `{ "kind", "expectedRevision", "raiseTo"? }`, como en la
+  mesa de una pantalla. Fuera de turno responde 409 `not_your_turn`.
+- `POST /api/seat/back` quita la marca de ausente.
+- `GET /ws` con los subprotocolos `pokerlab.mesa.v1` y `key.<clave>` manda esa misma
+  vista en cada cambio, con las jugadas nuevas en `frames`.
+
+La clave va en el enlace después de `#`, así que nunca viaja en una dirección. Se
+rechaza cualquier `Host` que no sea una de las direcciones en las que escucha y
+cualquier `Origin` que no sea el de la propia mesa. Si alguien no juega en su tiempo,
+la mesa pasa o se retira por esa persona y la deja ausente hasta que vuelva. La mesa se
+cierra sola a los 30 minutos si nadie empieza y a los 5 de terminar el torneo, que se
+guarda como cualquier otro.
+
 ## Frontera de información
 
 En modo humano hay de una a seis personas y el resto de los asientos son
@@ -131,8 +166,8 @@ ni la repetición privada. Una vez terminado el torneo, el seed decimal puede
 mostrarse para reproducibilidad.
 
 CORS acepta únicamente el origen HTTP(S) loopback exacto configurado en
-`POKERLAB_ALLOWED_ORIGIN`. El ejecutable también impide enlazar la escucha a una
-IP no-loopback.
+`POKERLAB_ALLOWED_ORIGIN`. El ejecutable también impide enlazar la escucha de esta
+API a una IP no-loopback; la mesa para amigos escucha aparte, como se dijo arriba.
 
 ## Verificación
 

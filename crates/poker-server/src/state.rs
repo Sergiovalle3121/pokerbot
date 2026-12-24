@@ -12,6 +12,7 @@ use rand::RngCore;
 use thiserror::Error;
 use tokio::sync::{broadcast, RwLock, Semaphore};
 
+use crate::friends::Friends;
 use crate::model::{AgentSelection, ServerEvent, TournamentMode};
 use crate::model_status::{
     ModelView, OnnxModelStatus, ACTION_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION,
@@ -22,6 +23,8 @@ use crate::table::TableTracker;
 pub const DEFAULT_DATABASE_PATH: &str = r"D:\PokerBotData\pokerlab.sqlite";
 pub const DEFAULT_LISTEN_ADDRESS: &str = "127.0.0.1:3030";
 pub const DEFAULT_ALLOWED_ORIGIN: &str = "http://127.0.0.1:3000";
+/// Where friends reach a table that the owner opened for them.
+pub const DEFAULT_FRIENDS_PORT: u16 = 3031;
 pub const DEFAULT_ONNX_MODEL_PATH: &str = "models/sng6_selfplay_v1.onnx";
 pub const DEFAULT_ONNX_MANIFEST_PATH: &str = "models/sng6_selfplay_v1.manifest.json";
 pub const ABSOLUTE_MAX_EVALUATION_TOURNAMENTS: u32 = 1_000;
@@ -42,6 +45,11 @@ pub struct ServerConfig {
     pub onnx_enabled: bool,
     pub onnx_model_path: PathBuf,
     pub onnx_manifest_path: PathBuf,
+    /// Port of the table for friends, which listens only while one is open.
+    pub friends_port: u16,
+    /// Whether that table answers on the private addresses of this computer's
+    /// networks. Without it, only on this computer.
+    pub friends_lan: bool,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -64,6 +72,8 @@ impl std::fmt::Debug for ServerConfig {
             .field("onnx_enabled", &self.onnx_enabled)
             .field("onnx_model_path", &self.onnx_model_path)
             .field("onnx_manifest_path", &self.onnx_manifest_path)
+            .field("friends_port", &self.friends_port)
+            .field("friends_lan", &self.friends_lan)
             .finish()
     }
 }
@@ -81,6 +91,8 @@ impl Default for ServerConfig {
             onnx_enabled: true,
             onnx_model_path: PathBuf::from(DEFAULT_ONNX_MODEL_PATH),
             onnx_manifest_path: PathBuf::from(DEFAULT_ONNX_MANIFEST_PATH),
+            friends_port: DEFAULT_FRIENDS_PORT,
+            friends_lan: true,
         }
     }
 }
@@ -108,6 +120,14 @@ impl ServerConfig {
         }
         if let Some(path) = std::env::var_os("POKERLAB_ONNX_MANIFEST_PATH") {
             config.onnx_manifest_path = PathBuf::from(path);
+        }
+        if let Ok(value) = std::env::var("POKERLAB_FRIENDS_PORT") {
+            if let Ok(port) = value.parse::<u16>() {
+                config.friends_port = port;
+            }
+        }
+        if let Ok(value) = std::env::var("POKERLAB_FRIENDS_LAN") {
+            config.friends_lan = matches!(value.as_str(), "1" | "true" | "TRUE" | "yes");
         }
         if let Ok(value) = std::env::var("POKERLAB_MAX_EVALUATION_TOURNAMENTS") {
             if let Ok(parsed) = value.parse::<u32>() {
@@ -147,6 +167,8 @@ pub struct AppState {
     pub(crate) config: ServerConfig,
     pub(crate) onnx_factory: Option<ModelFactory>,
     pub(crate) model: Arc<ModelView>,
+    /// The table that friends join from their own devices, while one is open.
+    pub(crate) friends: Arc<Friends>,
 }
 
 impl AppState {
@@ -196,6 +218,7 @@ impl AppState {
             config,
             onnx_factory,
             model: Arc::new(model),
+            friends: Arc::default(),
         })
     }
 }

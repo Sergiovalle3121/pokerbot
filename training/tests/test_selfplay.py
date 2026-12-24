@@ -2,10 +2,25 @@
 
 from __future__ import annotations
 
-import pytest
+from pathlib import Path
+import sys
+import unittest
 
-np = pytest.importorskip("numpy")
-torch = pytest.importorskip("torch")
+TRAINING_ROOT = Path(__file__).resolve().parents[1]
+if str(TRAINING_ROOT) not in sys.path:
+    sys.path.insert(0, str(TRAINING_ROOT))
+
+try:
+    import numpy as np
+    import torch
+except ImportError as error:
+    raise unittest.SkipTest("self-play needs numpy and torch") from error
+
+try:
+    import onnx  # noqa: F401
+    import onnxruntime
+except ImportError:
+    onnxruntime = None
 
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
@@ -31,83 +46,88 @@ def _slow_advantages(values, result, last, trace):
     return output
 
 
-@pytest.mark.parametrize("trace", [0.0, 0.9, 1.0])
-def test_hand_advantages_match_the_textbook_recursion(trace: float) -> None:
-    random = np.random.default_rng(3)
-    for _ in range(50):
-        lengths = random.integers(1, 9, size=random.integers(1, 40))
-        last = np.concatenate([np.eye(1, size, size - 1, dtype=np.uint8)[0] for size in lengths])
-        result = np.repeat(random.normal(size=len(lengths)), lengths).astype(np.float32)
-        values = random.normal(size=len(last)).astype(np.float32)
-        expected = _slow_advantages(values, result, last, trace)
-        np.testing.assert_allclose(
-            hand_advantages(values, result, last, trace), expected, atol=1e-5
-        )
-
-
-def test_full_trace_recovers_result_minus_value() -> None:
-    values = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
-    result = np.array([7.0, 7.0, 7.0, -1.0], dtype=np.float32)
-    last = np.array([0, 0, 1, 1], dtype=np.uint8)
-    np.testing.assert_allclose(
-        hand_advantages(values, result, last, 1.0), [6.0, 5.0, 4.0, -5.0]
-    )
-
-
-def test_policy_never_offers_an_illegal_action() -> None:
-    torch.manual_seed(1)
-    features = torch.randint(0, 256, (64, SPEC.feature_count), dtype=torch.uint8)
-    features[:, -ACTION_COUNT:] = 255 * torch.randint(0, 2, (64, ACTION_COUNT), dtype=torch.uint8)
-    features[:, -ACTION_COUNT + 1] = 255
-    logits = Policy(SPEC)(features)
-    legal = features[:, -ACTION_COUNT:] != 0
-    assert torch.all(logits[~legal] == ILLEGAL_LOGIT)
-    assert torch.all(logits.softmax(-1)[~legal] == 0.0)
-    assert torch.all(logits[legal].abs() < 10.0)
-
-
-def test_policy_cannot_see_the_critics_inputs() -> None:
-    policy, critic = Policy(SPEC), Critic(SPEC)
-    assert policy.tower[0].in_features == SPEC.feature_count
-    assert critic.tower[0].in_features == SPEC.feature_count + SPEC.privileged_count
-
-
-@pytest.fixture
-def positions():
+def _positions(count: int) -> np.ndarray:
+    """Random inputs whose last bytes say which actions are legal."""
     random = np.random.default_rng(5)
-    features = random.integers(0, 256, (200, SPEC.feature_count), dtype=np.uint8)
-    features[:, -ACTION_COUNT:] = 255 * random.integers(0, 2, (200, ACTION_COUNT), dtype=np.uint8)
+    features = random.integers(0, 256, (count, SPEC.feature_count), dtype=np.uint8)
+    features[:, -ACTION_COUNT:] = 255 * random.integers(0, 2, (count, ACTION_COUNT), dtype=np.uint8)
     features[:, -ACTION_COUNT + 1] = 255
     return features
 
 
-def test_exported_graph_plays_like_the_network(positions) -> None:
-    pytest.importorskip("onnx")
-    pytest.importorskip("onnxruntime")
-    from pokerlab_training.selfplay.export import build_graph, compare
+class AdvantageTests(unittest.TestCase):
+    def test_match_the_textbook_recursion(self) -> None:
+        random = np.random.default_rng(3)
+        for trace in (0.0, 0.9, 1.0):
+            for _ in range(50):
+                lengths = random.integers(1, 9, size=random.integers(1, 40))
+                last = np.concatenate(
+                    [np.eye(1, size, size - 1, dtype=np.uint8)[0] for size in lengths]
+                )
+                result = np.repeat(random.normal(size=len(lengths)), lengths).astype(np.float32)
+                values = random.normal(size=len(last)).astype(np.float32)
+                expected = _slow_advantages(values, result, last, trace)
+                np.testing.assert_allclose(
+                    hand_advantages(values, result, last, trace), expected, atol=1e-5
+                )
 
-    torch.manual_seed(2)
-    policy = Policy(SPEC).eval()
-    with torch.no_grad():
-        policy.tower[-1].weight.mul_(50.0)
-    model = build_graph(policy).SerializeToString(deterministic=True)
-    assert model == build_graph(policy).SerializeToString(deterministic=True)
-    parity = compare(policy, model, positions)
-    assert parity["parity_passed"], parity
-    assert parity["positions"] == len(positions)
-
-    # The comparison has to notice weights that are only slightly different.
-    with torch.no_grad():
-        policy.tower[-1].bias[1] += 0.01
-    assert not compare(policy, model, positions)["parity_passed"]
+    def test_full_trace_recovers_result_minus_value(self) -> None:
+        values = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
+        result = np.array([7.0, 7.0, 7.0, -1.0], dtype=np.float32)
+        last = np.array([0, 0, 1, 1], dtype=np.uint8)
+        np.testing.assert_allclose(
+            hand_advantages(values, result, last, 1.0), [6.0, 5.0, 4.0, -5.0]
+        )
 
 
-def test_exported_graph_never_offers_an_illegal_action(positions) -> None:
-    pytest.importorskip("onnx")
-    onnxruntime = pytest.importorskip("onnxruntime")
-    from pokerlab_training.selfplay.export import build_graph
+class NetworkTests(unittest.TestCase):
+    def test_policy_never_offers_an_illegal_action(self) -> None:
+        torch.manual_seed(1)
+        features = torch.from_numpy(_positions(64))
+        logits = Policy(SPEC)(features)
+        legal = features[:, -ACTION_COUNT:] != 0
+        self.assertTrue(torch.all(logits[~legal] == ILLEGAL_LOGIT))
+        self.assertTrue(torch.all(logits.softmax(-1)[~legal] == 0.0))
+        self.assertTrue(torch.all(logits[legal].abs() < 10.0))
 
-    model = build_graph(Policy(SPEC)).SerializeToString()
-    session = onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
-    (logits,) = session.run(["logits"], {"features": positions})
-    assert np.all(logits[positions[:, -ACTION_COUNT:] == 0] == np.float32(ILLEGAL_LOGIT))
+    def test_policy_cannot_see_the_critics_inputs(self) -> None:
+        policy, critic = Policy(SPEC), Critic(SPEC)
+        self.assertEqual(policy.tower[0].in_features, SPEC.feature_count)
+        self.assertEqual(
+            critic.tower[0].in_features, SPEC.feature_count + SPEC.privileged_count
+        )
+
+
+@unittest.skipIf(onnxruntime is None, "the export needs onnx and onnxruntime")
+class ExportTests(unittest.TestCase):
+    def test_graph_plays_like_the_network(self) -> None:
+        from pokerlab_training.selfplay.export import build_graph, compare
+
+        torch.manual_seed(2)
+        policy, positions = Policy(SPEC).eval(), _positions(200)
+        with torch.no_grad():
+            policy.tower[-1].weight.mul_(50.0)
+        model = build_graph(policy).SerializeToString(deterministic=True)
+        self.assertEqual(model, build_graph(policy).SerializeToString(deterministic=True))
+        parity = compare(policy, model, positions)
+        self.assertTrue(parity["parity_passed"], parity)
+        self.assertEqual(parity["positions"], len(positions))
+
+        # The comparison has to notice weights that are only slightly different.
+        with torch.no_grad():
+            policy.tower[-1].bias[1] += 0.01
+        self.assertFalse(compare(policy, model, positions)["parity_passed"])
+
+    def test_graph_never_offers_an_illegal_action(self) -> None:
+        from pokerlab_training.selfplay.export import build_graph
+
+        positions = _positions(64)
+        model = build_graph(Policy(SPEC)).SerializeToString()
+        session = onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
+        (logits,) = session.run(["logits"], {"features": positions})
+        illegal = positions[:, -ACTION_COUNT:] == 0
+        self.assertTrue(np.all(logits[illegal] == np.float32(ILLEGAL_LOGIT)))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,238 @@
+"""Turn a self-play checkpoint into the model that the app plays with.
+
+The graph is written node by node instead of being traced, so the same weights
+always give the same bytes and nothing about the training machine ends up in a
+published file.  The result is only kept after ONNX Runtime reproduces the
+checkpoint's decisions on positions from real games.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import onnx
+import onnxruntime
+import torch
+from onnx import TensorProto, helper, numpy_helper
+
+from .evaluate import frozen_protocol_lineups, style_lineups
+from .network import ACTION_COUNT, ILLEGAL_LOGIT, INPUT_SCALE, NetworkSpec, Policy, parameter_count
+from .simulator import Simulator
+
+MANIFEST_VERSION = "agent_manifest.v2"
+FEATURE_SCHEMA_VERSION = "observation.v2"
+ACTION_SCHEMA_VERSION = "discrete_bets.v2"
+RULESET_ID = "sng6_regular_65_35_v1"
+OPSET = 17
+MAXIMUM_LOGIT_ERROR = 1e-3
+MAXIMUM_PROBABILITY_ERROR = 1e-4
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def build_graph(policy: Policy) -> onnx.ModelProto:
+    """The network with its input scaling and legality mask inside."""
+    layers = [module for module in policy.tower if isinstance(module, torch.nn.Linear)]
+    feature_count = layers[0].in_features
+    constants = {
+        "scale": np.array(INPUT_SCALE, dtype=np.float32),
+        "illegal": np.array(ILLEGAL_LOGIT, dtype=np.float32),
+        "flags_start": np.array([feature_count - ACTION_COUNT], dtype=np.int64),
+        "flags_end": np.array([feature_count], dtype=np.int64),
+        "flags_axis": np.array([1], dtype=np.int64),
+    }
+    nodes = [
+        helper.make_node("Cast", ["features"], ["bytes"], to=TensorProto.FLOAT),
+        helper.make_node("Mul", ["bytes", "scale"], ["hidden_0"]),
+    ]
+    for index, layer in enumerate(layers):
+        constants[f"weight_{index}"] = layer.weight.detach().numpy().astype(np.float32)
+        constants[f"bias_{index}"] = layer.bias.detach().numpy().astype(np.float32)
+        last = index == len(layers) - 1
+        output = "raw_logits" if last else f"linear_{index}"
+        nodes.append(
+            helper.make_node(
+                "Gemm", [f"hidden_{index}", f"weight_{index}", f"bias_{index}"], [output], transB=1
+            )
+        )
+        if not last:
+            nodes.append(helper.make_node("Relu", [output], [f"hidden_{index + 1}"]))
+    nodes += [
+        helper.make_node("Slice", ["features", "flags_start", "flags_end", "flags_axis"], ["flags"]),
+        helper.make_node("Cast", ["flags"], ["legal"], to=TensorProto.BOOL),
+        helper.make_node("Where", ["legal", "raw_logits", "illegal"], ["logits"]),
+    ]
+    graph = helper.make_graph(
+        nodes,
+        "pokerlab_selfplay_policy",
+        [helper.make_tensor_value_info("features", TensorProto.UINT8, ["batch", feature_count])],
+        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, ["batch", ACTION_COUNT])],
+        [numpy_helper.from_array(value, name) for name, value in constants.items()],
+    )
+    model = helper.make_model(
+        graph,
+        opset_imports=[helper.make_opsetid("", OPSET)],
+        ir_version=8,
+        producer_name="pokerlab_training.selfplay",
+    )
+    onnx.checker.check_model(model, full_check=True)
+    return model
+
+
+@torch.inference_mode()
+def real_positions(policy: Policy, simulator: Simulator, count: int) -> np.ndarray:
+    """Decisions the policy itself meets against every kind of opponent."""
+    noise = torch.Generator().manual_seed(7)
+    ignored = np.zeros(simulator.tables, dtype=np.float32)
+    collected: list[np.ndarray] = []
+    # The first tournaments all start alike, so let them spread out first.
+    warm_up, wanted = 200, -(-count // (simulator.tables // 16))
+    for step in range(warm_up + wanted):
+        features = simulator.features
+        if step >= warm_up:
+            collected.append(features[(step % 16) :: 16].copy())
+        logits = policy(torch.from_numpy(features))
+        logits = logits - torch.empty_like(logits).exponential_(generator=noise).log_()
+        simulator.step(logits.argmax(dim=-1).numpy().astype(np.uint8), ignored)
+    return np.concatenate(collected)[:count]
+
+
+@torch.inference_mode()
+def compare(policy: Policy, model: bytes, positions: np.ndarray) -> dict[str, float | int | bool]:
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = 1
+    session = onnxruntime.InferenceSession(model, options, providers=["CPUExecutionProvider"])
+    served = np.concatenate(
+        [session.run(["logits"], {"features": positions[i : i + 1]})[0] for i in range(len(positions))]
+    )
+    expected = policy(torch.from_numpy(positions)).numpy()
+    legal = positions[:, -ACTION_COUNT:] != 0
+    logit_error = float(np.abs(served - expected)[legal].max())
+
+    def shares(logits: np.ndarray) -> np.ndarray:
+        weights = np.exp(logits.astype(np.float64) - logits.max(axis=1, keepdims=True))
+        return weights / weights.sum(axis=1, keepdims=True)
+
+    probability_error = float(np.abs(shares(served) - shares(expected)).max())
+    masked = bool(np.all(served[~legal] == np.float32(ILLEGAL_LOGIT)))
+    return {
+        "positions": len(positions),
+        "max_logit_error": logit_error,
+        "max_probability_error": probability_error,
+        "parity_passed": masked
+        and logit_error <= MAXIMUM_LOGIT_ERROR
+        and probability_error <= MAXIMUM_PROBABILITY_ERROR,
+    }
+
+
+def export(
+    checkpoint_path: Path,
+    output_directory: Path,
+    *,
+    agent_id: str,
+    description: str,
+    weights: str = "average",
+    minimum_probability: float = 0.0,
+    positions: int = 4096,
+) -> Path:
+    """Writes ``<agent_id>.onnx`` and its manifest; returns the manifest path."""
+    if not 0.0 <= minimum_probability < 0.1:
+        raise ValueError("minimum_probability must be in [0, 0.1)")
+    checkpoint_bytes = checkpoint_path.read_bytes()
+    state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    progress, spec = state["progress"], NetworkSpec(**state["spec"])
+    if progress["iteration"] < 1 or progress["rows"] < 1:
+        raise ValueError("the checkpoint has not been trained")
+    policy = Policy(spec)
+    policy.load_state_dict(state[weights])
+    policy.eval()
+    if not all(torch.isfinite(parameter).all() for parameter in policy.parameters()):
+        raise ValueError("the checkpoint contains weights that are not finite")
+
+    lineups = [*frozen_protocol_lineups().values(), *style_lineups().values()]
+    with Simulator(
+        lineups, tables=1024, threads=2, seed=11, collect=False, odd_sizes=0.1
+    ) as simulator:
+        layout = simulator.layout_sha256
+        if state["layout_sha256"] != layout:
+            raise ValueError("the checkpoint was trained on a different feature layout")
+        sample = real_positions(policy, simulator, positions)
+        if simulator.illegal_actions:
+            raise RuntimeError("the policy chose an illegal action")
+
+    model = build_graph(policy).SerializeToString(deterministic=True)
+    parity = compare(policy, model, sample)
+    if not parity["parity_passed"]:
+        raise RuntimeError(f"ONNX Runtime does not reproduce the checkpoint: {parity}")
+
+    config = state["config"]
+    manifest = {
+        "manifest_version": MANIFEST_VERSION,
+        "agent_id": agent_id,
+        "description": description,
+        "artifact_status": "trained_candidate",
+        "model_format": "onnx-fp32",
+        "model_file": f"{agent_id}.onnx",
+        "model_sha256": sha256(model),
+        "feature_schema_version": FEATURE_SCHEMA_VERSION,
+        "action_schema_version": ACTION_SCHEMA_VERSION,
+        "layout_sha256": layout,
+        "feature_count": spec.feature_count,
+        "ruleset_id": RULESET_ID,
+        "parameter_count": parameter_count(policy),
+        "minimum_probability": minimum_probability,
+        "training": {
+            "trained": True,
+            "algorithm": "ppo_selfplay",
+            "weights": weights,
+            "iterations": progress["iteration"],
+            "decisions": progress["rows"],
+            "hands": progress["hands"],
+            "seconds": round(progress["seconds"]),
+            "seed": config["seed"],
+            "checkpoint_sha256": sha256(checkpoint_bytes),
+        },
+        "verification": {
+            **parity,
+            "training_checkpoint_verified": True,
+            "onnx_opset": OPSET,
+            "onnx_version": onnx.__version__,
+            "onnxruntime_version": onnxruntime.__version__,
+            "pytorch_version": torch.__version__.split("+")[0],
+        },
+    }
+    output_directory.mkdir(parents=True, exist_ok=True)
+    (output_directory / manifest["model_file"]).write_bytes(model)
+    manifest_path = output_directory / f"{agent_id}.manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("checkpoint", type=Path)
+    parser.add_argument("--agent-id", required=True)
+    parser.add_argument("--description", required=True)
+    parser.add_argument("--output-directory", type=Path, default=Path("models"))
+    parser.add_argument("--weights", choices=("average", "policy"), default="average")
+    parser.add_argument("--minimum-probability", type=float, default=0.0)
+    arguments = parser.parse_args()
+    manifest_path = export(
+        arguments.checkpoint,
+        arguments.output_directory,
+        agent_id=arguments.agent_id,
+        description=arguments.description,
+        weights=arguments.weights,
+        minimum_probability=arguments.minimum_probability,
+    )
+    print(manifest_path.read_text(encoding="utf-8"), end="")
+
+
+if __name__ == "__main__":
+    main()

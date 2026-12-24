@@ -70,3 +70,44 @@ def test_policy_cannot_see_the_critics_inputs() -> None:
     policy, critic = Policy(SPEC), Critic(SPEC)
     assert policy.tower[0].in_features == SPEC.feature_count
     assert critic.tower[0].in_features == SPEC.feature_count + SPEC.privileged_count
+
+
+@pytest.fixture
+def positions():
+    random = np.random.default_rng(5)
+    features = random.integers(0, 256, (200, SPEC.feature_count), dtype=np.uint8)
+    features[:, -ACTION_COUNT:] = 255 * random.integers(0, 2, (200, ACTION_COUNT), dtype=np.uint8)
+    features[:, -ACTION_COUNT + 1] = 255
+    return features
+
+
+def test_exported_graph_plays_like_the_network(positions) -> None:
+    pytest.importorskip("onnx")
+    pytest.importorskip("onnxruntime")
+    from pokerlab_training.selfplay.export import build_graph, compare
+
+    torch.manual_seed(2)
+    policy = Policy(SPEC).eval()
+    with torch.no_grad():
+        policy.tower[-1].weight.mul_(50.0)
+    model = build_graph(policy).SerializeToString(deterministic=True)
+    assert model == build_graph(policy).SerializeToString(deterministic=True)
+    parity = compare(policy, model, positions)
+    assert parity["parity_passed"], parity
+    assert parity["positions"] == len(positions)
+
+    # The comparison has to notice weights that are only slightly different.
+    with torch.no_grad():
+        policy.tower[-1].bias[1] += 0.01
+    assert not compare(policy, model, positions)["parity_passed"]
+
+
+def test_exported_graph_never_offers_an_illegal_action(positions) -> None:
+    pytest.importorskip("onnx")
+    onnxruntime = pytest.importorskip("onnxruntime")
+    from pokerlab_training.selfplay.export import build_graph
+
+    model = build_graph(Policy(SPEC)).SerializeToString()
+    session = onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
+    (logits,) = session.run(["logits"], {"features": positions})
+    assert np.all(logits[positions[:, -ACTION_COUNT:] == 0] == np.float32(ILLEGAL_LOGIT))

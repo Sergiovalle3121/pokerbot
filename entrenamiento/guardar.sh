@@ -2,7 +2,7 @@
 # Uso: bash entrenamiento/guardar.sh <carpeta de la ejecución> <nombre> "<mensaje>" [opción]
 # Copia una ejecución a entrenamiento/<nombre> y la sube en tu rama con ese mensaje de
 # commit. Sirve también con el entrenamiento en marcha: guarda su último punto de control.
-# Sin opción guarda lo necesario para seguir entrenándola (23 MB). Opciones:
+# Sin opción guarda lo necesario para seguir entrenándola (23 MB; un rival, 37). Opciones:
 #   --ligero     solo la red que juega (3 MB): basta para medirla o tenerla de rival
 #   --versiones  además, sus versiones anteriores (3 MB cada una)
 set -euo pipefail
@@ -11,6 +11,7 @@ stop() { echo "$1" >&2; exit 2; }
 run=$(realpath -e "$1") name=$2 message=$3 option=${4:-}
 [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || stop "Nombre no válido: $name"
 [[ $option =~ ^(|--ligero|--versiones)$ ]] || stop "Opción desconocida: $option"
+[ -e "$run/checkpoint.pt" ] || stop "Esa ejecución todavía no tiene checkpoint.pt: espera a que guarde el primero."
 cd "$(dirname "$0")"
 branch=$(git symbolic-ref --short HEAD) || stop "Ponte antes en tu rama."
 [ "$branch" != master ] || stop "Estás en master. Cambia antes a tu rama."
@@ -31,6 +32,8 @@ PY
 else
     # El entrenador cambia este archivo de una sola vez, así que nunca se copia a medias.
     cp "$run/checkpoint.pt" "$name/"
+    # Un rival no puede seguir sin la red contra la que juega.
+    [ ! -e "$run/target.pt" ] || cp "$run/target.pt" "$name/"
 fi
 if [ "$option" = --versiones ]; then
     mkdir -p "$name/snapshots"

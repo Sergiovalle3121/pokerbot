@@ -31,11 +31,19 @@ mkdir -p ~/ejecuciones
 
 - La nube da 4 núcleos y 15 GB de memoria, sin GPU. Entrena a entre 17,000 y 60,000
   decisiones por segundo, así que solo cabe un entrenamiento a la vez.
-- Un comando en segundo plano dura dos horas como máximo. Los de entrenamiento se repiten
-  tal cual y siguen donde se quedaron. Lanza uno, termina tu turno y espera el aviso:
-  mirarlo cada pocos minutos solo gasta tokens.
+- Un comando en segundo plano se corta a los 30 minutos si no pides más. Pide siempre el
+  máximo, dos horas (`timeout` de 7200000). `rival.sh` y `experimento-2.sh` se repiten tal
+  cual y siguen donde se quedaron; `evaluate` y `selfplay.distill` empiezan de cero.
+- Mientras corre uno, trabaja en la mesa (sección 7). Si no queda nada que hacer, termina tu
+  turno y espera el aviso: mirarlo cada pocos minutos solo gasta tokens.
+- Cada comando es una terminal nueva: empieza con `source scripts/training-linux.sh` y vuelve
+  a definir las variables que use.
 - La máquina se borra al cerrar la sesión. Al terminar cada paso guarda lo entrenado con
-  `bash entrenamiento/guardar.sh <carpeta> <nombre> "<mensaje>"`.
+  `bash entrenamiento/guardar.sh <carpeta> <nombre> "<mensaje>"`. Los rivales y lo
+  descartado, siempre con `--ligero` al final: 3 MB en vez de 23. El autojuego a medias, con
+  `--versiones`.
+- Para seguir en otra máquina, copia `entrenamiento/<nombre>` a su carpeta de `~/ejecuciones`
+  y repite el comando.
 
 ## 3. Cómo se mide
 
@@ -62,6 +70,9 @@ Para no volver a gastar tiempo en ello:
   principal, frente a 19.2 (`experimento-721m`, `rival-2`). Eran solo un 3 % de los asientos.
 - **El autojuego da vueltas:** cada versión tapa una fuga y abre otra. `rival-1` le gana un
   33.5 % (±3.3) al bot, pero solo un 12.0 % (±3.5) a una mesa con cinco versiones antiguas.
+- **Por qué el autojuego no cierra la fuga de la última ronda:** entre copias suyas, pagar
+  apuestas de 1.25 a 2.5 botes con sus mejores manos acierta el 43 % de las veces y necesita
+  cerca del 40 %. Ni gana ni pierde con ello, así que nunca lo aprende.
 - **`--schedule-rows 1000000000` no «continúa»:** sube de golpe el ritmo y el azar. Para
   mantener un valor, dale el mismo número a la opción inicial y a la final.
 - **La memoria de rivales no es la fuga.** Sin ella, `rival-1` gana todavía más (+40.0 %).
@@ -80,30 +91,36 @@ Para no volver a gastar tiempo en ello:
 La idea que une los tres primeros: frenar las vueltas del autojuego. Escribe cada resultado
 en la tabla de `entrenamiento/README.md`, también si sale mal.
 
-### 1. El promedio de sus versiones: funcionó, falta confirmarlo y publicarlo
+### 1. La versión 2: el promedio, sin su fuga
 
 `entrenamiento/promedio` es una sola red que aprendió a jugar como el promedio de 23
-versiones del bot (`selfplay.distill`, 60 millones de decisiones, 25 minutos). No está
-todavía en la app.
+versiones del bot (`selfplay.distill`, 60 millones de decisiones, 25 minutos). Es más difícil
+de explotar, pero conserva la fuga de la última ronda, y de ella vive también su rival nuevo.
+La regla de `river_answers.py --rule size` la tapa: contra un solo rival, no se retira con sus
+mejores manos ante una apuesta de un bote o más. Cuáles son depende del tamaño de la apuesta.
 
-| | Bot actual | Promedio |
-|---|---:|---:|
-| Lo que le gana un rival nuevo, entrenado solo contra él | 19.2 | **11.4** |
-| Lo que le gana `rival-1` | +34.0 % (±1.6) | +14.7 % (±4.4) |
-| La fuga de la última ronda | +355 | +283: sigue abierta |
-| Partido directo | | −1.8 % (±4.2): empate |
+| Lo que gana | Al bot actual | Al promedio | Al promedio con la regla |
+|---|---:|---:|---:|
+| Un rival entrenado solo contra él, en ciegas (medida principal) | 19.2 | **11.4** | falta |
+| Ese mismo rival del promedio, por torneo | | +19.5 % (±3.4) | **+1.4 % (±4.8)** |
+| `rival-1`, por torneo | +34.0 % (±1.6) | +14.7 % (±4.4) | **−12.7 % (±3.7)** |
 
-Es la candidata más rápida a versión 2. Para confirmarla, unas dos horas:
+La regla no se nota en el juego normal. Entre cinco copias del bot actual, el promedio empata
+sin ella (−1.8 % ±4.2) y con ella (−2.1 % ±3.8).
 
-1. Repite las dos medidas con otra semilla, para saber cuánto cambian por azar:
+1. **Enséñasela a la red** (media hora): una opción nueva de `selfplay.distill` que aplique
+   `with_rule`, de `training/tools/river_answers.py`, a lo que responden las versiones. Parte
+   de `entrenamiento/promedio/checkpoint.pt`, que ya sabe lo demás. Son menos del 0.5 % de
+   las decisiones: quizá haya que darles más peso. Comprueba con `river_answers.py` que la
+   red nueva deja de retirarse; si no, la regla también puede ir en el código del bot.
+2. **Mídela** con `rival.sh`. Si baja de 11.4, es la candidata. Si no, lo es `promedio`.
+3. **Confírmala** con otra semilla, ella y el bot, para saber cuánto cambia la medida por azar:
    ```bash
-   bash entrenamiento/rival.sh entrenamiento/promedio/checkpoint.pt ~/ejecuciones/rival-promedio-3 3
+   bash entrenamiento/rival.sh <candidata>/checkpoint.pt ~/ejecuciones/rival-candidata-3 3
    bash entrenamiento/rival.sh entrenamiento/bot/checkpoint.pt ~/ejecuciones/rival-bot-3 3
    ```
-2. Juega el partido directo con 40,000 torneos (sección 3).
-3. **Publícala como versión 2 (sección 6) si** sigue al menos 4 ciegas por debajo del bot,
-   no pierde más del 2 % contra él y su protocolo congelado queda a menos de 5 puntos de
-   +163.6 %. Si no, sigue siendo el punto de partida del paso 2.
+4. **Publícala como versión 2 (sección 6) si** sigue al menos 4 ciegas por debajo del bot, no
+   pierde más del 2 % contra él en 40,000 torneos (sección 3) y pasa el protocolo congelado.
 
 ### 2. Autojuego con freno (unas cinco horas)
 
@@ -111,34 +128,46 @@ Es la candidata más rápida a versión 2. Para confirmarla, unas dos horas:
 bash entrenamiento/experimento-2.sh entrenamiento/promedio ~/ejecuciones/e2
 ```
 
-Sigue 200 millones de decisiones de dos maneras: con más azar fijo (`azar`) y además con un
-imán hacia su propio promedio (`iman`). Luego mide cada una con un rival nuevo. Dos horas
-por tanda: repite el comando hasta que imprima las dos medidas.
+Parte de la mejor del paso 1 y sigue 200 millones de decisiones de dos maneras: con más azar
+fijo (`azar`) y además con un imán hacia su propio promedio (`iman`). Luego mide cada una con
+un rival nuevo. Dos horas por tanda: repite el comando hasta que imprima las dos medidas.
 
-- **Vale la que mida 9 o menos**, que es mejorar lo que ya da el promedio. Si las dos quedan
-  a menos de 2 entre sí, quédate con `azar`.
+- **Vale la que mida al menos 2 menos que su punto de partida.** Si las dos quedan a menos de
+  2 entre sí, quédate con `azar`.
 - Buena señal a medio camino: en `metrics.jsonl`, `fold_to_bet` por debajo de 0.40 (hoy
   0.45) y `bet_share` por encima de 0.34 (hoy 0.29).
-- Si las dos miden 12 o más: otra con `--entropy 0.014 --final-entropy 0.014 --magnet 0.3`
-  y ritmo 1e-4. Si tampoco, dale una dosis de verdad a los rivales: en `train.py`, baja la
-  parte de mesas contra sí mismo de 0.56 a 0.32, sube la de versiones pasadas de 0.16 a 0.40
-  y mete en `snapshots/` los rivales nuevos de cada vuelta. Para tras tres vueltas sin bajar.
+- Si ninguna mejora, no se publica nada: otra con ritmo 1e-4 y `--entropy 0.014
+  --final-entropy 0.014 --magnet 0.3`. Si tampoco, dale una dosis de verdad a los rivales: en
+  `train.py`, baja la parte de mesas contra sí mismo de 0.56 a 0.32, sube la de versiones
+  pasadas de 0.16 a 0.40 y mete en `snapshots/` los rivales nuevos de cada vuelta. Para tras
+  tres vueltas sin bajar.
 
 ### 3. La corrida larga (6 a 10 horas)
 
-Solo si el paso 2 funcionó. Sobre una copia de esa ejecución, tres tramos con
-valores fijos: 300 millones con azar 0.02 y ritmo 2e-4, 100 con 0.01 y 1e-4, y 60 con 0.006
-y 5e-5. Después promedia sus últimas 15 versiones con `selfplay.distill` y mide las dos
-redes, la última y el promedio.
+Solo si el paso 2 funcionó. Sobre una copia de esa ejecución, tres tramos con valores fijos y
+al final el promedio de sus últimas 15 versiones. Mide las dos redes, la última y el promedio.
+
+```bash
+cp -r ~/ejecuciones/e2/<la mejor> ~/ejecuciones/larga
+tramo() {   # total de decisiones de la ejecución, azar y ritmo
+  python -m pokerlab_training.selfplay.train --run-directory ~/ejecuciones/larga --resume \
+    --until-rows $1 --entropy $2 --final-entropy $2 --learning-rate $3 --final-learning-rate $3
+}
+tramo 1.003e9 0.02 2e-4 && tramo 1.103e9 0.01 1e-4 && tramo 1.163e9 0.006 5e-5
+python -m pokerlab_training.selfplay.distill ~/ejecuciones/larga/checkpoint.pt \
+  $(ls ~/ejecuciones/larga/snapshots/*.pt | tail -15) --output ~/ejecuciones/larga-promedio
+```
+
+Si se corta, repite la línea de los tramos: lo ya hecho termina al momento. La carpeta de
+`--output` no debe existir.
 
 - **Reemplaza al bot de la app si mide 8 o menos**, 10 o menos con otra semilla, los rivales
-  guardados ya no le ganan, no pierde más del 2 % contra el bot de la app y su protocolo
-  congelado queda a menos de 5 puntos de +163.6 %.
+  guardados ya no le ganan, no pierde más del 2 % contra el bot de la app y pasa el protocolo
+  congelado.
 - Si no llega, no se cambia el bot de la app. Se anotan los números y ya.
 
-¿Una red más grande? Compruébalo antes de la corrida larga, sin entrenar al bot: aprende el
-mismo promedio con `selfplay.distill --width 513` y `--width 1024`, 120 millones de
-decisiones cada una. Usa 1024 solo si su última distancia es al menos un 15 % menor.
+Una red más grande es otra idea sin probar. `selfplay.distill --width 1024` la crea, pero el
+entrenador todavía no sabe medirla ni seguirla, y las versiones de 512 no le sirven.
 
 ### 4. Buscar antes de decidir (código nuevo)
 
@@ -156,8 +185,9 @@ cabe: con 4 núcleos, un segundo da unas 3,000 muestras por jugada posible.
 
 ## 6. Cambiar el bot de la app
 
-Solo cuando una versión cumpla lo de la sección 5. Con `X` como su carpeta y `R` como la de
-su rival:
+Cuando una versión cumpla lo demás de la sección 5, expórtala y juega el protocolo. **Lo pasa
+si gana un +158.6 % o más y la etiqueta es `Strong`.** Si no, borra `models/$N.*` y no sigas.
+Con `X` como su carpeta y `R` como la de su rival:
 
 ```bash
 N=sng6_selfplay_v2; M=~/ejecuciones/medidas-v2; mkdir -p $M
@@ -170,6 +200,9 @@ target/release/poker-batch-eval plan-onnx --plan-id sng6-selfplay-v2 --output $M
   --model-path models/$N.onnx --manifest-path models/$N.manifest.json
 target/release/poker-batch-eval run --plan $M/plan.json --approve-plan-hash <HASH> \
   --output-dir $M/protocolo --threads 4 --strength-table $POKERLAB_STRENGTH_TABLE
+# Si se corta, repite el mismo run añadiendo --resume. Lo que ganó:
+python -c "import json,sys; print(json.load(open(sys.argv[1]))['report']['aggregate']['roi'])" \
+  $M/protocolo/evaluation-report.json
 
 # Lo que enseña la pestaña Evaluación, una media hora.
 E="python -m pokerlab_training.selfplay.evaluate"
@@ -183,14 +216,27 @@ python -m pokerlab_training.selfplay.publish models/$N --protocol $M/protocolo \
   --styles $M/estilos.json --never-bets $M/nunca.json --earlier $M/v1.json --specialist $M/rival.json
 ```
 
-`git grep -l sng6_selfplay_v1` dice dónde cambiar el nombre. Reconstruye la versión del
-navegador con `bash browser/build.sh $N` y pasa todas las pruebas:
+La fila «Muy cauto (nit)» de esa pestaña es optativa. Para conservarla, juega el mismo
+protocolo con `plan --plan-id sng6-nit --candidate-id nit_reference --candidate-baseline nit`
+(una media hora) y añade `--reference <su carpeta>` a `publish`.
+
+Después:
+
+- `git grep -l sng6_selfplay_v1` enseña dónde aparece el nombre. Cámbialo en `state.rs`,
+  `scripts/`, `browser/build.sh`, las pruebas y los README, y no toques
+  `models/sng6_selfplay_v1.*`, `validation/` ni la historia de `training/README.md`.
+  `git grep 147b1aaadb13` enseña las pruebas que llevan además el hash del manifiesto.
+- Ejecuta `npm ci` y reconstruye la versión del navegador con `bash browser/build.sh $N`. La
+  página privada del dueño son los cinco archivos de `browser/site/`: actualízalos en su
+  mismo enlace, sin crear otra.
+- Pasa todas las pruebas en tu máquina, porque GitHub no ejecuta ninguna.
+- Para la siguiente, usa v3 en los tres nombres y compárala también con la versión 2.
 
 ```bash
 source scripts/onnxruntime-linux.sh
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --release --workspace
 (cd training && python -m pytest)
-npm ci && npm run lint && npx tsc --noEmit && npm test
+npm run lint && npx tsc --noEmit && npm test
 cargo build --release -p poker-server && node --test "browser/tests/*.test.mjs"
 ```
 
@@ -215,6 +261,11 @@ asientos que sobran.
 - Sin invitados, el servidor sigue solo en `127.0.0.1`. Al invitar escucha en la red local,
   comprueba el `Origin` y deja de hacerlo al terminar. No abre puertos del router: para
   amigos en otra casa, una red privada como Tailscale en cada equipo.
+- `main.rs` rechaza cualquier dirección que no sea de este equipo, y `app/engine.ts` lleva fijo
+  `127.0.0.1:3030`. La página la sirve otro proceso, en el puerto 3000, pero el motor ya sabe
+  servir archivos (`static_directory`).
+- `browser/prepare.py` copia trozos de `api.rs` y `state.rs`: si los cambias, reconstruye la
+  versión del navegador y pasa sus pruebas.
 - Es un contrato nuevo. La mesa de una sola pantalla y sus esquemas siguen igual.
 - `docs/offline-threat-boundary.md` prohíbe hoy las conexiones de la red local. El dueño del
   proyecto pidió este cambio: actualiza ese texto a la vez que el código.

@@ -182,3 +182,4 @@ powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1
 
 Mesa en `http://127.0.0.1:3000`, motor en `http://127.0.0.1:3030`.
 Para detener: `powershell -ExecutionPolicy Bypass -File scripts\stop-local.ps1`.
+En Linux: `bash scripts/start-local.sh`, y Ctrl+C para detener.

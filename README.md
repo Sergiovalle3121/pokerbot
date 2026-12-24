@@ -36,6 +36,20 @@ ocupados y reconstruye lo que esté desactualizado. Para jugar contra otro model
 `$env:POKERLAB_DATA_ROOT = "C:\PokerLab"` antes de iniciar, y otra vez antes de detener
 si lo haces en una ventana nueva.
 
+### En Linux o en una sesión en la nube
+
+```bash
+bash scripts/start-local.sh
+```
+
+Hace falta Node.js 22.13 o posterior, Rust y Python 3 con pip. La primera vez compila
+todo y tarda unos minutos. Ctrl+C lo detiene. Los datos se guardan en
+`~/.local/share/pokerlab`, o en `POKERLAB_DATA_ROOT` si la defines.
+
+La mesa solo se abre en el equipo donde corre: desde una sesión en la nube, tu
+navegador no llega a ella. Antes de compilar o probar otra cosa, por ejemplo con
+`cargo test --workspace`, ejecuta `source scripts/onnxruntime-linux.sh`.
+
 ## Qué tan bien juega
 
 El bot es `models/sng6_selfplay_v1.onnx`: 503 millones de decisiones en
@@ -118,7 +132,7 @@ training/                  entrenamiento y exportación
 cloud/                     controlador de Google Cloud (ver el aviso de arriba)
 models/                    modelos, manifiestos y resultados
 docs/                      contratos, límites y revisión
-scripts/                   arranque y pruebas en Windows
+scripts/                   arranque en Windows y Linux, y pruebas en Windows
 ```
 
 ## Criterio de fuerza

@@ -21,8 +21,16 @@ import torch
 from onnx import TensorProto, helper, numpy_helper
 
 from .evaluate import frozen_protocol_lineups, style_lineups
-from .network import ACTION_COUNT, ILLEGAL_LOGIT, INPUT_SCALE, NetworkSpec, Policy, parameter_count
-from .simulator import Simulator
+from .network import (
+    ACTION_COUNT,
+    ILLEGAL_LOGIT,
+    INPUT_SCALE,
+    NetworkSpec,
+    Policy,
+    checked_minimum,
+    parameter_count,
+)
+from .simulator import OTHER_INPUTS, Simulator
 
 MANIFEST_VERSION = "agent_manifest.v2"
 FEATURE_SCHEMA_VERSION = "observation.v2"
@@ -143,8 +151,7 @@ def export(
     positions: int = 4096,
 ) -> Path:
     """Writes ``<agent_id>.onnx`` and its manifest; returns the manifest path."""
-    if not 0.0 <= minimum_probability < 0.1:
-        raise ValueError("minimum_probability must be in [0, 0.1)")
+    checked_minimum(minimum_probability)
     checkpoint_bytes = checkpoint_path.read_bytes()
     state = torch.load(io.BytesIO(checkpoint_bytes), map_location="cpu", weights_only=True)
     progress, spec = state["progress"], NetworkSpec(**state["spec"])
@@ -162,7 +169,7 @@ def export(
     ) as simulator:
         layout = simulator.layout_sha256
         if state["layout_sha256"] != layout:
-            raise ValueError("the checkpoint was trained on a different feature layout")
+            raise ValueError(f"the checkpoint {OTHER_INPUTS}")
         sample = real_positions(policy, simulator, positions)
         if simulator.illegal_actions:
             raise RuntimeError("the policy chose an illegal action")

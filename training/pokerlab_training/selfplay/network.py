@@ -48,10 +48,17 @@ def _inputs(features: Tensor) -> Tensor:
 
 
 def half_precision(wanted: bool = True) -> torch.autocast:
-    """Computes in bfloat16 on processors with instructions for it. On the others
-    that would be about ten times slower than single precision."""
-    supported = getattr(torch.ops.mkldnn, "_is_mkldnn_bf16_supported", lambda: False)
+    """Computes in bfloat16 on processors with matrix instructions for it (AMX).
+    On all the others single precision is faster, often several times."""
+    supported = getattr(torch.cpu, "_is_amx_tile_supported", lambda: False)
     return torch.autocast("cpu", dtype=torch.bfloat16, enabled=wanted and supported())
+
+
+def checked_minimum(probability: float) -> float:
+    """A limit for rare actions that always leaves at least one of the ten."""
+    if not 0.0 <= probability < 1 / ACTION_COUNT:
+        raise ValueError(f"the minimum probability must be in [0, {1 / ACTION_COUNT})")
+    return probability
 
 
 def legal_mask(features: Tensor) -> Tensor:

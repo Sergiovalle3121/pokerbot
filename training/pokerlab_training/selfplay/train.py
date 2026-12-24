@@ -37,8 +37,24 @@ import numpy as np
 import torch
 from torch import Tensor, nn
 
-from .network import Critic, NetworkSpec, Policy, half_precision, legal_mask, parameter_count
-from .simulator import BASELINES, LEARNER, RANDOM_STYLE, Lineup, Rows, Simulator
+from .network import (
+    Critic,
+    NetworkSpec,
+    Policy,
+    checked_minimum,
+    half_precision,
+    legal_mask,
+    parameter_count,
+)
+from .simulator import (
+    BASELINES,
+    LEARNER,
+    OTHER_INPUTS,
+    RANDOM_STYLE,
+    Lineup,
+    Rows,
+    Simulator,
+)
 
 SNAPSHOT_SLOTS = (1, 2, 3)
 
@@ -113,6 +129,8 @@ class TrainConfig:
         for name in ("learning_rate", "final_learning_rate", "entropy", "final_entropy"):
             if getattr(self, name) <= 0.0:
                 raise ValueError(f"{name} must be greater than zero")
+        if self.snapshot_limit < 3:
+            raise ValueError("snapshot_limit must be at least 3")
 
 
 def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
@@ -199,7 +217,7 @@ class Trainer:
             for network in (self.policy, self.average, *self.rivals.values()):
                 network.load_state_dict(target["average"])
             for network in self.rivals.values():
-                network.minimum_probability = config.target_minimum_probability
+                network.minimum_probability = checked_minimum(config.target_minimum_probability)
         if state:
             self._restore(state)
         self._refresh_rivals()
@@ -227,7 +245,7 @@ class Trainer:
 
     def _check(self, state: Mapping[str, Any]) -> None:
         if state["layout_sha256"] != self.simulator.layout_sha256:
-            raise RuntimeError("the checkpoint was trained on a different feature layout")
+            raise RuntimeError(f"the checkpoint {OTHER_INPUTS}")
         if state["spec"] != self.spec.to_json():
             raise RuntimeError("the checkpoint has a different network size")
 
@@ -551,8 +569,11 @@ def main() -> None:
     elif started:
         raise SystemExit(f"{run_directory} already holds a run; pass --resume to continue it")
     config |= given
-    if config.get("against") and given.keys() & {"entropy", "odd_sizes"}:
-        raise SystemExit("--against settles --entropy and --odd-sizes by itself")
+    if config.get("against"):
+        if given.keys() & {"entropy", "odd_sizes"}:
+            raise SystemExit("--against settles --entropy and --odd-sizes by itself")
+    elif "target_minimum_probability" in given:
+        raise SystemExit("--target-minimum-probability needs --against")
     trainer = Trainer(TrainConfig(**config), run_directory, resume=resume)
     trainer.run(minutes)
 

@@ -44,6 +44,7 @@ from pokerlab_training.selfplay.network import (  # noqa: E402
     Critic,
     NetworkSpec,
     Policy,
+    half_precision,
 )
 from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E402
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
@@ -143,6 +144,15 @@ class NetworkTests(unittest.TestCase):
         expected = before.masked_fill(rare, 0.0)
         expected /= expected.sum(-1, keepdim=True)
         self.assertTrue(torch.allclose(after, expected, atol=1e-5))
+
+    def test_half_precision_is_only_for_processors_that_gain_from_it(self) -> None:
+        for supported in (False, True):
+            with mock.patch.object(
+                torch.cpu, "_is_amx_tile_supported", return_value=supported, create=True
+            ):
+                for wanted in (False, True):
+                    with half_precision(wanted):
+                        self.assertEqual(torch.is_autocast_enabled("cpu"), supported and wanted)
 
     def test_policy_cannot_see_the_critics_inputs(self) -> None:
         policy, critic = Policy(SPEC), Critic(SPEC)
@@ -279,13 +289,40 @@ class EvaluateTests(unittest.TestCase):
             ):
                 call(
                     evaluate, checkpoint, "--groups", "rivals", "--rival", f"Copia={checkpoint}",
-                    "--weights", "policy", "--minimum-probability", "0.03",
-                    "--rival-minimum-probability", "0.01", "--json", output,
+                    "--rival", f"Otra={checkpoint}", "--weights", "policy",
+                    "--minimum-probability", "0.03", "--rival-minimum-probability", "0.01",
+                    "--json", output,
                 )  # fmt: skip
             results = json.loads(output.read_text())
         self.assertEqual(results["player"], evaluate.describe(played, "policy", False, 0.03))
-        self.assertEqual(results["results"], {"rivales": {"Copia": self.ROW}})
-        self.assertEqual(limits, [[0.03, 0.01]])
+        self.assertEqual(results["results"], {"rivales": {"Copia": self.ROW, "Otra": self.ROW}})
+        self.assertEqual(limits, [[0.03, 0.01]] * 2)
+
+    def test_mistakes_are_noticed_before_playing(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            checkpoint, snapshot = directory / "checkpoint.pt", directory / "snapshots" / "40.pt"
+            weights = Policy(SPEC).state_dict()
+            about = {"spec": SPEC.to_json(), "layout_sha256": "layout"}
+            torch.save({**about, "average": weights}, checkpoint)
+            snapshot.parent.mkdir()
+            torch.save(weights, snapshot)
+            (directory / "run.json").write_text(json.dumps(about))
+            with (
+                mock.patch.object(evaluate, "layout_sha256", return_value="layout") as layout,
+                mock.patch.object(evaluate, "play") as play,
+            ):
+                for option in ("--minimum-probability", "--rival-minimum-probability"):
+                    with self.assertRaisesRegex(ValueError, "minimum probability must be in"):
+                        call(evaluate, checkpoint, "--rival", snapshot, option, 0.1)
+                with self.assertRaisesRegex(ValueError, "only the averaged weights"):
+                    call(evaluate, snapshot, "--weights", "policy")
+                with self.assertRaises(SystemExit):
+                    call(evaluate, checkpoint, "--json", directory)
+                layout.return_value = "a later one"
+                with self.assertRaisesRegex(RuntimeError, "build it again"):
+                    call(evaluate, checkpoint)
+        play.assert_not_called()
 
     def test_rivals_have_different_names(self) -> None:
         texts = ("runs/a/checkpoint.pt", "runs/b/checkpoint.pt", "runs/a/snapshots/000680.pt")
@@ -442,11 +479,25 @@ class TrainerTests(unittest.TestCase):
             self.assertEqual(again.progress.iteration, 2)
             self.assertTrue(self.same(again.average, trainer.average))
 
+    def test_an_interrupted_save_keeps_the_last_one(self) -> None:
+        def save(_state, path):
+            Path(path).write_bytes(b"half a file")
+            raise KeyboardInterrupt
+
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name, "checkpoint.pt")
+            Trainer._write({"iteration": 1}, path)
+            with mock.patch.object(torch, "save", save), self.assertRaises(KeyboardInterrupt):
+                Trainer._write({"iteration": 2}, path)
+            self.assertEqual(Trainer._read(path), {"iteration": 1})
+
     def test_options_that_would_be_ignored_are_refused(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             command = [train_module, "--minutes", 1, "--run-directory", name]
             with self.assertRaisesRegex(SystemExit, "no run to continue"):
                 call(*command, "--resume")
+            with self.assertRaisesRegex(SystemExit, "needs --against"):
+                call(*command, "--target-minimum-probability", 0.02)
             for option in ("--entropy", "--odd-sizes"):
                 with self.assertRaisesRegex(SystemExit, "--against settles"):
                     call(*command, "--against", "x.pt", option, 0.1)
@@ -459,9 +510,10 @@ class TrainerTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "keeps its target"):
                 call(*command, "--resume", "--against", "x.pt")
 
-    def test_rates_that_cannot_decay_are_refused(self) -> None:
-        with self.assertRaises(ValueError):
-            TrainConfig(final_entropy=0.0)
+    def test_settings_that_cannot_work_are_refused(self) -> None:
+        for setting in ({"final_entropy": 0.0}, {"snapshot_limit": 2}):
+            with self.assertRaises(ValueError):
+                TrainConfig(**setting)
 
 
 @unittest.skipIf(onnxruntime is None, "the export needs onnx and onnxruntime")

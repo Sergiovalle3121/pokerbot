@@ -13,6 +13,10 @@ import numpy as np
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
 INTERFACE_VERSION = 1
+OTHER_INPUTS = (
+    "was trained on other inputs than this simulator library computes. If the code is "
+    "newer than the library, build it again with `cargo build --release -p poker-sim`"
+)
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 
 LEARNER = 0

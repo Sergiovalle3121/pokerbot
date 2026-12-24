@@ -19,8 +19,24 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from .network import ILLEGAL_LOGIT, NetworkSpec, Policy, half_precision, legal_mask
-from .simulator import BASELINES, IDLE, LEARNER, STYLES, Lineup, Simulator, layout_sha256
+from .network import (
+    ILLEGAL_LOGIT,
+    NetworkSpec,
+    Policy,
+    checked_minimum,
+    half_precision,
+    legal_mask,
+)
+from .simulator import (
+    BASELINES,
+    IDLE,
+    LEARNER,
+    OTHER_INPUTS,
+    STYLES,
+    Lineup,
+    Simulator,
+    layout_sha256,
+)
 
 ENTRY_FEE = 100.0
 NEVER_BETS = "never-bets"
@@ -50,13 +66,15 @@ def load_policy(
     state = torch.load(io.BytesIO(data), map_location="cpu", weights_only=True)
     if "spec" in state:
         about, state = state, state[weights]
-    else:
+    elif weights == "average":
         about = json.loads((path.parent.parent / "run.json").read_text())
+    else:
+        raise ValueError(f"{path} is a snapshot, which holds only the averaged weights")
     if about["layout_sha256"] != layout_sha256():
-        raise RuntimeError(f"{path} was trained on a different feature layout")
+        raise RuntimeError(f"{path} {OTHER_INPUTS}")
     policy = Policy(NetworkSpec(**about["spec"]))
     policy.load_state_dict(state)
-    policy.minimum_probability = minimum_probability
+    policy.minimum_probability = checked_minimum(minimum_probability)
     return policy.eval(), hashlib.sha256(data).hexdigest()
 
 
@@ -216,6 +234,8 @@ def main() -> None:
     rivals = dict(arguments.rival)
     if len(rivals) < len(arguments.rival):
         parser.error("two rivals have the same name; write them as NAME=PATH")
+    if arguments.json and arguments.json.is_dir():
+        parser.error(f"{arguments.json} is a directory; --json needs the name of a file")
 
     # Whatever is missing should be noticed before playing for an hour.
     policy: Player = never_bets

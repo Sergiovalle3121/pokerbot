@@ -267,6 +267,20 @@ pub struct ActionRecord {
     pub decision_latency_micros: Option<u64>,
 }
 
+/// Public betting record of a completed hand; see
+/// [`crate::Tournament::completed_betting`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompletedBetting<'a> {
+    pub hand_number: u64,
+    pub small_blind_seat: usize,
+    pub big_blind_seat: usize,
+    pub small_blind: u64,
+    pub big_blind: u64,
+    /// Zero for seats that were already eliminated.
+    pub starting_stacks: Vec<u64>,
+    pub actions: &'a [ActionRecord],
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentManifest {
     pub schema_version: u32,

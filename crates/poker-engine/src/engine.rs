@@ -699,6 +699,36 @@ impl Tournament {
         self.hand.as_ref().and_then(|hand| hand.result.as_ref())
     }
 
+    /// Betting of the most recently completed hand, as everyone at the table
+    /// saw it. The view has no field for hole cards, so opponent statistics can
+    /// be built from it without widening the information boundary.
+    pub fn completed_betting(&self) -> Option<CompletedBetting<'_>> {
+        let hand = self.hand.as_ref()?;
+        hand.result.as_ref()?;
+        Some(CompletedBetting {
+            hand_number: hand.hand_number,
+            small_blind_seat: hand.small_blind_seat,
+            big_blind_seat: hand.big_blind_seat,
+            small_blind: hand.small_blind,
+            big_blind: hand.big_blind,
+            starting_stacks: hand
+                .players
+                .iter()
+                .map(|player| player.stack_at_start)
+                .collect(),
+            actions: &hand.action_history,
+        })
+    }
+
+    /// Complete private state of the current hand, for offline training only:
+    /// the critic and the all-in equity adjustment need every hole card. The
+    /// method only exists under the `privileged-training` feature, which the
+    /// server and the evaluator never enable.
+    #[cfg(feature = "privileged-training")]
+    pub fn privileged_hand(&self) -> Option<&HandState> {
+        self.hand.as_ref()
+    }
+
     pub fn winner(&self) -> Option<&TournamentPlayer> {
         self.players.iter().find(|player| player.place == Some(1))
     }

@@ -1,6 +1,6 @@
 use crate::{
-    ActionBucket, Decision, EngineError, LegalAction, Observation, PlayerAction, Rank, Street,
-    Tournament, TournamentStatus,
+    ActionBucket, CompletedBetting, Decision, EngineError, LegalAction, Observation, PlayerAction,
+    Rank, Street, Tournament, TournamentStatus,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -10,6 +10,10 @@ use sha2::{Digest, Sha256};
 /// in both local play and self-play workers.
 pub trait Bot {
     fn decide(&mut self, observation: &Observation) -> Decision;
+
+    /// Called once after every hand of the table with its public betting, so a
+    /// bot can learn how each opponent plays. Most bots have no use for it.
+    fn hand_completed(&mut self, _betting: &CompletedBetting<'_>) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

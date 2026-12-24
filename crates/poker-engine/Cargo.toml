@@ -9,6 +9,11 @@ license = "MIT"
 name = "poker_engine"
 path = "src/lib.rs"
 
+[features]
+# Exposes every hole card of the live hand. Only the offline training simulator
+# turns it on; the server and the evaluator must keep building without it.
+privileged-training = []
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

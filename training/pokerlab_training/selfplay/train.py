@@ -95,6 +95,9 @@ class TrainConfig:
     critic_learning_rate: float = 5.0e-4
     entropy: float = 0.03
     final_entropy: float = 0.004
+    magnet: float = 0.0
+    """Weight, in the units of the entropy, of a penalty for leaving the running
+    average. It damps the circles of self-play without rewarding bad actions."""
     clip: float = 0.2
     target_kl: float = 0.02
     trace: float = 0.9
@@ -376,6 +379,12 @@ class Trainer:
         metrics |= self._improve_critic(rows, targets)
         return metrics
 
+    def _log_average(self, features: Tensor) -> Tensor:
+        """What the running average would play; it stays fixed for the iteration."""
+        with torch.inference_mode(), self._autocast():
+            parts = [self.average(part).log_softmax(dim=-1) for part in features.split(32_768)]
+        return torch.cat(parts).clone()
+
     def _improve_policy(self, rows: Rows, weights: np.ndarray) -> dict[str, float]:
         config, share = self.config, self._progress_share()
         learning_rate = config.learning_rate * self.progress.caution
@@ -387,6 +396,7 @@ class Trainer:
         action = torch.from_numpy(rows.action.astype(np.int64))
         old_log_probability = torch.from_numpy(rows.log_probability)
         weight_of = torch.from_numpy(weights)
+        anchor = self._log_average(features) if config.magnet > 0.0 else None
 
         planned = config.epochs * round(len(rows) / config.minibatch)
         earlier = self.progress.iteration * planned
@@ -409,8 +419,13 @@ class Trainer:
             entropy = (
                 -(log_policy.exp() * log_policy).masked_fill(~legal_mask(batch), 0.0).sum(-1).mean()
             )
+            loss = -surrogate - entropy_weight * entropy
+            if anchor is not None:
+                distance = log_policy.exp() * (log_policy - anchor[index])
+                distance = distance.masked_fill(~legal_mask(batch), 0.0).sum(-1).mean()
+                loss = loss + config.magnet * distance
             self.policy_optimizer.zero_grad(set_to_none=True)
-            (-surrogate - entropy_weight * entropy).backward()
+            loss.backward()
             nn.utils.clip_grad_norm_(self.policy.parameters(), config.max_gradient_norm)
             self.policy_optimizer.step()
             updates += 1
@@ -477,7 +492,9 @@ class Trainer:
                 output[f"gain_{name}"] = tally["gain"] / hands
         return output
 
-    def run(self, minutes: float) -> None:
+    def run(self, minutes: float = math.inf, until_rows: float = math.inf) -> None:
+        """Goes on until the time is up or the run has learned from that many decisions
+        in all. Only the second means the same on a slower or busier machine."""
         started = time.monotonic()
         metadata = {
             "config": asdict(self.config),
@@ -490,7 +507,9 @@ class Trainer:
         self.simulator.tallies(reset=True)
         with (self.run_directory / "metrics.jsonl").open("a", buffering=1) as log:
             try:
-                while time.monotonic() - started < minutes * 60.0:
+                while (
+                    time.monotonic() - started < minutes * 60.0 and self.progress.rows < until_rows
+                ):
                     self._iterate(log)
             except KeyboardInterrupt:
                 print("interrupted; saving the finished iterations", flush=True)
@@ -541,7 +560,10 @@ class Trainer:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run-directory", type=Path, required=True)
-    parser.add_argument("--minutes", type=float, required=True)
+    parser.add_argument("--minutes", type=float, default=math.inf)
+    parser.add_argument(
+        "--until-rows", type=float, default=math.inf, help="decisions of the whole run, in all"
+    )
     parser.add_argument("--resume", action="store_true")
     for item in fields(TrainConfig):
         name = "--" + item.name.replace("_", "-")
@@ -556,6 +578,9 @@ def main() -> None:
     arguments = vars(_parser().parse_args())
     run_directory: Path = arguments.pop("run_directory")
     minutes: float = arguments.pop("minutes")
+    until_rows: float = arguments.pop("until_rows")
+    if math.inf == minutes == until_rows:
+        raise SystemExit("say when to stop: --minutes, --until-rows or both")
     resume: bool = arguments.pop("resume")
     given = {name: value for name, value in arguments.items() if value is not None}
     config: dict[str, Any] = {}
@@ -575,7 +600,7 @@ def main() -> None:
     elif "target_minimum_probability" in given:
         raise SystemExit("--target-minimum-probability needs --against")
     trainer = Trainer(TrainConfig(**config), run_directory, resume=resume)
-    trainer.run(minutes)
+    trainer.run(minutes, until_rows)
 
 
 if __name__ == "__main__":

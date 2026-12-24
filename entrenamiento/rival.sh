@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Uso: bash entrenamiento/rival.sh <checkpoint.pt> <carpeta nueva> [semilla] [decisiones]
+# Mide cuánto se le puede ganar a un bot: una copia suya entrena solo contra él, 37.8 M de
+# decisiones (20 a 35 minutos), y al final se imprime cuánto le gana. Si se corta, repite el
+# mismo comando y sigue donde se quedó.
+set -euo pipefail
+[ $# -ge 2 ] || { sed -n '2,5s/^# //p' "$0" >&2; exit 2; }
+run=$2 start=(--against "$1" --seed "${3:-2}")
+[ ! -e "$run/checkpoint.pt" ] || start=(--resume)
+python -m pokerlab_training.selfplay.train --run-directory "$run" "${start[@]}" \
+    --until-rows "${4:-3.78e7}"
+python "$(dirname "$0")/medida.py" "$run"

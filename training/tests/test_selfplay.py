@@ -41,6 +41,7 @@ except ImportError:
 
 from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
 from pokerlab_training.selfplay import train as train_module  # noqa: E402
+from pokerlab_training.selfplay.distill import distil  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
     ILLEGAL_LOGIT,
@@ -496,8 +497,57 @@ class TrainerTests(unittest.TestCase):
                 Trainer._write({"iteration": 2}, path)
             self.assertEqual(Trainer._read(path), {"iteration": 1})
 
+    def test_a_run_stops_at_a_total_of_decisions(self) -> None:
+        with tempfile.TemporaryDirectory() as name, contextlib.redirect_stdout(io.StringIO()):
+            Trainer(self.CONFIG, Path(name), resume=False).run(until_rows=1)
+            again = Trainer(self.CONFIG, Path(name), resume=True)
+            again.run(until_rows=again.progress.rows)
+            self.assertEqual(again.progress.iteration, 1)
+            again.run(until_rows=again.progress.rows + 1)
+            self.assertEqual(again.progress.iteration, 2)
+
+    def test_a_magnet_keeps_the_policy_near_its_average(self) -> None:
+        distances = []
+        for magnet in (0.0, 1000.0):
+            with tempfile.TemporaryDirectory() as name:
+                config = dataclasses.replace(
+                    self.CONFIG, magnet=magnet, learning_rate=1e-3, average_decay=0.0
+                )
+                trainer = Trainer(config, Path(name), resume=False)
+                rows = trainer.collect()
+                before = trainer._log_average(torch.from_numpy(rows.features))
+                trainer.learn(rows)
+                after = trainer.policy(torch.from_numpy(rows.features)).log_softmax(dim=-1).detach()
+                legal = train_module.legal_mask(torch.from_numpy(rows.features))
+                distance = (after.exp() * (after - before)).masked_fill(~legal, 0.0)
+                distances.append(float(distance.sum(dim=-1).mean()))
+        self.assertLess(distances[1], 0.5 * distances[0])
+
+    def test_the_average_of_versions_can_go_on_training(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            trained = self.train(directory / "run", self.CONFIG)
+            versions = []
+            for scale in (0.0, 1.0):
+                state = {key: value * scale for key, value in trained.average.state_dict().items()}
+                versions.append(directory / f"{scale}.pt")
+                torch.save(state, versions[-1])
+            for width in (None, 24):
+                output = directory / f"average-{width}"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    distil(
+                        directory / "run" / "checkpoint.pt", versions, output, decisions=20_000,
+                        width=width, minibatch=256, tables=64, threads=1,
+                    )
+                config = TrainConfig(**json.loads((output / "run.json").read_text())["config"])
+                self.assertEqual(config.policy_width, width or 16)
+                again = self.train(output, config, resume=True)
+                self.assertGreater(again.progress.iteration, trained.progress.iteration)
+
     def test_options_that_would_be_ignored_are_refused(self) -> None:
         with tempfile.TemporaryDirectory() as name:
+            with self.assertRaisesRegex(SystemExit, "say when to stop"):
+                call(train_module, "--run-directory", name)
             command = [train_module, "--minutes", 1, "--run-directory", name]
             with self.assertRaisesRegex(SystemExit, "no run to continue"):
                 call(*command, "--resume")

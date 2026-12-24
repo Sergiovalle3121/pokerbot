@@ -19,10 +19,17 @@ $targets = @(
 foreach ($target in $targets) {
     $process = Get-Process -Id $target.Id -ErrorAction SilentlyContinue
     if (-not $process) { continue }
-    $sameExecutable = [System.IO.Path]::GetFullPath($process.Path) -eq [System.IO.Path]::GetFullPath($target.Path)
-    $sameStart = [math]::Abs(($process.StartTime.ToUniversalTime() - $target.Started.ToUniversalTime()).TotalSeconds) -lt 2
-    if (-not ($sameExecutable -and $sameStart)) {
-        throw "El PID $($target.Id) ya no pertenece a la sesión registrada; no se detuvo."
+    # Path is empty when this window has fewer rights than the process.
+    if (-not $process.Path -and $process.ProcessName -eq [System.IO.Path]::GetFileNameWithoutExtension($target.Path)) {
+        throw "No se puede comprobar el PID $($target.Id). Ejecuta este script con los mismos permisos con los que iniciaste PokerLab. Si PokerLab ya no está abierto, borra $pidPath."
+    }
+    # Windows hands out the numbers of closed processes again.
+    $ours = $process.Path -and $process.StartTime -and
+        [System.IO.Path]::GetFullPath($process.Path) -eq [System.IO.Path]::GetFullPath($target.Path) -and
+        [math]::Abs(($process.StartTime.ToUniversalTime() - $target.Started.ToUniversalTime()).TotalSeconds) -lt 2
+    if (-not $ours) {
+        Write-Warning "El PID $($target.Id) ahora es de otro programa; no se toca."
+        continue
     }
     # Compatible with Windows PowerShell 5.1/.NET Framework. Both tracked
     # services are direct processes and their identity was verified above.

@@ -927,6 +927,7 @@ dependencies = [
  "clap",
  "poker-engine",
  "poker-eval",
+ "poker-policy",
  "poker-server",
  "serde",
  "serde_json",
@@ -959,6 +960,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "poker-policy"
+version = "0.1.0"
+dependencies = [
+ "poker-engine",
+ "serde",
+ "sha2",
+]
+
+[[package]]
 name = "poker-server"
 version = "0.1.0"
 dependencies = [
@@ -968,6 +978,7 @@ dependencies = [
  "ort",
  "poker-engine",
  "poker-eval",
+ "poker-policy",
  "rand 0.8.7",
  "serde",
  "serde_json",
@@ -980,6 +991,14 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "poker-sim"
+version = "0.1.0"
+dependencies = [
+ "poker-engine",
+ "poker-policy",
 ]
 
 [[package]]

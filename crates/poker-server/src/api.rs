@@ -13,16 +13,15 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::Utc;
 use poker_engine::{
-    baseline_model_hash, play_baseline_tournament, ActionBucket, BaselineBot, BaselineStyle, Card,
-    EngineError, Observation, PlayerAction, Rank, ReplayEvent, SeatState, Street, Suit, Tournament,
-    TournamentConfig, TournamentStatus, SCHEMA_VERSION,
+    play_tournament, ActionBucket, BaselineBot, EngineError, Observation, PlayerAction,
+    ReplayEvent, Street, Tournament, TournamentConfig, TournamentStatus, SCHEMA_VERSION,
 };
 use poker_eval::{
     build_evaluation_report, ActionRecord as StoredActionRecord, AgentManifest, BootstrapConfig,
     EvaluationMetadata, EvaluationRunRecord, EvaluationRunStatus, EvaluationSample, HandRecord,
     PromotionLabel, PromotionRules, ReplayDocument, ReplayEvent as StoredReplayEvent, ReplaySeat,
-    ReplayVisibility, SqliteStore, TournamentRecord, TournamentStatus as StoredTournamentStatus,
-    REPLAY_SCHEMA_VERSION,
+    ReplayVisibility, SqliteStore, StorageError, TournamentRecord,
+    TournamentStatus as StoredTournamentStatus, REPLAY_SCHEMA_VERSION,
 };
 use rand::random;
 use serde::Deserialize;
@@ -34,15 +33,15 @@ use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
 use crate::model::{
-    ActionKind, ActionLogView, ActionRequest, AgentSelection, ApiErrorBody, CardView,
-    CompletedTournamentView, CreateTournamentRequest, EvaluationRequest, EvaluationStatus,
-    EvaluationSummary, HealthResponse, LegalActionsView, ReplayResponse, SeatStatusView, SeatView,
-    ServerEvent, SessionResponse, StreetView, TournamentMode, TournamentView,
+    ActionKind, ActionRequest, AgentSelection, ApiErrorBody, CompletedTournamentView,
+    CreateTournamentRequest, EvaluationRequest, EvaluationStatus, EvaluationSummary,
+    HealthResponse, LegalActionsView, ReplayResponse, ServerEvent, SessionResponse, TournamentMode,
+    TournamentView,
 };
-use crate::onnx_agent::{OnnxModelStatus, ACTION_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION};
-use crate::state::{AppState, ManagedTournament};
-
-const CANDIDATE_AGENT_ID: &str = "baseline-tag-candidate-v1";
+use crate::model_agent::ModelView;
+use crate::state::{
+    player_names, selected_model, AppState, Candidate, LocalBot, ManagedTournament, BASELINE_STYLES,
+};
 
 pub fn build_router(state: AppState, static_directory: Option<&Path>) -> Router {
     let allowed_origin = HeaderValue::from_str(&state.config.allowed_origin)
@@ -228,11 +227,18 @@ async fn create_tournament(
 ) -> Result<Json<TournamentView>, AppError> {
     let seed = request.seed.unwrap_or_else(random);
     let tournament_id = Uuid::new_v4().to_string();
-    if request.agent == AgentSelection::OnnxSmoke && state.onnx_factory.is_none() {
-        return Err(AppError::conflict(
-            "model_unavailable",
-            "El modelo ONNX solicitado no está disponible; consulte /api/models/onnx.",
+    if request.mode == TournamentMode::Auto && !request.players.is_empty() {
+        return Err(AppError::bad_request(
+            "players_in_auto_mode",
+            "En un torneo automático no juegan personas.",
         ));
+    }
+    let people = player_names(&request.players)
+        .map_err(|reason| AppError::bad_request("invalid_players", reason))?;
+    if request.agent != AgentSelection::Baseline
+        && selected_model(state.onnx_factory.as_ref(), request.agent).is_none()
+    {
+        return Err(AppError::model_unavailable());
     }
     let mut managed = ManagedTournament::new(
         tournament_id.clone(),
@@ -240,6 +246,7 @@ async fn create_tournament(
         seed,
         request.agent,
         state.onnx_factory.as_ref(),
+        &people,
     )
     .map_err(AppError::engine)?;
     managed
@@ -250,6 +257,7 @@ async fn create_tournament(
         persist_completion(&state, &mut managed)?;
     }
     let view = tournament_view(&managed)?;
+    let frames = managed.table.take_frames();
     let managed = Arc::new(std::sync::Mutex::new(managed));
     state
         .tournaments
@@ -257,13 +265,13 @@ async fn create_tournament(
         .await
         .insert(tournament_id, managed);
     let _ = state.events.send(ServerEvent::Snapshot {
-        tournament: view.clone(),
+        tournament: Box::new(view.clone()),
     });
-    Ok(Json(view))
+    Ok(Json(TournamentView { frames, ..view }))
 }
 
-async fn onnx_model_status(State(state): State<AppState>) -> Json<OnnxModelStatus> {
-    Json(state.onnx_status.clone())
+async fn onnx_model_status(State(state): State<AppState>) -> Json<ModelView> {
+    Json(state.model.as_ref().clone())
 }
 
 async fn list_tournaments(
@@ -335,7 +343,7 @@ async fn apply_action(
     Json(request): Json<ActionRequest>,
 ) -> Result<Json<TournamentView>, AppError> {
     let managed = find_tournament(&state, &tournament_id).await?;
-    let view = {
+    let (view, frames) = {
         let mut guard = lock_tournament(&managed)?;
         if guard.mode != TournamentMode::Human {
             return Err(AppError::conflict(
@@ -355,31 +363,27 @@ async fn apply_action(
                 "El torneo ya terminó.",
             ));
         }
-        let hero_seat = guard.hero_seat.ok_or_else(|| {
-            AppError::internal("missing_hero", "El torneo no tiene asiento humano.")
+        let seat = guard.acting_human().ok_or_else(|| {
+            AppError::internal("missing_human", "El torneo no espera a ninguna persona.")
         })?;
         let observation = guard
             .tournament
-            .observation(hero_seat)
+            .observation(seat)
             .map_err(AppError::engine)?;
         let action = resolve_action(&observation, &request)?;
-        guard
-            .tournament
-            .apply_action(hero_seat, action)
-            .map_err(AppError::engine)?;
-        guard.record_decision();
+        guard.play_human(seat, action).map_err(AppError::engine)?;
         guard
             .drive(state.config.max_actions_per_tournament)
             .map_err(AppError::engine)?;
         if guard.tournament.status == TournamentStatus::Complete {
             persist_completion(&state, &mut guard)?;
         }
-        tournament_view(&guard)?
+        (tournament_view(&guard)?, guard.table.take_frames())
     };
     let _ = state.events.send(ServerEvent::Snapshot {
-        tournament: view.clone(),
+        tournament: Box::new(view.clone()),
     });
-    Ok(Json(view))
+    Ok(Json(TournamentView { frames, ..view }))
 }
 
 async fn run_evaluation(
@@ -405,6 +409,15 @@ async fn run_evaluation(
             ),
         ));
     }
+    let candidate = match request.agent {
+        AgentSelection::Baseline => Candidate::Tag,
+        selection => selected_model(state.onnx_factory.as_ref(), selection)
+            .ok_or_else(AppError::model_unavailable)?
+            .for_worker()
+            .map(Candidate::Model)
+            .map_err(|error| AppError::internal("model_error", error.to_string()))?,
+    };
+    let manifest = candidate.manifest();
     let _evaluation_permit = state
         .evaluation_gate
         .clone()
@@ -423,6 +436,7 @@ async fn run_evaluation(
     let computation = tokio::task::spawn_blocking(move || {
         compute_evaluation(
             computation_id,
+            &candidate,
             request.tournaments,
             seed,
             bootstrap_iterations,
@@ -434,6 +448,7 @@ async fn run_evaluation(
 
     persist_evaluation(
         &state,
+        &manifest,
         &evaluation_id,
         seed,
         bootstrap_iterations,
@@ -521,7 +536,7 @@ async fn handle_websocket(
     if send_event(
         &mut socket,
         &ServerEvent::Snapshot {
-            tournament: initial,
+            tournament: Box::new(initial),
         },
     )
     .await
@@ -831,7 +846,7 @@ fn completed_replay(managed: &ManagedTournament) -> Result<ReplayDocument, AppEr
                 Ok(ReplaySeat {
                     seat: player.seat as u8,
                     participant_id: format!("seat-{}", player.seat),
-                    is_human: Some(player.seat) == managed.hero_seat,
+                    is_human: managed.is_human(player.seat),
                     agent_manifest_hash,
                 })
             })
@@ -897,6 +912,7 @@ fn action_storage_name(action: PlayerAction) -> &'static str {
 
 fn persist_evaluation(
     state: &AppState,
+    manifest: &AgentManifest,
     evaluation_id: &str,
     seed: u64,
     bootstrap_iterations: u32,
@@ -904,21 +920,13 @@ fn persist_evaluation(
 ) -> Result<(), AppError> {
     let now = now_utc();
     let store = lock_store(state)?;
-    let manifest = AgentManifest::new(
-        CANDIDATE_AGENT_ID,
-        "Baseline TAG candidate",
-        baseline_model_hash(BaselineStyle::Tag),
-        "rust-baseline",
-        FEATURE_SCHEMA_VERSION,
-        ACTION_SCHEMA_VERSION,
-    );
     store
-        .upsert_agent(&manifest, &now)
+        .upsert_agent(manifest, &now)
         .map_err(AppError::storage)?;
     store
         .upsert_evaluation_run(&EvaluationRunRecord {
             evaluation_run_id: evaluation_id.to_owned(),
-            candidate_agent_id: CANDIDATE_AGENT_ID.to_owned(),
+            candidate_agent_id: manifest.agent_id.clone(),
             config_id: "sng6_regular_65_35_v1".to_owned(),
             config_version: 1,
             status: EvaluationRunStatus::Completed,
@@ -937,26 +945,30 @@ struct EvaluationComputation {
     report: poker_eval::EvaluationReport,
 }
 
+/// The six tournaments of a block play the same decks, one from each seat. The step
+/// between blocks is large so that tests with neighbouring seeds share no deck.
+fn deck_seed(seed: u64, index: u32) -> u64 {
+    seed.wrapping_add(u64::from(index / 6).wrapping_mul(0xd134_2543_de82_ef95))
+}
+
 fn compute_evaluation(
     evaluation_id: String,
+    candidate: &Candidate,
     tournaments: u32,
     seed: u64,
     bootstrap_iterations: u32,
     max_actions: usize,
 ) -> Result<EvaluationComputation, AppError> {
     let config = TournamentConfig::default();
+    let AgentManifest {
+        agent_id: candidate_agent_id,
+        model_hash: candidate_hash,
+        ..
+    } = candidate.manifest();
     let mut samples = Vec::with_capacity(tournaments as usize);
-    let styles = [
-        BaselineStyle::Tag,
-        BaselineStyle::Lag,
-        BaselineStyle::Nit,
-        BaselineStyle::CallingStation,
-        BaselineStyle::Random,
-        BaselineStyle::Shove,
-    ];
     for index in 0..tournaments {
         let candidate_seat = index as usize % 6;
-        let tournament_seed = seed.wrapping_add((index / 6) as u64);
+        let tournament_seed = deck_seed(seed, index);
         let names = (0..6)
             .map(|seat| {
                 if seat == candidate_seat {
@@ -970,19 +982,31 @@ fn compute_evaluation(
             Tournament::new(config.clone(), names, tournament_seed).map_err(AppError::engine)?;
         let mut bots = (0..6)
             .map(|seat| {
-                let style = if seat == candidate_seat {
-                    BaselineStyle::Tag
+                let bot_seed =
+                    tournament_seed ^ (seat as u64 + 1).wrapping_mul(0xd6e8_feb8_6659_fd93);
+                if seat == candidate_seat {
+                    candidate.bot(bot_seed)
                 } else {
-                    styles[seat]
-                };
-                BaselineBot::new(
-                    style,
-                    tournament_seed ^ (seat as u64 + 1).wrapping_mul(0xd6e8_feb8_6659_fd93),
-                )
+                    LocalBot::Baseline(BaselineBot::new(BASELINE_STYLES[seat], bot_seed))
+                }
             })
             .collect::<Vec<_>>();
-        play_baseline_tournament(&mut tournament, &mut bots, max_actions)
-            .map_err(AppError::engine)?;
+        play_tournament(&mut tournament, &mut bots, max_actions).map_err(AppError::engine)?;
+        let replaced = tournament
+            .full_replay()
+            .map_err(AppError::engine)?
+            .iter()
+            .any(|event| {
+                matches!(event, ReplayEvent::Action { record, .. }
+                    if record.seat == candidate_seat
+                        && record.decision_model_hash.as_ref() != Some(&candidate_hash))
+            });
+        if replaced {
+            return Err(AppError::internal(
+                "model_error",
+                "El modelo falló durante la evaluación; el resultado no sería suyo.",
+            ));
+        }
         let player = &tournament.players[candidate_seat];
         let place = player.place.ok_or_else(|| {
             AppError::internal(
@@ -1009,7 +1033,7 @@ fn compute_evaluation(
             generated_at_utc: now_utc(),
             config_id: config.preset_id,
             config_version: config.schema_version,
-            candidate_agent_id: CANDIDATE_AGENT_ID.to_owned(),
+            candidate_agent_id: candidate_agent_id.clone(),
             evaluation_seed: seed,
             paid_places: config.payouts.len() as u8,
             expected_seats: config.max_players as u8,
@@ -1030,7 +1054,7 @@ fn compute_evaluation(
     };
     let summary = EvaluationSummary {
         evaluation_id,
-        candidate_agent_id: CANDIDATE_AGENT_ID,
+        candidate_agent_id,
         tournaments: report.aggregate.tournaments,
         roi: report.aggregate.roi,
         roi_low: report.aggregate.roi_ci.lower,
@@ -1072,10 +1096,15 @@ fn resolve_action(
             let raise_to = request.raise_to.ok_or_else(|| {
                 AppError::bad_request("missing_raise_to", "raiseTo es obligatorio para raise.")
             })?;
-            if raise_to > observation.maximum_raise_to
-                || observation.minimum_raise_to.is_none()
-                || raise_to < observation.minimum_raise_to.unwrap_or(u64::MAX)
-            {
+            let in_range = observation.minimum_raise_to.is_some_and(|minimum| {
+                (minimum..=observation.maximum_raise_to).contains(&raise_to)
+            });
+            // An all-in may be smaller than the minimum raise.
+            let offered = observation
+                .legal_actions
+                .iter()
+                .any(|legal| legal.action == PlayerAction::RaiseTo(raise_to));
+            if !in_range && !offered {
                 return Err(AppError::bad_request(
                     "illegal_raise",
                     "raiseTo está fuera del rango legal.",
@@ -1101,64 +1130,21 @@ fn resolve_action(
 fn tournament_view(managed: &ManagedTournament) -> Result<TournamentView, AppError> {
     let tournament = &managed.tournament;
     let completed = tournament.status == TournamentStatus::Complete;
-    let hero_observation = match (managed.hero_seat, tournament.current_actor()) {
-        (Some(hero), Some(actor)) if hero == actor && !completed => {
-            Some(tournament.observation(hero).map_err(AppError::engine)?)
-        }
-        _ => None,
-    };
-    if managed.mode == TournamentMode::Human && !completed && hero_observation.is_none() {
+    let acting = managed.acting_human();
+    if !completed && acting.is_none() {
         return Err(AppError::internal(
             "unsafe_snapshot_boundary",
-            "La vista solo puede emitirse en el turno del héroe.",
+            "La vista solo puede emitirse en el turno de una persona.",
         ));
     }
-
-    let (hand_index, level_index, street, button, actor, pot, board, seats, legal_actions) =
-        if let Some(observation) = hero_observation.as_ref() {
-            let seats = live_seats(managed, observation);
-            let legal_actions = Some(legal_actions_view(observation, &seats));
-            (
-                observation.hand_number,
-                tournament.completed_hands as usize / tournament.config.hands_per_level as usize,
-                street_view(observation.street),
-                observation.button,
-                Some(observation.acting_seat),
-                observation.pot,
-                observation.board.iter().copied().map(card_view).collect(),
-                seats,
-                legal_actions,
-            )
-        } else {
-            let result = tournament.last_hand_result();
-            (
-                result
-                    .map(|result| result.hand_number)
-                    .unwrap_or(tournament.completed_hands),
-                tournament.completed_hands.saturating_sub(1) as usize
-                    / tournament.config.hands_per_level as usize,
-                StreetView::Showdown,
-                tournament.button.unwrap_or(0),
-                None,
-                0,
-                result
-                    .map(|result| result.board.iter().copied().map(card_view).collect())
-                    .unwrap_or_default(),
-                completed_seats(managed),
-                None,
-            )
-        };
-    let message = if completed {
-        tournament
-            .winner()
-            .map(|winner| format!("{} gana el torneo", winner.name))
-            .unwrap_or_else(|| "Torneo completado".to_owned())
-    } else if managed.agent_selection == AgentSelection::OnnxSmoke {
-        "Tu turno · ONNX untrained_smoke (experimental)".to_owned()
-    } else {
-        "Tu turno".to_owned()
-    };
-
+    let observation = acting
+        .map(|seat| tournament.observation(seat))
+        .transpose()
+        .map_err(AppError::engine)?;
+    let table = &managed.table;
+    let private = observation
+        .as_ref()
+        .map(|observation| (observation.acting_seat, observation.hero_hole_cards));
     Ok(TournamentView {
         schema_version: SCHEMA_VERSION,
         tournament_id: managed.id.clone(),
@@ -1170,92 +1156,39 @@ fn tournament_view(managed: &ManagedTournament) -> Result<TournamentView, AppErr
         },
         mode: managed.mode,
         agent_selection: managed.agent_selection,
-        agent_label: match managed.agent_selection {
-            AgentSelection::Baseline => "baseline",
-            AgentSelection::OnnxSmoke => "untrained_smoke/experimental",
-        },
+        agent_label: managed.agent_label.clone(),
+        fallback_decisions: managed.fallback_decisions,
         decision_revision: managed.decision_revision,
-        hand_index,
-        level_index,
-        street,
-        button_seat: button,
-        acting_seat: actor,
-        pot,
-        board,
-        seats,
-        hero_seat: managed.hero_seat,
-        legal_actions,
-        logs: safe_logs(tournament),
+        hand_index: table.hand(),
+        level_index: table.level(),
+        street: table.street(),
+        button_seat: table.button(),
+        acting_seat: acting,
+        pot: table.pot(),
+        board: table.board(),
+        seats: table.seats(private),
+        // With several people at one screen, the seat of whoever has to act.
+        hero_seat: match managed.humans.as_slice() {
+            [only] => Some(*only),
+            _ => acting,
+        },
+        legal_actions: observation.as_ref().map(legal_actions_view),
+        logs: table.logs(),
         completed,
-        message,
+        message: match acting {
+            Some(seat) => table.turn_message(seat),
+            None => table.latest_message(),
+        },
+        frames: Vec::new(),
     })
 }
 
-fn live_seats(managed: &ManagedTournament, observation: &Observation) -> Vec<SeatView> {
-    observation
+fn legal_actions_view(observation: &Observation) -> LegalActionsView {
+    let stack = observation
         .players
         .iter()
-        .map(|player| {
-            let cards = (Some(player.seat) == managed.hero_seat).then(|| {
-                observation
-                    .hero_hole_cards
-                    .iter()
-                    .copied()
-                    .map(card_view)
-                    .collect()
-            });
-            let last_action = observation
-                .action_history
-                .iter()
-                .rev()
-                .find(|record| record.seat == player.seat)
-                .map(|record| action_label(record.action));
-            SeatView {
-                seat: player.seat,
-                name: player.name.clone(),
-                stack: player.stack,
-                bet: player.street_contribution,
-                status: seat_status(player.state),
-                is_human: Some(player.seat) == managed.hero_seat,
-                is_dealer: player.is_button,
-                cards,
-                last_action,
-                place: managed.tournament.players[player.seat].place,
-            }
-        })
-        .collect()
-}
-
-fn completed_seats(managed: &ManagedTournament) -> Vec<SeatView> {
-    managed
-        .tournament
-        .players
-        .iter()
-        .map(|player| SeatView {
-            seat: player.seat,
-            name: player.name.clone(),
-            stack: player.stack,
-            bet: 0,
-            status: if player.place == Some(1) {
-                SeatStatusView::Active
-            } else {
-                SeatStatusView::Out
-            },
-            is_human: Some(player.seat) == managed.hero_seat,
-            is_dealer: managed.tournament.button == Some(player.seat),
-            cards: None,
-            last_action: None,
-            place: player.place,
-        })
-        .collect()
-}
-
-fn legal_actions_view(observation: &Observation, seats: &[SeatView]) -> LegalActionsView {
-    let hero_stack = seats
-        .iter()
-        .find(|seat| seat.seat == observation.acting_seat)
-        .map(|seat| seat.stack)
-        .unwrap_or(0);
+        .find(|player| player.seat == observation.acting_seat)
+        .map_or(0, |player| player.stack);
     LegalActionsView {
         can_fold: observation
             .legal_actions
@@ -1273,127 +1206,11 @@ fn legal_actions_view(observation: &Observation, seats: &[SeatView]) -> LegalAct
             .legal_actions
             .iter()
             .any(|action| action.is_all_in),
-        call_amount: observation.to_call.min(hero_stack),
+        call_amount: observation.to_call.min(stack),
         min_raise_to: observation
             .minimum_raise_to
             .unwrap_or(observation.maximum_raise_to),
         max_raise_to: observation.maximum_raise_to,
-    }
-}
-
-fn safe_logs(tournament: &Tournament) -> Vec<ActionLogView> {
-    let mut logs = tournament
-        .public_replay()
-        .into_iter()
-        .filter_map(|event| match event {
-            ReplayEvent::HandStarted { hand_number, .. } => Some(ActionLogView {
-                id: format!("hand-{hand_number}"),
-                hand: hand_number,
-                text: format!("Comienza la mano {hand_number}"),
-                tone: None,
-            }),
-            ReplayEvent::ForcedBet {
-                hand_number,
-                seat,
-                amount,
-                label,
-            } => Some(ActionLogView {
-                id: format!("forced-{hand_number}-{seat}-{label}"),
-                hand: hand_number,
-                text: format!("Asiento {seat} publica {label}: {amount}"),
-                tone: None,
-            }),
-            ReplayEvent::Action {
-                hand_number,
-                record,
-            } => Some(ActionLogView {
-                id: format!("action-{hand_number}-{}", record.sequence),
-                hand: hand_number,
-                text: format!("Asiento {}: {}", record.seat, action_label(record.action)),
-                tone: matches!(record.action, PlayerAction::Fold).then_some("warning"),
-            }),
-            ReplayEvent::PotAwarded {
-                hand_number,
-                result,
-            } => Some(ActionLogView {
-                id: format!("pot-{hand_number}-{}", result.amount),
-                hand: hand_number,
-                text: format!("Pozo de {} para {:?}", result.amount, result.winners),
-                tone: Some("success"),
-            }),
-            ReplayEvent::PlayersEliminated { hand_number, seats } => Some(ActionLogView {
-                id: format!("out-{hand_number}-{seats:?}"),
-                hand: hand_number,
-                text: format!("Eliminados: {seats:?}"),
-                tone: Some("warning"),
-            }),
-            ReplayEvent::TournamentEnded { .. } => Some(ActionLogView {
-                id: "tournament-ended".to_owned(),
-                hand: tournament.completed_hands,
-                text: "Torneo completado".to_owned(),
-                tone: Some("success"),
-            }),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    logs.reverse();
-    logs.truncate(50);
-    logs
-}
-
-fn action_label(action: PlayerAction) -> String {
-    match action {
-        PlayerAction::Fold => "Fold".to_owned(),
-        PlayerAction::Check => "Check".to_owned(),
-        PlayerAction::Call => "Call".to_owned(),
-        PlayerAction::RaiseTo(amount) => format!("Raise a {amount}"),
-    }
-}
-
-fn seat_status(state: SeatState) -> SeatStatusView {
-    match state {
-        SeatState::InHand => SeatStatusView::Active,
-        SeatState::Folded => SeatStatusView::Folded,
-        SeatState::AllIn => SeatStatusView::AllIn,
-        SeatState::Eliminated => SeatStatusView::Out,
-    }
-}
-
-fn street_view(street: Street) -> StreetView {
-    match street {
-        Street::Preflop => StreetView::Preflop,
-        Street::Flop => StreetView::Flop,
-        Street::Turn => StreetView::Turn,
-        Street::River => StreetView::River,
-        Street::Complete => StreetView::Showdown,
-    }
-}
-
-fn card_view(card: Card) -> CardView {
-    let rank = match card.rank() {
-        Rank::Two => "2",
-        Rank::Three => "3",
-        Rank::Four => "4",
-        Rank::Five => "5",
-        Rank::Six => "6",
-        Rank::Seven => "7",
-        Rank::Eight => "8",
-        Rank::Nine => "9",
-        Rank::Ten => "10",
-        Rank::Jack => "J",
-        Rank::Queen => "Q",
-        Rank::King => "K",
-        Rank::Ace => "A",
-    };
-    let suit = match card.suit() {
-        Suit::Spades => "♠",
-        Suit::Hearts => "♥",
-        Suit::Diamonds => "♦",
-        Suit::Clubs => "♣",
-    };
-    CardView {
-        rank: rank.to_owned(),
-        suit,
     }
 }
 
@@ -1448,6 +1265,13 @@ impl AppError {
         }
     }
 
+    fn model_unavailable() -> Self {
+        Self::conflict(
+            "model_unavailable",
+            "El modelo ONNX solicitado no está disponible; consulte /api/models/onnx.",
+        )
+    }
+
     fn too_many_requests(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,
@@ -1476,11 +1300,19 @@ impl AppError {
         }
     }
 
-    fn storage(_error: poker_eval::StorageError) -> Self {
-        Self::internal(
-            "storage_error",
-            "La base de datos local rechazó la operación.",
-        )
+    fn storage(error: poker_eval::StorageError) -> Self {
+        tracing::error!(%error, "the local database rejected an operation");
+        match error {
+            StorageError::InvalidRecord("agent.immutable_identity") => Self::conflict(
+                "agent_identity",
+                "La base local ya tiene otro agente con el mismo nombre. Use otra base de datos \
+                 o cambie agent_id en el manifiesto del modelo.",
+            ),
+            _ => Self::internal(
+                "storage_error",
+                "La base de datos local rechazó la operación.",
+            ),
+        }
     }
 }
 
@@ -1499,10 +1331,14 @@ impl IntoResponse for AppError {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use axum::body::Body;
     use http_body_util::BodyExt;
     use serde_json::Value;
     use tower::ServiceExt;
+
+    use poker_engine::{baseline_model_hash, BaselineStyle};
 
     use super::*;
     use crate::state::ServerConfig;
@@ -1529,7 +1365,11 @@ mod tests {
     }
 
     fn onnx_test_app_and_state() -> (Router, AppState) {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        model_test_app_and_state("ppo_sng6_gru_untrained_smoke_v1")
+    }
+
+    fn model_test_app_and_state(model: &str) -> (Router, AppState) {
+        let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models");
         let config = ServerConfig {
             static_directory: None,
             max_evaluation_tournaments: 2,
@@ -1537,8 +1377,8 @@ mod tests {
             allowed_origin: TEST_ORIGIN.to_owned(),
             auth_token: TEST_TOKEN.to_owned(),
             onnx_enabled: true,
-            onnx_model_path: root.join("models/ppo_sng6_gru_untrained_smoke_v1.onnx"),
-            onnx_manifest_path: root.join("models/ppo_sng6_gru_untrained_smoke_v1.manifest.json"),
+            onnx_model_path: models.join(format!("{model}.onnx")),
+            onnx_manifest_path: models.join(format!("{model}.manifest.json")),
             ..ServerConfig::default()
         };
         let state = AppState::in_memory(config).unwrap();
@@ -1888,8 +1728,20 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let summary = json_body(response).await;
-        assert_eq!(summary["candidateAgentId"], CANDIDATE_AGENT_ID);
+        assert_eq!(summary["candidateAgentId"], "baseline-tag-candidate-v1");
         assert_eq!(summary["tournaments"], 1);
+    }
+
+    #[test]
+    fn evaluations_with_neighbouring_seeds_share_no_deck() {
+        let decks = |seed| {
+            (0..1_000)
+                .map(|index| deck_seed(seed, index))
+                .collect::<HashSet<_>>()
+        };
+        let first = decks(1);
+        assert_eq!(first.len(), 167);
+        assert!((2..500).all(|seed| first.is_disjoint(&decks(seed))));
     }
 
     #[tokio::test]
@@ -1926,6 +1778,7 @@ mod tests {
             11,
             AgentSelection::OnnxSmoke,
             state.onnx_factory.as_ref(),
+            &[],
         )
         .unwrap();
         let onnx_hash = state
@@ -1939,7 +1792,7 @@ mod tests {
                 .agent_id_for_decision(0, Some(&onnx_hash))
                 .unwrap()
                 .as_deref(),
-            Some("ppo_sng6_gru_untrained_smoke_v1")
+            Some("ppo_sng6_gru_untrained_smoke_v1@d7f82707be97")
         );
         let fallback_hash = baseline_model_hash(BaselineStyle::Tag);
         assert_eq!(
@@ -1988,6 +1841,265 @@ mod tests {
         let tournament = json_body(create).await;
         assert_eq!(tournament["agentSelection"], "onnx_smoke");
         assert_eq!(tournament["agentLabel"], "untrained_smoke/experimental");
+    }
+
+    async fn post(app: &Router, uri: &str, body: Value) -> (StatusCode, Value) {
+        let request = api_request(Method::POST, uri, Body::from(body.to_string()));
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        (status, json_body(response).await)
+    }
+
+    async fn get_json(app: &Router, uri: &str) -> Value {
+        let request = api_request(Method::GET, uri, Body::empty());
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        json_body(response).await
+    }
+
+    fn seats_with_cards(view: &Value) -> Vec<u64> {
+        let seats = view["seats"].as_array().unwrap();
+        let shown = seats.iter().filter(|seat| seat.get("cards").is_some());
+        shown.map(|seat| seat["seat"].as_u64().unwrap()).collect()
+    }
+
+    #[tokio::test]
+    async fn several_people_share_a_table_and_each_sees_only_their_cards() {
+        let (app, _state) = model_test_app_and_state("sng6_selfplay_v1");
+        let request = json!({
+            "mode": "human", "agent": "trained", "seed": 20, "players": ["Ana", " Beto ", "Caro"],
+        });
+        let (status, mut view) = post(&app, "/api/tournaments", request).await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        let names: Vec<_> = view["seats"].as_array().unwrap().iter().collect();
+        assert_eq!(
+            names
+                .iter()
+                .map(|seat| seat["name"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["Ana", "Vega", "Beto", "Orion", "Caro", "Sol"]
+        );
+        assert_eq!(view["agentLabel"], "trained_candidate/strong");
+        let uri = format!(
+            "/api/tournaments/{}",
+            view["tournamentId"].as_str().unwrap()
+        );
+        let mut turns = [0; 6];
+        let mut results = 0;
+        while view["completed"] == false {
+            let acting = view["actingSeat"].as_u64().unwrap();
+            turns[acting as usize] += 1;
+            assert_eq!(view["heroSeat"], acting);
+            assert_eq!(view["seats"][acting as usize]["isHuman"], true);
+            assert_eq!(seats_with_cards(&view), [acting]);
+            let name = view["seats"][acting as usize]["name"].as_str().unwrap();
+            assert_eq!(view["message"], format!("Turno de {name}"));
+            for frame in view["frames"].as_array().unwrap() {
+                assert!(seats_with_cards(frame).is_empty());
+                results += usize::from(frame.get("result").is_some());
+            }
+            // Reading the table again shows the same decision without replaying it.
+            let mut again = view.clone();
+            again.as_object_mut().unwrap().remove("frames");
+            assert_eq!(get_json(&app, &uri).await, again);
+
+            // Nobody risks a chip until the blinds are high, so that there are
+            // many hands whatever the bots do. Then someone must go.
+            let legal = &view["legalActions"];
+            let early = view["levelIndex"].as_u64().unwrap() < 4;
+            let kind = if early && legal["callAmount"] != 0 {
+                "fold"
+            } else if !early && legal["canAllIn"] == true {
+                "all_in"
+            } else {
+                "check_call"
+            };
+            let action = json!({"kind": kind, "expectedRevision": view["decisionRevision"]});
+            let (status, next) = post(&app, &format!("{uri}/actions"), action).await;
+            assert_eq!(status, StatusCode::OK, "{next}");
+            view = next;
+        }
+        assert!(turns[0] > 0 && turns[2] > 0 && turns[4] > 0);
+        assert_eq!(turns[1] + turns[3] + turns[5], 0);
+        assert!(results > 20, "{results}");
+        assert!(view["heroSeat"].is_null() && seats_with_cards(&view).is_empty());
+        assert_eq!(view["fallbackDecisions"], 0);
+        let seats = view["seats"].as_array().unwrap();
+        let mut places: Vec<_> = seats
+            .iter()
+            .map(|seat| seat["place"].as_u64().unwrap())
+            .collect();
+        places.sort_unstable();
+        assert_eq!(places, [1, 2, 3, 4, 5, 6]);
+        let prizes: u64 = seats
+            .iter()
+            .map(|seat| seat["prize"].as_u64().unwrap())
+            .sum();
+        assert_eq!(prizes, 600);
+
+        let replay = get_json(&app, &format!("{uri}/replay")).await;
+        let people: Vec<_> = replay["replay"]["seats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .collect();
+        for (seat, participant) in people.iter().enumerate() {
+            let person = seat % 2 == 0;
+            assert_eq!(participant["is_human"], person);
+            assert_eq!(participant["agent_manifest_hash"].is_null(), person);
+        }
+    }
+
+    #[tokio::test]
+    async fn one_person_gets_their_cards_in_every_frame() {
+        let app = test_app(2);
+        let request = json!({"mode": "human", "seed": 4});
+        let (_, mut view) = post(&app, "/api/tournaments", request).await;
+        let uri = format!(
+            "/api/tournaments/{}/actions",
+            view["tournamentId"].as_str().unwrap()
+        );
+        let mut results = 0;
+        while view["completed"] == false && results < 20 {
+            assert_eq!(view["heroSeat"], 0);
+            assert_eq!(view["message"], "Tu turno");
+            for frame in view["frames"].as_array().unwrap() {
+                assert_eq!(seats_with_cards(frame), [0]);
+                results += usize::from(frame.get("result").is_some());
+            }
+            let kind = if view["legalActions"]["canFold"] == true {
+                "fold"
+            } else {
+                "check_call"
+            };
+            let action = json!({"kind": kind, "expectedRevision": view["decisionRevision"]});
+            view = post(&app, &uri, action).await.1;
+        }
+        assert!(results > 0);
+    }
+
+    #[tokio::test]
+    async fn the_list_of_players_is_checked() {
+        let app = test_app(2);
+        let long = "x".repeat(21);
+        for players in [
+            json!(["Ana", "ana"]),
+            json!(["Ana", " "]),
+            json!(["Vega"]),
+            json!([long]),
+            json!(["a", "b", "c", "d", "e", "f", "g"]),
+        ] {
+            let request = json!({"mode": "human", "players": players});
+            let (status, body) = post(&app, "/api/tournaments", request).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{players}");
+            assert_eq!(body["code"], "invalid_players");
+        }
+        let request = json!({"mode": "auto", "players": ["Ana"]});
+        let (status, body) = post(&app, "/api/tournaments", request).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "players_in_auto_mode");
+
+        // A bot's name is free while that bot is not at the table.
+        let one = json!({"mode": "human", "players": ["Atlas"]});
+        assert_eq!(post(&app, "/api/tournaments", one).await.0, StatusCode::OK);
+        let six = json!({"mode": "human", "players": ["Sol", "Vega", "c", "d", "e", "f"]});
+        let (status, view) = post(&app, "/api/tournaments", six).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(view["seats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|seat| seat["isHuman"] == true));
+    }
+
+    #[tokio::test]
+    async fn only_a_model_that_was_trained_can_be_chosen_as_trained() {
+        let (untrained, _) = onnx_test_app_and_state();
+        let (trained, _) = model_test_app_and_state("sng6_selfplay_v1");
+        for (app, agent, expected) in [
+            (&untrained, "trained", StatusCode::CONFLICT),
+            (&untrained, "onnx_smoke", StatusCode::OK),
+            (&trained, "trained", StatusCode::OK),
+            (&trained, "onnx_smoke", StatusCode::CONFLICT),
+        ] {
+            let request = json!({"mode": "human", "agent": agent, "seed": 1});
+            let (status, body) = post(app, "/api/tournaments", request).await;
+            assert_eq!(status, expected, "{agent}: {body}");
+        }
+        let status = get_json(&trained, "/api/models/onnx").await;
+        assert_eq!(status["agentId"], "sng6_selfplay_v1");
+        assert_eq!(status["trained"], true);
+        // The published results are about these very weights and support the label.
+        assert_eq!(status["strengthLabel"], "strong");
+        let protocol = &status["evaluation"]["groups"][0];
+        assert_eq!(protocol["id"], "frozen_protocol");
+        assert_eq!(protocol["total"]["tournaments"], 700_014);
+        assert_eq!(status["featureSchemaVersion"], "observation.v2");
+    }
+
+    #[tokio::test]
+    async fn the_local_evaluation_can_measure_the_trained_model() {
+        let (app, state) = model_test_app_and_state("sng6_selfplay_v1");
+        let id = state
+            .onnx_factory
+            .as_ref()
+            .unwrap()
+            .storage_manifest()
+            .agent_id;
+        let request = json!({
+            "tournaments": 2, "agent": "trained", "seed": 5, "bootstrapIterations": 10,
+        });
+        let (status, summary) = post(&app, "/api/evaluations", request).await;
+        assert_eq!(status, StatusCode::OK, "{summary}");
+        assert_eq!(summary["candidateAgentId"], id);
+        assert_eq!(summary["tournaments"], 2);
+
+        let request = json!({"tournaments": 2, "agent": "onnx_smoke", "bootstrapIterations": 10});
+        let (status, body) = post(&app, "/api/evaluations", request).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["code"], "model_unavailable");
+    }
+
+    #[tokio::test]
+    async fn the_trained_model_plays_a_whole_tournament_and_is_stored() {
+        let (app, state) = model_test_app_and_state("sng6_selfplay_v1");
+        let request = json!({"mode": "auto", "agent": "trained", "seed": 2});
+        let (status, view) = post(&app, "/api/tournaments", request).await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(view["completed"], true);
+        assert_eq!(view["fallbackDecisions"], 0);
+        assert!(view.get("frames").is_none());
+        let id = view["tournamentId"].as_str().unwrap();
+        let replay = get_json(&app, &format!("/api/tournaments/{id}/replay")).await;
+        let manifest = state.onnx_factory.as_ref().unwrap().manifest_hash();
+        for seat in replay["replay"]["seats"].as_array().unwrap() {
+            assert_eq!(seat["agent_manifest_hash"], manifest);
+        }
+    }
+
+    #[test]
+    fn an_all_in_below_the_minimum_raise_can_be_typed_as_a_raise() {
+        let names = (0..6).map(|seat| format!("P{seat}")).collect();
+        let config = TournamentConfig::default();
+        let mut game = Tournament::new_with_stacks(config, names, vec![150; 6], 3).unwrap();
+        game.start_next_hand().unwrap();
+        let first = game.current_actor().unwrap();
+        game.apply_action(first, PlayerAction::RaiseTo(100))
+            .unwrap();
+        // The next full raise would be to 180, more than anyone has.
+        let next = game.current_actor().unwrap();
+        let seen = game.observation(next).unwrap();
+        assert_eq!((seen.minimum_raise_to, seen.maximum_raise_to), (None, 150));
+        let raise = |raise_to| {
+            let request = ActionRequest {
+                kind: ActionKind::Raise,
+                expected_revision: 0,
+                raise_to: Some(raise_to),
+            };
+            resolve_action(&seen, &request).ok()
+        };
+        assert_eq!(raise(150), Some(PlayerAction::RaiseTo(150)));
+        assert_eq!((raise(120), raise(151)), (None, None));
     }
 
     #[tokio::test]
@@ -2086,6 +2198,7 @@ mod tests {
             123_456,
             AgentSelection::Baseline,
             None,
+            &["Ana".to_owned()],
         )
         .unwrap();
         managed.drive(10_000).unwrap();
@@ -2093,7 +2206,9 @@ mod tests {
             Ok(tournament) => tournament,
             Err(_) => panic!("test tournament must produce a safe snapshot"),
         };
-        let event = ServerEvent::Snapshot { tournament };
+        let event = ServerEvent::Snapshot {
+            tournament: Box::new(tournament),
+        };
         assert!(event_matches_subscription(&event, "t-one"));
         assert!(!event_matches_subscription(&event, "t-two"));
         assert!(!event_matches_subscription(
@@ -2256,6 +2371,49 @@ mod tests {
             .unwrap();
         assert_eq!(replay.status(), StatusCode::OK);
         assert_eq!(json_body(replay).await["replay"]["tournament_seed"], 808080);
+    }
+
+    #[test]
+    fn the_configured_origin_is_spelled_as_a_browser_spells_it() {
+        let accepted = |origin: &str| {
+            let config = ServerConfig {
+                allowed_origin: origin.to_owned(),
+                auth_token: TEST_TOKEN.to_owned(),
+                onnx_enabled: false,
+                ..ServerConfig::default()
+            };
+            AppState::in_memory(config).is_ok()
+        };
+        for origin in [
+            TEST_ORIGIN,
+            "http://localhost:3000",
+            "https://[::1]:3000",
+            "http://127.0.0.1",
+            "https://127.0.0.1:80",
+        ] {
+            assert!(accepted(origin), "{origin}");
+        }
+        for origin in [
+            "http://127.0.0.1:3000/",
+            "http://127.0.0.1:3000/table",
+            "http://127.0.0.1:3000?table",
+            "HTTP://127.0.0.1:3000",
+            "http://LOCALHOST:3000",
+            "http://person@127.0.0.1:3000",
+            "http://127.0.0.1:80",
+            "https://127.0.0.1:443",
+            "http://127.0.0.1:03000",
+            "http://127.0.0.1:99999",
+            "http://127.0.0.1:",
+            "http://[0:0:0:0:0:0:0:1]:3000",
+            "http://192.168.1.20:3000",
+            "http://127.0.0.1.example.com",
+            "ftp://127.0.0.1:3000",
+            "127.0.0.1:3000",
+            "",
+        ] {
+            assert!(!accepted(origin), "{origin}");
+        }
     }
 
     #[test]

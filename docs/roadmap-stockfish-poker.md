@@ -1,5 +1,10 @@
 # Ruta honesta hacia un «Stockfish del póker»
 
+> **Diciembre de 2026.** Los pasos 1 y 3 de esta ruta se resolvieron de otra manera:
+> un entrenador por autojuego en CPU produjo `sng6_selfplay_v1`, el modelo que hoy
+> juega en la mesa. El resto del documento describe el plan original con el
+> entrenador anterior y la nube; lee `docs/revision-2026-12.md` antes de seguirlo.
+
 ## Diagnóstico de partida
 
 PokerLab ya tiene una base de investigación valiosa: un motor NLHE determinista,

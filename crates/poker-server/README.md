@@ -8,6 +8,9 @@ en `127.0.0.1:3030`.
 cargo run -p poker-server --bin pokerlab-server
 ```
 
+En Linux usa `bash scripts/start-local.sh`, que además abre la mesa y guarda los datos
+fuera del repositorio.
+
 ## Configuración
 
 | Variable | Valor predeterminado |
@@ -18,9 +21,9 @@ cargo run -p poker-server --bin pokerlab-server
 | `POKERLAB_ALLOWED_ORIGIN` | `http://127.0.0.1:3000`; debe ser un origen loopback exacto |
 | `POKERLAB_AUTH_TOKEN` | secreto efímero aleatorio; el lanzador puede proporcionar uno URL-safe de 32–256 caracteres |
 | `POKERLAB_ONNX_ENABLED` | `true` |
-| `POKERLAB_ONNX_MODEL_PATH` | `models/ppo_sng6_gru_untrained_smoke_v1.onnx` |
-| `POKERLAB_ONNX_MANIFEST_PATH` | manifiesto canónico adyacente al modelo smoke |
-| `POKERLAB_ONNX_TIMEOUT_MS` | `100`, limitado a `1..1999` |
+| `POKERLAB_ONNX_MODEL_PATH` | `models/sng6_selfplay_v1.onnx` |
+| `POKERLAB_ONNX_MANIFEST_PATH` | `models/sng6_selfplay_v1.manifest.json` |
+| `POKERLAB_ONNX_TIMEOUT_MS` | `100`, limitado a `1..1999`; solo para el modelo recurrente antiguo |
 | `POKERLAB_MAX_EVALUATION_TOURNAMENTS` | `100`, con límite absoluto de `1000` |
 | `POKERLAB_MAX_BOOTSTRAP_ITERATIONS` | `10000`, con límite absoluto de `20000` |
 
@@ -33,13 +36,21 @@ Las respuestas exitosas de create/get/action son directamente el objeto
 camelCase `TournamentView` de `app/types.ts`, sin envelope.
 
 - `GET /api/health`
-- `GET /api/session`, con el `Origin` exacto, entrega el bearer efímero y no se
-  puede cachear; las demás rutas API exigen ese `Origin` y bearer
+- `GET /api/session`, con el `Origin` exacto, entrega el bearer efímero en
+  `accessToken` y no se puede cachear; las demás rutas API exigen ese `Origin` y bearer
 - `POST /api/tournaments` con
-  `{ "mode": "human" | "auto", "agent"?: "baseline" | "onnx_smoke", "seed"?: number }`
-- `GET /api/models/onnx` devuelve disponibilidad, hashes y las etiquetas
-  `untrained_smoke`/`experimental`; seleccionar un backend no disponible falla
-  con `409 model_unavailable`
+  `{ "mode": "human" | "auto", "agent"?: "baseline" | "trained" | "onnx_smoke", "players"?: string[], "seed"?: number }`.
+  `players` lleva de uno a seis nombres distintos, de hasta 20 caracteres y que no
+  use un bot de esa mesa; sin él juega una persona. Los bots ocupan los demás
+  asientos, y sin `agent` son los de reglas fijas (`baseline`)
+- `GET /api/models/onnx` devuelve disponibilidad, hashes, descripción, datos del
+  entrenamiento y los resultados publicados en `<modelo>.evaluation.json`. Un
+  archivo de resultados cuyos hashes no coincidan con el modelo cargado se ignora,
+  y la etiqueta `strong` solo cuenta si trae los siete grupos del protocolo, con
+  100,000 torneos o más y un ROI de −5 % o mejor en cada uno, y si el margen
+  inferior del ROI total es positivo.
+  Elegir un modelo no disponible, o pedir `trained` con uno sin entrenar, falla con
+  `409 model_unavailable`
 - `GET /api/tournaments/{id}`
 - `GET /api/tournaments/{id}/replay` devuelve `{ replayHash, replay }` solo al
   finalizar; mientras esté vivo responde `409 replay_sealed`
@@ -48,19 +59,23 @@ camelCase `TournamentView` de `app/types.ts`, sin envelope.
   `expectedRevision` debe coincidir con `TournamentView.decisionRevision`; una
   acción duplicada o atrasada falla con `409 stale_decision` antes de mutar
 - `POST /api/evaluations` con
-  `{ "tournaments": number, "seed"?: number, "bootstrapIterations"?: number }`
+  `{ "tournaments": number, "agent"?: "baseline" | "trained" | "onnx_smoke", "seed"?: number, "bootstrapIterations"?: number }`
 
 Evaluación responde directamente un `EvaluationSummary` camelCase más
-`evaluationId` y `candidateAgentId` (en v1,
-`baseline-tag-candidate-v1`; no es una evaluación ONNX). Solo se permite una evaluación simultánea. Los límites se
-validan antes de iniciar trabajo y cada torneo tiene un límite independiente de
-acciones.
+`evaluationId` y `candidateAgentId`, que identifica al jugador medido: el modelo
+cargado o, si falta `agent`, el TAG de reglas fijas. Si el modelo falla en alguna
+decisión, la evaluación termina con error en vez de contar jugadas de un sustituto.
+Solo se permite una evaluación simultánea. Los límites se validan antes de iniciar
+trabajo y cada torneo tiene un límite independiente de acciones.
 
 Los errores tienen status HTTP apropiado y:
 
 ```json
 { "code": "machine_readable_code", "error": "Mensaje legible" }
 ```
+
+Una petición mal formada (400, 413, 415 o 422) recibe en cambio texto plano en inglés, y
+una ruta o un método que no existen (404 o 405), una respuesta vacía.
 
 ## WebSocket
 
@@ -77,17 +92,28 @@ distinto del valor exacto configurado se rechaza antes del upgrade.
 
 ## Frontera de información
 
-En modo humano hay exactamente cinco instancias independientes de la política
-seleccionada. El servidor las avanza hasta que el héroe debe actuar y construye
-la vista viva desde su `Observation`; ningún asiento rival recibe ni expone
-cartas privadas.
+En modo humano hay de una a seis personas y el resto de los asientos son
+instancias independientes de la política elegida. El servidor las avanza hasta que
+una persona debe actuar y construye la vista desde la `Observation` de ese asiento:
+solo lleva las cartas de quien tiene el turno, nunca las de otra persona ni las de
+un bot.
 
-La opción `onnx_smoke` verifica SHA-256 y manifiesto antes de cargar ONNX
-Runtime CPU. Mantiene GRU y RNG independientes por asiento y reinicia el hidden
-al cambiar de mano. El artefacto incluido no está entrenado y siempre se etiqueta
-`experimental`. Si una inferencia excede el deadline, la acción legal de
-respaldo conserva y persiste su identidad baseline real; nunca se atribuye al
-SHA del ONNX.
+La respuesta a una acción trae además `frames`: lo que pasó en la mesa desde esa
+acción, paso a paso, con las cartas que se mostraron al final de cada mano y lo que
+cobró cada jugador. Una lectura posterior devuelve solo el estado actual.
+
+Todas las personas comparten la pantalla y el token, así que la página es la que
+tapa las cartas entre turno y turno. El servidor no distingue quién está sentado
+frente a ella.
+
+Un modelo se carga solo si sus SHA-256 coinciden con el manifiesto. Si falla en una
+decisión, juega en su lugar el TAG de reglas fijas; la jugada se guarda con la
+identidad de ese sustituto y `fallbackDecisions` cuenta cuántas hubo.
+
+- `agent_manifest.v2` (`trained`): red sin estado sobre `observation.v2`. Lo que
+  recuerda de cada rival sale de las apuestas públicas de la partida.
+- Manifiesto anterior (`onnx_smoke`): red GRU sobre `observation.v1`, con estado y
+  azar propios por asiento.
 
 En Windows, el build de `ort` copia `DirectML.dll` junto al ejecutable aunque la
 sesión de v1 use el execution provider CPU. El paquete local debe conservar ese
@@ -95,18 +121,18 @@ archivo al lado de `pokerlab-server.exe`.
 
 ## API Rust interna de investigación
 
-`poker-server` reexporta `OnnxAgentFactory`, `OnnxAgent`, `OnnxAgentError`,
-`OnnxModelStatus`, `FEATURE_SCHEMA_VERSION` y `ACTION_SCHEMA_VERSION` para que
-la evaluación offline use exactamente el mismo backend verificado. El flujo es
-`OnnxAgentFactory::load(...)`, `create_agent(seed, fallback_style)` y después el
-trait `poker_engine::Bot`. La sesión ORT, el worker y el hidden permanecen
-encapsulados; no se expone ningún secreto del servidor.
+`poker-server` reexporta `ModelFactory` para que la evaluación offline use
+exactamente el mismo modelo verificado que la app. El flujo es
+`ModelFactory::load(...)`, `create_agent(seed, fallback_style)` y después el trait
+`poker_engine::Bot`. La sesión de ONNX Runtime permanece encapsulada; no se expone
+ningún secreto del servidor.
 
 Mientras `completed` sea `false`, `TournamentView.seed` vale exactamente
-`"redacted"`. Solo la carta del héroe aparece en `SeatView.cards`; no se
-serializan deck, `cardsBySeat` ni replay privado. Una vez terminado el torneo,
-el seed decimal puede mostrarse para reproducibilidad, pero la vista de mesa
-sigue sin incluir cartas rivales.
+`"redacted"`. `SeatView.cards` lleva las cartas de quien tiene el turno. Dentro de
+`frames` lleva solo las de la persona, y solo cuando juega una; las que se mostraron
+al final de una mano van en `result.shown`. No se serializan el mazo, `cardsBySeat`
+ni la repetición privada. Una vez terminado el torneo, el seed decimal puede
+mostrarse para reproducibilidad.
 
 CORS acepta únicamente el origen HTTP(S) loopback exacto configurado en
 `POKERLAB_ALLOWED_ORIGIN`. El ejecutable también impide enlazar la escucha a una

@@ -16,6 +16,9 @@ $token = "e2e_" + ("a" * 60)
 $modelPath = Join-Path $projectRoot "models\ppo_sng6_gru_untrained_smoke_v1.onnx"
 $manifestPath = Join-Path $projectRoot "models\ppo_sng6_gru_untrained_smoke_v1.manifest.json"
 $modelSha256 = "2928afc063370661ce2480e513701d470e7ded2cc0a20186cfe2e5b49793961b"
+$trainedModelPath = Join-Path $projectRoot "models\sng6_selfplay_v1.onnx"
+$trainedManifestPath = Join-Path $projectRoot "models\sng6_selfplay_v1.manifest.json"
+$trainedModelSha256 = (Get-FileHash -LiteralPath $trainedModelPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $workRoot = [System.IO.Path]::GetFullPath((Join-Path $projectRoot ("work\e2e-" + [guid]::NewGuid().ToString("N"))))
 $databasePath = Join-Path $workRoot "pokerlab.sqlite"
 $server = $null
@@ -36,7 +39,7 @@ function Stop-TestServer {
     }
 }
 
-function Start-TestServer([string]$LogSuffix) {
+function Start-TestServer([string]$LogSuffix, [string]$Model = $modelPath, [string]$Manifest = $manifestPath) {
     $names = @(
         "POKERLAB_LISTEN_ADDRESS",
         "POKERLAB_DB_PATH",
@@ -57,8 +60,8 @@ function Start-TestServer([string]$LogSuffix) {
         $env:POKERLAB_ALLOWED_ORIGIN = $origin
         $env:POKERLAB_AUTH_TOKEN = $token
         $env:POKERLAB_ONNX_ENABLED = "true"
-        $env:POKERLAB_ONNX_MODEL_PATH = $modelPath
-        $env:POKERLAB_ONNX_MANIFEST_PATH = $manifestPath
+        $env:POKERLAB_ONNX_MODEL_PATH = $Model
+        $env:POKERLAB_ONNX_MANIFEST_PATH = $Manifest
         $env:POKERLAB_ONNX_TIMEOUT_MS = "100"
         $env:POKERLAB_MAX_EVALUATION_TOURNAMENTS = "2"
         $env:POKERLAB_MAX_BOOTSTRAP_ITERATIONS = "100"
@@ -241,7 +244,7 @@ try {
     $autoTournamentId = $auto.tournamentId
     $replayHash = $replay.replayHash
     Stop-TestServer
-    Start-TestServer "restart"
+    Start-TestServer "restart" $trainedModelPath $trainedManifestPath
     $session = Invoke-RestMethod -Uri "$apiRoot/api/session" -Headers @{ Origin = $origin }
     $headers = @{ Origin = $origin; Authorization = "Bearer $($session.accessToken)" }
     $listing = @(Invoke-RestMethod -Uri "$apiRoot/api/tournaments" -Headers $headers)
@@ -249,8 +252,50 @@ try {
     $reloaded = Invoke-RestMethod -Uri "$apiRoot/api/tournaments/$autoTournamentId/replay" -Headers $headers
     Assert-True ($reloaded.replayHash -eq $replayHash) "el hash del replay cambió tras reiniciar"
 
+    $trainedStatus = Invoke-RestMethod -Uri "$apiRoot/api/models/onnx" -Headers $headers
+    Assert-True ($trainedStatus.available -and $trainedStatus.trained) "el modelo entrenado no quedó disponible"
+    Assert-True ($trainedStatus.modelSha256 -eq $trainedModelSha256) "el servidor cargó otro modelo entrenado"
+
+    $trainedTournament = Invoke-RestMethod `
+        -Method Post `
+        -Uri "$apiRoot/api/tournaments" `
+        -Headers $headers `
+        -ContentType "application/json" `
+        -Body '{"mode":"auto","agent":"trained","seed":616161}'
+    Assert-True $trainedTournament.completed "el torneo del modelo entrenado no terminó"
+    Assert-True ($trainedTournament.fallbackDecisions -eq 0) "un bot de reglas fijas jugó en lugar del modelo entrenado"
+    $trainedReplay = Invoke-RestMethod -Uri "$apiRoot/api/tournaments/$($trainedTournament.tournamentId)/replay" -Headers $headers
+    $otherHashes = @(
+        $trainedReplay.replay.events |
+            Where-Object { $_.event_type -eq "action" } |
+            ForEach-Object { [string]$_.payload.record.decision_model_hash } |
+            Where-Object { $_ -ne $trainedModelSha256 }
+    )
+    Assert-True ($otherHashes.Count -eq 0) "el replay atribuye jugadas a otro modelo"
+
+    $table = Invoke-RestMethod `
+        -Method Post `
+        -Uri "$apiRoot/api/tournaments" `
+        -Headers $headers `
+        -ContentType "application/json" `
+        -Body '{"mode":"human","agent":"trained","players":["Ana","Luis","Eva"],"seed":717171}'
+    $people = @($table.seats | Where-Object { $_.isHuman })
+    Assert-True ($people.Count -eq 3) "la mesa no sentó a las tres personas"
+    for ($turn = 0; $turn -lt 6 -and -not $table.completed; $turn++) {
+        $cardHolders = @($table.seats | Where-Object { $_.PSObject.Properties["cards"] -and $_.cards.Count -gt 0 })
+        Assert-True ($cardHolders.Count -eq 1 -and $cardHolders[0].seat -eq $table.actingSeat) "la mesa mostró cartas de quien no juega"
+        Assert-True ($cardHolders[0].isHuman) "la mesa esperó a un bot"
+        $actionBody = @{ kind = "check_call"; expectedRevision = $table.decisionRevision } | ConvertTo-Json -Compress
+        $table = Invoke-RestMethod `
+            -Method Post `
+            -Uri "$apiRoot/api/tournaments/$($table.tournamentId)/actions" `
+            -Headers $headers `
+            -ContentType "application/json" `
+            -Body $actionBody
+    }
+
     $passed = $true
-    Write-Host "PASS local E2E: HTTP + sesión + privacidad + WebSocket + replay + SQLite + reinicio" -ForegroundColor Green
+    Write-Host "PASS local E2E: HTTP + sesión + privacidad + WebSocket + replay + SQLite + reinicio + modelo entrenado + varias personas" -ForegroundColor Green
 } finally {
     if ($socket) { $socket.Dispose() }
     Stop-TestServer

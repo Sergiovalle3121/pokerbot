@@ -156,7 +156,7 @@ fn generate_trace(
         }
     }
 
-    let replay = tournament.public_replay();
+    let replay = tournament.audit_replay()?;
     let mut button = None;
     let mut small_blind_seat = None;
     let mut big_blind_seat = None;
@@ -203,7 +203,7 @@ fn generate_trace(
             ReplayEvent::BoardDealt {
                 street,
                 cards,
-                burn,
+                burn: Some(burn),
                 ..
             } => {
                 let codes: Vec<String> = cards.iter().map(|card| card.code()).collect();
@@ -221,6 +221,9 @@ fn generate_trace(
                 winners: result.winners,
                 is_showdown: result.winning_hand.is_some(),
             }),
+            ReplayEvent::BoardDealt { burn: None, .. } => {
+                return Err("the audit replay is missing a burn card".into());
+            }
             ReplayEvent::TournamentStarted { .. }
             | ReplayEvent::ForcedBet { .. }
             | ReplayEvent::PlayersEliminated { .. }

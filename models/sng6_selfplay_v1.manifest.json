@@ -1,0 +1,37 @@
+{
+  "action_schema_version": "discrete_bets.v2",
+  "agent_id": "sng6_selfplay_v1",
+  "artifact_status": "trained_candidate",
+  "description": "Aprendió jugando contra sí mismo, contra versiones anteriores suyas y contra estilos fijos muy variados.",
+  "feature_count": 546,
+  "feature_schema_version": "observation.v2",
+  "layout_sha256": "7abe20c7782c130a0fa6a86286cc4ab7f599a26afacffbf2d16eae3267f03aa0",
+  "manifest_version": "agent_manifest.v2",
+  "minimum_probability": 0.0,
+  "model_file": "sng6_selfplay_v1.onnx",
+  "model_format": "onnx-fp32",
+  "model_sha256": "7543e438f6fafd001f4569408480d905bd574137f22899e867bc4bc4fe820dee",
+  "parameter_count": 810506,
+  "ruleset_id": "sng6_regular_65_35_v1",
+  "training": {
+    "algorithm": "ppo_selfplay",
+    "checkpoint_sha256": "02bbc52222fadf7cb3710d032f1a74678ff6683969b9b9f691ea6c87c577e15d",
+    "decisions": 503144260,
+    "iterations": 1900,
+    "seconds": 14473,
+    "seed": 20261224,
+    "trained": true,
+    "weights": "average"
+  },
+  "verification": {
+    "max_logit_error": 9.5367431640625e-06,
+    "max_probability_error": 1.4976502377139767e-06,
+    "onnx_opset": 17,
+    "onnx_version": "1.24.0",
+    "onnxruntime_version": "1.32.0",
+    "parity_passed": true,
+    "positions": 4096,
+    "pytorch_version": "2.16.0",
+    "training_checkpoint_verified": true
+  }
+}

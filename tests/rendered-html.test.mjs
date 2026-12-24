@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 async function render() {
@@ -13,6 +13,10 @@ async function render() {
   );
 }
 
+async function source(name) {
+  return readFile(new URL(`../${name}`, import.meta.url), "utf8");
+}
+
 test("renderiza la mesa privada SNG6 y sus límites", async () => {
   const response = await render();
   assert.equal(response.status, 200);
@@ -21,34 +25,38 @@ test("renderiza la mesa privada SNG6 y sus límites", async () => {
   const html = await response.text();
   assert.match(html, /<title>PokerLab SNG6<\/title>/i);
   assert.match(html, /LABORATORIO PRIVADO/);
-  assert.match(html, /Humano contra 5 bots/);
-  assert.match(html, /BOT INDEPENDIENTE/);
+  assert.match(html, /¿Quién juega\?/);
+  assert.match(html, /Bot entrenado/);
   assert.match(html, /Información protegida/);
   assert.match(html, /sng6_regular_65_35_v1/);
-  assert.match(html, /Demostración local|Buscando motor/);
+  // Until the engine answers nothing pretends to be a game.
+  assert.match(html, /Buscando motor/);
+  assert.doesNotMatch(html, /class="felt"|Demostración/);
   assert.doesNotMatch(html, /PokerStars|control de pantalla/i);
 });
 
 test("mantiene el preset y el aviso de evaluación verificables", async () => {
-  const [config, client, packageJson] = await Promise.all([
-    readFile(new URL("../app/config.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/PokerLab.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../package.json", import.meta.url), "utf8"),
+  const [config, reports, packageJson] = await Promise.all([
+    source("app/config.ts"),
+    source("app/Reports.tsx"),
+    source("package.json"),
   ]);
 
   assert.match(config, /id: "sng6_regular_65_35_v1"/);
   assert.match(config, /startingStack: 1500/);
   assert.match(config, /payouts: \[390, 210\]/);
   assert.match(config, /handsPerLevel: 12/);
-  assert.match(client, /no incluye OCR/);
-  assert.match(client, /Solo el ejecutable offline congelado de 100,000 torneos por lineup puede evaluar fuerza/);
+  assert.match(reports, /no incluye OCR/);
+  assert.match(reports, /Solo el ejecutable offline congelado de 100,000 torneos por lineup puede evaluar fuerza/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton|drizzle-orm|drizzle-kit/);
 });
 
-test("preserva replays u64 y serializa acciones humanas contra decisiones stale", async () => {
-  const client = await readFile(new URL("../app/PokerLab.tsx", import.meta.url), "utf8");
-  assert.match(client, /new Blob\(\[await response\.text\(\)\]/);
-  assert.doesNotMatch(client, /JSON\.stringify\(await response\.json\(\)/);
-  assert.match(client, /expectedRevision: game\.decisionRevision/);
-  assert.match(client, /kind === "raise" \? \{ raiseTo: effectiveRaiseTo \} : \{\}/);
+test("la interfaz solo habla con el motor de este equipo", async () => {
+  const files = (await readdir(new URL("../app/", import.meta.url))).filter((name) => /\.tsx?$/.test(name));
+  for (const name of files) {
+    const code = await source(`app/${name}`);
+    const hosts = [...code.matchAll(/(?:https?|wss?):\/\/([^/`"\s<]+)/g)].map((match) => match[1]);
+    for (const host of hosts) assert.match(host, /^(127\.0\.0\.1:3000$|\$\{HOST\})/, `${name}: ${host}`);
+  }
+  assert.match(await source("app/engine.ts"), /const HOST = "127\.0\.0\.1:3030"/);
 });

@@ -20,8 +20,9 @@ seis asientos. Por tanto:
 - torneos físicos jugados incluyendo el par: `2 × 7 × 6 × N`.
 
 El valor de aceptación es `N=16,667`: 100,002 muestras por lineup, 700,014
-muestras candidatas y el mismo número de torneos pareados. No se ejecutó esa
-corrida durante la implementación.
+muestras candidatas y el mismo número de torneos pareados. La primera corrida
+completa fue la de `sng6_selfplay_v1`: su plan y su reporte son
+`validation/sng6-selfplay-v1-plan.json` y `validation/sng6-selfplay-v1-report.json`.
 
 Los lineups homogéneos colocan cinco instancias independientes de su estilo. El
 lineup `mixed` usa `nit`, `tag`, `lag`, `calling_station` y
@@ -45,13 +46,18 @@ invalida la aprobación.
 El repositorio incluye el plan baseline
 `validation/frozen-baseline-evaluation-plan.json`, con hash
 `489051b283d1abe29caa921d2de9f5e2d342ee735f0bc119b5155752f43df170`.
-Congela la geometría completa, pero no implica que sus 700,014 muestras hayan
-sido ejecutadas.
+Ese plan evalúa al TAG de reglas fijas, no a un modelo entrenado: para medir un
+modelo se crea otro plan con `plan-onnx`. Sus 700,014 muestras no se han ejecutado.
 
 El log JSONL es un prefijo determinista del plan. Al reanudar, cada línea se
 contrasta con el lineup, semilla, rotación y asiento esperados para su ordinal.
-Una línea corrupta, extra o fuera de orden aborta; no se salta trabajo. El
-checkpoint de progreso puede reconstruirse desde ese prefijo.
+Una línea corrupta, extra o fuera de orden aborta; no se salta trabajo. La única
+excepción es una última línea a medio escribir, como la que deja un apagón: se
+descarta y su torneo se vuelve a jugar con el mismo resultado. El checkpoint de
+progreso puede reconstruirse desde ese prefijo.
+
+`--threads` reparte los torneos en bloques y los escribe en el orden del plan, así
+que el log es el mismo con cualquier número de núcleos.
 
 ## Promoción
 
@@ -72,11 +78,11 @@ positivo.
 ## Candidato ONNX
 
 `CandidateBackend::Onnx` congela rutas absolutas canónicas y SHA-256 tanto del
-modelo como del manifiesto, además de `agent_id`, `artifact_status`, `trained`,
-`observation.v1` y `discrete_bets.v1`. El runner carga una única
-`OnnxAgentFactory` verificada por run y crea estado GRU/RNG independiente por
-torneo y asiento. Los rivales son baselines y el par conserva semilla/asiento,
-sustituyendo únicamente al candidato por TAG.
+modelo como del manifiesto, además de `agent_id`, `artifact_status`, `trained` y
+las versiones de observación y acciones, que deben ser ambas v1 o ambas v2. El
+runner carga una `ModelFactory` verificada por hilo y crea estado y RNG
+independientes por torneo y asiento. Los rivales son baselines y el par conserva
+semilla y asiento, sustituyendo únicamente al candidato por TAG.
 
 Una decisión fallback tiene un SHA distinto al ONNX congelado y aborta el job
 antes de aplicarse; nunca se convierte silenciosamente en una muestra ONNX. La

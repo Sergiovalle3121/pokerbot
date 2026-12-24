@@ -1,5 +1,10 @@
 # Prompt para Codex — continuación de PokerLab SNG6
 
+> **Diciembre de 2026: ya no sirve como punto de partida.** Pide preparar la nube para
+> entrenar, y el bot ya se entrenó sin ella: es `sng6_selfplay_v1`, el rival por
+> defecto de la mesa. Para seguir con el proyecto, lee `ESTADO.md` y
+> `docs/revision-2026-12.md`. Las fronteras permanentes de abajo siguen vigentes.
+
 Copia este documento como mensaje inicial para continuar el proyecto.
 
 ## Contexto

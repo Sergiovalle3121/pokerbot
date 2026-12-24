@@ -181,6 +181,8 @@ impl OnnxModelStatus {
 /// stateless backend; recurrent and random state remains per agent instance.
 #[derive(Clone)]
 pub struct OnnxAgentFactory {
+    model_path: PathBuf,
+    manifest_path: PathBuf,
     backend: Arc<dyn InferenceBackend>,
     manifest: Arc<CanonicalAgentManifest>,
     manifest_sha256: String,
@@ -207,11 +209,19 @@ impl OnnxAgentFactory {
         let backend: Arc<dyn InferenceBackend> =
             Arc::new(OrtWorkerBackend::load(model_path.to_path_buf())?);
         Ok(Self {
+            model_path: model_path.to_path_buf(),
+            manifest_path: manifest_path.to_path_buf(),
             backend,
             manifest: Arc::new(manifest),
             manifest_sha256,
             timeout,
         })
+    }
+
+    /// The same files, verified again, with a runtime of their own. A backend
+    /// answers one caller at a time and turns the others away.
+    pub fn for_worker(&self) -> Result<Self, OnnxAgentError> {
+        Self::load(&self.model_path, &self.manifest_path, self.timeout)
     }
 
     pub fn create_agent(&self, seed: u64, fallback_style: BaselineStyle) -> OnnxAgent {

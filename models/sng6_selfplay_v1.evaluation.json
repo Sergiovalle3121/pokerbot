@@ -1,0 +1,260 @@
+{
+  "schema_version": "model_evaluation.v1",
+  "model_sha256": "7543e438f6fafd001f4569408480d905bd574137f22899e867bc4bc4fe820dee",
+  "manifest_sha256": "147b1aaadb13c3028a8ad2c91a1a5c0cf8f4756dededfd7daf2f19ad10d472bb",
+  "strength_label": "strong",
+  "groups": [
+    {
+      "id": "frozen_protocol",
+      "title": "Protocolo congelado",
+      "description": "Torneos completos decididos de antemano. El bot ocupa por turnos cada asiento contra cinco jugadores de reglas fijas, que también tuvo delante al entrenar.",
+      "total": {
+        "name": "Todos",
+        "tournaments": 700014,
+        "roi": 1.6359508524115232,
+        "roi_low": 1.631922468508414,
+        "roi_high": 1.6399792363146324,
+        "first_rate": 0.5177610733499616,
+        "cash_rate": 0.8114194858959963
+      },
+      "opponents": [
+        {
+          "name": "Azar",
+          "tournaments": 100002,
+          "roi": 1.782297354052919,
+          "roi_low": 1.7744123996788748,
+          "roi_high": 1.7901823084269632,
+          "first_rate": 0.45961080778384433,
+          "cash_rate": 0.9309513809723805
+        },
+        {
+          "name": "Muy cautos (nit)",
+          "tournaments": 100002,
+          "roi": 1.0398362032759343,
+          "roi_low": 1.0284367643734431,
+          "roi_high": 1.0512356421784255,
+          "first_rate": 0.500419991600168,
+          "cash_rate": 0.5424191516169676
+        },
+        {
+          "name": "Cautos (TAG)",
+          "tournaments": 100002,
+          "roi": 1.8074488510229796,
+          "roi_low": 1.7970156429713497,
+          "roi_high": 1.8178820590746094,
+          "first_rate": 0.6829963400731985,
+          "cash_rate": 0.751454970900582
+        },
+        {
+          "name": "Agresivos (LAG)",
+          "tournaments": 100002,
+          "roi": 1.9219385612287752,
+          "roi_low": 1.9135378599651613,
+          "roi_high": 1.930339262492389,
+          "first_rate": 0.4865102697946041,
+          "cash_rate": 0.9743905121897563
+        },
+        {
+          "name": "Pagadores",
+          "tournaments": 100002,
+          "roi": 1.7536479270414589,
+          "roi_low": 1.7437885336740135,
+          "roi_high": 1.7635073204089042,
+          "first_rate": 0.6626267474650507,
+          "cash_rate": 0.7432951340973181
+        },
+        {
+          "name": "Todo o nada",
+          "tournaments": 100002,
+          "roi": 1.5881802363952722,
+          "roi_low": 1.5792737802071917,
+          "roi_high": 1.5970866925833527,
+          "first_rate": 0.2830643387132257,
+          "cash_rate": 0.9898402031959361
+        },
+        {
+          "name": "Uno de cada, sin azar",
+          "tournaments": 100002,
+          "roi": 1.5583068338633226,
+          "roi_low": 1.5475746601872344,
+          "roi_high": 1.5690390075394107,
+          "first_rate": 0.5490990180196396,
+          "cash_rate": 0.747585048299034
+        }
+      ],
+      "references": [
+        {
+          "name": "Cauto (TAG)",
+          "tournaments": 700014,
+          "roi": 0.49495624373226815,
+          "roi_low": 0.4906377705448439,
+          "roi_high": 0.4992747169196924,
+          "first_rate": 0.2561377343881694,
+          "cash_rate": 0.4923372961112206
+        },
+        {
+          "name": "Muy cauto (nit)",
+          "tournaments": 700014,
+          "roi": 0.6117481936075564,
+          "roi_low": 0.6076507394365817,
+          "roi_high": 0.6158456477785311,
+          "first_rate": 0.1995145811369487,
+          "cash_rate": 0.5964866416957375
+        },
+        {
+          "tournaments": 140024,
+          "roi": 0.2796712408962328,
+          "roi_low": 0.27621524257206126,
+          "roi_high": 0.28312723922040434,
+          "first_rate": 0.0004134802917975644,
+          "cash_rate": 0.609012845890951,
+          "name": "Nunca apuesta"
+        }
+      ]
+    },
+    {
+      "id": "reserved_styles",
+      "title": "Estilos reservados para la prueba",
+      "description": "Cinco jugadores de reglas fijas con hábitos que nadie usó en el entrenamiento, aunque el bot sí entrenó contra variantes al azar del mismo tipo de jugador.",
+      "total": {
+        "tournaments": 140024,
+        "roi": 0.9914165043333484,
+        "roi_low": 0.9825828300038477,
+        "roi_high": 1.000250178662849,
+        "first_rate": 0.3889372415038069,
+        "cash_rate": 0.6149187950602361,
+        "name": "Todos"
+      },
+      "opponents": [
+        {
+          "name": "Sólidos",
+          "tournaments": 19885,
+          "roi": 0.7554790042745787,
+          "roi_low": 0.7320372436342877,
+          "roi_high": 0.7789207649148697,
+          "first_rate": 0.31903444807643955,
+          "cash_rate": 0.5624842846366608
+        },
+        {
+          "name": "Sueltos y agresivos",
+          "tournaments": 20036,
+          "roi": 0.9723697344779396,
+          "roi_low": 0.9500608312065868,
+          "roi_high": 0.9946786377492924,
+          "first_rate": 0.3338989818327011,
+          "cash_rate": 0.6530245557995608
+        },
+        {
+          "name": "Rocas",
+          "tournaments": 20122,
+          "roi": 0.8567140443295895,
+          "roi_low": 0.830802066800588,
+          "roi_high": 0.8826260218585911,
+          "first_rate": 0.4366365172448067,
+          "cash_rate": 0.5098896729947321
+        },
+        {
+          "name": "Pagadores tercos",
+          "tournaments": 19981,
+          "roi": 1.5653370702167058,
+          "roi_low": 1.5417357935164295,
+          "roi_high": 1.588938346916982,
+          "first_rate": 0.5827536159351384,
+          "cash_rate": 0.7220859816825985
+        },
+        {
+          "name": "Maníacos",
+          "tournaments": 20026,
+          "roi": 1.289054229501648,
+          "roi_low": 1.2686463612953494,
+          "roi_high": 1.3094620977079467,
+          "first_rate": 0.3709178068510936,
+          "cash_rate": 0.7720962748427045
+        },
+        {
+          "name": "Expertos en pila corta",
+          "tournaments": 19878,
+          "roi": 0.521657108361002,
+          "roi_low": 0.4981318709748752,
+          "roi_high": 0.5451823457471288,
+          "first_rate": 0.2825736995673609,
+          "cash_rate": 0.4823925948284536
+        },
+        {
+          "name": "Uno de cada, sin expertos",
+          "tournaments": 20096,
+          "roi": 0.9793043391719747,
+          "roi_low": 0.9552609559118926,
+          "roi_high": 1.0033477224320568,
+          "first_rate": 0.39674562101910826,
+          "cash_rate": 0.6024582006369427
+        }
+      ],
+      "references": [
+        {
+          "tournaments": 140024,
+          "roi": 0.09239855257989105,
+          "roi_low": 0.08832414212409041,
+          "roi_high": 0.09647296303569168,
+          "first_rate": 0.0,
+          "cash_rate": 0.5201897869428053,
+          "name": "Nunca apuesta"
+        }
+      ]
+    },
+    {
+      "id": "earlier_versions",
+      "title": "Contra versiones anteriores",
+      "description": "Cinco copias de una versión menos entrenada. Las tres salieron de este mismo entrenamiento, con 191, 297 y 403 millones de decisiones.",
+      "total": null,
+      "opponents": [
+        {
+          "name": "Versión con 191 millones de decisiones",
+          "tournaments": 10000,
+          "roi": 0.05549000000000004,
+          "roi_low": 0.025475686951402975,
+          "roi_high": 0.0855043130485971,
+          "first_rate": 0.177,
+          "cash_rate": 0.3509
+        },
+        {
+          "name": "Versión con 297 millones de decisiones",
+          "tournaments": 10000,
+          "roi": 0.03614000000000006,
+          "roi_low": 0.006248272034262384,
+          "roi_high": 0.06603172796573774,
+          "first_rate": 0.1743,
+          "cash_rate": 0.344
+        },
+        {
+          "name": "Versión con 403 millones de decisiones",
+          "tournaments": 10000,
+          "roi": 0.005449999999999955,
+          "roi_low": -0.024212806662344055,
+          "roi_high": 0.03511280666234397,
+          "first_rate": 0.1695,
+          "cash_rate": 0.3335
+        }
+      ],
+      "references": []
+    },
+    {
+      "id": "specialist",
+      "title": "Contra un rival que lo estudió",
+      "description": "Cinco copias de un rival que partió de este bot y siguió entrenando solo para ganarle. Es lo mínimo que se le puede explotar, no quién juega mejor en general.",
+      "total": null,
+      "opponents": [
+        {
+          "name": "Copia entrenada 30 minutos más",
+          "tournaments": 40012,
+          "roi": -0.1707412776167151,
+          "roi_low": -0.18417242251810312,
+          "roi_high": -0.15731013271532707,
+          "first_rate": 0.11753973807857643,
+          "cash_rate": 0.2941367589723083
+        }
+      ],
+      "references": []
+    }
+  ]
+}

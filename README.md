@@ -1,44 +1,114 @@
 # PokerLab SNG6
 
-Laboratorio local y privado de Texas Hold'em no-limit para seis jugadores. Incluye una mesa web en español, motor determinista en Rust, bots baseline independientes, replays, persistencia SQLite, evaluación estadística, un actor PPO recurrente y un controlador de trabajos Spot que falla de forma cerrada.
+Mesa local y privada de Texas Hold'em sin límite para seis jugadores, con un bot
+entrenado sobre todo jugando contra sí mismo. Juegan de una a seis personas en la
+misma pantalla y el bot ocupa los demás asientos.
 
-PokerLab no automatiza salas, no lee pantallas y no juega por dinero real. Ningún bot de póker puede ganar siempre. El modelo incluido inicialmente es de prueba/experimental; la etiqueta `strong` solo se habilita al superar el protocolo congelado de evaluación.
+PokerLab no automatiza salas, no lee pantallas y no juega por dinero real. Ningún
+bot de póker puede ganar siempre.
 
-## Estado de esta entrega
+## Jugar
 
-- Preset `sng6_regular_65_35_v1`, 1,500 fichas, 12 manos por nivel y premios 390/210.
-- Motor NLHE con ciegas, botón heads-up, apuestas no-limit, short all-ins, reapertura, side pots, showdown y eliminaciones simultáneas.
-- Límite de información explícito: un agente recibe solo su `Observation`; la semilla y las cartas rivales vivas quedan selladas.
-- Seis estilos baseline: random, nit, TAG, LAG, calling station y shove push-fold.
-- API HTTP/WebSocket local y base SQLite en `D:\PokerBotData` por defecto.
-- Mesa React/Vite con modo humano, modo automático, historial, estructura y paneles de evaluación/modelos.
-- PPO GRU-256 con máscara de diez acciones, ICM telescópico con `gamma=1`, liga PFSP 60/30/10, checkpoints/reanudación y exportación ONNX.
-- Inferencia ONNX Runtime CPU dentro del servidor Rust, con estado GRU/RNG independiente por asiento, timeout y fallback identificado por su hash real.
-- Benchmark local reproducible del ONNX de humo: 10,000 decisiones, p99 y working set registrados en `docs/onnx-runtime-benchmark.json`.
-- Controlador Google Cloud Spot con dry-run por defecto, presupuesto por fases, verificación de precio, aprobación por SHA-256 y sin fallback a on-demand.
-- Evaluador batch offline con siete lineups congelados, semillas comunes, seis rotaciones, pares contra baseline, checkpoint/reanudación y gate fail-closed.
-
-No se ha ejecutado entrenamiento facturable en Google Cloud. El piloto local sí recorre el motor Rust, actualiza pesos PPO, aplica shaping ICM, genera snapshots y reanuda modelo/optimizador/RNG. Sigue siendo secuencial; antes de gastar se debe medir throughput y confirmar manualmente el hash exacto previsto por el controlador.
-
-## Inicio local
-
-Requisitos instalados en esta PC: Node.js 22, Python 3.12, Rust y MSVC Build Tools.
+Hace falta Node.js 22.13 o posterior, Rust 1.89 o posterior y MSVC Build Tools.
 
 ```powershell
-npm install
-npm run build
+npm.cmd install
+npm.cmd run build
 cargo build --release -p poker-server
 powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1
 ```
 
-El lanzador inicia el motor en `http://127.0.0.1:3030`, la interfaz en `http://127.0.0.1:3000` y abre el navegador. Para detener ambos:
+Se abre `http://127.0.0.1:3000`. Elige cuántas personas juegan, escribe sus
+nombres y pulsa **Empezar**. Con más de una persona, las cartas quedan tapadas
+hasta que quien tiene el turno confirma que está frente a la pantalla. Si recargas
+la página, vuelves a la misma partida.
+
+Para detenerlo:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\stop-local.ps1
 ```
 
-Los PID se guardan en `D:\PokerBotData\run`; los datos y checkpoints permanecen fuera del repositorio. Se puede cambiar la ubicación con `POKERLAB_DATA_ROOT`.
-El lanzador rechaza puertos ocupados, genera un bearer efímero, fija el origen exacto, verifica la identidad de ambos servicios y reconstruye artefactos desactualizados. En la mesa se puede escoger bots heurísticos o el ONNX de humo, que aparece siempre como **sin entrenar / experimental**.
+El lanzador comprueba que el modelo coincida con su manifiesto, rechaza puertos
+ocupados y reconstruye lo que esté desactualizado. Para jugar contra otro modelo de
+`models\`, añade `-Model <nombre>`. Los datos y los PID se guardan en
+`D:\PokerBotData`. Para usar otra carpeta, escribe
+`$env:POKERLAB_DATA_ROOT = "C:\PokerLab"` antes de iniciar, y otra vez antes de detener
+si lo haces en una ventana nueva.
+
+### En Linux o en una sesión en la nube
+
+```bash
+bash scripts/start-local.sh
+```
+
+Hace falta Node.js 22.13 o posterior, Rust 1.89 o posterior y Python 3 con pip. En
+Ubuntu o Debian instala además `build-essential`, `pkg-config`, `libssl-dev` y `curl`.
+
+La primera vez compila todo y tarda unos minutos. Ctrl+C lo detiene. Los datos se
+guardan en `~/.local/share/pokerlab`, o en `POKERLAB_DATA_ROOT` si la defines.
+
+La mesa solo se abre en el equipo donde corre: desde una sesión en la nube, tu
+navegador no llega a ella. Con la mesa en marcha, la sesión puede jugar torneos y
+repetir la prueba rápida con la API que describe `crates/poker-server/README.md`,
+siempre con `"agent": "trained"`: si falta, juegan las reglas fijas.
+
+Antes de compilar o probar otra cosa, por ejemplo con `cargo test --workspace`,
+ejecuta `source scripts/onnxruntime-linux.sh`.
+
+## Qué tan bien juega
+
+El bot es `models/sng6_selfplay_v1.onnx`: 503 millones de decisiones en
+unos 100 millones de manos, 4.0 horas en 4 núcleos de un servidor sin GPU.
+
+El ROI es la ganancia media por torneo respecto a la entrada. El bot ocupa un asiento y
+los otros cinco son rivales del mismo tipo, salvo en un grupo de cada prueba, que los
+mezcla:
+
+| Prueba | Torneos | ROI | Margen 95 % |
+|---|---:|---:|---:|
+| **Protocolo congelado**, siete grupos de reglas fijas | 700,014 | +163.6 % | +163.2 % a +164.0 % |
+| El más difícil de los siete: muy cautos (nit) | 100,002 | +104.0 % | +102.8 % a +105.1 % |
+| **Estilos reservados para la prueba**, siete grupos | 140,024 | +99.1 % | +98.3 % a +100.0 % |
+| El más difícil de los siete: expertos en pila corta | 19,878 | +52.2 % | +49.8 % a +54.5 % |
+| Cinco copias de la versión con 191 millones de decisiones | 10,000 | +5.5 % | +2.5 % a +8.6 % |
+| Cinco copias de la versión con 297 millones de decisiones | 10,000 | +3.6 % | +0.6 % a +6.6 % |
+| Cinco copias de la versión con 403 millones de decisiones | 10,000 | +0.5 % | −2.4 % a +3.5 % |
+| Cinco copias de un rival entrenado solo para ganarle | 40,012 | −17.1 % | −18.4 % a −15.7 % |
+
+Para comparar, contra los rivales del protocolo el estilo TAG gana +49.5 %, el nit
++61.2 % y un jugador que nunca apuesta, +28.0 %. El bot también se entrenó contra
+esos rivales. Los hábitos exactos de los estilos reservados no los había visto, pero
+sí entrenó contra variantes al azar del mismo tipo de jugador.
+
+Con esto supera el protocolo completo y lleva la etiqueta `strong`. Dice menos de lo
+que parece: también la gana el nit, un bot de reglas fijas que nunca mira la mesa.
+Significa que el bot entrenado les gana con claridad a estos programas, no que juegue
+como un profesional.
+
+**Su punto débil.** Con muchas fichas es demasiado cauto. Entre copias suyas, con 25
+ciegas o más y al menos cuatro jugadores, si nadie ha entrado solo sube el 37 % de las
+manos desde el botón y se retira del 45 % en la ciega pequeña. En la ciega grande se
+retira del 47 % cuando le suben.
+
+Una copia del bot que siguió entrenando 30 minutos, solo para ganarle, lo aprovecha:
+sentada con cinco copias del original gana +34.0 % (±1.6). Es un mínimo, porque aún
+mejoraba cuando se detuvo. No juega mejor en general, solo conoce a este bot: contra
+cinco nit pierde un 68 %.
+
+**Lo que esto no demuestra.** Todos los rivales son programas. Nadie ha medido al bot
+contra jugadores humanos fuertes, y no hace búsqueda en tiempo real como Pluribus.
+
+Las tablas completas están en la app, en **Evaluación**.
+
+## Seguir entrenando y volver a medir
+
+`training/README.md` explica cómo entrenar, exportar y evaluar. Un modelo exportado
+en `models/` se puede jugar de inmediato.
+
+El controlador de Google Cloud y el entrenador anterior siguen en el repositorio,
+pero tienen fallos que harían gastar dinero sin entrenar nada. Lee
+`docs/revision-2026-12.md` antes de usarlos.
 
 ## Pruebas
 
@@ -46,60 +116,54 @@ El lanzador rechaza puertos ocupados, genera un bearer efímero, fija el origen 
 powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1
 ```
 
-Ese comando ejecuta build web, HTML, ESLint, TypeScript, `cargo fmt`, todos los tests Rust, `clippy -D warnings`, cloud y training. `scripts\test-local-e2e.ps1` añade HTTP, sesión, privacidad viva, WebSocket, acción stale, ONNX real, replay, SQLite y reinicio.
-
-Para las pruebas completas de PyTorch/ONNX use un entorno aislado:
+Ejecuta las pruebas web, Rust, de entrenamiento y de nube, más los linters. Solo
+funciona con el proyecto en `D:`, la carpeta `D:\dev\.cache\tmp`, los entornos de
+Python `D:\PokerBotData\venvs\training312` y `D:\PokerBotData\venvs\cloud312`, y 20 GB
+libres en `C:`.
 
 ```powershell
-py -3.12 -m venv work\training-venv
-work\training-venv\Scripts\python -m pip install -e "training[test]"
-work\training-venv\Scripts\python -m pytest training\tests
+powershell -ExecutionPolicy Bypass -File scripts\test-local-e2e.ps1
 ```
 
-Validaciones de aceptación ya ejecutadas en esta PC:
+Levanta el servidor real y comprueba sesión, privacidad, WebSocket, repeticiones,
+reinicio, el modelo entrenado y una mesa de tres personas.
 
-- 100,000 trazas completas contra PokerKit 0.7.4: 944,643 acciones, 86,116 trazas con side pots y 100,000 vectores finales exactos; las normalizaciones representacionales están enumeradas en `crates/poker-engine/pokerkit_acceptance_2026-08-17.json`.
-- 1,000,000 manos de siete cartas contra Treys 0.1.8: PASS.
-- OpenSpiel CFR+ solo como diagnóstico pequeño: Kuhn y Leduc pasaron los umbrales congelados; esto no certifica SNG6.
-- ONNX/PyTorch CPU: error absoluto máximo `1.862645149230957e-08`; benchmark de 10,000 estados p99 `2.441 ms`, pico de proceso `70.3 MB`.
+Validaciones de referencia:
+
+- 100,000 manos completas contra PokerKit 0.7.4, con botes laterales
+  (`crates/poker-engine/pokerkit_acceptance_2026-08-17.json`).
+- 1,000,000 de manos de siete cartas contra Treys 0.1.8
+  (`docs/treys-evaluator-acceptance.json`).
 
 ## Estructura
 
 ```text
-app/                       interfaz local React/Vite
-crates/poker-engine/       reglas, evaluador, bots y replays deterministas
-crates/poker-eval/         SQLite, bootstrap, rotaciones y promotion gate
-crates/poker-batch-eval/   protocolo final offline, precommit y reanudación
-crates/poker-server/       API HTTP/WebSocket y servicio local
-training/                  PPO recurrente, PFSP, ICM y exportación ONNX
-cloud/                     controlador Spot con aprobación manual
-docs/                      contratos de evaluación, replay y seguridad
-scripts/                   lanzadores y verificación integral
-models/                    artefactos de inferencia y manifests
+app/                       mesa web (React)
+crates/poker-engine/       reglas, bots de reglas fijas y repeticiones
+crates/poker-policy/       lo que ve el bot: cartas, apuestas y memoria de rivales
+crates/poker-sim/          simulador rápido para entrenar
+crates/poker-eval/         base de datos, estadística y criterio de promoción
+crates/poker-batch-eval/   protocolo congelado de evaluación
+crates/poker-server/       servidor local
+training/                  entrenamiento y exportación
+cloud/                     controlador de Google Cloud (ver el aviso de arriba)
+models/                    modelos, manifiestos y resultados
+docs/                      contratos, límites y revisión
+scripts/                   arranque en Windows y Linux, y pruebas en Windows
 ```
-
-## Entrenamiento y nube
-
-La secuencia de trabajo y los criterios medibles para evolucionar desde el
-modelo de humo hasta un agente competitivo están documentados en
-[`docs/roadmap-stockfish-poker.md`](docs/roadmap-stockfish-poker.md). El plan
-separa integración, piloto Spot, liga, evaluación y mejoras algorítmicas para no
-confundir throughput con fuerza.
-
-El controlador no hace llamadas ni crea recursos salvo que se proporcionen simultáneamente un precio completo verificado en las últimas 24 horas, una imagen inmutable, preflight live satisfactorio, el hash exacto del plan, `--execute` y la variable de opt-in. Consulte `cloud/README.md` antes de cualquier uso.
-
-Ejemplo que solo genera un plan local:
-
-```powershell
-py -3.12 -m cloud.pokerlab_cloud.cli plan --help
-```
-
-Los límites reservados son US$15 piloto, US$165 entrenamiento principal, US$50 atacantes, US$40 evaluación y US$30 de contingencia no gastable por el lanzador.
 
 ## Criterio de fuerza
 
-La evaluación final usa torneos como unidad estadística, semillas comunes, rotación completa de asientos e IC95% bootstrap. Solo se etiqueta `strong` si el límite inferior del ROI agregado es positivo, la diferencia pareada contra el mejor baseline también es positiva y ningún lineup holdout tiene ROI estimado menor a -5%. Además exige los siete lineups, pares completos y al menos 100,000 torneos por lineup. El plan baseline precommitted está en `validation/frozen-baseline-evaluation-plan.json`; no se ejecutaron sus 700,014 muestras. La evaluación corta de la UI nunca es una ruta de certificación. Si no se cumple cualquier condición, el agente permanece `experimental`.
+Un modelo es `experimental` hasta que supera el protocolo congelado completo:
+700,014 torneos en siete grupos de rivales, seis asientos y semillas fijadas de
+antemano. Tiene que ganar más que TAG y tener ROI positivo en conjunto, las dos cosas
+con el margen del 95 % incluido, y no perder más del 5 % en ningún grupo. La prueba
+corta de la app nunca cuenta para esto.
+
+`docs/revision-2026-12.md` explica los límites de ese criterio.
 
 ## Licencia y alcance
 
-El código de los crates Rust se entrega bajo MIT según sus manifests. El andamiaje de entrenamiento está marcado como propietario en su paquete. Este proyecto es exclusivamente para investigación y simulación privada.
+Los crates de Rust se entregan bajo MIT según sus manifiestos. El paquete de
+entrenamiento está marcado como propietario. El proyecto es solo para investigación
+y simulación privada.

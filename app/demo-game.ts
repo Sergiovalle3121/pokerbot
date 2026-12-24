@@ -1,9 +1,8 @@
-import { SNG6_CONFIG } from "./config";
+import { SNG6_CONFIG } from "./config.ts";
 import type {
   ActionKind,
   ActionLog,
   Card,
-  EvaluationSummary,
   SeatView,
   Street,
   TournamentView,
@@ -92,10 +91,11 @@ function settleShowdown(state: TournamentView): TournamentView {
   };
 }
 
-export function createDemoTournament(mode: TournamentView["mode"] = "human", suppliedSeed?: string): TournamentView {
-  const seed = suppliedSeed || "local-" + Date.now().toString(36);
+/** One hand with simplified rules, for looking around without the engine. */
+export function createDemoHand(): TournamentView {
+  const seed = "local-" + Date.now().toString(36);
   const deck = shuffledDeck(seed);
-  const humanSeat = mode === "human" ? 4 : null;
+  const humanSeat = 4;
   let botIndex = 0;
   const seats: SeatView[] = Array.from({ length: 6 }, (_, seat) => {
     const isHuman = seat === humanSeat;
@@ -110,19 +110,16 @@ export function createDemoTournament(mode: TournamentView["mode"] = "human", sup
       cards: isHuman ? [deck[0], deck[1]] : undefined,
     };
   });
-  seats[1].stack -= 10;
-  seats[1].bet = 10;
-  seats[1].lastAction = "Ciega pequeña";
-  seats[2].stack -= 20;
-  seats[2].bet = 20;
-  seats[2].lastAction = "Ciega grande";
+  seats[1] = { ...seats[1], stack: 1490, bet: 10, lastAction: "Ciega pequeña" };
+  seats[2] = { ...seats[2], stack: 1480, bet: 20, lastAction: "Ciega grande" };
+  seats[3] = { ...seats[3], status: "folded", lastAction: "Se retira" };
 
   return {
     schemaVersion: 1,
     tournamentId: "demo-" + hashSeed(seed).toString(16),
     rulesetId: SNG6_CONFIG.id,
     seed,
-    mode,
+    mode: "human",
     decisionRevision: 0,
     handIndex: 1,
     levelIndex: 0,
@@ -131,19 +128,16 @@ export function createDemoTournament(mode: TournamentView["mode"] = "human", sup
     actingSeat: humanSeat,
     pot: 30,
     board: [],
-    seats: seats.map((seat) => seat.seat === 3 ? { ...seat, status: "folded", lastAction: "Fold" } : seat),
+    seats,
     heroSeat: humanSeat,
-    legalActions: mode === "human"
-      ? { canFold: true, canCheckCall: true, canRaise: true, canAllIn: true, callAmount: 20, minRaiseTo: 40, maxRaiseTo: 1500 }
-      : null,
+    legalActions: { canFold: true, canCheckCall: true, canRaise: true, canAllIn: true, callAmount: 20, minRaiseTo: 40, maxRaiseTo: 1500 },
     logs: [
-      entry(1, "Atlas se retira"),
-      entry(1, "Nova publica ciega grande 20"),
-      entry(1, "Vega publica ciega pequeña 10"),
-      entry(1, "Torneo creado · semilla " + seed),
+      entry(1, seats[3].name + " se retira"),
+      entry(1, seats[2].name + " pone la ciega grande: 20"),
+      entry(1, seats[1].name + " pone la ciega pequeña: 10"),
     ],
     completed: false,
-    message: mode === "human" ? "Tu turno" : "Simulación automática lista",
+    message: "Tu turno",
   };
 }
 
@@ -161,27 +155,27 @@ export function applyDemoAction(
   let seats = current.seats.map((seat) => ({ ...seat }));
 
   if (kind === "fold") {
-    seats[heroSeat] = { ...hero, status: "folded", lastAction: "Fold" };
-    const deck = shuffledDeck(current.seed + "-" + current.handIndex);
+    seats[heroSeat] = { ...hero, status: "folded", lastAction: "Se retira" };
+    const deck = shuffledDeck(current.seed);
     return settleShowdown({
       ...current,
       decisionRevision,
       seats,
       board: deck.slice(12, 17),
       street: "river",
-      logs: [entry(current.handIndex, "Tú te retiras", "warning"), ...current.logs],
+      logs: [entry(current.handIndex, "Te retiras", "warning"), ...current.logs],
     });
   }
 
   if (kind === "check_call") {
     contribution = Math.min(current.legalActions.callAmount, hero.stack);
-    actionText = contribution > 0 ? "Tú igualas " + contribution : "Tú pasas";
+    actionText = contribution > 0 ? "Igualas " + contribution : "Pasas";
   } else {
     const target = kind === "all_in"
       ? hero.bet + hero.stack
       : Math.max(current.legalActions.minRaiseTo, Math.min(raiseTo ?? current.legalActions.minRaiseTo, current.legalActions.maxRaiseTo));
     contribution = Math.min(hero.stack, Math.max(0, target - hero.bet));
-    actionText = kind === "all_in" ? "Tú vas all-in por " + contribution : "Tú subes a " + target;
+    actionText = kind === "all_in" ? "Vas all-in: " + target : "Subes a " + target;
   }
 
   seats[heroSeat] = {
@@ -189,7 +183,7 @@ export function applyDemoAction(
     stack: hero.stack - contribution,
     bet: hero.bet + contribution,
     status: contribution === hero.stack && contribution > 0 ? "all-in" : "active",
-    lastAction: kind === "check_call" ? (contribution ? "Call" : "Check") : (kind === "all_in" ? "All-in" : "Raise"),
+    lastAction: kind === "check_call" ? (contribution ? "Iguala" : "Pasa") : (kind === "all_in" ? "All-in" : "Sube"),
   };
 
   const botSeat = current.street === "preflop" ? 5 : 1;
@@ -200,12 +194,12 @@ export function applyDemoAction(
     stack: bot.stack - botCall,
     bet: bot.bet + botCall,
     status: botCall === bot.stack && botCall > 0 ? "all-in" : bot.status,
-    lastAction: botCall > 0 ? "Call" : "Check",
+    lastAction: botCall > 0 ? "Iguala" : "Pasa",
   };
 
   const pot = current.pot + contribution + botCall;
   const street = nextStreet(current.street);
-  const deck = shuffledDeck(current.seed + "-" + current.handIndex);
+  const deck = shuffledDeck(current.seed);
   const board = [...current.board, ...deck.slice(12 + current.board.length, 12 + current.board.length + revealCount(street))];
   const logs = [
     entry(current.handIndex, bot.name + (botCall ? " iguala " + botCall : " pasa")),
@@ -229,32 +223,5 @@ export function applyDemoAction(
     logs: [entry(current.handIndex, "Comienza " + street), ...logs],
     legalActions: { canFold: true, canCheckCall: true, canRaise: true, canAllIn: true, callAmount: 0, minRaiseTo: 20, maxRaiseTo: seats[heroSeat].stack },
     message: "Tu turno",
-  };
-}
-
-export function runDemoEvaluation(seed: string, tournaments = 5000): EvaluationSummary {
-  const random = randomFactory(seed + "-evaluation");
-  let first = 0;
-  let cash = 0;
-  let placeTotal = 0;
-  let payoutTotal = 0;
-  for (let index = 0; index < tournaments; index += 1) {
-    const strength = (random() + random() + random()) / 3;
-    const place = strength > 0.78 ? 1 : strength > 0.61 ? 2 : 3 + Math.floor(random() * 4);
-    placeTotal += place;
-    if (place === 1) { first += 1; cash += 1; payoutTotal += 390; }
-    else if (place === 2) { cash += 1; payoutTotal += 210; }
-  }
-  const roi = payoutTotal / (tournaments * SNG6_CONFIG.buyIn) - 1;
-  const halfWidth = 1.96 * Math.sqrt(Math.max(0.0001, (1 + Math.abs(roi)) / tournaments));
-  return {
-    tournaments,
-    roi,
-    roiLow: roi - halfWidth,
-    roiHigh: roi + halfWidth,
-    firstRate: first / tournaments,
-    cashRate: cash / tournaments,
-    avgPlace: placeTotal / tournaments,
-    status: "experimental",
   };
 }

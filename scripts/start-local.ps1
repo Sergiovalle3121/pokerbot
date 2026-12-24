@@ -1,7 +1,11 @@
 [CmdletBinding()]
 param(
     [switch]$NoBrowser,
-    [switch]$Rebuild
+    [switch]$Rebuild,
+    # Another agent under models\, without extension. Its manifest and its
+    # weights are verified in the same way as those of the default one.
+    [ValidatePattern('^[A-Za-z0-9_.-]+$')]
+    [string]$Model = "sng6_selfplay_v1"
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,8 +20,8 @@ $vinextCli = Join-Path $projectRoot "node_modules\vinext\dist\cli.js"
 $nodeExe = (Get-Command node.exe -ErrorAction Stop).Source
 $cargoCommand = Get-Command cargo.exe -ErrorAction SilentlyContinue
 $cargoExe = if ($cargoCommand) { $cargoCommand.Source } else { Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe" }
-$onnxModel = Join-Path $projectRoot "models\ppo_sng6_gru_untrained_smoke_v1.onnx"
-$onnxManifest = Join-Path $projectRoot "models\ppo_sng6_gru_untrained_smoke_v1.manifest.json"
+$onnxModel = Join-Path $projectRoot "models\$Model.onnx"
+$onnxManifest = Join-Path $projectRoot "models\$Model.manifest.json"
 $directMlDll = Join-Path $projectRoot "target\release\DirectML.dll"
 $tokenBytes = New-Object byte[] 32
 $tokenGenerator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
@@ -29,9 +33,9 @@ New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
 if (Test-Path -LiteralPath $pidPath) {
     throw "PokerLab parece estar iniciado. Use scripts\stop-local.ps1 antes de crear otra instancia."
 }
-if (-not (Test-Path -LiteralPath $vinextCli)) { throw "Faltan dependencias web; ejecute npm install." }
+if (-not (Test-Path -LiteralPath $vinextCli)) { throw "Faltan dependencias web; ejecute npm.cmd install." }
 if (-not (Test-Path -LiteralPath $onnxModel) -or -not (Test-Path -LiteralPath $onnxManifest)) {
-    throw "Falta el modelo ONNX de humo o su manifest canónico asociado."
+    throw "Falta models\$Model.onnx o su manifest canónico asociado."
 }
 
 $rustInputs = @(
@@ -65,7 +69,7 @@ if (-not $webNeedsBuild) {
 if ($Rebuild -or $webNeedsBuild) {
     Push-Location $projectRoot
     try { & npm.cmd run build } finally { Pop-Location }
-    if ($LASTEXITCODE -ne 0) { throw "No se pudo compilar la interfaz." }
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo compilar la interfaz. Si falta un paquete, ejecute npm.cmd install." }
 }
 
 $modelManifest = Get-Content -Raw -LiteralPath $onnxManifest | ConvertFrom-Json
@@ -74,8 +78,11 @@ $actualModelSha256 = (Get-FileHash -LiteralPath $onnxModel -Algorithm SHA256).Ha
 if ($expectedModelSha256 -notmatch '^[0-9a-f]{64}$' -or $actualModelSha256 -ne $expectedModelSha256) {
     throw "El SHA-256 del modelo ONNX no coincide con su manifest."
 }
-if ($modelManifest.artifact_status -ne "untrained_smoke" -or $modelManifest.training.trained -ne $false) {
-    throw "El modelo entregado debe conservar la etiqueta untrained_smoke / trained=false."
+$expectedStatus = [string]$modelManifest.artifact_status
+$expectedTrained = $modelManifest.training.trained
+if (-not (($expectedStatus -eq "trained_candidate" -and $expectedTrained -eq $true) -or
+        ($expectedStatus -eq "untrained_smoke" -and $expectedTrained -eq $false))) {
+    throw "El manifest debe declarar trained_candidate / trained=true o untrained_smoke / trained=false."
 }
 
 $occupiedPorts = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
@@ -128,7 +135,7 @@ try {
                 -Headers @{ Origin = "http://127.0.0.1:3000"; Authorization = "Bearer $authToken" } `
                 -TimeoutSec 2
             if (-not $modelStatus.available) { throw "El servidor no pudo cargar ONNX: $($modelStatus.error)" }
-            $modelReady = $modelStatus.modelSha256 -eq $expectedModelSha256 -and -not $modelStatus.trained -and $modelStatus.artifactStatus -eq "untrained_smoke" -and $modelStatus.strengthLabel -eq "experimental"
+            $modelReady = $modelStatus.modelSha256 -eq $expectedModelSha256 -and $modelStatus.trained -eq $expectedTrained -and $modelStatus.artifactStatus -eq $expectedStatus
         } catch {
             if ($engineReady -and $_.Exception.Message.StartsWith("El servidor no pudo cargar ONNX:")) { throw }
             $modelReady = $false

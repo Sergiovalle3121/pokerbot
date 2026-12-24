@@ -6,8 +6,12 @@
 
 mod api;
 mod model;
+mod model_agent;
+mod model_evaluation;
 mod onnx_agent;
+mod policy_agent;
 mod state;
+mod table;
 
 pub use api::{build_router, is_loopback_origin};
 pub use model::{
@@ -16,11 +20,13 @@ pub use model::{
     SessionResponse, TournamentMode, TournamentView,
 };
 /// Minimal research API for offline evaluation with the exact local runtime.
-/// The ORT worker implementation and recurrent state remain encapsulated.
+/// The ORT sessions, workers and recurrent state remain encapsulated.
+pub use model_agent::{ModelAgent, ModelFactory};
 pub use onnx_agent::{
     OnnxAgent, OnnxAgentError, OnnxAgentFactory, OnnxModelStatus, ACTION_SCHEMA_VERSION,
     FEATURE_SCHEMA_VERSION,
 };
+pub use policy_agent::{PolicyAgent, PolicyAgentFactory};
 pub use state::{
     AppState, ServerConfig, DEFAULT_ALLOWED_ORIGIN, DEFAULT_DATABASE_PATH, DEFAULT_LISTEN_ADDRESS,
 };

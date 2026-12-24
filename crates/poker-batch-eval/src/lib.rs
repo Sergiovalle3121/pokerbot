@@ -1,11 +1,14 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use poker_engine::{
-    BaselineBot, BaselineStyle, Bot, EngineError, Tournament, TournamentConfig, TournamentStatus,
+    BaselineBot, BaselineStyle, Bot, CompletedBetting, EngineError, Tournament, TournamentConfig,
+    TournamentStatus,
 };
 use poker_eval::{
     apply_batch_protocol_gate, assess_batch_protocol_with_audits, build_evaluation_report,
@@ -13,9 +16,8 @@ use poker_eval::{
     EvaluationReport, EvaluationSample, PairedBaselineSample, PrecommittedEvaluationPlan,
     PromotionCriterion, PromotionLabel, RotationSchedule,
 };
-use poker_server::{
-    OnnxAgent, OnnxAgentError, OnnxAgentFactory, ACTION_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION,
-};
+use poker_policy::strength::StrengthTable;
+use poker_server::{ModelAgent, ModelFactory, OnnxAgentError};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -23,6 +25,7 @@ pub const SAMPLE_LOG_NAME: &str = "samples.jsonl";
 pub const PROGRESS_NAME: &str = "progress.json";
 pub const REPORT_NAME: &str = "evaluation-report.json";
 pub const LOCKED_PLAN_NAME: &str = "plan.lock.json";
+const RUN_LOCK_NAME: &str = "run.lock";
 const ONNX_INFERENCE_TIMEOUT: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,12 +68,19 @@ pub struct FinalReportArtifact {
     pub report: EvaluationReport,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunOptions {
     pub output_dir: PathBuf,
     pub resume: bool,
     /// Bounds additional work for smoke tests. `None` means finish the plan.
     pub max_additional_jobs: Option<u64>,
+    /// Tournaments played at the same time; zero counts as one. It never
+    /// changes a result, only how long the run takes.
+    pub threads: usize,
+    /// Hand strengths computed once and kept in this file (about 290 MB). They
+    /// never change a result either; they save most of an `observation.v2`
+    /// model's thinking time.
+    pub strength_table: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,7 +93,7 @@ pub struct RunOutcome {
 enum CandidateRuntime {
     Baseline,
     Onnx {
-        factory: OnnxAgentFactory,
+        factory: Box<ModelFactory>,
         model_sha256: String,
     },
 }
@@ -104,7 +114,7 @@ impl CandidateRuntime {
             } => {
                 validate_canonical_frozen_path(model_path)?;
                 validate_canonical_frozen_path(manifest_path)?;
-                let factory = OnnxAgentFactory::load(
+                let factory = ModelFactory::load(
                     Path::new(model_path),
                     Path::new(manifest_path),
                     ONNX_INFERENCE_TIMEOUT,
@@ -118,23 +128,47 @@ impl CandidateRuntime {
                     || status.trained != *trained
                     || status.feature_schema_version != feature_version
                     || status.action_schema_version != action_space_version
-                    || feature_version != FEATURE_SCHEMA_VERSION
-                    || action_space_version != ACTION_SCHEMA_VERSION
                 {
                     return Err(RunnerError::OnnxContractMismatch);
                 }
                 Ok(Self::Onnx {
-                    factory,
+                    factory: Box::new(factory),
                     model_sha256: model_sha256.clone(),
                 })
             }
         }
     }
+
+    fn with_strength_table(self, table: Arc<StrengthTable>) -> Self {
+        match self {
+            Self::Baseline => Self::Baseline,
+            Self::Onnx {
+                factory,
+                model_sha256,
+            } => Self::Onnx {
+                factory: Box::new(factory.with_strength_table(table)),
+                model_sha256,
+            },
+        }
+    }
+
+    fn for_worker(&self) -> Result<Self, RunnerError> {
+        Ok(match self {
+            Self::Baseline => Self::Baseline,
+            Self::Onnx {
+                factory,
+                model_sha256,
+            } => Self::Onnx {
+                factory: Box::new(factory.for_worker()?),
+                model_sha256: model_sha256.clone(),
+            },
+        })
+    }
 }
 
 enum SeatBot {
     Baseline(BaselineBot),
-    Onnx(Box<OnnxAgent>),
+    Onnx(Box<ModelAgent>),
 }
 
 impl Bot for SeatBot {
@@ -142,6 +176,13 @@ impl Bot for SeatBot {
         match self {
             Self::Baseline(bot) => bot.decide(observation),
             Self::Onnx(bot) => bot.decide(observation),
+        }
+    }
+
+    fn hand_completed(&mut self, betting: &CompletedBetting<'_>) {
+        match self {
+            Self::Baseline(bot) => bot.hand_completed(betting),
+            Self::Onnx(bot) => bot.hand_completed(betting),
         }
     }
 }
@@ -155,7 +196,7 @@ pub fn freeze_onnx_candidate(
 ) -> Result<CandidatePlan, RunnerError> {
     let model_path = fs::canonicalize(model_path)?;
     let manifest_path = fs::canonicalize(manifest_path)?;
-    let factory = OnnxAgentFactory::load(&model_path, &manifest_path, ONNX_INFERENCE_TIMEOUT)?;
+    let factory = ModelFactory::load(&model_path, &manifest_path, ONNX_INFERENCE_TIMEOUT)?;
     let status = factory.status();
     let manifest_agent_id = status.agent_id.ok_or(RunnerError::OnnxContractMismatch)?;
     if candidate_id.is_some_and(|candidate| candidate != manifest_agent_id) {
@@ -163,11 +204,6 @@ pub fn freeze_onnx_candidate(
             expected: manifest_agent_id,
             received: candidate_id.unwrap_or_default().to_owned(),
         });
-    }
-    if status.feature_schema_version != FEATURE_SCHEMA_VERSION
-        || status.action_schema_version != ACTION_SCHEMA_VERSION
-    {
-        return Err(RunnerError::OnnxContractMismatch);
     }
     Ok(CandidatePlan {
         agent_id: manifest_agent_id,
@@ -184,8 +220,8 @@ pub fn freeze_onnx_candidate(
                 .artifact_status
                 .ok_or(RunnerError::OnnxContractMismatch)?,
             trained: status.trained,
-            feature_version: FEATURE_SCHEMA_VERSION.to_owned(),
-            action_space_version: ACTION_SCHEMA_VERSION.to_owned(),
+            feature_version: status.feature_schema_version.to_owned(),
+            action_space_version: status.action_schema_version.to_owned(),
         },
     })
 }
@@ -302,9 +338,21 @@ pub fn execute_plan(
     }
     // Load and validate the shared ONNX runtime exactly once before creating
     // or appending any run artifact.
-    let candidate_runtime = CandidateRuntime::load(&committed.plan)?;
+    let threads = options.threads.max(1);
+    let mut candidate_runtime = CandidateRuntime::load(&committed.plan)?;
+    if let (CandidateRuntime::Onnx { .. }, Some(path)) =
+        (&candidate_runtime, &options.strength_table)
+    {
+        let table = StrengthTable::load_or_build(path, threads)?;
+        candidate_runtime = candidate_runtime.with_strength_table(Arc::new(table));
+    }
+    let mut workers = vec![candidate_runtime];
+    while workers.len() < threads {
+        workers.push(workers[0].for_worker()?);
+    }
 
     fs::create_dir_all(&options.output_dir)?;
+    let _running = lock_directory(&options.output_dir)?;
     lock_plan(&options.output_dir, committed)?;
     let total_jobs = committed
         .plan
@@ -316,6 +364,7 @@ pub fn execute_plan(
         if !options.resume {
             return Err(RunnerError::ResumeRequired(sample_path));
         }
+        drop_unfinished_line(&sample_path)?;
         load_sample_prefix(&sample_path, total_jobs, &seeds, &committed.plan)?
     } else {
         Vec::new()
@@ -333,16 +382,20 @@ pub fn execute_plan(
         .open(&sample_path)?;
     let mut writer = BufWriter::with_capacity(1024 * 1024, file);
     let mut actions_played = 0u64;
-    for ordinal in start..end {
-        let job = expected_job(&committed.plan, &seeds, ordinal)?;
-        let (sample, actions) = play_job(&committed.plan, &job, &candidate_runtime)?;
-        validate_sample_for_job(&sample, &job, &committed.plan)?;
-        serde_json::to_writer(&mut writer, &sample)?;
-        writer.write_all(b"\n")?;
-        actions_played = actions_played.saturating_add(actions);
-        samples.push(sample);
-        if (samples.len() as u64).is_multiple_of(committed.plan.checkpoint_every) {
-            writer.flush()?;
+    let mut next = start;
+    while next < end {
+        // Up to the next multiple of `checkpoint_every`.
+        let checkpoint_every = committed.plan.checkpoint_every;
+        let stop = end.min((next / checkpoint_every + 1) * checkpoint_every);
+        for (sample, actions) in play_jobs(&committed.plan, &seeds, next..stop, &workers)? {
+            serde_json::to_writer(&mut writer, &sample)?;
+            writer.write_all(b"\n")?;
+            actions_played = actions_played.saturating_add(actions);
+            samples.push(sample);
+        }
+        next = stop;
+        if next.is_multiple_of(checkpoint_every) {
+            save(&mut writer)?;
             let checkpoint = write_progress(
                 &options.output_dir,
                 committed,
@@ -358,7 +411,7 @@ pub fn execute_plan(
             );
         }
     }
-    writer.flush()?;
+    save(&mut writer)?;
     let progress = write_progress(
         &options.output_dir,
         committed,
@@ -413,6 +466,47 @@ pub fn finalize_existing(
         });
     }
     finalize_report(output_dir, committed, &samples)
+}
+
+/// Plays a range of jobs, one per worker at a time, and returns their samples
+/// in plan order whatever the order in which they finished.
+fn play_jobs(
+    plan: &BatchEvaluationPlan,
+    seeds: &[u64],
+    ordinals: std::ops::Range<u64>,
+    workers: &[CandidateRuntime],
+) -> Result<Vec<(EvaluationSample, u64)>, RunnerError> {
+    let next = AtomicU64::new(ordinals.start);
+    let work = |runtime: &CandidateRuntime| {
+        let mut played = Vec::new();
+        loop {
+            let ordinal = next.fetch_add(1, Ordering::Relaxed);
+            if ordinal >= ordinals.end {
+                return Ok(played);
+            }
+            let job = expected_job(plan, seeds, ordinal)?;
+            let (sample, actions) = play_job(plan, &job, runtime)?;
+            validate_sample_for_job(&sample, &job, plan)?;
+            played.push((ordinal, (sample, actions)));
+        }
+    };
+    let finished: Vec<Result<Vec<_>, RunnerError>> = std::thread::scope(|scope| {
+        let work = &work;
+        let running: Vec<_> = workers
+            .iter()
+            .map(|runtime| scope.spawn(move || work(runtime)))
+            .collect();
+        running
+            .into_iter()
+            .map(|worker| worker.join().unwrap_or(Err(RunnerError::WorkerPanicked)))
+            .collect()
+    });
+    let mut played = Vec::new();
+    for part in finished {
+        played.extend(part?);
+    }
+    played.sort_unstable_by_key(|(ordinal, _)| *ordinal);
+    Ok(played.into_iter().map(|(_, result)| result).collect())
 }
 
 fn play_job(
@@ -532,6 +626,11 @@ fn play_tournament(
             tournament.apply_decision(seat, &decision)?;
             actions += 1;
         }
+        if let Some(betting) = tournament.completed_betting() {
+            for bot in bots.iter_mut() {
+                bot.hand_completed(&betting);
+            }
+        }
     }
     Ok(actions)
 }
@@ -593,6 +692,49 @@ fn validate_sample_for_job(
         return Err(RunnerError::SamplePrefixMismatch {
             ordinal: job.ordinal,
         });
+    }
+    Ok(())
+}
+
+/// Keeps a second run out of the directory until the returned file is dropped.
+fn lock_directory(output_dir: &Path) -> Result<File, RunnerError> {
+    let file = File::create(output_dir.join(RUN_LOCK_NAME))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(RunnerError::DirectoryInUse(output_dir.to_path_buf())),
+        Err(TryLockError::Error(error)) => Err(error.into()),
+    }
+}
+
+/// Puts the results on the disk before anything says that they are there, so
+/// that a power cut can only damage what came after the last checkpoint.
+fn save(writer: &mut BufWriter<File>) -> std::io::Result<()> {
+    writer.flush()?;
+    writer.get_ref().sync_data()
+}
+
+/// An interrupted write can leave a last line without its newline. It is
+/// removed, and its job played again with the same result.
+fn drop_unfinished_line(path: &Path) -> Result<(), RunnerError> {
+    const LONGEST_LINE: u64 = 1 << 16;
+    let mut file = OpenOptions::new().read(true).write(true).open(path)?;
+    let length = file.metadata()?.len();
+    let start = length.saturating_sub(LONGEST_LINE);
+    file.seek(SeekFrom::Start(start))?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail)?;
+    let finished = match tail.iter().rposition(|byte| *byte == b'\n') {
+        Some(newline) => start + newline as u64 + 1,
+        None if start == 0 => 0,
+        // Not a line this program wrote; reading the log will say so.
+        None => return Ok(()),
+    };
+    if finished < length {
+        eprintln!(
+            "dropped an unfinished last line of {} bytes",
+            length - finished
+        );
+        file.set_len(finished)?;
     }
     Ok(())
 }
@@ -827,12 +969,16 @@ pub enum RunnerError {
     JobOrdinalOutOfRange { ordinal: u64, total: u64 },
     #[error("invalid evaluation job: {0}")]
     InvalidJob(&'static str),
+    #[error("an evaluation thread stopped unexpectedly")]
+    WorkerPanicked,
     #[error("sample prefix differs from frozen job ordinal {ordinal}")]
     SamplePrefixMismatch { ordinal: u64 },
     #[error("sample log line {line} is corrupt: {detail}")]
     CorruptSampleLog { line: usize, detail: String },
     #[error("sample log contains more records than the plan")]
     SampleLogExceedsPlan,
+    #[error("another run is writing to {0}")]
+    DirectoryInUse(PathBuf),
     #[error("sample log exists; pass --resume to continue: {0}")]
     ResumeRequired(PathBuf),
     #[error("output directory is locked to a different plan: {0}")]
@@ -846,12 +992,119 @@ mod tests {
     use super::*;
     use poker_eval::{CandidatePlan, REQUIRED_BATCH_LINEUPS};
 
-    fn smoke_model_paths() -> (PathBuf, PathBuf) {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    fn model_paths(name: &str) -> (PathBuf, PathBuf) {
+        let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models");
         (
-            root.join("models/ppo_sng6_gru_untrained_smoke_v1.onnx"),
-            root.join("models/ppo_sng6_gru_untrained_smoke_v1.manifest.json"),
+            models.join(format!("{name}.onnx")),
+            models.join(format!("{name}.manifest.json")),
         )
+    }
+
+    fn smoke_model_paths() -> (PathBuf, PathBuf) {
+        model_paths("ppo_sng6_gru_untrained_smoke_v1")
+    }
+
+    #[test]
+    fn threads_change_the_time_but_not_a_single_byte_of_the_samples() {
+        threads_agree(model_paths("sng6_selfplay_v1"));
+    }
+
+    #[test]
+    fn threads_do_not_compete_for_the_recurrent_model() {
+        threads_agree(smoke_model_paths());
+    }
+
+    fn threads_agree((model, manifest): (PathBuf, PathBuf)) {
+        let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
+        let plan = BatchEvaluationPlan::with_seed_blocks("threads", candidate, 1);
+        let committed = PrecommittedEvaluationPlan::new(plan).unwrap();
+        let run = |threads: usize, steps: &[u64]| {
+            let directory = tempfile::tempdir().unwrap();
+            for (index, jobs) in steps.iter().enumerate() {
+                let options = RunOptions {
+                    output_dir: directory.path().to_path_buf(),
+                    resume: index > 0,
+                    max_additional_jobs: Some(*jobs),
+                    threads,
+                    ..RunOptions::default()
+                };
+                execute_plan(&committed, &committed.plan_sha256, &options).unwrap();
+            }
+            let artifact: FinalReportArtifact =
+                serde_json::from_reader(File::open(directory.path().join(REPORT_NAME)).unwrap())
+                    .unwrap();
+            let samples = fs::read(directory.path().join(SAMPLE_LOG_NAME)).unwrap();
+            (samples, artifact.report.aggregate)
+        };
+        let expected = run(1, &[42]);
+        assert_eq!(expected.0.split(|byte| *byte == b'\n').count(), 43);
+        assert_eq!(run(3, &[42]), expected);
+        // Stopping half way and continuing gives the same file as well.
+        assert_eq!(run(2, &[17, 25]), expected);
+    }
+
+    #[test]
+    fn a_run_survives_a_write_that_was_cut_short() {
+        let plan = BatchEvaluationPlan::with_seed_blocks(
+            "cut",
+            CandidatePlan::baseline("candidate", "tag"),
+            1,
+        );
+        let committed = PrecommittedEvaluationPlan::new(plan).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let log = directory.path().join(SAMPLE_LOG_NAME);
+        let run = |resume| {
+            let options = RunOptions {
+                output_dir: directory.path().to_path_buf(),
+                resume,
+                ..RunOptions::default()
+            };
+            execute_plan(&committed, &committed.plan_sha256, &options)
+        };
+        run(false).unwrap();
+        let whole = fs::read(&log).unwrap();
+        let line = whole.iter().position(|byte| *byte == b'\n').unwrap() + 1;
+        // Inside the first line, just before a newline, and just after one.
+        for cut in [1, line - 1, whole.len() - 1, whole.len() - 9, line] {
+            fs::write(&log, &whole[..cut]).unwrap();
+            let outcome = run(true).unwrap();
+            assert_eq!(outcome.progress.status, RunStatus::Complete);
+            assert_eq!(fs::read(&log).unwrap(), whole, "cut at {cut}");
+        }
+    }
+
+    #[test]
+    fn two_runs_cannot_share_a_directory() {
+        let directory = tempfile::tempdir().unwrap();
+        let plan = BatchEvaluationPlan::with_seed_blocks(
+            "shared",
+            CandidatePlan::baseline("candidate", "tag"),
+            1,
+        );
+        let committed = PrecommittedEvaluationPlan::new(plan).unwrap();
+        let options = RunOptions {
+            output_dir: directory.path().to_path_buf(),
+            threads: 1,
+            ..RunOptions::default()
+        };
+        let run = || execute_plan(&committed, &committed.plan_sha256, &options);
+
+        let other = lock_directory(directory.path()).unwrap();
+        assert!(matches!(run(), Err(RunnerError::DirectoryInUse(_))));
+        assert!(!directory.path().join(SAMPLE_LOG_NAME).exists());
+        drop(other);
+
+        // A run holds the directory from its first sample to its last.
+        std::thread::scope(|scope| {
+            let running = scope.spawn(run);
+            while !directory.path().join(SAMPLE_LOG_NAME).exists() && !running.is_finished() {
+                std::thread::yield_now();
+            }
+            let second = lock_directory(directory.path());
+            running.join().unwrap().unwrap();
+            assert!(matches!(second, Err(RunnerError::DirectoryInUse(_))));
+        });
+        lock_directory(directory.path()).unwrap();
     }
 
     #[test]
@@ -896,6 +1149,7 @@ mod tests {
                 output_dir: directory.path().to_path_buf(),
                 resume: false,
                 max_additional_jobs: Some(1),
+                ..RunOptions::default()
             },
         )
         .unwrap();
@@ -910,6 +1164,7 @@ mod tests {
                 output_dir: directory.path().to_path_buf(),
                 resume: true,
                 max_additional_jobs: Some(1),
+                ..RunOptions::default()
             },
         )
         .unwrap();
@@ -935,6 +1190,7 @@ mod tests {
                     output_dir: output.clone(),
                     resume: false,
                     max_additional_jobs: Some(1),
+                    ..RunOptions::default()
                 }
             ),
             Err(RunnerError::ApprovalHashMismatch { .. })
@@ -959,6 +1215,7 @@ mod tests {
                 output_dir: directory.path().to_path_buf(),
                 resume: false,
                 max_additional_jobs: None,
+                ..RunOptions::default()
             },
         )
         .unwrap();
@@ -1009,8 +1266,8 @@ mod tests {
             manifest_sha256,
             "d7f82707be978436f9f4a2124e8db67f973845a8201bb0040e63b8ecadb86617"
         );
-        assert_eq!(feature_version, FEATURE_SCHEMA_VERSION);
-        assert_eq!(action_space_version, ACTION_SCHEMA_VERSION);
+        assert_eq!(feature_version, "observation.v1");
+        assert_eq!(action_space_version, "discrete_bets.v1");
         assert_eq!(artifact_status, "untrained_smoke");
         assert!(!trained);
     }
@@ -1035,6 +1292,7 @@ mod tests {
                     output_dir: output.clone(),
                     resume: false,
                     max_additional_jobs: Some(1),
+                    ..RunOptions::default()
                 }
             ),
             Err(RunnerError::OnnxContractMismatch)
@@ -1081,6 +1339,7 @@ mod tests {
                 output_dir: directory.path().to_path_buf(),
                 resume: false,
                 max_additional_jobs: None,
+                ..RunOptions::default()
             },
         )
         .unwrap();

@@ -1,6 +1,6 @@
 use crate::{
-    ActionBucket, Decision, EngineError, LegalAction, Observation, PlayerAction, Rank, Street,
-    Tournament, TournamentStatus,
+    ActionBucket, CompletedBetting, Decision, EngineError, LegalAction, Observation, PlayerAction,
+    Rank, Street, Tournament, TournamentStatus,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -10,6 +10,10 @@ use sha2::{Digest, Sha256};
 /// in both local play and self-play workers.
 pub trait Bot {
     fn decide(&mut self, observation: &Observation) -> Decision;
+
+    /// Called once after every hand of the table with its public betting, so a
+    /// bot can learn how each opponent plays. Most bots have no use for it.
+    fn hand_completed(&mut self, _betting: &CompletedBetting<'_>) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,14 +159,14 @@ impl Bot for BaselineBot {
 
 /// Drives a tournament to completion with one independent bot instance per
 /// seat. The safety limit catches strategy/engine deadlocks during batch jobs.
-pub fn play_baseline_tournament(
+pub fn play_tournament<B: Bot>(
     tournament: &mut Tournament,
-    bots: &mut [BaselineBot],
+    bots: &mut [B],
     action_limit: usize,
 ) -> Result<usize, EngineError> {
     if bots.len() < tournament.players.len() {
         return Err(EngineError::InvalidConfig(
-            "one baseline bot instance is required per seat".to_owned(),
+            "one bot instance is required per seat".to_owned(),
         ));
     }
     let mut actions = 0usize;
@@ -178,6 +182,11 @@ pub fn play_baseline_tournament(
             let decision = bots[seat].decide(&observation);
             tournament.apply_decision(seat, &decision)?;
             actions += 1;
+        }
+        if let Some(betting) = tournament.completed_betting() {
+            for bot in bots.iter_mut() {
+                bot.hand_completed(&betting);
+            }
         }
     }
     Ok(actions)
@@ -219,7 +228,7 @@ mod tests {
             BaselineBot::new(BaselineStyle::Tag, 1),
             BaselineBot::new(BaselineStyle::Lag, 2),
         ];
-        let actions = play_baseline_tournament(&mut tournament, &mut bots, 100_000).unwrap();
+        let actions = play_tournament(&mut tournament, &mut bots, 100_000).unwrap();
         assert!(actions > 0);
         assert_eq!(tournament.status, TournamentStatus::Complete);
         assert_eq!(tournament.winner().unwrap().stack, 3_000);

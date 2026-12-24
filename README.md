@@ -41,27 +41,34 @@ si lo haces en una ventana nueva.
 El bot es `models/sng6_selfplay_v1.onnx`: 503 millones de decisiones en
 unos 100 millones de manos, 4.0 horas en 4 núcleos de un servidor sin GPU.
 
-**La medición oficial de 700,014 torneos está en marcha.** Sus resultados se
-publicarán aquí y en la app. Hasta entonces el bot lleva la etiqueta `experimental`.
+El ROI es la ganancia media por torneo respecto a la entrada. El bot ocupa un asiento y
+los otros cinco son rivales del mismo tipo, salvo en un grupo de cada prueba, que los
+mezcla:
 
-Mientras tanto, esto dio una prueba más corta con este mismo bot. Ocupa un asiento y
-los otros cinco son rivales de reglas fijas, contra los que también se entrenó. El ROI
-es la ganancia media por torneo respecto a la entrada:
-
-| Los cinco rivales | Torneos | ROI | Margen 95 % |
+| Prueba | Torneos | ROI | Margen 95 % |
 |---|---:|---:|---:|
-| Azar | 20,123 | +178.6 % | ±1.6 |
-| Muy cautos (nit) | 20,112 | +105.2 % | ±2.6 |
-| Cautos (TAG) | 19,805 | +183.1 % | ±2.3 |
-| Agresivos (LAG) | 20,079 | +191.8 % | ±1.4 |
-| Pagadores | 19,941 | +172.6 % | ±2.4 |
-| Todo o nada | 19,968 | +159.2 % | ±1.2 |
-| Uno de cada, sin azar | 19,996 | +156.9 % | ±2.3 |
+| **Protocolo congelado**, siete grupos de reglas fijas | 700,014 | +163.6 % | +163.2 % a +164.0 % |
+| El más difícil de los siete: muy cautos (nit) | 100,002 | +104.0 % | +102.8 % a +105.1 % |
+| **Estilos reservados para la prueba**, siete grupos | 140,024 | +99.1 % | +98.3 % a +100.0 % |
+| El más difícil de los siete: expertos en pila corta | 19,878 | +52.2 % | +49.8 % a +54.5 % |
+| Cinco copias de la versión con 191 millones de decisiones | 10,000 | +5.5 % | +2.5 % a +8.6 % |
+| Cinco copias de la versión con 297 millones de decisiones | 10,000 | +3.6 % | +0.6 % a +6.6 % |
+| Cinco copias de la versión con 403 millones de decisiones | 10,000 | +0.5 % | −2.4 % a +3.5 % |
 
-Son rivales fáciles: un jugador que nunca apuesta gana, en promedio, cerca de +28 %.
+Para comparar, contra los rivales del protocolo el estilo TAG gana +49.5 %, el nit
++61.2 % y un jugador que nunca apuesta, +28.0 %. El bot también se entrenó contra
+esos rivales. Los hábitos exactos de los estilos reservados no los había visto, pero
+sí entrenó contra variantes al azar del mismo tipo de jugador.
+
+Con esto supera el protocolo completo y lleva la etiqueta `strong`. Dice menos de lo
+que parece: también la gana el nit, un bot de reglas fijas que nunca mira la mesa.
+Significa que el bot entrenado les gana con claridad a estos programas, no que juegue
+como un profesional.
 
 **Lo que esto no demuestra.** Todos los rivales son programas. Nadie ha medido al bot
 contra jugadores humanos fuertes, y no hace búsqueda en tiempo real como Pluribus.
+
+Las tablas completas están en la app, en **Evaluación**.
 
 ## Seguir entrenando y volver a medir
 

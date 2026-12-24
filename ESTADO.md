@@ -39,7 +39,7 @@ repetirlas.
 - **1,000,000 manos** de 7 cartas contra Treys 0.1.8 → PASS. (`docs/treys-evaluator-acceptance.json`)
 - **El modelo exportado juega igual que el entrenado.** El exportador compara ambos
   en miles de posiciones y no escribe el archivo si difieren.
-- **266 pruebas** en verde: Rust 162, entrenamiento 66, nube 22 y web 16.
+- **269 pruebas** en verde: Rust 162, entrenamiento 69, nube 22 y web 16.
   También pasan `cargo fmt`, Clippy con avisos como errores, ESLint y TypeScript.
 - Durante la validación diferencial se encontraron y corrigieron **dos bugs reales de apuestas**: subida imposible sin respondedor, y ciega grande all-in incompleta.
 
@@ -52,13 +52,10 @@ El motor es sólido. Esa es la parte cara de construir y ya está hecha.
 versiones anteriores y contra estilos fijos al azar, en 4.0 horas con
 4 núcleos.
 
-Les gana con claridad a los bots de reglas fijas; los números están en el README.
-**No está demostrado** que les gane a jugadores humanos fuertes: nadie lo ha medido.
-
-**Lo que falta de este trabajo:** terminar la medición oficial (700,014 torneos) y las
-pruebas contra rivales que el bot no conocía. Después se añaden el archivo de
-resultados que muestra la pestaña **Evaluación** y las cifras definitivas de estos
-documentos.
+Los resultados están en el README y en la pestaña **Evaluación** de la app. Les gana
+con claridad a los bots de reglas fijas, también a los que se reservaron para la
+prueba. **No está demostrado** que les gane a jugadores humanos fuertes: nadie lo ha
+medido.
 
 El modelo de humo `ppo_sng6_gru_untrained_smoke_v1.onnx` sigue en el repositorio solo
 para probar que los modelos antiguos todavía cargan.
@@ -152,12 +149,14 @@ un techo bastante por debajo.
    sale sesgado.
 3. **Búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y
    lo que más fuerza daría.
-4. **Entrenar más tiempo.** Se reanuda con el punto de control (sección 8) y
-   `training/README.md`. La primera vez añade `--schedule-rows 1000000000`: el bot ya
-   completó su calendario de 500 millones de decisiones, y sin esa opción sigue con los
-   pasos más pequeños. Hasta completar el nuevo puede jugar peor que el incluido. Las
-   versiones anteriores que tenía como rivales no se entregan: mientras guarda otras,
-   juega más contra sí mismo. Una red mayor empieza de cero.
+4. **Entrenar más tiempo.** Con esta red ya rinde poco: contra su propia versión de 403
+   millones de decisiones, el bot gana +0.5 % (±3.0). Se reanuda con el punto de control
+   (sección 8) y `training/README.md`. La primera vez añade
+   `--schedule-rows 1000000000`: el bot ya completó su calendario de 500 millones de
+   decisiones, y sin esa opción sigue con los pasos más pequeños. Hasta completar el
+   nuevo puede jugar peor que el incluido. Las versiones anteriores que tenía como
+   rivales no se entregan: mientras guarda otras, juega más contra sí mismo. Una red
+   mayor empieza de cero.
 5. **Más tamaños de apuesta** que los 10 actuales.
 
 La nube no hace falta para el punto 4 y hoy tiene fallos que gastarían dinero sin

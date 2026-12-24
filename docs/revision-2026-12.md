@@ -28,12 +28,12 @@ conviene conocer al leer la etiqueta `strong`:
 
 - **Se puede superar con poco.** Compara al candidato solo con TAG, y TAG no es
   el mejor de los bots de reglas fijas. El propio bot `nit`, que nunca mira la
-  mesa, pasaría el criterio.
+  mesa, pasa el criterio: en una corrida completa ganó +61.2 % y TAG, +49.5 %.
 - **El cero no es el punto de partida.** Un jugador que nunca apuesta y se
-  retira ante cualquier subida gana cerca de +28 % de ROI en promedio, porque los
-  rivales de tres de los siete grupos se eliminan entre ellos.
+  retira ante cualquier subida gana +28.0 % de ROI en promedio, porque los rivales
+  de tres de los siete grupos se eliminan entre ellos.
 - **Los márgenes salen estrechos.** Trata como independientes torneos que
-  comparten las mismas barajas. El margen real es entre un 10 y un 15 % mayor.
+  comparten las mismas barajas. El margen real es entre un 12 y un 15 % mayor.
 
 Por eso los resultados publicados junto al modelo añaden otras pruebas y
 calculan el margen por bloques de barajas. Para una versión 2 del protocolo se

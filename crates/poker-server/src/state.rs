@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use poker_engine::{
     baseline_model_hash, BaselineBot, BaselineStyle, Bot, CompletedBetting, EngineError,
@@ -14,8 +13,10 @@ use thiserror::Error;
 use tokio::sync::{broadcast, RwLock, Semaphore};
 
 use crate::model::{AgentSelection, ServerEvent, TournamentMode};
-use crate::model_agent::{ModelAgent, ModelFactory, ModelView};
-use crate::onnx_agent::{OnnxModelStatus, ACTION_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION};
+use crate::model_status::{
+    ModelView, OnnxModelStatus, ACTION_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION,
+};
+use crate::policy_agent::{ModelAgent, ModelFactory};
 use crate::table::TableTracker;
 
 pub const DEFAULT_DATABASE_PATH: &str = r"D:\PokerBotData\pokerlab.sqlite";
@@ -41,7 +42,6 @@ pub struct ServerConfig {
     pub onnx_enabled: bool,
     pub onnx_model_path: PathBuf,
     pub onnx_manifest_path: PathBuf,
-    pub onnx_timeout_millis: u64,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -64,7 +64,6 @@ impl std::fmt::Debug for ServerConfig {
             .field("onnx_enabled", &self.onnx_enabled)
             .field("onnx_model_path", &self.onnx_model_path)
             .field("onnx_manifest_path", &self.onnx_manifest_path)
-            .field("onnx_timeout_millis", &self.onnx_timeout_millis)
             .finish()
     }
 }
@@ -82,7 +81,6 @@ impl Default for ServerConfig {
             onnx_enabled: true,
             onnx_model_path: PathBuf::from(DEFAULT_ONNX_MODEL_PATH),
             onnx_manifest_path: PathBuf::from(DEFAULT_ONNX_MANIFEST_PATH),
-            onnx_timeout_millis: 100,
         }
     }
 }
@@ -110,11 +108,6 @@ impl ServerConfig {
         }
         if let Some(path) = std::env::var_os("POKERLAB_ONNX_MANIFEST_PATH") {
             config.onnx_manifest_path = PathBuf::from(path);
-        }
-        if let Ok(value) = std::env::var("POKERLAB_ONNX_TIMEOUT_MS") {
-            if let Ok(parsed) = value.parse::<u64>() {
-                config.onnx_timeout_millis = parsed.clamp(1, 1_999);
-            }
         }
         if let Ok(value) = std::env::var("POKERLAB_MAX_EVALUATION_TOURNAMENTS") {
             if let Ok(parsed) = value.parse::<u32>() {
@@ -180,11 +173,7 @@ impl AppState {
         }
         let database_schema_version = store.schema_version()?;
         let (onnx_factory, model) = if config.onnx_enabled {
-            match ModelFactory::load(
-                &config.onnx_model_path,
-                &config.onnx_manifest_path,
-                Duration::from_millis(config.onnx_timeout_millis),
-            ) {
+            match ModelFactory::load(&config.onnx_model_path, &config.onnx_manifest_path) {
                 Ok(factory) => {
                     let view = factory.view();
                     (Some(factory), view)
@@ -330,7 +319,7 @@ pub(crate) struct ManagedTournament {
 
 pub(crate) enum LocalBot {
     Baseline(BaselineBot),
-    Model(ModelAgent),
+    Model(Box<ModelAgent>),
 }
 
 impl Bot for LocalBot {
@@ -371,11 +360,9 @@ impl ManagedTournament {
         let tournament = Tournament::new(TournamentConfig::default(), names, seed)?;
         let model = match selection {
             AgentSelection::Baseline => None,
-            AgentSelection::OnnxSmoke | AgentSelection::Trained => {
-                Some(selected_model(model, selection).ok_or_else(|| {
-                    EngineError::InvalidConfig("requested ONNX model is unavailable".to_owned())
-                })?)
-            }
+            AgentSelection::Trained => Some(selected_model(model, selection).ok_or_else(|| {
+                EngineError::InvalidConfig("requested ONNX model is unavailable".to_owned())
+            })?),
         };
         let mut agent_manifest_hashes = Vec::with_capacity(SEATS);
         let mut agent_manifests = Vec::with_capacity(SEATS);
@@ -394,9 +381,9 @@ impl ManagedTournament {
                     factory.storage_manifest(),
                     baseline_storage_manifest(SUBSTITUTE_STYLE),
                 ]);
-                bots.push(Some(LocalBot::Model(
+                bots.push(Some(LocalBot::Model(Box::new(
                     factory.create_agent(bot_seed, SUBSTITUTE_STYLE),
-                )));
+                ))));
             } else {
                 let manifest = baseline_storage_manifest(style);
                 let manifest_hash = manifest
@@ -576,7 +563,9 @@ impl Candidate {
     pub fn bot(&self, seed: u64) -> LocalBot {
         match self {
             Self::Tag => LocalBot::Baseline(BaselineBot::new(BaselineStyle::Tag, seed)),
-            Self::Model(factory) => LocalBot::Model(factory.create_agent(seed, SUBSTITUTE_STYLE)),
+            Self::Model(factory) => {
+                LocalBot::Model(Box::new(factory.create_agent(seed, SUBSTITUTE_STYLE)))
+            }
         }
     }
 }

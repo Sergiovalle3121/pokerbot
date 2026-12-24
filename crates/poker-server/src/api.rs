@@ -38,7 +38,7 @@ use crate::model::{
     HealthResponse, LegalActionsView, ReplayResponse, ServerEvent, SessionResponse, TournamentMode,
     TournamentView,
 };
-use crate::model_agent::ModelView;
+use crate::model_status::ModelView;
 use crate::state::{
     player_names, selected_model, AppState, Candidate, LocalBot, ManagedTournament, BASELINE_STYLES,
 };
@@ -1364,11 +1364,7 @@ mod tests {
         (build_router(state.clone(), None), state)
     }
 
-    fn onnx_test_app_and_state() -> (Router, AppState) {
-        model_test_app_and_state("ppo_sng6_gru_untrained_smoke_v1")
-    }
-
-    fn model_test_app_and_state(model: &str) -> (Router, AppState) {
+    fn model_test_app_and_state() -> (Router, AppState) {
         let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models");
         let config = ServerConfig {
             static_directory: None,
@@ -1377,8 +1373,8 @@ mod tests {
             allowed_origin: TEST_ORIGIN.to_owned(),
             auth_token: TEST_TOKEN.to_owned(),
             onnx_enabled: true,
-            onnx_model_path: models.join(format!("{model}.onnx")),
-            onnx_manifest_path: models.join(format!("{model}.manifest.json")),
+            onnx_model_path: models.join("sng6_selfplay_v1.onnx"),
+            onnx_manifest_path: models.join("sng6_selfplay_v1.manifest.json"),
             ..ServerConfig::default()
         };
         let state = AppState::in_memory(config).unwrap();
@@ -1761,7 +1757,7 @@ mod tests {
             .oneshot(api_request(
                 Method::POST,
                 "/api/tournaments",
-                Body::from(r#"{"mode":"human","agent":"onnx_smoke","seed":42}"#),
+                Body::from(r#"{"mode":"human","agent":"trained","seed":42}"#),
             ))
             .await
             .unwrap();
@@ -1769,78 +1765,29 @@ mod tests {
         assert_eq!(json_body(create).await["code"], "model_unavailable");
     }
 
-    #[tokio::test]
-    async fn onnx_status_contract_and_smoke_selection_are_explicitly_experimental() {
-        let (app, state) = onnx_test_app_and_state();
+    #[test]
+    fn every_decision_is_stored_with_the_identity_of_who_took_it() {
+        let (_, state) = model_test_app_and_state();
+        let factory = state.onnx_factory.as_ref().unwrap();
         let managed = ManagedTournament::new(
             "identity-test".to_owned(),
             TournamentMode::Auto,
             11,
-            AgentSelection::OnnxSmoke,
-            state.onnx_factory.as_ref(),
+            AgentSelection::Trained,
+            Some(factory),
             &[],
         )
         .unwrap();
-        let onnx_hash = state
-            .onnx_factory
-            .as_ref()
-            .unwrap()
-            .storage_manifest()
-            .model_hash;
+        let identity = |hash: &str| managed.agent_id_for_decision(0, Some(hash));
         assert_eq!(
-            managed
-                .agent_id_for_decision(0, Some(&onnx_hash))
-                .unwrap()
-                .as_deref(),
-            Some("ppo_sng6_gru_untrained_smoke_v1@d7f82707be97")
+            identity(&factory.storage_manifest().model_hash).unwrap(),
+            Some("sng6_selfplay_v1@147b1aaadb13".to_owned())
         );
-        let fallback_hash = baseline_model_hash(BaselineStyle::Tag);
         assert_eq!(
-            managed
-                .agent_id_for_decision(0, Some(&fallback_hash))
-                .unwrap()
-                .as_deref(),
-            Some("baseline-v1-tag")
+            identity(&baseline_model_hash(BaselineStyle::Tag)).unwrap(),
+            Some("baseline-v1-tag".to_owned())
         );
-        assert!(managed
-            .agent_id_for_decision(0, Some(&"f".repeat(64)))
-            .is_err());
-
-        let response = app
-            .clone()
-            .oneshot(api_request(Method::GET, "/api/models/onnx", Body::empty()))
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            json_body(response).await,
-            json!({
-                "available": true,
-                "backend": "onnxruntime-cpu",
-                "agentId": "ppo_sng6_gru_untrained_smoke_v1",
-                "modelSha256": "2928afc063370661ce2480e513701d470e7ded2cc0a20186cfe2e5b49793961b",
-                "manifestSha256": "d7f82707be978436f9f4a2124e8db67f973845a8201bb0040e63b8ecadb86617",
-                "artifactStatus": "untrained_smoke",
-                "trained": false,
-                "strengthLabel": "experimental",
-                "featureSchemaVersion": "observation.v1",
-                "actionSchemaVersion": "discrete_bets.v1",
-                "error": null
-            })
-        );
-
-        let create = app
-            .oneshot(api_request(
-                Method::POST,
-                "/api/tournaments",
-                Body::from(r#"{"mode":"human","agent":"onnx_smoke","seed":424242}"#),
-            ))
-            .await
-            .unwrap();
-        assert_eq!(create.status(), StatusCode::OK);
-        let tournament = json_body(create).await;
-        assert_eq!(tournament["agentSelection"], "onnx_smoke");
-        assert_eq!(tournament["agentLabel"], "untrained_smoke/experimental");
+        assert!(identity(&"f".repeat(64)).is_err());
     }
 
     async fn post(app: &Router, uri: &str, body: Value) -> (StatusCode, Value) {
@@ -1865,7 +1812,7 @@ mod tests {
 
     #[tokio::test]
     async fn several_people_share_a_table_and_each_sees_only_their_cards() {
-        let (app, _state) = model_test_app_and_state("sng6_selfplay_v1");
+        let (app, _state) = model_test_app_and_state();
         let request = json!({
             "mode": "human", "agent": "trained", "seed": 20, "players": ["Ana", " Beto ", "Caro"],
         });
@@ -2013,33 +1960,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_a_model_that_was_trained_can_be_chosen_as_trained() {
-        let (untrained, _) = onnx_test_app_and_state();
-        let (trained, _) = model_test_app_and_state("sng6_selfplay_v1");
-        for (app, agent, expected) in [
-            (&untrained, "trained", StatusCode::CONFLICT),
-            (&untrained, "onnx_smoke", StatusCode::OK),
-            (&trained, "trained", StatusCode::OK),
-            (&trained, "onnx_smoke", StatusCode::CONFLICT),
-        ] {
-            let request = json!({"mode": "human", "agent": agent, "seed": 1});
-            let (status, body) = post(app, "/api/tournaments", request).await;
-            assert_eq!(status, expected, "{agent}: {body}");
-        }
-        let status = get_json(&trained, "/api/models/onnx").await;
-        assert_eq!(status["agentId"], "sng6_selfplay_v1");
-        assert_eq!(status["trained"], true);
-        // The published results are about these very weights and support the label.
-        assert_eq!(status["strengthLabel"], "strong");
+    async fn the_status_says_which_model_plays_and_how_it_did() {
+        let (app, _) = model_test_app_and_state();
+        let status = get_json(&app, "/api/models/onnx").await;
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../models/sng6_selfplay_v1.manifest.json");
+        let manifest: Value = serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
+        let mut expected = json!({
+            "available": true,
+            "backend": "onnxruntime-cpu",
+            "agentId": "sng6_selfplay_v1",
+            "modelSha256": "7543e438f6fafd001f4569408480d905bd574137f22899e867bc4bc4fe820dee",
+            "manifestSha256": "147b1aaadb13c3028a8ad2c91a1a5c0cf8f4756dededfd7daf2f19ad10d472bb",
+            "artifactStatus": "trained_candidate",
+            "trained": true,
+            // The published results are about these very weights and support the label.
+            "strengthLabel": "strong",
+            "featureSchemaVersion": "observation.v2",
+            "actionSchemaVersion": "discrete_bets.v2",
+            "error": null,
+            "description": manifest["description"],
+            "training": manifest["training"],
+        });
+        expected["evaluation"] = status["evaluation"].clone();
+        assert_eq!(status, expected);
         let protocol = &status["evaluation"]["groups"][0];
         assert_eq!(protocol["id"], "frozen_protocol");
         assert_eq!(protocol["total"]["tournaments"], 700_014);
-        assert_eq!(status["featureSchemaVersion"], "observation.v2");
+
+        let request = json!({"mode": "human", "agent": "trained", "seed": 1});
+        let (status, tournament) = post(&app, "/api/tournaments", request).await;
+        assert_eq!(status, StatusCode::OK, "{tournament}");
+        assert_eq!(tournament["agentSelection"], "trained");
+        assert_eq!(tournament["agentLabel"], "trained_candidate/strong");
     }
 
     #[tokio::test]
     async fn the_local_evaluation_can_measure_the_trained_model() {
-        let (app, state) = model_test_app_and_state("sng6_selfplay_v1");
+        let (app, state) = model_test_app_and_state();
         let id = state
             .onnx_factory
             .as_ref()
@@ -2054,15 +2012,15 @@ mod tests {
         assert_eq!(summary["candidateAgentId"], id);
         assert_eq!(summary["tournaments"], 2);
 
-        let request = json!({"tournaments": 2, "agent": "onnx_smoke", "bootstrapIterations": 10});
-        let (status, body) = post(&app, "/api/evaluations", request).await;
+        let request = json!({"tournaments": 2, "agent": "trained", "bootstrapIterations": 10});
+        let (status, body) = post(&test_app(2), "/api/evaluations", request).await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(body["code"], "model_unavailable");
     }
 
     #[tokio::test]
     async fn the_trained_model_plays_a_whole_tournament_and_is_stored() {
-        let (app, state) = model_test_app_and_state("sng6_selfplay_v1");
+        let (app, state) = model_test_app_and_state();
         let request = json!({"mode": "auto", "agent": "trained", "seed": 2});
         let (status, view) = post(&app, "/api/tournaments", request).await;
         assert_eq!(status, StatusCode::OK, "{view}");

@@ -53,14 +53,7 @@ export function Setup({ model, connected, busy, draft, onChange, onStart }: {
       detail: "Un estilo sencillo por asiento: cauto, agresivo, pagador, azar, todo o nada…",
     },
   ];
-  if (model?.available && !model.trained) {
-    rivals.push({
-      value: "onnx_smoke",
-      title: "Modelo de prueba",
-      detail: "Sin entrenar: solo sirve para comprobar el motor.",
-    });
-  }
-  // The engine may have come back with another model than the one chosen.
+  // The engine may have come back without the model that was chosen.
   const chosen = rivals.find((rival) => rival.value === draft.agent && !rival.disabled);
   const agent = chosen?.value ?? (trained ? "trained" : "baseline");
   const placeholder = (index: number) => people === 1 ? "Tú" : `Persona ${index + 1}`;

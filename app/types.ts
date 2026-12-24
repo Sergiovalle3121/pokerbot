@@ -2,7 +2,7 @@ export type Street = "preflop" | "flop" | "turn" | "river" | "showdown";
 export type SeatStatus = "active" | "folded" | "all-in" | "out";
 export type ActionKind = "fold" | "check_call" | "raise" | "all_in";
 
-export type AgentSelection = "baseline" | "onnx_smoke" | "trained";
+export type AgentSelection = "baseline" | "trained";
 
 export interface BlindLevel {
   smallBlind: number;
@@ -182,7 +182,7 @@ export interface ModelStatus {
   agentId: string | null;
   modelSha256: string | null;
   manifestSha256: string | null;
-  /** `untrained_smoke`, `trained_candidate`, `experimental` or `strong`. */
+  /** `trained_candidate`, the only one that the server loads. */
   artifactStatus: string | null;
   trained: boolean;
   /** `strong` only if the complete frozen protocol was passed. */

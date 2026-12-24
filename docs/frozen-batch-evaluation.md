@@ -79,8 +79,8 @@ positivo.
 
 `CandidateBackend::Onnx` congela rutas absolutas canónicas y SHA-256 tanto del
 modelo como del manifiesto, además de `agent_id`, `artifact_status`, `trained` y
-las versiones de observación y acciones, que deben ser ambas v1 o ambas v2. El
-runner carga una `ModelFactory` verificada por hilo y crea estado y RNG
+las versiones de observación y acciones, que deben ser ambas v2. El runner
+carga una `ModelFactory` verificada por hilo y crea estado y RNG
 independientes por torneo y asiento. Los rivales son baselines y el par conserva
 semilla y asiento, sustituyendo únicamente al candidato por TAG.
 

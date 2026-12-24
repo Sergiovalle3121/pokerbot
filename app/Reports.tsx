@@ -20,7 +20,6 @@ const NO_ENGINE = "El motor no está conectado.";
 /** How far the evidence about a model goes, in a few words. */
 export function modelLabel(model: ModelStatus | null): string {
   if (!model?.available) return "No cargado";
-  if (!model.trained) return "Sin entrenar";
   return model.strengthLabel === "strong" ? "Superó el protocolo completo" : "Experimental";
 }
 

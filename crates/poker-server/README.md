@@ -23,7 +23,6 @@ fuera del repositorio.
 | `POKERLAB_ONNX_ENABLED` | `true` |
 | `POKERLAB_ONNX_MODEL_PATH` | `models/sng6_selfplay_v1.onnx` |
 | `POKERLAB_ONNX_MANIFEST_PATH` | `models/sng6_selfplay_v1.manifest.json` |
-| `POKERLAB_ONNX_TIMEOUT_MS` | `100`, limitado a `1..1999`; solo para el modelo recurrente antiguo |
 | `POKERLAB_MAX_EVALUATION_TOURNAMENTS` | `100`, con límite absoluto de `1000` |
 | `POKERLAB_MAX_BOOTSTRAP_ITERATIONS` | `10000`, con límite absoluto de `20000` |
 
@@ -39,7 +38,7 @@ camelCase `TournamentView` de `app/types.ts`, sin envelope.
 - `GET /api/session`, con el `Origin` exacto, entrega el bearer efímero en
   `accessToken` y no se puede cachear; las demás rutas API exigen ese `Origin` y bearer
 - `POST /api/tournaments` con
-  `{ "mode": "human" | "auto", "agent"?: "baseline" | "trained" | "onnx_smoke", "players"?: string[], "seed"?: number }`.
+  `{ "mode": "human" | "auto", "agent"?: "baseline" | "trained", "players"?: string[], "seed"?: number }`.
   `players` lleva de uno a seis nombres distintos, de hasta 20 caracteres y que no
   use un bot de esa mesa; sin él juega una persona. Los bots ocupan los demás
   asientos, y sin `agent` son los de reglas fijas (`baseline`)
@@ -49,8 +48,7 @@ camelCase `TournamentView` de `app/types.ts`, sin envelope.
   y la etiqueta `strong` solo cuenta si trae los siete grupos del protocolo, con
   100,000 torneos o más y un ROI de −5 % o mejor en cada uno, y si el margen
   inferior del ROI total es positivo.
-  Elegir un modelo no disponible, o pedir `trained` con uno sin entrenar, falla con
-  `409 model_unavailable`
+  Pedir `trained` sin un modelo cargado falla con `409 model_unavailable`
 - `GET /api/tournaments/{id}`
 - `GET /api/tournaments/{id}/replay` devuelve `{ replayHash, replay }` solo al
   finalizar; mientras esté vivo responde `409 replay_sealed`
@@ -59,7 +57,7 @@ camelCase `TournamentView` de `app/types.ts`, sin envelope.
   `expectedRevision` debe coincidir con `TournamentView.decisionRevision`; una
   acción duplicada o atrasada falla con `409 stale_decision` antes de mutar
 - `POST /api/evaluations` con
-  `{ "tournaments": number, "agent"?: "baseline" | "trained" | "onnx_smoke", "seed"?: number, "bootstrapIterations"?: number }`
+  `{ "tournaments": number, "agent"?: "baseline" | "trained", "seed"?: number, "bootstrapIterations"?: number }`
 
 Evaluación responde directamente un `EvaluationSummary` camelCase más
 `evaluationId` y `candidateAgentId`, que identifica al jugador medido: el modelo
@@ -110,10 +108,8 @@ Un modelo se carga solo si sus SHA-256 coinciden con el manifiesto. Si falla en 
 decisión, juega en su lugar el TAG de reglas fijas; la jugada se guarda con la
 identidad de ese sustituto y `fallbackDecisions` cuenta cuántas hubo.
 
-- `agent_manifest.v2` (`trained`): red sin estado sobre `observation.v2`. Lo que
-  recuerda de cada rival sale de las apuestas públicas de la partida.
-- Manifiesto anterior (`onnx_smoke`): red GRU sobre `observation.v1`, con estado y
-  azar propios por asiento.
+Solo se admite `agent_manifest.v2`: una red sin estado sobre `observation.v2`. Lo que
+recuerda de cada rival sale de las apuestas públicas de la partida.
 
 En Windows, el build de `ort` copia `DirectML.dll` junto al ejecutable aunque la
 sesión de v1 use el execution provider CPU. El paquete local debe conservar ese

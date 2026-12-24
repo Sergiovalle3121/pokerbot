@@ -57,9 +57,6 @@ prueba. **No está demostrado** que les gane a jugadores humanos fuertes: nadie 
 medido. Tiene un punto débil medido: con muchas fichas es demasiado cauto, y un rival
 entrenado solo contra él le roba las ciegas.
 
-El modelo de humo `ppo_sng6_gru_untrained_smoke_v1.onnx` sigue en el repositorio solo
-para probar que los modelos antiguos todavía cargan.
-
 ## 6. Distancia real hasta Pluribus
 
 Pluribus (CMU/Meta, 2019) no es lo mismo que este diseño:

@@ -5,6 +5,11 @@ version drawn at random plays every seat, and one network learns the probabiliti
 of whoever is deciding. The positions come from that very play, so a version counts
 where it really arrives. That is what averaging strategies means; averaging weights
 is something else.
+
+``--river-rule`` teaches the network what the versions never learned: they play with the
+rule of ``river_rule.py``, which does not fold good hands to a big bet on the river. Among
+themselves they hardly ever bet several pots there, as a rival does, so ``--river-bets``
+makes them: that bet is not learned, only the answer to it.
 """
 
 from __future__ import annotations
@@ -18,7 +23,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .network import ACTION_COUNT, NetworkSpec, Policy, half_precision, legal_mask
+from .network import ACTION_COUNT, ILLEGAL_LOGIT, NetworkSpec, Policy, half_precision, legal_mask
+from .river_rule import FOLD, big_river_bets, river_duels
 from .simulator import OTHER_INPUTS, Lineup, Simulator
 
 SEATS = 6
@@ -26,6 +32,9 @@ BLOCK = 262_144
 """Positions played, then learned from once, in random order."""
 SITTING = 8
 """Blocks before other versions sit down: changing in mid-hand blurs the average."""
+BIG_BETS = (0.0,) * 6 + (1.0, 1.0, 1.0, 3.0)
+"""How a bet made for practice is drawn: a pot, a pot and a half, two pots or, half of the
+times that it can be, all the chips, which is the only way to bet more than two pots."""
 
 
 def distil(
@@ -35,13 +44,24 @@ def distil(
     *,
     decisions: float = 6e7,
     width: int | None = None,
+    river_rule: bool = False,
+    rule_weight: float = 1.0,
+    river_bets: float = 0.0,
     learning_rate: float = 5e-4,
     minibatch: int = 8192,
     tables: int = 6144,
     threads: int = 4,
     seed: int = 1,
 ) -> float:
-    """Writes a run directory and returns the last mean distance to the versions."""
+    """Writes a run directory and returns the last mean distance to the versions.
+
+    With ``river_rule`` the versions play with that rule, and every answer to a bet it is
+    about counts ``rule_weight`` times, on both sides of the limit: they are few.
+    ``river_bets`` is the share of the chances to bet a pot or more on the river, against a
+    single opponent, in which a version is made to.
+    """
+    if river_bets and not river_rule:
+        raise ValueError("bets made for practice teach nothing without the rule")
     torch.set_num_threads(threads)
     torch.manual_seed(seed)
     random = np.random.default_rng(seed)
@@ -67,6 +87,9 @@ def distil(
         if state["layout_sha256"] != simulator.layout_sha256:
             raise SystemExit(f"{start} {OTHER_INPUTS}")
         shown = torch.from_numpy(simulator.features)
+        rule = big_river_bets(simulator.feature_names) if river_rule else None
+        duels = river_duels(simulator.feature_names)
+        sizes = torch.tensor(BIG_BETS)
         actions = np.empty(tables, np.uint8)
         ignored = np.zeros(tables, np.float32)
         for block in range(blocks):
@@ -76,6 +99,9 @@ def distil(
                     network.load_state_dict(torch.load(chosen, weights_only=True))
             features = torch.empty((steps, *shown.shape), dtype=torch.uint8)
             wanted = torch.empty((steps, tables, ACTION_COUNT))
+            asked = torch.zeros((steps, tables), dtype=torch.bool)
+            forbidden = torch.zeros((steps, tables), dtype=torch.bool)
+            made = torch.zeros((steps, tables), dtype=torch.bool)
             with torch.inference_mode(), half_precision():
                 for step in range(steps):
                     features[step] = shown
@@ -83,27 +109,53 @@ def distil(
                         here = torch.from_numpy(np.flatnonzero(simulator.policy == seat))
                         if len(here):
                             wanted[step, here] = network(shown[here]).log_softmax(dim=-1)
+                    if rule is not None:
+                        asked[step], forbidden[step] = rule(shown)
+                        answers = wanted[step, forbidden[step]]
+                        answers[:, FOLD] = ILLEGAL_LOGIT
+                        wanted[step, forbidden[step]] = answers.log_softmax(dim=-1)
                     noise = torch.empty_like(wanted[step]).exponential_().log_()
-                    actions[:] = (wanted[step] - noise).argmax(dim=-1).numpy()
+                    chosen = (wanted[step] - noise).argmax(dim=-1)
+                    if river_bets:
+                        can = legal_mask(shown) * sizes
+                        made[step] = (
+                            duels(shown)
+                            & ~asked[step]
+                            & (can.sum(dim=-1) > 0)
+                            & (torch.rand(tables) < river_bets)
+                        )
+                        if made[step].any():
+                            chosen[made[step]] = torch.multinomial(can[made[step]], 1)[:, 0]
+                    actions[:] = chosen.numpy()
                     simulator.step(actions, ignored)
             features, wanted = features.flatten(0, 1), wanted.flatten(0, 1)
+            forbidden = forbidden.flatten()
+            weights = 1.0 + (rule_weight - 1.0) * asked.flatten().float()
+            weights[made.flatten()] = 0.0
             pace = 0.02 + 0.98 * math.cos(0.5 * math.pi * block / blocks) ** 2
             for group in optimizer.param_groups:
                 group["lr"] = learning_rate * pace
-            distances = []
+            distances, folds = [], []
             for index in torch.randperm(len(features)).split(minibatch):
                 batch, target = features[index], wanted[index]
                 with half_precision():
                     played = student(batch).log_softmax(dim=-1)
                 distance = (target.exp() * (target - played)).masked_fill(~legal_mask(batch), 0.0)
-                loss = distance.sum(dim=-1).mean()
+                distance = distance.sum(dim=-1)
+                loss = (distance * weights[index]).mean()
                 optimizer.zero_grad(set_to_none=True)
                 loss.backward()
                 optimizer.step()
-                distances.append(float(loss.detach()))
+                distances.append(float(distance.detach().mean()))
+                folds.append(played.detach()[forbidden[index], FOLD].exp())
             mean = float(np.mean(distances))
             if block % 10 == 9 or block == blocks - 1:
                 line = {"decisions": (block + 1) * steps * tables, "distance": round(mean, 4)}
+                if rule is not None:
+                    # How many decisions answer a bet of the rule, and how often the network
+                    # still folds what the rule never folds.
+                    line["answers_to_big_bets"] = round(float(asked.float().mean()), 4)
+                    line["folds_against_the_rule"] = round(float(torch.cat(folds).mean()), 4)
                 print(json.dumps(line | {"seconds": round(time.monotonic() - began)}), flush=True)
         if simulator.illegal_actions:
             raise RuntimeError("a version chose an illegal action")
@@ -125,8 +177,28 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True, help="new run directory")
     parser.add_argument("--decisions", type=float, default=6e7)
     parser.add_argument("--width", type=int, help="of the new network; the old one by default")
+    parser.add_argument(
+        "--river-rule",
+        action="store_true",
+        help="the versions do not fold good hands to a big bet on the river",
+    )
+    parser.add_argument(
+        "--rule-weight",
+        type=float,
+        default=1.0,
+        help="how many decisions each answer to such a bet counts as",
+    )
+    parser.add_argument(
+        "--river-bets",
+        type=float,
+        default=0.0,
+        help="share of the chances to bet big on the river that a version is made to take",
+    )
     parser.add_argument("--threads", type=int, default=4)
-    distil(**vars(parser.parse_args()))
+    arguments = parser.parse_args()
+    if arguments.river_bets and not arguments.river_rule:
+        parser.error("--river-bets needs --river-rule")
+    distil(**vars(arguments))
 
 
 if __name__ == "__main__":

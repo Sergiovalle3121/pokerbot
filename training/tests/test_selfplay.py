@@ -51,6 +51,7 @@ from pokerlab_training.selfplay.network import (  # noqa: E402
     half_precision,
 )
 from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E402
+from pokerlab_training.selfplay.river_rule import FOLD, big_river_bets, with_rule  # noqa: E402
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
     IDLE,
     TABLE_ENVIRONMENT_VARIABLE,
@@ -164,6 +165,76 @@ class NetworkTests(unittest.TestCase):
         self.assertEqual(
             critic.tower[0].in_features, SPEC.feature_count + SPEC.privileged_count
         )
+
+
+class RiverRuleTests(unittest.TestCase):
+    NAMES = [f"street[{index}]" for index in range(4)] + [
+        "live_opponents[0]",
+        "live_opponents[1]",
+        "to_call_log[0]",
+        "pot_odds[0]",
+        "strength[0]",
+    ]
+
+    def decision(self, **changes: int) -> list[int]:
+        """The river, one opponent who bet two pots, and a hand that beats 85 % of all."""
+        row = dict.fromkeys(self.NAMES, 0) | {
+            "street[3]": 255,
+            "live_opponents[0]": 255,
+            "to_call_log[0]": 90,
+            "pot_odds[0]": round(255 * 2 / 5),
+            "strength[0]": round(255 * 0.85),
+        }
+        for name, value in changes.items():
+            row[f"{name[:-2]}[{name[-1]}]"] = value
+        return [row[name] for name in self.NAMES]
+
+    def test_a_good_hand_is_not_folded_to_a_big_bet_on_the_river(self) -> None:
+        rows = {
+            "two pots": self.decision(),
+            "a weaker hand": self.decision(strength_0=round(255 * 0.8)),
+            "the turn": self.decision(street_3=0, street_2=255),
+            "two opponents": self.decision(live_opponents_0=0, live_opponents_1=255),
+            "nothing to call": self.decision(to_call_log_0=0, pot_odds_0=0),
+            "half a pot": self.decision(pot_odds_0=round(255 * 0.5 / 2)),
+            "a pot": self.decision(pot_odds_0=round(255 / 3)),
+            "ten pots, the same hand": self.decision(pot_odds_0=round(255 * 10 / 21)),
+            "ten pots, a better hand": self.decision(
+                pot_odds_0=round(255 * 10 / 21), strength_0=round(255 * 0.92)
+            ),
+        }
+        features = torch.tensor(list(rows.values()), dtype=torch.uint8)
+        asked, forbidden = big_river_bets(self.NAMES)(features)
+        answers = dict(zip(rows, zip(asked.tolist(), forbidden.tolist())))
+        self.assertEqual(
+            answers,
+            {
+                "two pots": (True, True),
+                "a weaker hand": (True, False),
+                "the turn": (False, False),
+                "two opponents": (False, False),
+                "nothing to call": (False, False),
+                "half a pot": (False, False),
+                "a pot": (True, True),
+                "ten pots, the same hand": (True, False),
+                "ten pots, a better hand": (True, True),
+            },
+        )
+        logits = with_rule(lambda shown: torch.zeros(len(shown), ACTION_COUNT), self.NAMES)(
+            features
+        )
+        self.assertEqual((logits[:, FOLD] == ILLEGAL_LOGIT).tolist(), forbidden.tolist())
+        self.assertTrue(torch.all(logits[:, 1:] == 0.0))
+
+    def test_one_limit_for_every_size_is_also_a_rule(self) -> None:
+        rows = [
+            self.decision(strength_0=round(255 * 0.61)),
+            self.decision(strength_0=round(255 * 0.59)),
+            self.decision(strength_0=255, pot_odds_0=round(255 / 3)),
+        ]
+        asked, forbidden = big_river_bets(self.NAMES, 0.6)(torch.tensor(rows, dtype=torch.uint8))
+        self.assertEqual(asked.tolist(), [True, True, False])
+        self.assertEqual(forbidden.tolist(), [True, False, False])
 
 
 class PublishTests(unittest.TestCase):
@@ -543,6 +614,28 @@ class TrainerTests(unittest.TestCase):
                 self.assertEqual(config.policy_width, width or 16)
                 again = self.train(output, config, resume=True)
                 self.assertGreater(again.progress.iteration, trained.progress.iteration)
+
+    def test_the_average_can_learn_the_river_rule(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            trained = self.train(directory / "run", self.CONFIG)
+            version = directory / "version.pt"
+            torch.save(trained.average.state_dict(), version)
+            settings = {"decisions": 40_000, "minibatch": 256, "tables": 64, "threads": 1}
+            start = directory / "run" / "checkpoint.pt"
+            with self.assertRaisesRegex(ValueError, "without the rule"):
+                distil(start, [version], directory / "no", river_bets=0.5, **settings)
+            written = io.StringIO()
+            with contextlib.redirect_stdout(written):
+                distil(
+                    start, [version], directory / "rule", river_rule=True, rule_weight=5.0,
+                    river_bets=0.9, **settings,
+                )
+            last = json.loads(written.getvalue().splitlines()[-1])
+            # Bets made for practice are answered, and nobody is made to do what is illegal.
+            self.assertGreater(last["answers_to_big_bets"], 0.0)
+            self.assertLessEqual(last["folds_against_the_rule"], 1.0)
+            self.assertTrue((directory / "rule" / "checkpoint.pt").is_file())
 
     def test_options_that_would_be_ignored_are_refused(self) -> None:
         with tempfile.TemporaryDirectory() as name:

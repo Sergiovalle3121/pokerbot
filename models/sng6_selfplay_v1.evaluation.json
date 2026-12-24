@@ -237,6 +237,24 @@
         }
       ],
       "references": []
+    },
+    {
+      "id": "specialist",
+      "title": "Contra un rival que lo estudió",
+      "description": "Cinco copias de un rival que se entrenó solo para ganarle a este bot. Mide cuánto se puede explotar al bot, no quién juega mejor en general.",
+      "total": null,
+      "opponents": [
+        {
+          "name": "Rival entrenado 30 minutos",
+          "tournaments": 40012,
+          "roi": -0.1707412776167151,
+          "roi_low": -0.18417242251810312,
+          "roi_high": -0.15731013271532707,
+          "first_rate": 0.11753973807857643,
+          "cash_rate": 0.2941367589723083
+        }
+      ],
+      "references": []
     }
   ]
 }

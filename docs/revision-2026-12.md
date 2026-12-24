@@ -35,6 +35,9 @@ conviene conocer al leer la etiqueta `strong`:
 - **Los márgenes salen estrechos.** Trata como independientes torneos que
   comparten las mismas barajas. El margen real es entre un 12 y un 15 % mayor.
 
+- **No busca puntos débiles.** Sus rivales no aprenden. Uno entrenado 30 minutos solo
+  contra el bot que lleva la etiqueta `strong` le gana +34.0 %.
+
 Por eso los resultados publicados junto al modelo añaden otras pruebas y
 calculan el margen por bloques de barajas. Para una versión 2 del protocolo se
 propone comparar con el mejor bot de reglas fijas en cada grupo, sumar rivales

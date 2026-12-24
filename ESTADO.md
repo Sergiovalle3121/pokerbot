@@ -55,7 +55,8 @@ versiones anteriores y contra estilos fijos al azar, en 4.0 horas con
 Los resultados están en el README y en la pestaña **Evaluación** de la app. Les gana
 con claridad a los bots de reglas fijas, también a los que se reservaron para la
 prueba. **No está demostrado** que les gane a jugadores humanos fuertes: nadie lo ha
-medido.
+medido. Tiene un punto débil medido: con muchas fichas es demasiado cauto, y un rival
+entrenado solo contra él le roba las ciegas.
 
 El modelo de humo `ppo_sng6_gru_untrained_smoke_v1.onnx` sigue en el repositorio solo
 para probar que los modelos antiguos todavía cargan.
@@ -147,19 +148,24 @@ un techo bastante por debajo.
    guarda las cartas y las jugadas de cada torneo terminado. De los que se abandonan o
    se cortan solo queda anotado que empezaron: juégalos hasta el final, o el resultado
    sale sesgado.
-3. **Búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y
+3. **Taparle el punto débil.** Un rival entrenado 30 minutos solo contra el bot gana
+   +34.0 % entre cinco copias suyas, y nueve décimas partes de esa ventaja salen con 25
+   ciegas o más. Lo habitual es seguir entrenando al bot con rivales así entre los
+   contrarios. `training/README.md` explica cómo se crea uno; usarlo para entrenar al
+   bot todavía no se ha probado.
+4. **Búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y
    lo que más fuerza daría.
-4. **Entrenar más tiempo.** Con esta red ya rinde poco: contra su propia versión de 403
-   millones de decisiones, el bot gana +0.5 % (±3.0). Se reanuda con el punto de control
-   (sección 8) y `training/README.md`. La primera vez añade
+5. **Entrenar más tiempo igual que hasta ahora.** Con esta red ya rinde poco: contra su
+   propia versión de 403 millones de decisiones, el bot gana +0.5 % (±3.0). Se reanuda
+   con el punto de control (sección 8) y `training/README.md`. La primera vez añade
    `--schedule-rows 1000000000`: el bot ya completó su calendario de 500 millones de
    decisiones, y sin esa opción sigue con los pasos más pequeños. Hasta completar el
    nuevo puede jugar peor que el incluido. Las versiones anteriores que tenía como
    rivales no se entregan: mientras guarda otras, juega más contra sí mismo. Una red
    mayor empieza de cero.
-5. **Más tamaños de apuesta** que los 10 actuales.
+6. **Más tamaños de apuesta** que los 10 actuales.
 
-La nube no hace falta para el punto 4 y hoy tiene fallos que gastarían dinero sin
+La nube no hace falta para entrenar y hoy tiene fallos que gastarían dinero sin
 entrenar; ver `docs/revision-2026-12.md`.
 
 ## 8. Dónde vive cada cosa

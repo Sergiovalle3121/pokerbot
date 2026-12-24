@@ -65,6 +65,10 @@ million were played before a fault in the inputs was fixed: a bet larger than th
 player's stack made calling look cheaper than it is. The run went on with the same
 weights and the corrected inputs, so a new run will not end in exactly the same bot.
 
+Its weak point: with 25 big blinds or more it plays too few hands and folds the big
+blind too often. A rival trained against it for 30 minutes (`--against`, below) wins
++34.0 % (±1.6) among five copies of it.
+
 ## Measure and export
 
 ```powershell

@@ -68,6 +68,7 @@ mezcla:
 | Cinco copias de la versión con 191 millones de decisiones | 10,000 | +5.5 % | +2.5 % a +8.6 % |
 | Cinco copias de la versión con 297 millones de decisiones | 10,000 | +3.6 % | +0.6 % a +6.6 % |
 | Cinco copias de la versión con 403 millones de decisiones | 10,000 | +0.5 % | −2.4 % a +3.5 % |
+| Cinco copias de un rival entrenado solo para ganarle | 40,012 | −17.1 % | −18.4 % a −15.7 % |
 
 Para comparar, contra los rivales del protocolo el estilo TAG gana +49.5 %, el nit
 +61.2 % y un jugador que nunca apuesta, +28.0 %. El bot también se entrenó contra
@@ -78,6 +79,12 @@ Con esto supera el protocolo completo y lleva la etiqueta `strong`. Dice menos d
 que parece: también la gana el nit, un bot de reglas fijas que nunca mira la mesa.
 Significa que el bot entrenado les gana con claridad a estos programas, no que juegue
 como un profesional.
+
+**Su punto débil.** Con 25 ciegas o más es demasiado cauto: desde el botón solo sube el
+37 % de las manos, y en la ciega grande se retira el 47 % de las veces ante una subida.
+Un rival entrenado 30 minutos solo para ganarle lo aprovecha: uno sentado con cinco
+copias del bot gana +34.0 % (±1.6). No juega mejor en general, solo conoce a este bot:
+contra cinco nit pierde un 68 %. Con más entrenamiento podría ganarle más.
 
 **Lo que esto no demuestra.** Todos los rivales son programas. Nadie ha medido al bot
 contra jugadores humanos fuertes, y no hace búsqueda en tiempo real como Pluribus.

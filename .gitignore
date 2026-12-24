@@ -54,6 +54,7 @@ yarn-error.log*
 
 # Generated training artifacts and local databases
 *.pt
+!/entrenamiento/**/*.pt
 *.pth
 *.onnx.tmp
 *.sqlite

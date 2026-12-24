@@ -13,7 +13,7 @@ after the tournament completes.
 
 ```rust
 use poker_engine::{
-    play_baseline_tournament, BaselineBot, BaselineStyle, Tournament,
+    play_tournament, BaselineBot, BaselineStyle, Tournament,
     TournamentConfig,
 };
 
@@ -22,7 +22,7 @@ let mut tournament = Tournament::new(TournamentConfig::default(), names, 42)?;
 let mut bots: Vec<_> = (0..6)
     .map(|seat| BaselineBot::new(BaselineStyle::Tag, 100 + seat))
     .collect();
-play_baseline_tournament(&mut tournament, &mut bots, 100_000)?;
+play_tournament(&mut tournament, &mut bots, 100_000)?;
 # Ok::<(), poker_engine::EngineError>(())
 ```
 

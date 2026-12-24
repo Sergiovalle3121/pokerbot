@@ -18,6 +18,7 @@ axum = { version = "0.8.9", features = ["json", "ws"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 poker-engine = { path = "../poker-engine" }
 poker-eval = { path = "../poker-eval" }
+poker-policy = { path = "../poker-policy" }
 rand = "0.8"
 ort = "2.0.0-rc.13"
 serde = { version = "1", features = ["derive"] }

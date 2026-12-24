@@ -9,7 +9,7 @@ mod cards;
 mod engine;
 mod types;
 
-pub use bots::{baseline_model_hash, play_baseline_tournament, BaselineBot, BaselineStyle, Bot};
+pub use bots::{baseline_model_hash, play_tournament, BaselineBot, BaselineStyle, Bot};
 pub use cards::{
     evaluate_best, evaluate_seven, Card, EvaluationError, HandCategory, HandValue, Rank, Suit,
 };

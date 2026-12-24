@@ -9,12 +9,15 @@ pub enum TournamentMode {
     Auto,
 }
 
+/// Who plays the seats without a person. A model can only be requested by what
+/// its manifest declares, so an untrained one never passes for a trained one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentSelection {
     #[default]
     Baseline,
     OnnxSmoke,
+    Trained,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -25,6 +28,10 @@ pub struct CreateTournamentRequest {
     pub agent: AgentSelection,
     #[serde(default)]
     pub seed: Option<u64>,
+    /// Names of the people at this computer, one to six, in `human` mode. They
+    /// take turns on the same screen and bots fill the other seats.
+    #[serde(default)]
+    pub players: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +56,9 @@ pub struct ActionRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EvaluationRequest {
     pub tournaments: u32,
+    /// `baseline` measures the scripted TAG, the others the loaded model.
+    #[serde(default)]
+    pub agent: AgentSelection,
     #[serde(default)]
     pub seed: Option<u64>,
     #[serde(default)]
@@ -118,6 +128,64 @@ pub struct SeatView {
     pub last_action: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prize: Option<u64>,
+}
+
+/// Chips a seat won in a hand, without its own uncalled bet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WinnerView {
+    pub seat: usize,
+    pub amount: u64,
+    /// Name of the winning hand, when it had to be shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hand: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShownHandView {
+    pub seat: usize,
+    pub cards: Vec<CardView>,
+    pub hand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EliminationView {
+    pub seat: usize,
+    pub place: usize,
+    pub prize: u64,
+}
+
+/// How a hand ended, as everyone at the table saw it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandResultView {
+    pub winners: Vec<WinnerView>,
+    pub shown: Vec<ShownHandView>,
+    pub eliminated: Vec<EliminationView>,
+}
+
+/// One step of the game between two human decisions: a blind, a bot's action,
+/// a new street or the end of a hand. Clients play them back in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableFrame {
+    pub hand_index: u64,
+    pub level_index: usize,
+    pub street: StreetView,
+    pub button_seat: usize,
+    /// Seat whose action this frame shows.
+    pub acting_seat: Option<usize>,
+    pub pot: u64,
+    pub board: Vec<CardView>,
+    pub seats: Vec<SeatView>,
+    pub message: String,
+    pub logs: Vec<ActionLogView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<HandResultView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -164,7 +232,9 @@ pub struct TournamentView {
     pub seed: String,
     pub mode: TournamentMode,
     pub agent_selection: AgentSelection,
-    pub agent_label: &'static str,
+    pub agent_label: String,
+    /// Bot decisions taken by the scripted substitute because the model failed.
+    pub fallback_decisions: u64,
     /// Optimistic-concurrency nonce for the current human decision boundary.
     pub decision_revision: u64,
     pub hand_index: u64,
@@ -180,6 +250,10 @@ pub struct TournamentView {
     pub logs: Vec<ActionLogView>,
     pub completed: bool,
     pub message: String,
+    /// What happened since the previous human decision. Only the response to
+    /// that decision carries it; a later read returns the current state alone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<TableFrame>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -195,9 +269,8 @@ pub enum EvaluationStatus {
 #[serde(rename_all = "camelCase")]
 pub struct EvaluationSummary {
     pub evaluation_id: String,
-    /// Explicitly identifies the evaluated policy. The v1 endpoint is a TAG
-    /// infrastructure diagnostic and does not evaluate a selected ONNX agent.
-    pub candidate_agent_id: &'static str,
+    /// Identifies the policy that was measured against the scripted bots.
+    pub candidate_agent_id: String,
     pub tournaments: u64,
     pub roi: f64,
     pub roi_low: f64,
@@ -223,7 +296,7 @@ pub struct ReplayResponse {
 )]
 pub enum ServerEvent {
     Connected { schema_version: u32 },
-    Snapshot { tournament: TournamentView },
+    Snapshot { tournament: Box<TournamentView> },
     EvaluationCompleted { evaluation: EvaluationSummary },
     ResyncRequired,
 }

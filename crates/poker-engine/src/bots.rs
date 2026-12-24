@@ -159,14 +159,14 @@ impl Bot for BaselineBot {
 
 /// Drives a tournament to completion with one independent bot instance per
 /// seat. The safety limit catches strategy/engine deadlocks during batch jobs.
-pub fn play_baseline_tournament(
+pub fn play_tournament<B: Bot>(
     tournament: &mut Tournament,
-    bots: &mut [BaselineBot],
+    bots: &mut [B],
     action_limit: usize,
 ) -> Result<usize, EngineError> {
     if bots.len() < tournament.players.len() {
         return Err(EngineError::InvalidConfig(
-            "one baseline bot instance is required per seat".to_owned(),
+            "one bot instance is required per seat".to_owned(),
         ));
     }
     let mut actions = 0usize;
@@ -228,7 +228,7 @@ mod tests {
             BaselineBot::new(BaselineStyle::Tag, 1),
             BaselineBot::new(BaselineStyle::Lag, 2),
         ];
-        let actions = play_baseline_tournament(&mut tournament, &mut bots, 100_000).unwrap();
+        let actions = play_tournament(&mut tournament, &mut bots, 100_000).unwrap();
         assert!(actions > 0);
         assert_eq!(tournament.status, TournamentStatus::Complete);
         assert_eq!(tournament.winner().unwrap().stack, 3_000);

@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use poker_engine::{
-    baseline_model_hash, BaselineBot, BaselineStyle, Bot, EngineError, Tournament,
-    TournamentConfig, TournamentStatus,
+    baseline_model_hash, BaselineBot, BaselineStyle, Bot, CompletedBetting, EngineError,
+    PlayerAction, Tournament, TournamentConfig, TournamentStatus,
 };
 use poker_eval::{AgentManifest, SqliteStore, StorageError};
 use rand::rngs::OsRng;
@@ -14,15 +14,15 @@ use thiserror::Error;
 use tokio::sync::{broadcast, RwLock, Semaphore};
 
 use crate::model::{AgentSelection, ServerEvent, TournamentMode};
-use crate::onnx_agent::{
-    OnnxAgent, OnnxAgentFactory, OnnxModelStatus, ACTION_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION,
-};
+use crate::model_agent::{ModelAgent, ModelFactory, ModelView};
+use crate::onnx_agent::{OnnxModelStatus, ACTION_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION};
+use crate::table::TableTracker;
 
 pub const DEFAULT_DATABASE_PATH: &str = r"D:\PokerBotData\pokerlab.sqlite";
 pub const DEFAULT_LISTEN_ADDRESS: &str = "127.0.0.1:3030";
 pub const DEFAULT_ALLOWED_ORIGIN: &str = "http://127.0.0.1:3000";
-pub const DEFAULT_ONNX_MODEL_PATH: &str = "models/ppo_sng6_gru_untrained_smoke_v1.onnx";
-pub const DEFAULT_ONNX_MANIFEST_PATH: &str = "models/ppo_sng6_gru_untrained_smoke_v1.manifest.json";
+pub const DEFAULT_ONNX_MODEL_PATH: &str = "models/sng6_selfplay_v1.onnx";
+pub const DEFAULT_ONNX_MANIFEST_PATH: &str = "models/sng6_selfplay_v1.manifest.json";
 pub const ABSOLUTE_MAX_EVALUATION_TOURNAMENTS: u32 = 1_000;
 pub const ABSOLUTE_MAX_BOOTSTRAP_ITERATIONS: u32 = 20_000;
 
@@ -152,8 +152,8 @@ pub struct AppState {
     pub(crate) evaluation_gate: Arc<Semaphore>,
     pub(crate) database_schema_version: u32,
     pub(crate) config: ServerConfig,
-    pub(crate) onnx_factory: Option<OnnxAgentFactory>,
-    pub(crate) onnx_status: OnnxModelStatus,
+    pub(crate) onnx_factory: Option<ModelFactory>,
+    pub(crate) model: Arc<ModelView>,
 }
 
 impl AppState {
@@ -179,20 +179,23 @@ impl AppState {
             return Err(ServerInitError::InvalidAuthToken);
         }
         let database_schema_version = store.schema_version()?;
-        let (onnx_factory, onnx_status) = if config.onnx_enabled {
-            match OnnxAgentFactory::load(
+        let (onnx_factory, model) = if config.onnx_enabled {
+            match ModelFactory::load(
                 &config.onnx_model_path,
                 &config.onnx_manifest_path,
                 Duration::from_millis(config.onnx_timeout_millis),
             ) {
                 Ok(factory) => {
-                    let status = factory.status();
-                    (Some(factory), status)
+                    let view = factory.view();
+                    (Some(factory), view)
                 }
-                Err(error) => (None, OnnxModelStatus::unavailable(&error)),
+                Err(error) => {
+                    tracing::warn!(%error, "the configured model is not available");
+                    (None, OnnxModelStatus::unavailable(&error).into())
+                }
             }
         } else {
-            (None, OnnxModelStatus::disabled())
+            (None, OnnxModelStatus::disabled().into())
         };
         let (events, _) = broadcast::channel(256);
         Ok(Self {
@@ -203,7 +206,7 @@ impl AppState {
             database_schema_version,
             config,
             onnx_factory,
-            onnx_status,
+            model: Arc::new(model),
         })
     }
 }
@@ -247,98 +250,150 @@ fn valid_allowed_origin(origin: &str) -> bool {
         .is_ok_and(|address| address.is_loopback())
 }
 
+pub(crate) const SEATS: usize = 6;
+const LONGEST_NAME: usize = 20;
+const BOT_NAMES: [&str; SEATS] = ["Atlas", "Vega", "Nova", "Orion", "Lyra", "Sol"];
+/// Scripted opponents of the `baseline` selection, by seat.
+pub(crate) const BASELINE_STYLES: [BaselineStyle; SEATS] = [
+    BaselineStyle::Tag,
+    BaselineStyle::Lag,
+    BaselineStyle::Nit,
+    BaselineStyle::CallingStation,
+    BaselineStyle::Random,
+    BaselineStyle::Shove,
+];
+/// Plays for a model that fails to answer.
+pub(crate) const SUBSTITUTE_STYLE: BaselineStyle = BaselineStyle::Tag;
+
+/// Checks the names of the people at the table. Nobody listed means one
+/// person without a name.
+pub(crate) fn player_names(requested: &[String]) -> Result<Vec<String>, String> {
+    if requested.is_empty() {
+        return Ok(vec!["Tú".to_owned()]);
+    }
+    if requested.len() > SEATS {
+        return Err(format!("La mesa tiene {SEATS} asientos."));
+    }
+    let mut taken: Vec<String> = BOT_NAMES.iter().map(|name| name.to_lowercase()).collect();
+    let mut names = Vec::with_capacity(requested.len());
+    for name in requested {
+        let name = name.trim();
+        if name.is_empty() || name.chars().any(char::is_control) {
+            return Err("Cada jugador necesita un nombre.".to_owned());
+        }
+        if name.chars().count() > LONGEST_NAME {
+            return Err(format!(
+                "Los nombres pueden tener hasta {LONGEST_NAME} caracteres."
+            ));
+        }
+        if taken.contains(&name.to_lowercase()) {
+            return Err(format!("El nombre {name} ya está en uso en la mesa."));
+        }
+        taken.push(name.to_lowercase());
+        names.push(name.to_owned());
+    }
+    Ok(names)
+}
+
+/// Seats for the given number of people, spread around the table.
+fn human_seats(people: usize) -> Vec<usize> {
+    (0..people).map(|index| index * SEATS / people).collect()
+}
+
 pub(crate) struct ManagedTournament {
     pub id: String,
     pub mode: TournamentMode,
     pub agent_selection: AgentSelection,
+    pub agent_label: String,
     pub seed: u64,
-    pub hero_seat: Option<usize>,
+    /// Seats played by a person. Everyone else is a bot.
+    pub humans: Vec<usize>,
     pub tournament: Tournament,
+    /// What the whole table has seen so far.
+    pub table: TableTracker,
     pub decision_revision: u64,
     pub agent_manifest_hashes: Vec<Option<String>>,
     /// Every policy that can actually produce a decision for each seat. ONNX
     /// seats include the explicit legal baseline fallback identity.
     pub agent_manifests: Vec<Vec<AgentManifest>>,
     pub completion_persisted: bool,
+    /// Bot decisions that the substitute took because the model failed.
+    pub fallback_decisions: u64,
+    model_hash: Option<String>,
     bots: Vec<Option<LocalBot>>,
 }
 
-enum LocalBot {
+pub(crate) enum LocalBot {
     Baseline(BaselineBot),
-    Onnx(Box<OnnxAgent>),
+    Model(ModelAgent),
 }
 
 impl Bot for LocalBot {
     fn decide(&mut self, observation: &poker_engine::Observation) -> poker_engine::Decision {
         match self {
             Self::Baseline(bot) => bot.decide(observation),
-            Self::Onnx(bot) => bot.decide(observation),
+            Self::Model(bot) => bot.decide(observation),
+        }
+    }
+
+    fn hand_completed(&mut self, betting: &CompletedBetting<'_>) {
+        match self {
+            Self::Baseline(bot) => bot.hand_completed(betting),
+            Self::Model(bot) => bot.hand_completed(betting),
         }
     }
 }
 
 impl ManagedTournament {
+    /// `people` must come from [`player_names`]; it is ignored in auto mode.
     pub fn new(
         id: String,
         mode: TournamentMode,
         seed: u64,
         selection: AgentSelection,
-        onnx_factory: Option<&OnnxAgentFactory>,
+        model: Option<&ModelFactory>,
+        people: &[String],
     ) -> Result<Self, EngineError> {
-        let hero_seat = (mode == TournamentMode::Human).then_some(0);
-        let bot_names = ["Atlas", "Vega", "Nova", "Orion", "Lyra", "Sol"];
-        let mut next_bot_name = 0usize;
-        let names = (0..6)
-            .map(|seat| {
-                if Some(seat) == hero_seat {
-                    "Tú".to_owned()
-                } else {
-                    let name = bot_names[next_bot_name].to_owned();
-                    next_bot_name += 1;
-                    name
-                }
-            })
-            .collect();
-        let tournament = Tournament::new(TournamentConfig::default(), names, seed)?;
-        let styles = [
-            BaselineStyle::Tag,
-            BaselineStyle::Lag,
-            BaselineStyle::Nit,
-            BaselineStyle::CallingStation,
-            BaselineStyle::Random,
-            BaselineStyle::Shove,
-        ];
-        let onnx_factory = match selection {
-            AgentSelection::Baseline => None,
-            AgentSelection::OnnxSmoke => Some(onnx_factory.ok_or_else(|| {
-                EngineError::InvalidConfig("requested ONNX model is unavailable".to_owned())
-            })?),
+        let people = match mode {
+            TournamentMode::Human => people,
+            TournamentMode::Auto => &[],
         };
-        let mut agent_manifest_hashes = Vec::with_capacity(6);
-        let mut agent_manifests = Vec::with_capacity(6);
-        let mut bots = Vec::with_capacity(6);
-        for (seat, style) in styles.into_iter().enumerate() {
-            if Some(seat) == hero_seat {
+        let humans = human_seats(people.len());
+        let mut names = BOT_NAMES.map(str::to_owned).to_vec();
+        for (seat, person) in humans.iter().zip(people) {
+            names[*seat] = person.clone();
+        }
+        let tournament = Tournament::new(TournamentConfig::default(), names, seed)?;
+        let model = match selection {
+            AgentSelection::Baseline => None,
+            AgentSelection::OnnxSmoke | AgentSelection::Trained => {
+                Some(selected_model(model, selection).ok_or_else(|| {
+                    EngineError::InvalidConfig("requested ONNX model is unavailable".to_owned())
+                })?)
+            }
+        };
+        let mut agent_manifest_hashes = Vec::with_capacity(SEATS);
+        let mut agent_manifests = Vec::with_capacity(SEATS);
+        let mut bots = Vec::with_capacity(SEATS);
+        for (seat, style) in BASELINE_STYLES.into_iter().enumerate() {
+            if humans.contains(&seat) {
                 agent_manifest_hashes.push(None);
                 agent_manifests.push(Vec::new());
                 bots.push(None);
                 continue;
             }
             let bot_seed = seed ^ (seat as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-            if let Some(factory) = onnx_factory {
-                let manifest = factory.storage_manifest();
+            if let Some(factory) = model {
                 agent_manifest_hashes.push(Some(factory.manifest_hash().to_owned()));
-                let fallback_id = baseline_agent_id(style);
-                let fallback_hash = baseline_model_hash(style);
-                let fallback_manifest = baseline_storage_manifest(&fallback_id, &fallback_hash);
-                agent_manifests.push(vec![manifest, fallback_manifest]);
-                bots.push(Some(LocalBot::Onnx(Box::new(
-                    factory.create_agent(bot_seed, style),
-                ))));
+                agent_manifests.push(vec![
+                    factory.storage_manifest(),
+                    baseline_storage_manifest(SUBSTITUTE_STYLE),
+                ]);
+                bots.push(Some(LocalBot::Model(
+                    factory.create_agent(bot_seed, SUBSTITUTE_STYLE),
+                )));
             } else {
-                let agent_id = baseline_agent_id(style);
-                let model_hash = baseline_model_hash(style);
-                let manifest = baseline_storage_manifest(&agent_id, &model_hash);
+                let manifest = baseline_storage_manifest(style);
                 let manifest_hash = manifest
                     .canonical_hash_sha256()
                     .map_err(|error| EngineError::Serialization(error.to_string()))?;
@@ -347,33 +402,68 @@ impl ManagedTournament {
                 bots.push(Some(LocalBot::Baseline(BaselineBot::new(style, bot_seed))));
             }
         }
+        let status = model.map(ModelFactory::status);
+        let agent_label = status.as_ref().map_or_else(
+            || "baseline".to_owned(),
+            |status| {
+                format!(
+                    "{}/{}",
+                    status.artifact_status.as_deref().unwrap_or("unknown"),
+                    status.strength_label
+                )
+            },
+        );
+        let table = TableTracker::new(&tournament, &humans);
         Ok(Self {
             id,
             mode,
             agent_selection: selection,
+            agent_label,
             seed,
-            hero_seat,
+            humans,
             tournament,
+            table,
             decision_revision: 0,
             agent_manifest_hashes,
             agent_manifests,
             completion_persisted: false,
+            fallback_decisions: 0,
+            model_hash: status.and_then(|status| status.model_sha256),
             bots,
         })
     }
 
-    /// Advances all non-human seats. In human mode it stops only at the hero's
-    /// legal decision boundary; in auto mode it runs to completion.
+    pub fn is_human(&self, seat: usize) -> bool {
+        self.humans.contains(&seat)
+    }
+
+    /// Person whose turn it is, if the game is waiting for one.
+    pub fn acting_human(&self) -> Option<usize> {
+        self.tournament
+            .current_actor()
+            .filter(|seat| self.is_human(*seat))
+    }
+
+    /// Plays the acting person's move. The caller has checked whose turn it is.
+    pub fn play_human(&mut self, seat: usize, action: PlayerAction) -> Result<(), EngineError> {
+        self.tournament.apply_action(seat, action)?;
+        self.record_decision();
+        self.after_step();
+        Ok(())
+    }
+
+    /// Plays every bot until a person has to decide or the tournament ends.
     pub fn drive(&mut self, action_limit: usize) -> Result<usize, EngineError> {
         let mut actions = 0usize;
         while self.tournament.status != TournamentStatus::Complete {
             if self.tournament.status != TournamentStatus::HandInProgress {
                 self.tournament.start_next_hand()?;
+                self.after_step();
             }
             let Some(actor) = self.tournament.current_actor() else {
                 continue;
             };
-            if self.hero_seat == Some(actor) {
+            if self.is_human(actor) {
                 break;
             }
             if actions >= action_limit {
@@ -388,14 +478,34 @@ impl ManagedTournament {
                     EngineError::InvalidConfig("acting bot has no isolated instance".to_owned())
                 })?;
             let decision = bot.decide(&observation);
+            if self
+                .model_hash
+                .as_ref()
+                .is_some_and(|expected| *expected != decision.model_hash)
+            {
+                self.fallback_decisions += 1;
+            }
             self.tournament.apply_decision(actor, &decision)?;
             self.record_decision();
+            self.after_step();
             actions += 1;
         }
         Ok(actions)
     }
 
-    pub(crate) fn record_decision(&mut self) {
+    /// Shows the table what just happened and lets the bots learn from a
+    /// finished hand. It must follow every change to the engine.
+    fn after_step(&mut self) {
+        self.table.follow(&self.tournament);
+        let Some(betting) = self.tournament.completed_betting() else {
+            return;
+        };
+        for bot in self.bots.iter_mut().flatten() {
+            bot.hand_completed(&betting);
+        }
+    }
+
+    fn record_decision(&mut self) {
         self.decision_revision = self.decision_revision.saturating_add(1);
     }
 
@@ -408,11 +518,11 @@ impl ManagedTournament {
             EngineError::InvalidConfig("decision references an unknown seat".to_owned())
         })?;
         match model_hash {
-            None if self.hero_seat == Some(seat) => Ok(None),
+            None if self.is_human(seat) => Ok(None),
             None => Err(EngineError::InvalidConfig(
                 "bot decision is missing its model identity".to_owned(),
             )),
-            Some(_) if self.hero_seat == Some(seat) => Err(EngineError::InvalidConfig(
+            Some(_) if self.is_human(seat) => Err(EngineError::InvalidConfig(
                 "human decision unexpectedly declared a model identity".to_owned(),
             )),
             Some(hash) => manifests
@@ -428,15 +538,54 @@ impl ManagedTournament {
     }
 }
 
+/// The loaded model, if it is what the request asked for.
+pub(crate) fn selected_model(
+    model: Option<&ModelFactory>,
+    selection: AgentSelection,
+) -> Option<&ModelFactory> {
+    let trained = selection == AgentSelection::Trained;
+    model.filter(|factory| factory.status().trained == trained)
+}
+
+/// Policy measured by a local evaluation run.
+pub(crate) enum Candidate {
+    Tag,
+    Model(ModelFactory),
+}
+
+impl Candidate {
+    pub fn manifest(&self) -> AgentManifest {
+        match self {
+            Self::Tag => AgentManifest::new(
+                "baseline-tag-candidate-v1",
+                "Baseline TAG candidate",
+                baseline_model_hash(BaselineStyle::Tag),
+                "rust-baseline",
+                FEATURE_SCHEMA_VERSION,
+                ACTION_SCHEMA_VERSION,
+            ),
+            Self::Model(factory) => factory.storage_manifest(),
+        }
+    }
+
+    pub fn bot(&self, seed: u64) -> LocalBot {
+        match self {
+            Self::Tag => LocalBot::Baseline(BaselineBot::new(BaselineStyle::Tag, seed)),
+            Self::Model(factory) => LocalBot::Model(factory.create_agent(seed, SUBSTITUTE_STYLE)),
+        }
+    }
+}
+
 pub(crate) fn baseline_agent_id(style: BaselineStyle) -> String {
     format!("baseline-v1-{style:?}").to_ascii_lowercase()
 }
 
-fn baseline_storage_manifest(agent_id: &str, model_hash: &str) -> AgentManifest {
+fn baseline_storage_manifest(style: BaselineStyle) -> AgentManifest {
+    let agent_id = baseline_agent_id(style);
     AgentManifest::new(
+        agent_id.clone(),
         agent_id,
-        agent_id,
-        model_hash,
+        baseline_model_hash(style),
         "rust-baseline",
         FEATURE_SCHEMA_VERSION,
         ACTION_SCHEMA_VERSION,

@@ -1,0 +1,273 @@
+{
+  "plan_sha256": "088f85e94e39de9b2b77168086d863ab87d689a09e76d1e77d250bc9813fa7cf",
+  "plan_id": "sng6-selfplay-v1-absent-rule",
+  "report": {
+    "schema_version": 1,
+    "metadata": {
+      "evaluation_id": "sng6-selfplay-v1-absent-rule",
+      "generated_at_utc": "unix:1798219272",
+      "config_id": "sng6_regular_65_35_v1",
+      "config_version": 1,
+      "candidate_agent_id": "sng6_selfplay_v1",
+      "evaluation_seed": 5786926807299932482,
+      "paid_places": 2,
+      "expected_seats": 6
+    },
+    "aggregate": {
+      "tournaments": 700014,
+      "total_entry_fees": 70001400.0,
+      "total_payout": 184618320.0,
+      "expected_payout": 263.73518243920836,
+      "roi": 1.6373518243920837,
+      "roi_ci": {
+        "confidence": 0.95,
+        "lower": 1.6337788422802972,
+        "upper": 1.6408288298519744
+      },
+      "first_place_rate": 0.5181610653501215,
+      "cash_rate": 0.8117437651246975,
+      "mean_finish": 1.9366269817460793
+    },
+    "lineups": [
+      {
+        "lineup_id": "calling_station",
+        "metrics": {
+          "tournaments": 100002,
+          "total_entry_fees": 10000200.0,
+          "total_payout": 27537030.0,
+          "expected_payout": 275.36479270414594,
+          "roi": 1.753647927041459,
+          "roi_ci": {
+            "confidence": 0.95,
+            "lower": 1.743357907841843,
+            "upper": 1.7641570918581626
+          },
+          "first_place_rate": 0.6626267474650507,
+          "cash_rate": 0.7432951340973181,
+          "mean_finish": 1.9044519109617808
+        }
+      },
+      {
+        "lineup_id": "lag",
+        "metrics": {
+          "tournaments": 100002,
+          "total_entry_fees": 10000200.0,
+          "total_payout": 29219970.0,
+          "expected_payout": 292.19385612287755,
+          "roi": 1.9219385612287754,
+          "roi_ci": {
+            "confidence": 0.95,
+            "lower": 1.9157796844063117,
+            "upper": 1.9281365122697547
+          },
+          "first_place_rate": 0.4865102697946041,
+          "cash_rate": 0.9743905121897563,
+          "mean_finish": 1.5493590128197436
+        }
+      },
+      {
+        "lineup_id": "mixed",
+        "metrics": {
+          "tournaments": 100002,
+          "total_entry_fees": 10000200.0,
+          "total_payout": 25585020.0,
+          "expected_payout": 255.84508309833802,
+          "roi": 1.5584508309833804,
+          "roi_ci": {
+            "confidence": 0.95,
+            "lower": 1.548256959860803,
+            "upper": 1.5685823033539332
+          },
+          "first_place_rate": 0.5491790164196716,
+          "cash_rate": 0.747585048299034,
+          "mean_finish": 1.8139837203255935
+        }
+      },
+      {
+        "lineup_id": "nit",
+        "metrics": {
+          "tournaments": 100002,
+          "total_entry_fees": 10000200.0,
+          "total_payout": 20494830.0,
+          "expected_payout": 204.94420111597768,
+          "roi": 1.0494420111597766,
+          "roi_ci": {
+            "confidence": 0.95,
+            "lower": 1.0377596448071038,
+            "upper": 1.0613878472430551
+          },
+          "first_place_rate": 0.503119937601248,
+          "cash_rate": 0.5446791064178717,
+          "mean_finish": 3.0071198576028477
+        }
+      },
+      {
+        "lineup_id": "random",
+        "metrics": {
+          "tournaments": 100002,
+          "total_entry_fees": 10000200.0,
+          "total_payout": 27823530.0,
+          "expected_payout": 278.2297354052919,
+          "roi": 1.7822973540529188,
+          "roi_ci": {
+            "confidence": 0.95,
+            "lower": 1.7751664216715664,
+            "upper": 1.7893622127557447
+          },
+          "first_place_rate": 0.45961080778384433,
+          "cash_rate": 0.9309513809723805,
+          "mean_finish": 1.640217195656087
+        }
+      },
+      {
+        "lineup_id": "shove_push_fold",
+        "metrics": {
+          "tournaments": 100002,
+          "total_entry_fees": 10000200.0,
+          "total_payout": 25882320.0,
+          "expected_payout": 258.8180236395272,
+          "roi": 1.5881802363952722,
+          "roi_ci": {
+            "confidence": 0.95,
+            "lower": 1.582927266454671,
+            "upper": 1.5934511309773804
+          },
+          "first_place_rate": 0.2830643387132257,
+          "cash_rate": 0.9898402031959361,
+          "mean_finish": 1.738415231695366
+        }
+      },
+      {
+        "lineup_id": "tag",
+        "metrics": {
+          "tournaments": 100002,
+          "total_entry_fees": 10000200.0,
+          "total_payout": 28075620.0,
+          "expected_payout": 280.75058498830026,
+          "roi": 1.8075058498830026,
+          "roi_ci": {
+            "confidence": 0.95,
+            "lower": 1.7968439881202374,
+            "upper": 1.8177838693226134
+          },
+          "first_place_rate": 0.6830163396732065,
+          "cash_rate": 0.751464970700586,
+          "mean_finish": 1.9028419431611368
+        }
+      }
+    ],
+    "baseline_comparisons": [
+      {
+        "baseline_agent_id": "best_known_baseline_tag_v1",
+        "paired_samples": 700014,
+        "candidate_roi_on_pairs": 1.6373518243920837,
+        "baseline_roi": 0.4949562437322683,
+        "roi_delta": 1.1423955806598154,
+        "roi_delta_ci": {
+          "confidence": 0.95,
+          "lower": 1.1374584936872691,
+          "upper": 1.1472632083072625
+        }
+      }
+    ],
+    "seat_rotation_complete": true,
+    "sample_fingerprint_sha256": "815d3b2ad79e3795218ea16d9892baa40fee4c5368a7fb0d4fc66bf87c6b96f0",
+    "promotion": {
+      "label": "strong",
+      "best_baseline_agent_id": "best_known_baseline_tag_v1",
+      "criteria": [
+        {
+          "key": "aggregate_roi_ci_lower",
+          "passed": true,
+          "observed": 1.6337788422802972,
+          "threshold": 0.0,
+          "detail": "El límite inferior del IC de ROI agregado debe superar el umbral."
+        },
+        {
+          "key": "best_baseline_paired_delta_ci_lower",
+          "passed": true,
+          "observed": 1.1374584936872691,
+          "threshold": 0.0,
+          "detail": "La diferencia pareada contra el baseline con mayor ROI debe ser positiva con IC."
+        },
+        {
+          "key": "best_baseline_paired_samples",
+          "passed": true,
+          "observed": 700014.0,
+          "threshold": 100000.0,
+          "detail": "El baseline decisivo debe alcanzar el tamaño mínimo con pares completos."
+        },
+        {
+          "key": "worst_lineup_roi",
+          "passed": true,
+          "observed": 1.0494420111597766,
+          "threshold": -0.05,
+          "detail": "Ningún lineup puede caer por debajo del piso de ROI."
+        },
+        {
+          "key": "tournaments_per_lineup",
+          "passed": true,
+          "observed": 100002.0,
+          "threshold": 100000.0,
+          "detail": "Cada lineup debe alcanzar el tamaño de evaluación congelado."
+        },
+        {
+          "key": "complete_seat_rotation",
+          "passed": true,
+          "observed": 1.0,
+          "threshold": 1.0,
+          "detail": "La evaluación debe rotar al candidato por todos los asientos."
+        },
+        {
+          "key": "batch_required_lineups",
+          "passed": true,
+          "observed": 7.0,
+          "threshold": 7.0,
+          "detail": "Deben existir exactamente los siete lineups congelados."
+        },
+        {
+          "key": "batch_exact_geometry",
+          "passed": true,
+          "observed": 700014.0,
+          "threshold": 700014.0,
+          "detail": "La geometría debe ser 7 lineups × 6 rotaciones × N semillas."
+        },
+        {
+          "key": "batch_common_seeds",
+          "passed": true,
+          "observed": 1.0,
+          "threshold": 1.0,
+          "detail": "Todos los lineups deben usar el mismo conjunto congelado de semillas."
+        },
+        {
+          "key": "batch_complete_seat_rotation",
+          "passed": true,
+          "observed": 1.0,
+          "threshold": 1.0,
+          "detail": "Cada semilla debe rotar al candidato exactamente una vez por asiento."
+        },
+        {
+          "key": "batch_complete_best_baseline_pairs",
+          "passed": true,
+          "observed": 700014.0,
+          "threshold": 700014.0,
+          "detail": "Cada torneo debe tener su par contra el baseline congelado."
+        },
+        {
+          "key": "batch_minimum_tournaments_per_lineup",
+          "passed": true,
+          "observed": 100002.0,
+          "threshold": 100000.0,
+          "detail": "Cada lineup necesita al menos 100,000 torneos antes de promover."
+        },
+        {
+          "key": "candidate_training_provenance",
+          "passed": true,
+          "observed": 1.0,
+          "threshold": 1.0,
+          "detail": "frozen ONNX provenance trained=true, artifact_status=trained_candidate; requires trained=true and artifact_status=trained_candidate"
+        }
+      ]
+    }
+  }
+}

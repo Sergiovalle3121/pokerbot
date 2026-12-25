@@ -90,19 +90,23 @@ mezcla:
 
 | Prueba | Torneos | ROI | Margen 95 % |
 |---|---:|---:|---:|
-| **Protocolo congelado**, siete grupos de reglas fijas | 700,014 | +163.6 % | +163.2 % a +164.0 % |
-| El más difícil de los siete: muy cautos (nit) | 100,002 | +104.0 % | +102.8 % a +105.1 % |
+| **Protocolo congelado**, siete grupos de reglas fijas | 700,014 | +163.7 % | +163.3 % a +164.1 % |
+| El más difícil de los siete: muy cautos (nit) | 100,002 | +104.9 % | +103.8 % a +106.1 % |
 | **Estilos reservados para la prueba**, siete grupos | 140,024 | +99.1 % | +98.3 % a +100.0 % |
-| El más difícil de los siete: expertos en pila corta | 19,878 | +52.2 % | +49.8 % a +54.5 % |
-| Cinco copias de la versión con 191 millones de decisiones | 10,000 | +5.5 % | +2.5 % a +8.6 % |
-| Cinco copias de la versión con 297 millones de decisiones | 10,000 | +3.6 % | +0.6 % a +6.6 % |
-| Cinco copias de la versión con 403 millones de decisiones | 10,000 | +0.5 % | −2.4 % a +3.5 % |
-| Cinco copias de un rival entrenado solo para ganarle | 40,012 | −17.1 % | −18.4 % a −15.7 % |
+| El más difícil de los siete: expertos en pila corta | 19,989 | +52.4 % | +50.0 % a +54.7 % |
+| Cinco copias de la versión con 265 millones de decisiones | 10,000 | +4.5 % | +1.5 % a +7.5 % |
+| Cinco copias de la versión con 297 millones de decisiones | 10,000 | +3.0 % | +0.0 % a +6.0 % |
+| Cinco copias de la versión con 403 millones de decisiones | 10,000 | +2.8 % | −0.1 % a +5.8 % |
+| Cinco copias de un rival entrenado solo para ganarle | 40,012 | −18.9 % | −20.2 % a −17.5 % |
 
 Para comparar, contra los rivales del protocolo el estilo TAG gana +49.5 %, el nit
 +61.2 % y un jugador que nunca apuesta, +28.0 %. El bot también se entrenó contra
 esos rivales. Los hábitos exactos de los estilos reservados no los había visto, pero
 sí entrenó contra variantes al azar del mismo tipo de jugador.
+
+Está medido con la regla con la que juega: si alguien se va de la mesa, le quita siempre las
+ciegas (`docs/continuar.md`). Con todos sentados casi no la usa, y lo que cambia de la tabla
+anterior cabe en el margen: sin ella, +163.6 % en el protocolo y −17.1 % contra su rival.
 
 Con esto supera el protocolo completo y lleva la etiqueta `strong`. Dice menos de lo
 que parece: también la gana el nit, un bot de reglas fijas que nunca mira la mesa.

@@ -1247,7 +1247,7 @@ mod tests {
         );
         assert_eq!(
             manifest_sha256,
-            "147b1aaadb13c3028a8ad2c91a1a5c0cf8f4756dededfd7daf2f19ad10d472bb"
+            "81e2c6889c5a337129631efa776760c13e06a1636b48b31d8e2da53dfbba811d"
         );
         assert_eq!(feature_version, "observation.v2");
         assert_eq!(action_space_version, "discrete_bets.v2");

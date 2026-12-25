@@ -290,8 +290,10 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   normales la usa 0.15 veces por cada 100 manos y el torneo cambia un +0.1 % (±0.1); contra gente
   inventada (normal, se rinde y tramposo), menos todavía. En el protocolo congelado, +163.7 % en vez
   de +163.6 %: solo le gana algo más a los muy cautos (+104.9 % en vez de +104.0 %), que a veces
-  pasan 12 manos sin entrar. Está en la app, apagada: la enciende una línea del manifiesto del bot.
-  Se mide con `training/tools/absent_players.py --rule` y `coin_tricks.py --absent`.
+  pasan 12 manos sin entrar. **El bot de la app ya juega con ella**: la enciende una línea de su
+  manifiesto, y su red es la misma, byte a byte. A cinco copias de `rival-1`, el que más le gana, la
+  regla no les da nada: +0.87 (±2.47) % de una entrada cada vez que la usa, 0.04 veces por cada 100
+  manos. Se mide con `training/tools/absent_players.py --rule` y `coin_tricks.py --absent`.
 
 La idea que une los tres primeros experimentos: frenar las vueltas del autojuego.
 
@@ -474,7 +476,7 @@ Después:
 - `git grep -l sng6_selfplay_v1` enseña dónde aparece el nombre. Cámbialo en `state.rs`,
   `scripts/`, `browser/build.sh`, las pruebas y los README, y no toques
   `models/sng6_selfplay_v1.*`, `validation/` ni la historia de `training/README.md`.
-  `git grep 147b1aaadb13` enseña las pruebas que llevan además el hash del manifiesto.
+  `git grep 81e2c6889c5a` enseña las pruebas que llevan además el hash del manifiesto.
 - Ejecuta `npm ci` y reconstruye la versión del navegador con `bash browser/build.sh $N`. La
   página privada del dueño son los cinco archivos de `browser/site/`: actualízalos en su
   mismo enlace, sin crear otra.

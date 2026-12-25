@@ -1,4 +1,5 @@
 {
+  "absent_rule": "absent_rule.v1",
   "action_schema_version": "discrete_bets.v2",
   "agent_id": "sng6_selfplay_v1",
   "artifact_status": "trained_candidate",

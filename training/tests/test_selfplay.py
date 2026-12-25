@@ -522,13 +522,8 @@ class PublishTests(unittest.TestCase):
                 about["river_rule"] = rule
             if absent:
                 about["absent_rule"] = absent
-            manifest = directory / "bot.manifest.json"
-            manifest.write_text(json.dumps(about))
-            digests = [
-                hashlib.sha256(path.read_bytes()).hexdigest()
-                for path in (model.with_suffix(".onnx"), manifest)
-            ]
-            self.write_protocol(directory / "bot-run", {"model": digests}, [390, 0, 210, 0, 0, 0])
+            backend = self.write_manifest(directory, about)
+            self.write_protocol(directory / "bot-run", backend, [390, 0, 210, 0, 0, 0])
             lag = {"policy_id": "lag"}
             self.write_protocol(directory / "lag-run", lag, [210, 0, 0, 0, 0, 0])
 
@@ -578,16 +573,93 @@ class PublishTests(unittest.TestCase):
                 (directory / "other.json").write_text(json.dumps(content))
                 with self.subTest(player), self.assertRaises(SystemExit):
                     call(publish, *command, "--styles", directory / "other.json")
-            manifest.write_text(json.dumps(about | {"river_plan": {}}))
-            with self.assertRaisesRegex(SystemExit, "works out its rivers"):
-                call(publish, *command, "--styles", directory / "bot.json")
+            self.publish_who_played_each_part(directory, about, command)
 
-    def write_protocol(self, directory: Path, backend: dict[str, object], payouts: list[int]) -> None:
+    def publish_who_played_each_part(
+        self, directory: Path, about: dict[str, object], command: list[object]
+    ) -> None:
+        """If the bot works out its rivers, its network alone plays the protocol, and the whole
+        bot a part of it."""
+        backend = self.write_manifest(directory, about | {"river_plan": {}})
+        alone = backend | {"network_alone": True}
+
+        def publish_run(run: str) -> dict[str, object]:
+            files = ["--styles", directory / "bot.json", "--protocol", directory / run]
+            call(publish, *command, *files)
+            return json.loads((directory / "bot.evaluation.json").read_text(encoding="utf-8"))
+
+        def write_part(run: str, about: str, verdict: str) -> None:
+            part = {"tournaments": 84, "first_rate": 0.5, "cash_rate": 0.75}
+            total = {
+                "network_alone": part | {"roi": 1.5, "margin95": 0.25},
+                "difference": part | {"tournaments": 42, "roi": 0.125, "margin95": 0.5},
+                "whole_bot": part | {"tournaments": 42, "roi": 1.625, "margin95": 0.5},
+            }
+            report = {
+                "schema_version": "whole_bot_report.v1",
+                "plan_sha256": f"plan of {about}",
+                "network_sample_fingerprint_sha256": f"samples of {about}",
+                "verdict": verdict,
+                "total": total,
+                "tournaments_with_rivers": 31,
+                "rivers": {"worked_out": 57, "again": 3, "too_much": 2, "too_big": 1},
+            }
+            (directory / run / "whole-bot-report.json").write_text(json.dumps(report))
+
+        payouts = [390, 0, 210, 0, 0, 0]
+        self.write_protocol(directory / "together", backend, payouts, "strong")
+        with self.assertRaisesRegex(SystemExit, "--network-alone"):
+            publish_run("together")
+        self.write_protocol(directory / "parts", alone, payouts, "strong")
+        with self.assertRaisesRegex(SystemExit, "run-whole-bot"):
+            publish_run("parts")
+        write_part("parts", "together", "passes")
+        with self.assertRaisesRegex(SystemExit, "is not about what its network played"):
+            publish_run("parts")
+
+        write_part("parts", "parts", "passes")
+        evaluation = publish_run("parts")
+        self.assertEqual(evaluation["strength_label"], "strong")
+        whole, *others = evaluation["groups"]
+        rows = [whole["total"], *whole["opponents"]]
+        self.assertEqual([row["tournaments"] for row in rows], [42, 84, 42])
+        self.assertEqual([row["roi"] for row in rows], [1.625, 1.5, 0.125])
+        self.assertEqual([row["roi_low"] for row in rows], [1.125, 1.25, -0.375])
+        self.assertEqual([row["roi_high"] for row in rows], [2.125, 1.75, 0.625])
+        self.assertEqual(set(rows[0]), set(others[0]["total"]))
+        for number in ("84 torneos", "42 de ellos", "57 rondas", "31 torneos", "2, porque", "1, porque"):
+            self.assertIn(number, whole["description"])
+        self.assertEqual(others[0]["id"], "frozen_protocol")
+        self.assertTrue(all(publish.ALONE in group["description"] for group in others))
+
+        # It takes both of them.
+        write_part("parts", "parts", "undecided")
+        self.assertEqual(publish_run("parts")["strength_label"], "experimental")
+        self.write_protocol(directory / "weak", alone, payouts)
+        write_part("weak", "weak", "passes")
+        self.assertEqual(publish_run("weak")["strength_label"], "experimental")
+
+    def write_manifest(self, directory: Path, about: dict[str, object]) -> dict[str, object]:
+        """Returns how the plan of the protocol names this bot."""
+        manifest = directory / "bot.manifest.json"
+        manifest.write_text(json.dumps(about))
+        files = (directory / "bot.onnx", manifest)
+        return {"model": [hashlib.sha256(path.read_bytes()).hexdigest() for path in files]}
+
+    def write_protocol(
+        self,
+        directory: Path,
+        backend: dict[str, object],
+        payouts: list[int],
+        label: str = "experimental",
+    ) -> None:
         """The smallest output of the evaluator: two blocks of seeds, six seats."""
         directory.mkdir()
         plan = {"master_seed": 1, "seed_blocks_per_lineup": 2, "candidate": {"backend": backend}}
-        (directory / "plan.lock.json").write_text(json.dumps({"plan": plan}))
-        report = {"promotion": {"label": "experimental"}}
+        lock = {"plan_sha256": f"plan of {directory.name}", "plan": plan}
+        (directory / "plan.lock.json").write_text(json.dumps(lock))
+        report = {"promotion": {"label": label}}
+        report["sample_fingerprint_sha256"] = f"samples of {directory.name}"
         (directory / "evaluation-report.json").write_text(json.dumps({"report": report}))
         samples = [
             {

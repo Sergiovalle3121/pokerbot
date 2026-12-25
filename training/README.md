@@ -113,9 +113,9 @@ writes the results the app shows; `--help` lists the files it needs.
 
 With `--river-plan PLAN` it works out the rivers between two players as `selfplay/river_solve.py`
 does with that plan. If the plan copies people, `--usual FILE` is what `selfplay/recognise.py`
-says of them, and they go in `<agent_id>.people.json`, beside the network. Such a bot is only for
-trying it: the frozen protocol would take days, because it works out some four rivers in every
-tournament, and `publish` does not know how to show what it wins yet.
+says of them, and they go in `<agent_id>.people.json`, beside the network. Such a bot plays the
+frozen protocol in two parts, its network alone and then the whole bot, and `publish` asks for the
+reports of both. `evaluate` still measures its network alone, and what `publish` writes says so.
 
 Runs and tables belong outside the repository. What is needed to go on with the bot that
 ships, its earlier versions and the rivals trained against it are in `entrenamiento/`,

@@ -50,7 +50,8 @@ camelCase `TournamentView` de `app/types.ts`, sin envelope.
   archivo de resultados cuyos hashes no coincidan con el modelo cargado se ignora,
   y la etiqueta `strong` solo cuenta si trae los siete grupos del protocolo, con
   100,000 torneos o más y un ROI de −5 % o mejor en cada uno, y si el margen
-  inferior del ROI total es positivo.
+  inferior del ROI total es positivo. Si el bot calcula la última ronda, esos los
+  jugó su red sola: hace falta además lo que jugó el bot completo (`whole_bot`).
   Pedir `trained` sin un modelo cargado falla con `409 model_unavailable`
 - `GET /api/tournaments/{id}`
 - `GET /api/tournaments/{id}/replay` devuelve `{ replayHash, replay }` solo al

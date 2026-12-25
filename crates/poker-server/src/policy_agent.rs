@@ -179,8 +179,12 @@ impl ModelFactory {
         let copies = copies.and_then(|plan| plan.copies.as_ref());
         let company = copies.map(|copies| company(copies, model_path));
         let manifest_sha256 = sha256(&manifest_bytes);
-        let evaluation =
-            ModelEvaluation::beside(model_path, &manifest.model_sha256, &manifest_sha256);
+        let evaluation = ModelEvaluation::beside(
+            model_path,
+            &manifest.model_sha256,
+            &manifest_sha256,
+            manifest.river_plan.is_some(),
+        );
         Ok(Self {
             model,
             session: Arc::new(Mutex::new(session)),
@@ -892,6 +896,33 @@ mod tests {
                 "{result} {field}"
             );
             assert!(load().view().evaluation.is_some());
+        }
+
+        // If the bot works out its rivers, that was its network. The whole bot has to win
+        // enough in its part too.
+        let text = std::fs::read(name("manifest.json")).unwrap();
+        let mut about: Value = serde_json::from_slice(&text).unwrap();
+        about["river_plan"] = serde_json::to_value(cases(1).plan).unwrap();
+        std::fs::write(name("manifest.json"), about.to_string()).unwrap();
+        evaluation["manifest_sha256"] = json!(load().manifest_sha256);
+        let network = evaluation["groups"][0].clone();
+        for (tournaments, roi_low, label) in [
+            (None, 0.0, "experimental"),
+            (Some(21_000), 1.585, "experimental"),
+            (Some(20_958), 1.587, "experimental"),
+            (Some(21_000), 1.587, "strong"),
+        ] {
+            evaluation["groups"] = json!([network]);
+            if let Some(tournaments) = tournaments {
+                let mut whole = json!({"id": "whole_bot", "title": "El bot completo",
+                    "description": "Su parte", "total": result("El bot completo".into()),
+                    "opponents": [], "references": []});
+                whole["total"]["tournaments"] = json!(tournaments);
+                whole["total"]["roi_low"] = json!(roi_low);
+                evaluation["groups"].as_array_mut().unwrap().push(whole);
+            }
+            publish(&evaluation);
+            assert_eq!(load().status().strength_label, label, "{tournaments:?}");
         }
 
         evaluation["model_sha256"] = json!("0".repeat(64));

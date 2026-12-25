@@ -3,12 +3,17 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use poker_eval::{PromotionRules, REQUIRED_BATCH_LINEUPS};
+use poker_eval::{
+    PromotionRules, REQUIRED_BATCH_LINEUPS, REQUIRED_WHOLE_BOT_ROI, WHOLE_BOT_SEED_BLOCKS,
+};
 use serde::{Deserialize, Serialize};
 
 const EVALUATION_VERSION: &str = "model_evaluation.v1";
 /// Group that holds the results of the frozen protocol.
 const PROTOCOL_GROUP: &str = "frozen_protocol";
+/// The same for the part that the whole bot plays, if it works out its rivers. The other group
+/// is about its network alone then.
+const WHOLE_BOT_GROUP: &str = "whole_bot";
 
 /// Results of the offline runs that measured one exact model. They live in
 /// `<model>.evaluation.json`, apart from the manifest, because the runs come
@@ -65,6 +70,7 @@ impl ModelEvaluation {
         model_path: &Path,
         model_sha256: &str,
         manifest_sha256: &str,
+        works_out_rivers: bool,
     ) -> Option<Self> {
         let path = model_path.with_extension("evaluation.json");
         let bytes = std::fs::read(&path).ok()?;
@@ -75,7 +81,8 @@ impl ModelEvaluation {
                     && evaluation.manifest_sha256 == manifest_sha256 =>
             {
                 if evaluation.strength_label == StrengthLabel::Strong
-                    && !evaluation.passes_protocol()
+                    && !(evaluation.passes_protocol()
+                        && (evaluation.passes_as_a_whole() || !works_out_rivers))
                 {
                     tracing::warn!(path = %path.display(), "the results do not support the strong label");
                     evaluation.strength_label = StrengthLabel::Experimental;
@@ -111,6 +118,18 @@ impl ModelEvaluation {
                     .total
                     .as_ref()
                     .is_some_and(|total| total.roi_low > rules.min_aggregate_roi_ci_lower)
+        })
+    }
+
+    /// Whether it shows that the whole bot has played its part, and what it won.
+    fn passes_as_a_whole(&self) -> bool {
+        let seats = REQUIRED_BATCH_LINEUPS.len() as u64 * 6;
+        self.groups.iter().any(|group| {
+            group.id == WHOLE_BOT_GROUP
+                && group.total.as_ref().is_some_and(|total| {
+                    total.tournaments >= WHOLE_BOT_SEED_BLOCKS[0] * seats
+                        && total.roi_low >= REQUIRED_WHOLE_BOT_ROI
+                })
         })
     }
 }

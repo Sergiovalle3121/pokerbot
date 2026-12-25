@@ -17,10 +17,12 @@
 //! A [`Solution`] is another way to play the river, worked out for one of the two instead of
 //! answered by a network. It is measured just like a network.
 
+mod play;
 mod solve;
 mod spot;
 mod table;
 
+pub use play::{Help, Player, Why};
 pub use solve::{Plan, Solution};
 pub use spot::{duel, Decision, Spot};
 pub use table::{Bet, CELLS, GRADES};
@@ -406,6 +408,11 @@ impl River {
     /// that is less likely than `least` to be the one it has there is not asked: it checks
     /// or calls, and that changes the result by no more than so much of what is at stake.
     pub fn ask(&mut self, least: f64) -> Result<usize, String> {
+        self.ask_only(least, [true; 2])
+    }
+
+    /// The same, but of the decisions of the river it asks only for those of these players.
+    fn ask_only(&mut self, least: f64, of: [bool; 2]) -> Result<usize, String> {
         if self.level == 0 && self.wanted.is_empty() {
             self.wanted = (0..self.past()).collect();
             if !self.wanted.is_empty() {
@@ -425,7 +432,7 @@ impl River {
                 weights
             });
             for (index, node) in self.nodes.iter().enumerate() {
-                if node.level != self.level {
+                if node.level != self.level || !of[node.player] {
                     continue;
                 }
                 let mut weights = ranges[node.player].clone();
@@ -1150,7 +1157,7 @@ mod tests {
                     let observation = game.observation(seat).unwrap();
                     if waiting && observation.board.len() == 5 {
                         waiting = false;
-                        if let Some((spot, done)) = Spot::seen(&observation, &memory) {
+                        if let Some((spot, done)) = Spot::seen(&observation, &memory, |_| false) {
                             assert!(done.is_empty());
                             found.push(played_until(&game, spot, &decisions));
                         }
@@ -1531,10 +1538,20 @@ mod tests {
     /// Two players who only called until the river, with this pot and stacks in chips. The
     /// big blind is 20, or 50 after 24 hands.
     pub(super) fn heads_up(played: u64, pot: u64, behind: u64) -> Spot {
+        let game = calm(5, played, pot, behind);
+        let seen = game.observation(game.current_actor().unwrap()).unwrap();
+        let (mut spot, _) = Spot::seen(&seen, &TableMemory::new(), |_| false).unwrap();
+        assert_eq!(spot.start.pot, pot);
+        // Nobody asks what hands they may bring.
+        spot.decisions.clear();
+        spot
+    }
+
+    pub(super) fn calm(seed: u64, played: u64, pot: u64, behind: u64) -> Tournament {
         let stacks = vec![behind + pot / 2; 2];
         let config = TournamentConfig::default();
         let mut game =
-            Tournament::new_with_stacks(config, vec![String::new(); 2], stacks, 5).unwrap();
+            Tournament::new_with_stacks(config, vec![String::new(); 2], stacks, seed).unwrap();
         game.completed_hands = played;
         game.start_next_hand().unwrap();
         if pot > 40 {
@@ -1546,11 +1563,7 @@ mod tests {
             let seat = game.current_actor().unwrap();
             let seen = game.observation(seat).unwrap();
             if seen.board.len() == 5 {
-                let (mut spot, _) = Spot::seen(&seen, &TableMemory::new()).unwrap();
-                assert_eq!(spot.start.pot, pot);
-                // Nobody asks what hands they may bring.
-                spot.decisions.clear();
-                return spot;
+                return game;
             }
             let calm = action_at(&seen.legal_actions, CHECK_OR_CALL).unwrap();
             game.apply_action(seat, calm.action).unwrap();

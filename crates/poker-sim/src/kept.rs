@@ -34,7 +34,7 @@ impl Kept {
         decisions: &[Decision],
         table: usize,
     ) -> Option<Self> {
-        let (mut spot, done) = Spot::seen(seen, memory)?;
+        let (mut spot, done) = Spot::seen(seen, memory, |_| false)?;
         if !done.is_empty() {
             return None;
         }

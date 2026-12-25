@@ -67,8 +67,13 @@ pub(crate) fn nearest(options: &[LegalAction], done: PlayerAction) -> Option<usi
 impl Spot {
     /// The river in which a player has to decide, and what the two of them have done in it so
     /// far. `None` if it did not begin between two players with chips, or if the hand cannot be
-    /// played again exactly from what that player sees.
-    pub fn seen(seen: &Observation, memory: &TableMemory) -> Option<(Self, Vec<PlayerAction>)> {
+    /// played again exactly from what that player sees. `blind` says which of the earlier
+    /// decisions tell nothing of the cards.
+    pub fn seen(
+        seen: &Observation,
+        memory: &TableMemory,
+        blind: impl Fn(&Observation) -> bool,
+    ) -> Option<(Self, Vec<PlayerAction>)> {
         let board = seen.board[..].try_into().ok()?;
         let river = |street| street == Street::River;
         let earlier = seen
@@ -79,14 +84,16 @@ impl Spot {
         let mut decisions = Vec::new();
         for past in earlier {
             let now = game.observation(past.seat).ok()?;
-            let mut features = [0; FEATURE_COUNT];
-            encode_with_strength(&now, memory, &[0; STRENGTH_LEN], &mut features).ok()?;
-            decisions.push(Decision {
-                seat: past.seat,
-                action: nearest(&now.legal_actions, past.action)? as u8,
-                shown: now.board.len(),
-                features,
-            });
+            if !blind(&now) {
+                let mut features = [0; FEATURE_COUNT];
+                encode_with_strength(&now, memory, &[0; STRENGTH_LEN], &mut features).ok()?;
+                decisions.push(Decision {
+                    seat: past.seat,
+                    action: nearest(&now.legal_actions, past.action)? as u8,
+                    shown: now.board.len(),
+                    features,
+                });
+            }
             game.apply_action(past.seat, past.action).ok()?;
         }
         let start = game.observation(game.current_actor()?).ok()?;

@@ -12,6 +12,12 @@ use crate::{
 pub const BATCH_PLAN_SCHEMA_VERSION: u32 = 1;
 pub const FROZEN_BATCH_PROTOCOL_ID: &str = "pokerlab_sng6_frozen_eval_v1";
 pub const REQUIRED_TOURNAMENTS_PER_LINEUP: u64 = 100_000;
+/// A bot that works out its rivers takes too long to play the whole plan. Its network plays it
+/// alone, and the whole bot these first seed blocks, or the second number if the first ones do
+/// not tell.
+pub const WHOLE_BOT_SEED_BLOCKS: [u64; 2] = [500, 2_000];
+/// What the whole bot has to win for each tournament, in entries, with the margin against it.
+pub const REQUIRED_WHOLE_BOT_ROI: f64 = 1.586;
 pub const REQUIRED_BATCH_LINEUPS: [&str; 7] = [
     "random",
     "nit",
@@ -41,6 +47,9 @@ pub enum CandidateBackend {
         trained: bool,
         feature_version: String,
         action_space_version: String,
+        /// The manifest says how to work out the rivers, but here the network plays them.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        network_alone: bool,
     },
 }
 
@@ -556,6 +565,7 @@ fn validate_backend(backend: &CandidateBackend) -> Result<(), BatchProtocolError
             trained,
             feature_version,
             action_space_version,
+            network_alone: _,
         } if std::path::Path::new(model_path).is_absolute()
             && std::path::Path::new(manifest_path).is_absolute()
             && is_lower_sha256(model_sha256)
@@ -641,10 +651,27 @@ mod tests {
                 trained: true,
                 feature_version: "observation.v2".to_owned(),
                 action_space_version: "discrete_bets.v2".to_owned(),
+                network_alone: false,
             },
         };
         let plan = BatchEvaluationPlan::with_seed_blocks("onnx-contract", candidate, 1);
         plan.validate().unwrap();
+
+        // Only the plan of a network that plays without its rivers says something new, so the
+        // hashes of all the earlier plans are still theirs.
+        let mut alone = plan.clone();
+        let CandidateBackend::Onnx { network_alone, .. } = &mut alone.candidate.backend else {
+            panic!("expected ONNX backend");
+        };
+        *network_alone = true;
+        let text = |plan: &BatchEvaluationPlan| serde_json::to_string(plan).unwrap();
+        assert!(!text(&plan).contains("network_alone"));
+        assert!(text(&alone).contains(r#""network_alone":true"#));
+        assert_ne!(plan.canonical_sha256(), alone.canonical_sha256());
+        for plan in [&plan, &alone] {
+            let read: BatchEvaluationPlan = serde_json::from_str(&text(plan)).unwrap();
+            assert_eq!(read, *plan);
+        }
 
         let mut invalid = plan.clone();
         let CandidateBackend::Onnx {

@@ -200,6 +200,18 @@ impl ModelFactory {
         self
     }
 
+    /// Whether its agents work out their rivers.
+    pub fn works_out_rivers(&self) -> bool {
+        self.manifest.river_plan.is_some()
+    }
+
+    /// The same model, but its network plays all the rivers. It is still the same one for
+    /// everybody else, because its files are.
+    pub fn network_alone(mut self) -> Self {
+        Arc::make_mut(&mut self.manifest).river_plan = None;
+        self
+    }
+
     /// For an app where somebody waits: if a river takes longer than this to be worked out, the
     /// network plays it. What is played depends on the computer then, so nobody should measure
     /// anything like this.

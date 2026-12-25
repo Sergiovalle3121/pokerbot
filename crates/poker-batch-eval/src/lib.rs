@@ -1,3 +1,5 @@
+mod whole_bot;
+
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
@@ -17,9 +19,14 @@ use poker_eval::{
     PromotionCriterion, PromotionLabel, RotationSchedule,
 };
 use poker_policy::strength::StrengthTable;
-use poker_server::{ModelAgent, ModelFactory, OnnxAgentError};
+use poker_server::{ModelAgent, ModelFactory, OnnxAgentError, Rivers};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+pub use whole_bot::{
+    execute_whole_bot, Comparison, Measured, PlayedRivers, Verdict, WholeBotReport, WholeBotSample,
+    WHOLE_BOT_REPORT_NAME, WHOLE_BOT_SAMPLE_LOG_NAME,
+};
 
 pub const SAMPLE_LOG_NAME: &str = "samples.jsonl";
 pub const PROGRESS_NAME: &str = "progress.json";
@@ -110,6 +117,7 @@ impl CandidateRuntime {
                 trained,
                 feature_version,
                 action_space_version,
+                network_alone,
             } => {
                 validate_canonical_frozen_path(model_path)?;
                 validate_canonical_frozen_path(manifest_path)?;
@@ -126,6 +134,11 @@ impl CandidateRuntime {
                 {
                     return Err(RunnerError::OnnxContractMismatch);
                 }
+                let factory = match network_alone {
+                    true if !factory.works_out_rivers() => return Err(RunnerError::NoRiverPlan),
+                    true => factory.network_alone(),
+                    false => factory,
+                };
                 Ok(Self::Onnx {
                     factory: Box::new(factory),
                     model_sha256: model_sha256.clone(),
@@ -159,6 +172,21 @@ impl CandidateRuntime {
             },
         })
     }
+
+    /// The candidate of a plan, once for each thread.
+    fn workers(plan: &BatchEvaluationPlan, options: &RunOptions) -> Result<Vec<Self>, RunnerError> {
+        let threads = options.threads.max(1);
+        let mut runtime = Self::load(plan)?;
+        if let (Self::Onnx { .. }, Some(path)) = (&runtime, &options.strength_table) {
+            let table = StrengthTable::load_or_build(path, threads)?;
+            runtime = runtime.with_strength_table(Arc::new(table));
+        }
+        let mut workers = vec![runtime];
+        while workers.len() < threads {
+            workers.push(workers[0].for_worker()?);
+        }
+        Ok(workers)
+    }
 }
 
 enum SeatBot {
@@ -183,15 +211,20 @@ impl Bot for SeatBot {
 }
 
 /// Resolves canonical artifact paths, verifies both SHA-256 identities through
-/// the shared server runtime, and returns the exact contract to precommit.
+/// the shared server runtime, and returns the exact contract to precommit. The network
+/// alone is that of a bot that works out its rivers, playing them itself.
 pub fn freeze_onnx_candidate(
     candidate_id: Option<&str>,
     model_path: &Path,
     manifest_path: &Path,
+    network_alone: bool,
 ) -> Result<CandidatePlan, RunnerError> {
     let model_path = fs::canonicalize(model_path)?;
     let manifest_path = fs::canonicalize(manifest_path)?;
     let factory = ModelFactory::load(&model_path, &manifest_path)?;
+    if network_alone && !factory.works_out_rivers() {
+        return Err(RunnerError::NoRiverPlan);
+    }
     let status = factory.status();
     let manifest_agent_id = status.agent_id.ok_or(RunnerError::OnnxContractMismatch)?;
     if candidate_id.is_some_and(|candidate| candidate != manifest_agent_id) {
@@ -217,6 +250,7 @@ pub fn freeze_onnx_candidate(
             trained: status.trained,
             feature_version: status.feature_schema_version.to_owned(),
             action_space_version: status.action_schema_version.to_owned(),
+            network_alone,
         },
     })
 }
@@ -319,11 +353,8 @@ pub fn expected_job(
     })
 }
 
-pub fn execute_plan(
-    committed: &PrecommittedEvaluationPlan,
-    approved_hash: &str,
-    options: &RunOptions,
-) -> Result<RunOutcome, RunnerError> {
+/// Whoever runs a plan has to say its hash.
+fn approve(committed: &PrecommittedEvaluationPlan, approved_hash: &str) -> Result<(), RunnerError> {
     committed.verify()?;
     if approved_hash != committed.plan_sha256 {
         return Err(RunnerError::ApprovalHashMismatch {
@@ -331,20 +362,18 @@ pub fn execute_plan(
             received: approved_hash.to_owned(),
         });
     }
+    Ok(())
+}
+
+pub fn execute_plan(
+    committed: &PrecommittedEvaluationPlan,
+    approved_hash: &str,
+    options: &RunOptions,
+) -> Result<RunOutcome, RunnerError> {
+    approve(committed, approved_hash)?;
     // Load and validate the shared ONNX runtime exactly once before creating
     // or appending any run artifact.
-    let threads = options.threads.max(1);
-    let mut candidate_runtime = CandidateRuntime::load(&committed.plan)?;
-    if let (CandidateRuntime::Onnx { .. }, Some(path)) =
-        (&candidate_runtime, &options.strength_table)
-    {
-        let table = StrengthTable::load_or_build(path, threads)?;
-        candidate_runtime = candidate_runtime.with_strength_table(Arc::new(table));
-    }
-    let mut workers = vec![candidate_runtime];
-    while workers.len() < threads {
-        workers.push(workers[0].for_worker()?);
-    }
+    let workers = CandidateRuntime::workers(&committed.plan, options)?;
 
     fs::create_dir_all(&options.output_dir)?;
     let _running = lock_directory(&options.output_dir)?;
@@ -382,7 +411,13 @@ pub fn execute_plan(
         // Up to the next multiple of `checkpoint_every`.
         let checkpoint_every = committed.plan.checkpoint_every;
         let stop = end.min((next / checkpoint_every + 1) * checkpoint_every);
-        for (sample, actions) in play_jobs(&committed.plan, &seeds, next..stop, &workers)? {
+        let played = in_parallel(next..stop, &workers, |ordinal, runtime| {
+            let job = expected_job(&committed.plan, &seeds, ordinal)?;
+            let (sample, actions) = play_job(&committed.plan, &job, runtime)?;
+            validate_sample_for_job(&sample, &job, &committed.plan)?;
+            Ok((sample, actions))
+        })?;
+        for (sample, actions) in played {
             serde_json::to_writer(&mut writer, &sample)?;
             writer.write_all(b"\n")?;
             actions_played = actions_played.saturating_add(actions);
@@ -432,13 +467,7 @@ pub fn finalize_existing(
     approved_hash: &str,
     output_dir: &Path,
 ) -> Result<FinalReportArtifact, RunnerError> {
-    committed.verify()?;
-    if approved_hash != committed.plan_sha256 {
-        return Err(RunnerError::ApprovalHashMismatch {
-            expected: committed.plan_sha256.clone(),
-            received: approved_hash.to_owned(),
-        });
-    }
+    approve(committed, approved_hash)?;
     // Standalone finalization must not trust provenance fields asserted only
     // by the plan; re-open and revalidate the frozen artifacts first.
     let _candidate_runtime = CandidateRuntime::load(&committed.plan)?;
@@ -463,26 +492,22 @@ pub fn finalize_existing(
     finalize_report(output_dir, committed, &samples)
 }
 
-/// Plays a range of jobs, one per worker at a time, and returns their samples
-/// in plan order whatever the order in which they finished.
-fn play_jobs(
-    plan: &BatchEvaluationPlan,
-    seeds: &[u64],
-    ordinals: std::ops::Range<u64>,
+/// Does something with each number of a range, one per worker at a time, and returns what
+/// came out in their order, whatever the order in which they finished.
+fn in_parallel<T: Send>(
+    numbers: std::ops::Range<u64>,
     workers: &[CandidateRuntime],
-) -> Result<Vec<(EvaluationSample, u64)>, RunnerError> {
-    let next = AtomicU64::new(ordinals.start);
+    play: impl Fn(u64, &CandidateRuntime) -> Result<T, RunnerError> + Sync,
+) -> Result<Vec<T>, RunnerError> {
+    let next = AtomicU64::new(numbers.start);
     let work = |runtime: &CandidateRuntime| {
         let mut played = Vec::new();
         loop {
-            let ordinal = next.fetch_add(1, Ordering::Relaxed);
-            if ordinal >= ordinals.end {
+            let number = next.fetch_add(1, Ordering::Relaxed);
+            if number >= numbers.end {
                 return Ok(played);
             }
-            let job = expected_job(plan, seeds, ordinal)?;
-            let (sample, actions) = play_job(plan, &job, runtime)?;
-            validate_sample_for_job(&sample, &job, plan)?;
-            played.push((ordinal, (sample, actions)));
+            played.push((number, play(number, runtime)?));
         }
     };
     let finished: Vec<Result<Vec<_>, RunnerError>> = std::thread::scope(|scope| {
@@ -500,8 +525,17 @@ fn play_jobs(
     for part in finished {
         played.extend(part?);
     }
-    played.sort_unstable_by_key(|(ordinal, _)| *ordinal);
+    played.sort_unstable_by_key(|(number, _)| *number);
     Ok(played.into_iter().map(|(_, result)| result).collect())
+}
+
+/// How the player that a tournament is about did in it.
+struct Played {
+    place: u8,
+    prize: u64,
+    actions: usize,
+    /// What became of its rivers, if it works them out.
+    rivers: Rivers,
 }
 
 fn play_job(
@@ -509,7 +543,7 @@ fn play_job(
     job: &EvaluationJob,
     candidate_runtime: &CandidateRuntime,
 ) -> Result<(EvaluationSample, u64), RunnerError> {
-    let (candidate_place, candidate_prize, candidate_actions) = play_one(
+    let candidate = play_one(
         job.seed,
         &job.seat_to_agent,
         &job.seat_to_policy,
@@ -521,7 +555,7 @@ fn play_job(
     let mut paired_policies = job.seat_to_policy.clone();
     paired_names[job.candidate_seat as usize] = plan.paired_best_baseline.agent_id.clone();
     paired_policies[job.candidate_seat as usize] = plan.paired_best_baseline.policy_id.clone();
-    let (baseline_place, baseline_prize, baseline_actions) = play_one(
+    let baseline = play_one(
         job.seed,
         &paired_names,
         &paired_policies,
@@ -529,25 +563,24 @@ fn play_job(
         plan.action_limit_per_tournament,
         None,
     )?;
-    let _ = baseline_place;
     let sample = EvaluationSample {
         sample_id: sample_id(job),
         seed: job.seed,
         lineup_id: job.lineup_id.clone(),
         candidate_seat: job.candidate_seat,
-        finish_position: candidate_place,
-        payout: candidate_prize as f64,
+        finish_position: candidate.place,
+        payout: candidate.prize as f64,
         entry_fee: plan.entry_fee,
-        cashed: candidate_place <= plan.paid_places && candidate_prize > 0,
+        cashed: candidate.place <= plan.paid_places && candidate.prize > 0,
         paired_baselines: vec![PairedBaselineSample {
             baseline_agent_id: plan.paired_best_baseline.agent_id.clone(),
-            payout: baseline_prize as f64,
+            payout: baseline.prize as f64,
             entry_fee: plan.entry_fee,
         }],
     };
     Ok((
         sample,
-        (candidate_actions as u64).saturating_add(baseline_actions as u64),
+        (candidate.actions as u64).saturating_add(baseline.actions as u64),
     ))
 }
 
@@ -558,7 +591,7 @@ fn play_one(
     tracked_seat: u8,
     action_limit: usize,
     candidate_runtime: Option<&CandidateRuntime>,
-) -> Result<(u8, u64, usize), RunnerError> {
+) -> Result<Played, RunnerError> {
     if names.len() != 6 || policy_ids.len() != 6 || tracked_seat >= 6 {
         return Err(RunnerError::InvalidJob("six seats are required"));
     }
@@ -592,7 +625,21 @@ fn play_one(
     let place = player.place.ok_or(RunnerError::InvalidJob(
         "completed tournament has no placement",
     ))?;
-    Ok((place as u8, player.prize, actions))
+    let rivers = match &bots[tracked_seat as usize] {
+        SeatBot::Onnx(bot) => bot.rivers().unwrap_or_default(),
+        SeatBot::Baseline(_) => Rivers::default(),
+    };
+    // Nothing here has a clock. If the network has to play a river because something went wrong,
+    // this is not the bot that has to be measured.
+    if rivers.failed + rivers.no_time > 0 {
+        return Err(RunnerError::RiverNotWorkedOut { seed });
+    }
+    Ok(Played {
+        place: place as u8,
+        prize: player.prize,
+        actions,
+        rivers,
+    })
 }
 
 fn play_tournament(
@@ -944,6 +991,22 @@ pub enum RunnerError {
     OnnxCandidateIdMismatch { expected: String, received: String },
     #[error("ONNX inference used a fallback identity: expected {expected}, got {actual}")]
     OnnxFallbackDetected { expected: String, actual: String },
+    #[error("the manifest has no river_plan, so its network alone is the whole bot")]
+    NoRiverPlan,
+    #[error("a river of the tournament with seed {seed} could not be worked out")]
+    RiverNotWorkedOut { seed: u64 },
+    #[error(
+        "the whole bot is compared with its network alone: use a plan of plan-onnx --network-alone"
+    )]
+    NotTheNetworkAlone,
+    #[error("the network alone has to finish the plan first, in the same directory: {0}")]
+    NetworkAloneUnfinished(PathBuf),
+    #[error("the report of the network alone is about other samples: {0}")]
+    ReportOfOtherSamples(PathBuf),
+    #[error("the network alone did not pass its part: it won {roi:+.4} entries per tournament and its label is {label:?}")]
+    NetworkAloneNotEnough { roi: f64, label: PromotionLabel },
+    #[error("a margin needs at least two seed blocks")]
+    TooFewBlocks,
     #[error("artifact path is not valid UTF-8: {0}")]
     NonUtf8ArtifactPath(PathBuf),
     #[error("artifact path changed after freezing: planned {planned}, resolved {actual}")]
@@ -998,7 +1061,7 @@ mod tests {
     #[test]
     fn threads_change_the_time_but_not_a_single_byte_of_the_samples() {
         let (model, manifest) = model_paths();
-        let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
+        let candidate = freeze_onnx_candidate(None, &model, &manifest, false).unwrap();
         let plan = BatchEvaluationPlan::with_seed_blocks("threads", candidate, 1);
         let committed = PrecommittedEvaluationPlan::new(plan).unwrap();
         let run = |threads: usize, steps: &[u64]| {
@@ -1221,7 +1284,7 @@ mod tests {
     #[test]
     fn onnx_contract_freezes_canonical_paths_hashes_and_exact_schemas() {
         let (model, manifest) = model_paths();
-        let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
+        let candidate = freeze_onnx_candidate(None, &model, &manifest, false).unwrap();
         assert_eq!(candidate.agent_id, "sng6_selfplay_v1");
         let CandidateBackend::Onnx {
             model_path,
@@ -1232,10 +1295,12 @@ mod tests {
             trained,
             feature_version,
             action_space_version,
+            network_alone,
         } = candidate.backend
         else {
             panic!("expected ONNX candidate");
         };
+        assert!(!network_alone);
         assert_eq!(PathBuf::from(model_path), fs::canonicalize(model).unwrap());
         assert_eq!(
             PathBuf::from(manifest_path),
@@ -1260,7 +1325,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let output = directory.path().join("onnx-must-not-run");
         let (model, manifest) = model_paths();
-        let mut candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
+        let mut candidate = freeze_onnx_candidate(None, &model, &manifest, false).unwrap();
         let CandidateBackend::Onnx { model_sha256, .. } = &mut candidate.backend else {
             panic!("expected ONNX candidate");
         };
@@ -1297,7 +1362,7 @@ mod tests {
     #[test]
     fn onnx_job_seed_recreates_independent_agent_state() {
         let (model, manifest) = model_paths();
-        let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
+        let candidate = freeze_onnx_candidate(None, &model, &manifest, false).unwrap();
         let plan = BatchEvaluationPlan::with_seed_blocks("onnx-seed", candidate, 1);
         let runtime = CandidateRuntime::load(&plan).unwrap();
         let seeds = plan.common_seeds().unwrap();
@@ -1311,7 +1376,7 @@ mod tests {
     fn one_block_is_experimental_and_so_is_an_untrained_candidate() {
         let directory = tempfile::tempdir().unwrap();
         let (model, manifest) = model_paths();
-        let candidate = freeze_onnx_candidate(None, &model, &manifest).unwrap();
+        let candidate = freeze_onnx_candidate(None, &model, &manifest, false).unwrap();
         let mut plan = BatchEvaluationPlan::with_seed_blocks("onnx-one-block", candidate, 1);
         plan.bootstrap.iterations = 100;
         let committed = PrecommittedEvaluationPlan::new(plan).unwrap();

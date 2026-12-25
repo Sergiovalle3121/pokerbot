@@ -590,7 +590,8 @@ fn namespaced_bootstrap(base: BootstrapConfig, namespace: &str) -> BootstrapConf
     }
 }
 
-fn fingerprint_samples(samples: &[EvaluationSample]) -> Result<String, EvaluationError> {
+/// What a report says to tell which samples it is about, in whatever order they are.
+pub fn fingerprint_samples(samples: &[EvaluationSample]) -> Result<String, EvaluationError> {
     let mut sorted = samples.to_vec();
     sorted.sort_by(|left, right| left.sample_id.cmp(&right.sample_id));
     for sample in &mut sorted {

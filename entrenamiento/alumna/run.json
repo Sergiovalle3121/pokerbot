@@ -1,0 +1,12 @@
+{
+  "about": "autojuego-largo after learning 9,910 rivers that were worked out: docs/encargo-rival-con-alumna.md",
+  "spec": {
+    "feature_count": 546,
+    "privileged_count": 143,
+    "policy_width": 512,
+    "policy_depth": 3,
+    "critic_width": 512,
+    "critic_depth": 3
+  },
+  "layout_sha256": "7abe20c7782c130a0fa6a86286cc4ab7f599a26afacffbf2d16eae3267f03aa0"
+}

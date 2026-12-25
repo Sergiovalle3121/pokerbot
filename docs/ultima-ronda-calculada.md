@@ -6,7 +6,8 @@ en la app: aquí se mide si vale la pena, con las cuentas de `docs/ultima-ronda-
 **Cierra el hueco, pero contra gente que juega mal gana menos.** A `promedio` se le pueden ganar en
 la última ronda 19.9 ciegas por cada 100 manos (±1.1), un 28.8 % de una entrada por torneo. Si
 calcula, **1.4 (±0.3), un 1.9 %**, y gana más que su red contra los cuatro rivales guardados. Contra
-la persona «normal» inventada gana **6.7 menos (±1.3)**: no se pone en el bot sin arreglar eso.
+las nueve personas inventadas gana **menos que su red: de 3.3 a 24.7 por cada 100 manos**. El
+límite era 0.5: no se pone en el bot sin arreglar eso.
 
 ## Cómo calcula
 
@@ -18,7 +19,7 @@ la persona «normal» inventada gana **6.7 menos (±1.3)**: no se pone en el bot
   pareja con la que más saca de más, y si ninguna mejora lo que hoy le gana a la red, no juega.
 - **Con vigilancia.** Después se calcula lo que puede ganar cada pareja del rival. Si alguna gana más
   que hoy, y la diferencia pasa del 1 % del bote, esa ronda la juega la red. Pasa menos del 1 % de
-  las veces.
+  las veces contra los rivales entrenados, y hasta el 1.4 % contra gente inventada.
 - **Tarda medio segundo en un hilo** (1.1 en el 5 % más lento), con la máquina ocupada: 0.16 en
   preguntarle a la red por todas las manos y 0.37 en calcular. Ocupa unos 20 MB, 55 como mucho.
 
@@ -49,14 +50,30 @@ Ciegas por cada 100 manos.
 ## Contra gente inventada
 
 Las personas de `people.py`, que juegan peor que el bot: cinco iguales a la vez, 1,536 torneos y 400
-finales por fila.
+finales por fila. **Pierde contra las nueve** más de lo permitido (0.5 por cada 100 manos).
 
 | Persona | El bot le gana con su red | Calculando, gana de más | En % de una entrada |
 |---|---:|---:|---:|
 | normal | +59.8 ±4.8 | **−6.7 ±1.3** | −8.0 ±1.5 |
+| se rinde | +42.6 ±3.7 | **−3.3 ±0.8** | −4.3 ±1.2 |
+| solo paga | +56.9 ±4.1 | **−6.4 ±1.3** | −8.8 ±1.9 |
+| farolero | +58.4 ±4.7 | **−6.4 ±1.3** | −7.7 ±1.8 |
+| farolero sin faroles | +55.5 ±4.5 | **−5.2 ±1.3** | −6.6 ±1.5 |
+| cambia | +81.3 ±6.0 | **−6.8 ±1.3** | −4.9 ±1.0 |
+| no suelta una pareja | +106.3 ±7.0 | **−24.7 ±4.6** | −20.7 ±3.6 |
+| líder que aprieta | +59.0 ±4.9 | **−3.8 ±0.8** | −3.9 ±0.8 |
+| tramposo | +45.6 ±4.1 | **−4.6 ±1.4** | −6.2 ±2.2 |
 
-El cálculo busca que nadie le gane, no aprovechar los errores: supone que el otro trae las manos del
-bot y que las juega lo mejor posible. La red aprendió contra jugadores que se equivocan.
+Las sigue ganando a todas, y por mucho: lo que se pierde es una parte. Pero es algo que hoy gana.
+
+- **Por qué.** El cálculo busca que nadie le gane, no aprovechar los errores: supone que el otro trae
+  las manos del bot y que las juega lo mejor posible. La red aprendió contra jugadores que se
+  equivocan, y además recuerda lo que ha hecho cada uno en ese torneo.
+- **Lo que gana en seguridad también cuenta.** Si esas mismas personas jugaran perfecto la última
+  ronda, a la red le ganarían entre 26 y 80 ciegas más por cada 100 manos, y al que calcula, entre 8
+  y 20.
+- **Lo siguiente:** que en el cálculo una parte del rival juegue como la gente, con sus errores, sin
+  quitar el límite que protege de los demás.
 
 ## Lo que se probó
 

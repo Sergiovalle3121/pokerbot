@@ -173,11 +173,21 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
 
 **Dónde estamos** (25 de diciembre de 2026):
 
-- **Lo siguiente es que el bot calcule la última ronda en vez de preguntarle a la red**
-  (`docs/ultima-ronda-exacta.md`). Después, el turn.
+- **Calcular la última ronda en vez de preguntarle a la red cierra el hueco**
+  (`docs/ultima-ronda-calculada.md`): lo que se le puede ganar ahí a `promedio` baja de 19.9 a 1.4
+  ciegas por cada 100 manos, y gana más que su red contra los cuatro rivales guardados. **Pero
+  contra gente que juega mal gana menos:** de 3.3 a 24.7 menos por cada 100 manos contra las nueve
+  personas inventadas. Lo siguiente es que copie sus errores sin perder la protección. Todavía no
+  está en el bot. Después, el turn.
 - **La mejor red es `promedio-temprano`:** en la última ronda se le ganarían 17.2 (±0.6), frente a
   20.1 (±0.5) a `promedio`. No basta para la app: entre cinco copias del bot pierde un 4.5 %
-  (±1.5), y el límite es 2 %.
+  (±1.5), y el límite es 2 %. Lo pierde sobre todo con más de 20 ciegas y con cinco o seis jugadores.
+  Si el bot juega por ella las manos que empiezan con 20 ciegas o menos, pierde un 1.8 % con una
+  semilla y un 3.8 % con otra: **2.8 % (±1.0) en 80,000 torneos, y tampoco pasa**.
+- **Si alguien se va de la mesa, el bot no le quita las ciegas siempre.** Cuando solo quedan por
+  hablar jugadores ausentes, subir gana las ciegas gratis: lo hace el 70 % de las veces con un
+  ausente y el 40 % con cinco (`training/tools/absent_players.py`). No hace falta entrenar para
+  arreglarlo: basta una regla.
 - **En marcha, el autojuego largo:** parte de `promedio-temprano`, con el azar (0.012) y el ritmo
   (1.5e-4) fijos, 160 millones de decisiones. Al acabar se destilan solo sus versiones nuevas, sin
   los primeros 20 millones, y se miden C, la tabla cruzada y 40,000 torneos contra el bot.

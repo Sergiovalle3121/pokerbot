@@ -10,7 +10,7 @@ mesa: sus dos cartas y cómo juega el bot. Le cuentan los premios del torneo.
 
 ## Resultados
 
-Torneos entre seis copias iguales; de 2,000 a 4,000 finales sorteados en cada fila.
+Torneos entre seis copias iguales; de 1,600 a 4,000 finales sorteados en cada fila.
 
 | Bot | Sin regla | Con la regla de hoy (v1) | Con la ampliada (v2) |
 |---|---:|---:|---:|
@@ -55,8 +55,8 @@ de más ese jugador contra cinco copias de `X`, y `--river-policy Y` pone otra r
 - No se le pregunta por las manos que casi nunca llegan ahí (menos de una entre un millón). Cambia
   C un 0.01 % y ahorra dos tercios del trabajo.
 
-**Comprobaciones.** En 11,904 situaciones distintas, con las cartas que de verdad se repartieron, se
-ganó lo calculado: al enseñar, 0.527 del bote previsto y 0.531 real (±0.008), y por cada punto que
-se esperaba de más, 1.01 (±0.03). Con lo que ganó cada uno en la mano entera, 0.98 (±0.04). Las
+**Comprobaciones.** En 21,816 situaciones distintas, con las cartas que de verdad se repartieron, se
+ganó lo calculado: al enseñar, 0.529 del bote previsto y 0.532 real (±0.006), y por cada punto que
+se esperaba de más, 1.01 (±0.02). Con lo que ganó cada uno en la mano entera, 0.98 (±0.03). Las
 pruebas de `crates/poker-sim/src/river.rs` y `training/tests/test_selfplay.py` tienen casos con la
 respuesta conocida.

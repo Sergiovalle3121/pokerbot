@@ -18,3 +18,12 @@ red que juega es siempre la pública de `poker-policy`.
 Para medir resultados se fija un número de torneos por mesa (`quota`). Cortar todas
 las mesas a la vez dejaría fuera los torneos largos, que son los que salieron bien, y
 el ROI saldría más bajo de lo real.
+
+## La última ronda, exacta
+
+`src/river.rs` calcula la mejor respuesta a una red en la última ronda entre dos jugadores. El
+simulador aparta los finales que empiezan así, `river_ask` dice qué decisiones tiene que
+contestar la red, con cada mano que podría tener, y `river_answer` da lo que ganaría quien
+respondiera lo mejor posible y lo que gana hoy. No usa las cartas de nadie: solo sirven para
+comprobar después que se gana lo calculado. Lo usa `pokerlab_training.selfplay.river`; los
+resultados están en `docs/ultima-ronda-exacta.md`.

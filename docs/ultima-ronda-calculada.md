@@ -111,6 +111,78 @@ Las sigue ganando a todas, y por mucho: lo que se pierde es una parte. Pero es a
 - **Lo siguiente:** que en el cálculo una parte del rival juegue como la gente, con sus errores, sin
   quitar el límite que protege de los demás.
 
+## El plan que copia a la gente, congelado antes de medirlo
+
+Escrito el 25 de diciembre de 2026 **antes de confirmarlo**, para no elegir después de ver el
+resultado. Aún no está en el código del bot: irá en su propia pull request.
+
+Una parte del rival del cálculo ya no juega perfecto: hace lo que haría la gente, con sus errores.
+El bot no sabe a quién tiene delante. Se fija en lo que ese jugador ha hecho en el torneo y en la
+mano, y copia más a quien más se le parece.
+
+```text
+known=0.075 copied=5.5/17 near=0.02 exit=0 least=0 plays=3-5-7-9 iterations=400
+mixture=95/0/5 among=cualquiera+normal+se_rinde+solo_paga+farolero+cambia
+remembers=1 recognised=1
+```
+
+- **El rival del cálculo es varios a la vez.** De cada 100 veces, 7.5 trae las manos que traería el
+  bot y las juega perfecto; 5.5 juega como la red; 17, como una de las personas que conoce, y las
+  otras 70 elige su mejor pareja. Esas 70 ponen el límite: ninguna pareja debe ganar más que hoy.
+- **Conoce a cinco personas** de `people.py` (normal, se rinde, solo paga, farolero y cambia) y a
+  300 sorteadas, de las que cuentan las 12 más parecidas a quien está delante. No conoce a farolero
+  sin faroles, no suelta una pareja, líder que aprieta ni tramposo: son la prueba. Tramposo, menos
+  que los demás: a las 300 se les añadió gente tímida después de verlo a él.
+- **Separarse de la red cuesta** (`near`), para cambiar solo lo que vale la pena. Una jugada que
+  ella hace la mitad de las veces cuesta 0.014 botes; el 10 %, 0.05, y el 1 % o menos, 0.09. Es
+  solo para elegir: nadie gana ni pierde esas fichas.
+
+**Cómo se eligió.** Con `promedio`, la semilla 1 y 200 finales por fila. La regla se escribió
+antes: entre los planes a los que se les gana 5 o menos, y en los que ninguna pareja pasa de su
+límite en más del 1 % de los finales, el que más gane de media a las nueve personas. Aquí no se mira
+el límite de −0.5: con 200 finales el margen no da para eso. Ciegas por cada 100 manos, sin la
+vigilancia. Menos en la primera fila y la última, lo que el bot gana más que con su red:
+
+| Rival | 6 y 14 | 6 y 14, cerca 0.02 | 5.5 y 17 | **5.5 y 17, cerca 0.02** |
+|---|---:|---:|---:|---:|
+| *Lo que se le puede ganar al bot* | 4.0 ±0.5 | 3.9 ±0.5 | 5.0 ±0.6 | **4.8 ±0.6** |
+| él mismo | +5.5 ±0.7 | +4.9 ±0.7 | +6.0 ±0.8 | **+5.4 ±0.8** |
+| normal | +3.5 ±1.2 | +3.1 ±1.1 | +4.3 ±1.2 | **+3.8 ±1.1** |
+| se rinde | +3.3 ±1.3 | +2.9 ±1.2 | +3.8 ±1.3 | **+3.4 ±1.2** |
+| solo paga | +6.3 ±1.6 | +5.4 ±1.6 | +7.3 ±1.6 | **+6.5 ±1.6** |
+| farolero | +2.4 ±1.3 | +2.3 ±1.2 | +3.3 ±1.3 | **+3.2 ±1.3** |
+| farolero sin faroles | +1.5 ±1.2 | +1.0 ±1.1 | +2.0 ±1.3 | **+1.4 ±1.2** |
+| cambia | +4.5 ±1.2 | +4.0 ±1.1 | +5.3 ±1.2 | **+4.9 ±1.1** |
+| no suelta una pareja | −1.3 ±4.6 | +1.3 ±4.0 | +0.5 ±4.4 | **+3.4 ±3.8** |
+| líder que aprieta | +2.2 ±0.8 | +2.4 ±0.7 | +2.7 ±0.8 | **+2.7 ±0.7** |
+| tramposo | +0.1 ±1.6 | +0.6 ±1.4 | +0.1 ±1.6 | **+0.6 ±1.4** |
+| *Media de las nueve personas* | +2.5 ±0.7 | +2.6 ±0.6 | +3.3 ±0.6 | **+3.3 ±0.6** |
+| *Finales en que alguna pareja pasa de su límite* | 0.6 % | 0.6 % | 2.0 % | **0.6 %** |
+
+- El nombre es lo que copia a la red y lo que copia a la gente; «cerca» es `near`. La última fila
+  es la de la persona con la que más pasa.
+- **«5.5 y 17» no cuenta:** con «se rinde», alguna pareja pasa de su límite en el 2.0 % de los
+  finales; con `near`, en ninguno. Si contara, tampoco saldría: gana 3.27 de media, y el elegido,
+  3.33.
+- Las personas no son las de la tabla de arriba: ahora pagan menos cuando no tienen nada, como dicen
+  los promedios públicos, y nadie tira antes del flop lo que casi no cuesta.
+- Copiar menos a quien juega como el propio bot (`spares`) baja lo que se le puede ganar de 3.9 a
+  2.0, pero gana menos a todas las personas. Además no quita el hueco: quien sepa cómo juega el bot
+  puede parecer otro hasta la última ronda. Fuera.
+
+**Cómo se confirma, una sola vez.** Con `autojuego-promedio`, que será la red de la versión 2, y
+finales nuevos: tandas de 1,536 torneos y 600 finales con las semillas 2, 3, 4… En los mismos
+finales se mide el plan de hoy, el que no copia, solo para comparar.
+
+- **Cada una de las nueve personas** tiene que quedar en −0.5 o más, con un margen de ±0.7 como
+  mucho (±1.5 con «no suelta una pareja»). Si no llega, otra tanda. Se para por el margen, nunca por
+  el resultado.
+- **Al bot se le gana 5 o menos** si el otro juega perfecto la última ronda (una tanda).
+- **Contra los cuatro rivales guardados** sigue ganando más que su red (una tanda con cada uno), y
+  ninguna pareja pasa de su límite en más del 1 % de los finales.
+- **Si falla con alguien no se prueba otro plan:** se escriben las cifras y se decide.
+- Después, un examen con seis personas nuevas que no ha visto quien hizo el plan.
+
 ## Lo que se probó
 
 120 finales de `promedio` contra sí mismo (la red: 20.7 ±2.0). «Obligadas» es la parte de las veces

@@ -29,7 +29,7 @@ import torch
 
 from .evaluate import load_policy, play_out, shape, summarise
 from .people import CROWD, ODD_SIZES, crowd, person, somebody
-from .recognise import IN_FRONT, MIXTURE, NEAREST, Company, Named, Usual, complete
+from .recognise import MIXTURE, NEAREST, Company, Named, Usual, complete
 from .river import RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
 from .simulator import DEEDS, LEARNER, Lineup, Plan, River, Simulator
@@ -87,10 +87,9 @@ class Line:
     gains."""
     guarded: tuple[float, float, float, float]
     """``exposed``, ``gain``, ``both`` and ``lost`` if the network plays wherever some pair
-    wins more than it should. If the plan comes after another one, that one does."""
+    wins more than it should."""
     more: np.ndarray
-    """For each pair that the other one may have, how many pots more than its limit it can
-    win. The limit is what it wins today, or a part of the way to that from the plan before."""
+    """For each pair that the other one may have, how many pots more it can win."""
     likely: np.ndarray
     """Which of those pairs somebody brings now and then: see ``LIKELY``."""
     changes: np.ndarray | None = None
@@ -108,15 +107,12 @@ def solve_all(
     rival: int,
     ways: int,
     pot: float,
-    after: Sequence[int | None] | None = None,
     changes: bool = False,
 ) -> dict[int, tuple[Today, list[Line]]]:
     """What comes out of a river for those of its two players that are the bot, which are the
     ones with plans. The bot is the first of its ways to play and ``rival``, which may be the
-    same one, is the way in which the other player does. Of the rest only the hands count.
-    ``after`` has the place of the plan that each one begins with, if it needs one."""
+    same one, is the way in which the other player does."""
     network, other = (0, None), (rival, None)
-    count = len(next(iter(plans.values())))
 
     def seated(me: int, mine: Any, theirs: Any) -> tuple[Any, Any]:
         return (mine, theirs) if me == 0 else (theirs, mine)
@@ -133,23 +129,15 @@ def solve_all(
         before[me] = best, values, worth, met > 0, brought
         today = Today(exposed=best - usual, there=most - mine, missing=float(values[3 - me]))
         results[me] = today, []
-    done: list[tuple[dict[int, Any], ...]] = []
-    for place, first in zip(range(count), after or [None] * count):
-        seconds, more, mine, safe, worths = {}, {}, {}, {}, {}
-        for me in plans:
-            _, _, limit, there, _ = before[me]
-            began, start, otherwise = time.thread_time(), None, network
-            seconds[me] = 0.0
-            if first is not None:
-                took, solved, played, now = (part[me] for part in done[first])
-                seconds[me], (_, start), otherwise = took, solved, played
-                limit = now + plans[me][place].back * np.maximum(limit - now, 0.0)
-            mine[me] = 0, river.solve(me, plans[me][place], start)
-            seconds[me] += time.thread_time() - began
-            worths[me] = river.by_pair(1 - me, *mine[me])[0]
-            more[me] = ((worths[me] - limit) / pot)[there]
-            safe[me] = otherwise if more[me].max() > LIMIT else mine[me]
-        done.append((seconds, mine, safe, worths))
+    for each in zip(*plans.values()):
+        seconds, more, mine, safe = {}, {}, {}, {}
+        for me, plan in zip(plans, each):
+            began = time.thread_time()
+            mine[me] = 0, river.solve(me, plan)
+            seconds[me] = time.thread_time() - began
+            _, _, worth, there, _ = before[me]
+            more[me] = ((river.by_pair(1 - me, *mine[me])[0] - worth) / pot)[there]
+            safe[me] = network if more[me].max() > LIMIT else mine[me]
 
         def play(me: int, sides: Mapping[int, Any]) -> tuple[float, float, float, float]:
             """What the best answer of the other one adds, what this one gains from it as it
@@ -230,18 +218,15 @@ def work_out(
     ways = [*playing, *others]
     parts = {way: in_parts(way) for way in (*ways, *crowd.values())}
     copying = any(named.plan.copied for named in plans)
-    someone = {**known, IN_FRONT: players.get(RIVAL, bot)}
     company = Company(
         rivers,
         plans,
-        {name: ways.index(way) for name, way in someone.items()},
+        {name: ways.index(way) for name, way in known.items()},
         len(ways),
         crowd=list(crowd),
         usual=usual,
         nearest=nearest,
     )
-    order = [named.name for named in plans]
-    first = [order.index(named.after) if named.after else None for named in plans]
     results: dict[int, dict[int, tuple[Today, list[Line]]]] = {}
 
     def asked(pool: ThreadPoolExecutor, index: int, some: Sequence[Player], whole: bool) -> River:
@@ -258,14 +243,12 @@ def work_out(
         codes = [int(rivers[f"code/{me}"][index]) for me in range(2)]
         measured = [me for me in range(2) if codes[me] == LEARNER]
         with river:
-            company.lean(river, index)
             results[index] = solve_all(
                 river,
                 {me: company.shares(index, me) for me in measured},
                 rival=ways.index(players[codes[1 - measured[0]]]),
                 ways=count,
                 pot=float(rivers["pot"][index]),
-                after=first,
                 changes=changes,
             )
 
@@ -289,8 +272,8 @@ def work_out(
         **vars(drawn),
         today=[results[index][me][0] for index, me in each],
         plans={
-            name: [results[index][me][1][place] for index, me in each]
-            for place, name in enumerate(order)
+            named.name: [results[index][me][1][place] for index, me in each]
+            for place, named in enumerate(plans)
         },
     )
 
@@ -482,24 +465,18 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
 
 
 def read_plan(text: str, default: Plan) -> Named:
-    """From «name: known=0.1 exit=0 plays=3-5-9 mixture=60/30/10 copied=5/15 among=v1+se_rinde
-    after=other_name back=0.2 remembers=1 leans=1»."""
+    """From «name: known=0.1 exit=0 plays=3-5-9 mixture=60/30/10 copied=5/15 recognised=1
+    among=v1+se_rinde remembers=1»."""
     name, _, rest = text.partition(":")
     changes: dict[str, Any] = {}
     among: tuple[str, ...] = ()
-    after, remembers, leans, spares = "", False, 0.0, False
+    remembers = False
     for part in rest.split():
         key, _, value = part.partition("=")
         if key == "among":
             among = tuple(other.replace("_", " ") for other in value.split("+"))
-        elif key == "after":
-            after = value.replace("_", " ")
         elif key == "remembers":
             remembers = value == "1"
-        elif key == "leans":
-            leans = float(value)
-        elif key == "spares":
-            spares = value == "1"
         elif key == "plays":
             changes[key] = tuple(int(play) for play in value.split("-"))
         elif key in ("mixture", "copied"):
@@ -512,9 +489,7 @@ def read_plan(text: str, default: Plan) -> Named:
         raise ValueError("a mixture has three shares, and they add up to 100")
     if plan.copied and (len(plan.copied) != 2 or plan.known + sum(plan.copied) > 1.0 + 1e-9):
         raise ValueError("two shares are copied, and with the known one they are at most 100")
-    if "back" in changes and not after:
-        raise ValueError("only a plan that comes after another one can give a part back")
-    return Named(name.strip(), plan, among, after, remembers, leans, spares)
+    return Named(name.strip(), plan, among, remembers)
 
 
 def for_the_app(plan: Plan) -> dict[str, Any]:
@@ -585,15 +560,11 @@ def main() -> None:
         action="append",
         metavar="TEXT",
         help="«name: key=value ...» with the fields of a Plan: iterations, known, any, least, "
-        "exit, recognised=1, plays=2-5-9, mixture=60/30/10 (the bot, the known ones and any "
+        "exit, near, recognised=1, plays=2-5-9, mixture=60/30/10 (the bot, the known ones and any "
         "pair) and copied=5/15 (the bot and the known ones, in %% of all the time); "
-        f"among=v1+se_rinde, the ones that it knows, where «{IN_FRONT}» is the one in front and "
-        f"«{CROWD}» all those drawn at random; and "
-        "after=other_name back=0.2, to give back only so much of what that plan, one of those "
-        "before it, takes from each pair; remembers=1, to believe more in those of --usual who "
-        "are like the other one so far; and leans=, to copy the bot as if it did things as often "
-        "as the other one: with 1 all its bets move the same and with 4 those of the worst hands "
-        "four times more. Without any, " + "; ".join(PLANS).replace("%", "%%"),
+        f"among=v1+se_rinde, the ones that it knows, where «{CROWD}» is all those drawn at random; "
+        "and remembers=1, to believe more in those who are like the other one so far, by what "
+        "--usual says. Without any, " + "; ".join(PLANS).replace("%", "%%"),
     )
     parser.add_argument(
         "--usual", type=Path, metavar="FILE", help="what recognise.py says of all of them"
@@ -622,7 +593,7 @@ def main() -> None:
     arguments = parser.parse_args()
     default = Plan(iterations=arguments.iterations)
     drawn = crowd(arguments.crowd)
-    usual = Usual.read(arguments.usual) if arguments.usual else None
+    usual = json.loads(arguments.usual.read_text("utf-8")) if arguments.usual else None
     names = [*(name for name, _ in arguments.known), *arguments.known_person]
     try:
         plans = [read_plan(text, default) for text in arguments.plan or PLANS]
@@ -652,9 +623,7 @@ def main() -> None:
             named.name: {
                 **asdict(named.plan),
                 "among": list(named.among),
-                "after": named.after or None,
                 "remembers": named.remembers,
-                "leans": named.leans,
             }
             for named in plans
         },

@@ -18,14 +18,12 @@
 //! answered by a network. It is measured just like a network.
 
 mod changes;
-mod lean;
 mod play;
 mod solve;
 mod spot;
 mod table;
 
 pub use changes::{Changes, DEEDS};
-pub use lean::{Leaning, KINDS};
 pub use play::{Help, Player, Rivers, Why, RIVER_PLAN_VERSION};
 pub use solve::{Plan, Solution};
 pub use spot::{duel, Decision, Spot};

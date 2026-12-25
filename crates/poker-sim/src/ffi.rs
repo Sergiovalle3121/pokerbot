@@ -14,7 +14,7 @@ use poker_policy::features::{feature_names, layout_sha256, ACTION_COUNT, FEATURE
 use poker_policy::icm::MAX_SEATS;
 use poker_policy::river_rule::forbids_fold;
 use poker_policy::strength::StrengthTable;
-use poker_river::{Answer, Changes, Limits, Plan, River, Side, CELLS, DEEDS, GRADES, KINDS, PAIRS};
+use poker_river::{Answer, Changes, Limits, Plan, River, Side, CELLS, DEEDS, GRADES, PAIRS};
 use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
 use std::path::Path;
@@ -591,30 +591,10 @@ pub unsafe extern "C" fn river_take(river: *mut Opened, other: *mut Opened) -> i
     }
 }
 
-/// Adds the way to play of the networks of one of those that there are, but leaning, and
-/// answers with its number, or with a negative one on failure: see [`River::lean`].
-///
-/// # Safety
-/// `river` is live, nobody else uses it, and `leanings` holds, for each of the two players, the
-/// three values of each of the four kinds of decision.
-#[no_mangle]
-pub unsafe extern "C" fn river_lean(river: *mut River, way: u32, leanings: *const f64) -> i32 {
-    let mut read = [[[0.0; 3]; KINDS]; 2];
-    let values = std::slice::from_raw_parts(leanings, 2 * KINDS * 3);
-    for (place, value) in read.iter_mut().flatten().flatten().zip(values) {
-        *place = *value;
-    }
-    match (*river).lean(way as usize, read) {
-        Ok(way) => way as i32,
-        Err(message) => fail(message, -1),
-    }
-}
-
 /// Works out how one of the two players should play and answers with the number of that
 /// solution, or a negative one on failure. `plays` has a bit for each action that it may
-/// choose, `mixture` and `copied` a share for each of the first ways to play, `exit` is not a
-/// number if there is none, and `after` is negative without another solution to begin with:
-/// see [`Plan`].
+/// choose, `mixture` and `copied` a share for each of the first ways to play, and `exit` is not
+/// a number if there is none: see [`Plan`].
 ///
 /// # Safety
 /// `river` is live, nobody else uses it, and `mixture` and `copied` hold `ways` values.
@@ -633,8 +613,6 @@ pub unsafe extern "C" fn river_solve(
     any: f64,
     least: f64,
     exit: f64,
-    after: i32,
-    back: f64,
     near: f64,
 ) -> i32 {
     let plan = Plan {
@@ -647,7 +625,6 @@ pub unsafe extern "C" fn river_solve(
         any,
         least,
         exit: (!exit.is_nan()).then_some(exit),
-        after: usize::try_from(after).ok().map(|first| (first, back)),
         near,
     };
     match (*river).river.solve((me as usize).min(1), &plan) {
@@ -861,24 +838,23 @@ pub unsafe extern "C" fn river_bets(
     }
 }
 
-/// What player `me` gains because it plays as its side says, and not as the solution `before`
-/// or, if that is negative, as its network. First how often each deed becomes another one with
-/// each grade of hand, and then what that adds: see [`River::changes`].
+/// What player `me` gains because it plays as its side says, and not as its network. First how
+/// often each deed becomes another one with each grade of hand, and then what that adds: see
+/// [`River::changes`].
 ///
 /// # Safety
 /// `river` is live, `ways` and `solutions` have one for each player and `output` holds twice
 /// as many values as `river_deeds` says.
 #[no_mangle]
 pub unsafe extern "C" fn river_changes(
-    river: *const River,
+    river: *const Opened,
     me: u32,
     ways: *const u32,
     solutions: *const i32,
-    before: i32,
     output: *mut f64,
 ) -> i32 {
     let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
-    match (*river).changes(sides, (me as usize).min(1), usize::try_from(before).ok()) {
+    match (*river).river.changes(sides, (me as usize).min(1)) {
         Ok(Changes { often, gain }) => {
             let output = std::slice::from_raw_parts_mut(output, often.len() + gain.len());
             output[..often.len()].copy_from_slice(&often);

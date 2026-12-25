@@ -112,7 +112,6 @@ impl RiverPlan {
             any: self.any,
             least: self.least,
             exit: self.exit,
-            after: None,
             near: 0.0,
         }
     }

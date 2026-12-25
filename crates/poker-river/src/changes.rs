@@ -1,8 +1,8 @@
-//! Where one way to play the river wins or loses compared with another one.
+//! Where a way to play the river wins or loses compared with the one of the network.
 //!
-//! What one of them wins more is the sum of what each of its decisions adds, if from there on
-//! the player went back to the other way. [`River::changes`] tells those parts apart by what
-//! the other way would do, by what is done instead and by how good the hand is.
+//! What it wins more is the sum of what each of its decisions adds, if from there on the
+//! network played. [`River::changes`] tells those parts apart by what the network would do, by
+//! what is done instead and by how good the hand is.
 
 use super::table::GRADES;
 use super::{add, product, Next, Plays, River, Side, CHECK_OR_CALL, PAIRS};
@@ -31,18 +31,8 @@ struct Comparison<'a> {
 }
 
 impl River {
-    /// What player `me` gains because it plays as its side says, and not as a solution with
-    /// this number or, without one, as its network.
-    pub fn changes(
-        &self,
-        sides: [Side; 2],
-        me: usize,
-        before: Option<usize>,
-    ) -> Result<Changes, String> {
-        let before = Side {
-            solution: before,
-            ..sides[me]
-        };
+    /// What player `me` gains because it plays as its side says, and not as its network.
+    pub fn changes(&self, sides: [Side; 2], me: usize) -> Result<Changes, String> {
         let own = self.possible(&self.range(sides[me].way, me)?);
         let other = self.possible(&self.range(sides[1 - me].way, 1 - me)?);
         let total = self.order.met(&own, &other);
@@ -53,7 +43,7 @@ impl River {
         let mut comparison = Comparison {
             river: self,
             me,
-            before: self.plays(before)?,
+            before: self.plays(Side::of(sides[me].way))?,
             now: self.plays(sides[me])?,
             other: self.plays(sides[1 - me])?,
             found: Changes {
@@ -193,19 +183,14 @@ mod tests {
             for (me, usual) in usual.into_iter().enumerate() {
                 // Something else with every hand, and different from one grade to the next.
                 let table: [i8; CELLS] = std::array::from_fn(|cell| (cell * 7 % 11) as i8 - 1);
-                let first = river.follow(0, me, &table).unwrap();
-                let table: [i8; CELLS] = std::array::from_fn(|cell| (cell * 3 % 11) as i8 - 1);
-                let second = river.follow(0, me, &table).unwrap();
-                let worth = |solution| river.values(seated(me, solution)).unwrap().worth[me];
-                let sum = |found: &Changes| found.gain.iter().sum::<f64>();
-                let found = river.changes(seated(me, first), me, None).unwrap();
-                assert!((sum(&found) - (worth(first) - usual)).abs() < 1e-6);
-                let between = river.changes(seated(me, second), me, Some(first)).unwrap();
-                assert!((sum(&between) - (worth(second) - worth(first))).abs() < 1e-6);
+                let sides = seated(me, river.follow(0, me, &table).unwrap());
+                let found = river.changes(sides, me).unwrap();
+                let gained = river.values(sides).unwrap().worth[me] - usual;
+                assert!((found.gain.iter().sum::<f64>() - gained).abs() < 1e-6);
                 // The first decision is always there, and the others only now and then.
                 assert!(found.often.iter().sum::<f64>() > 1.0 - 1e-6 || me == 1);
-                let same = river.changes(seated(me, first), me, Some(first)).unwrap();
-                assert!(same.gain.iter().all(|gain| gain.abs() < 1e-12));
+                let same = river.changes([Side::of(0); 2], me).unwrap();
+                assert!(same.gain.iter().all(|gain| *gain == 0.0));
             }
         }
     }
@@ -222,7 +207,7 @@ mod tests {
         table[opens * GRADES + GRADES - 1] = ALL_IN as i8;
         assert_eq!(LINES[opens], "speaks first");
         let solution = river.follow(0, 0, &table).unwrap();
-        let found = river.changes(seated(0, solution), 0, None).unwrap();
+        let found = river.changes(seated(0, solution), 0).unwrap();
         let (check, bet) = (1, 4);
         for (place, (gain, often)) in found.gain.iter().zip(&found.often).enumerate() {
             let (from, to, grade) = (

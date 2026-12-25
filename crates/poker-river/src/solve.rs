@@ -76,10 +76,6 @@ pub struct Plan {
     /// a pair does not count while it wins less than that, and what is left to look for is
     /// all in the mixture.
     pub exit: Option<f64>,
-    /// Another solution of the same player, and how much of what it takes from each pair may
-    /// be given back. No pair should win more than that, instead of what it wins today, so
-    /// the best answer to this one wins little more than the best answer to that one.
-    pub after: Option<(usize, f64)>,
     /// What it costs the one who computes to do something else than its network, in pots: so
     /// many times minus the logarithm of how often the network does it with that pair. It is
     /// only there to choose, so nobody wins that, and with zero it does not matter.
@@ -762,16 +758,7 @@ impl River {
     /// The hands that player `me` brings, and what is known of the other one.
     pub(super) fn meeting(&self, me: usize, plan: &Plan) -> Result<(Vec<f64>, Rival), String> {
         let other = 1 - me;
-        let [mut today, met] = self.by_pair(Side::of(0), other)?;
-        if let Some((solution, back)) = plan.after {
-            let first = Side {
-                way: 0,
-                solution: Some(solution),
-            };
-            for (today, first) in today.iter_mut().zip(&self.by_pair(first, other)?[0]) {
-                *today = first + back * (*today - first).max(0.0);
-            }
-        }
+        let [today, met] = self.by_pair(Side::of(0), other)?;
         let brought = (0..plan.mixture.len().max(plan.copied.len()))
             .map(|way| self.brings(way, other))
             .collect::<Result<Vec<_>, _>>()?;
@@ -950,7 +937,6 @@ mod tests {
             any: 0.0,
             least: 0.0,
             exit: None,
-            after: None,
             near: 0.0,
         }
     }
@@ -1282,69 +1268,6 @@ mod tests {
                 // With a little it is on the way.
                 assert!(same[0] < same[1] && same[1] < same[2], "{same:?}");
                 assert!(same[2] > 0.95, "{same:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn little_of_what_was_taken_is_given_back() {
-        // The other one leaves the hand too often, so there is something to win from it.
-        let weak = |row: &[u8]| {
-            let mut chances = whims(row);
-            if legal(row, 0) {
-                chances.iter_mut().for_each(|chance| *chance *= 0.8);
-                chances[0] += 0.2;
-            }
-            chances
-        };
-        for spot in rivers(&[400; 2], 60, 2) {
-            let mut other = whole(spot.clone());
-            play(&mut other, 0.0, weak);
-            let mut river = whole(spot);
-            play(&mut river, 0.0, whims);
-            river.take(&mut other).unwrap();
-            let pot = river.spot().pot();
-            for me in 0..2 {
-                let safe = Plan {
-                    known: 0.2,
-                    mixture: vec![1.0],
-                    exit: Some(0.0),
-                    ..against(400)
-                };
-                let first = river.solve(me, &safe).unwrap();
-                let pairs = |river: &River, solution| {
-                    let side = Side { way: 0, solution };
-                    river.by_pair(side, 1 - me).unwrap()
-                };
-                let [today, met] = pairs(&river, None);
-                let [now, _] = pairs(&river, Some(first));
-                let mut gains = Vec::new();
-                for back in [0.2, 0.5, 1.0] {
-                    let plan = Plan {
-                        known: 0.0,
-                        copied: vec![0.0, 0.2],
-                        after: Some((first, back)),
-                        ..safe.clone()
-                    };
-                    let index = river.solve(me, &plan).unwrap();
-                    let [then, _] = pairs(&river, Some(index));
-                    let most = (0..PAIRS)
-                        .filter(|pair| met[*pair] > 0.0)
-                        .map(|pair| {
-                            let limit = now[pair] + back * (today[pair] - now[pair]).max(0.0);
-                            (then[pair] - limit) / pot
-                        })
-                        .fold(f64::MIN, f64::max);
-                    assert!(most < 0.03, "{back}: {most}");
-                    let mut sides = [Side::of(1); 2];
-                    sides[me] = Side {
-                        way: 0,
-                        solution: Some(index),
-                    };
-                    gains.push(river.values(sides).unwrap().worth[me] / pot);
-                }
-                // The more is given back, the more that one loses.
-                assert!(gains[0] < gains[1] && gains[1] < gains[2], "{gains:?}");
             }
         }
     }

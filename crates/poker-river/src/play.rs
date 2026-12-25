@@ -432,7 +432,6 @@ mod tests {
             any: 0.05,
             least: 0.0,
             exit: Some(0.0),
-            after: None,
             near: 0.0,
         }
     }

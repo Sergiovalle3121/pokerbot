@@ -39,7 +39,7 @@ from .people import (
     person,
     somebody,
 )
-from .recognise import IN_FRONT, NEAREST, Company, Named, Usual, complete
+from .recognise import NEAREST, Company, Named, Usual, complete
 from .river import LINES, PLAYS, RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
 from .river_solve import named, read_plan
@@ -279,7 +279,7 @@ def work_out(
     company = Company(
         rivers,
         [plan] if plan else [],
-        {name: place for place, name in enumerate(known, len(ways))} | {IN_FRONT: 0},
+        {name: place for place, name in enumerate(known, len(ways))},
         len(ways) + len(known),
         crowd=list(crowd),
         usual=usual,
@@ -289,7 +289,6 @@ def work_out(
 
     def finish(index: int, river: River, tables: Sequence[np.ndarray]) -> None:
         with river:
-            company.lean(river, index)
             plans = [company.shares(index, me)[0] if plan else None for me in range(2)]
             results[index] = try_all(river, plans, tables)
 
@@ -519,7 +518,8 @@ def main() -> None:
     arguments = parser.parse_args()
     drawn = crowd(arguments.crowd)
     names = [*(name for name, _ in arguments.known), *arguments.known_person]
-    plan, usual = None, Usual.read(arguments.usual) if arguments.usual else None
+    plan = None
+    usual = json.loads(arguments.usual.read_text("utf-8")) if arguments.usual else None
     if arguments.plan:
         try:
             plan = read_plan(arguments.plan, Plan(iterations=arguments.iterations))
@@ -578,7 +578,6 @@ def main() -> None:
                 **asdict(plan.plan),
                 "among": list(plan.among),
                 "remembers": plan.remembers,
-                "leans": plan.leans,
             }
             if plan
             else None,

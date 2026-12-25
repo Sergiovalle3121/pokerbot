@@ -12,7 +12,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 5
+INTERFACE_VERSION = 6
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 OTHER_INPUTS = (
     "was trained on other inputs than this simulator library computes. If the code is "
@@ -154,6 +154,7 @@ def _load(path: Path) -> ctypes.CDLL:
         "sim_features": (u8, [pointer]),
         "sim_privileged": (u8, [pointer]),
         "sim_policy": (i8, [pointer]),
+        "sim_blinds": (u8, [pointer]),
         "sim_set_lineups": (ctypes.c_int32, [pointer, f32, i8, ctypes.c_uint32]),
         "sim_step": (ctypes.c_uint64, [pointer, u8, f32]),
         "sim_illegal_actions": (ctypes.c_uint64, [pointer]),
@@ -322,6 +323,8 @@ class Simulator:
             self._library.sim_privileged(handle), (tables, self.privileged_count)
         )
         self.policy = view(self._library.sim_policy(handle), (tables,))
+        # The raise of ``absent_rule.py`` in each decision, whoever plays with it.
+        self.blinds = view(self._library.sim_blinds(handle), (tables,))
         self.ready_rows = 0
 
     @staticmethod

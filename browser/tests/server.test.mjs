@@ -110,6 +110,11 @@ function chooseAction({ legalActions: legal, decisionRevision: expectedRevision 
   return { kind: "raise", raiseTo, expectedRevision };
 }
 
+/** What the table does for somebody who has left. */
+function checkOrFold({ legalActions: legal, decisionRevision: expectedRevision }) {
+  return { kind: legal.callAmount > 0 ? "fold" : "check_call", expectedRevision };
+}
+
 test("la página presenta al bot como el motor de escritorio", async () => {
   assert.deepEqual({ value: published }, await onServer("/api/models/onnx"));
 });
@@ -119,7 +124,8 @@ test(`${TOURNAMENTS} torneos salen iguales, jugada por jugada`, async (context) 
   let decisions = 0;
   let refusals = 0;
   for (let index = 0; index < TOURNAMENTS; index += 1) {
-    const people = [1, 1, 2, 3, 6, 0][index % 6];
+    // In some of them the people leave after so many hands, and the bot may notice it.
+    const [people, leave = Infinity] = [[1], [1, 10], [2], [3, 10], [6], [0]][index % 6];
     const seed = BigInt.asUintN(64, BigInt(index) * 0x9e3779b97f4a7c15n + 77n);
     const request = JSON.stringify({
       mode: people ? "human" : "auto",
@@ -130,7 +136,7 @@ test(`${TOURNAMENTS} torneos salen iguales, jugada por jugada`, async (context) 
     const id = game.tournamentId;
     assert.deepEqual(onPage("create", id, request), { value: game });
     while (!game.completed) {
-      const action = JSON.stringify(chooseAction(game));
+      const action = JSON.stringify((game.handIndex > leave ? checkOrFold : chooseAction)(game));
       const answer = await onServer(`/api/tournaments/${id}/actions`, action);
       assert.deepEqual(onPage("act", id, action), answer, `torneo ${index}, jugada ${game.decisionRevision}`);
       decisions += 1;

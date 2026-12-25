@@ -6,6 +6,7 @@ use poker_engine::{
     BaselineBot, BaselineStyle, Bot, HandState, LegalAction, Observation, PlayerAction, SeatState,
     Street, Tournament, TournamentConfig, TournamentStatus,
 };
+use poker_policy::absent_rule::takes_the_blinds;
 use poker_policy::eval::{card_mask, category, evaluate, CardMask};
 use poker_policy::features::{
     action_at, encode_with_strength, winnable_pot, ACTION_COUNT, CHECK_OR_CALL, FEATURE_COUNT,
@@ -34,6 +35,8 @@ const CODE_OFFSET: i32 = 32;
 pub const RANDOM_STYLE: SeatCode = -20;
 /// Shown instead of a seat code by a table that has played its quota.
 pub const IDLE: SeatCode = SeatCode::MIN;
+/// Shown instead of a raise if [`takes_the_blinds`] is not about the decision.
+pub const NO_RAISE: u8 = u8::MAX;
 
 /// Tally slot of a seat controller.
 pub fn code_index(code: SeatCode) -> usize {
@@ -338,6 +341,7 @@ struct Outputs<'a> {
     features: &'a mut [u8],
     privileged: &'a mut [u8],
     policy: &'a mut [SeatCode],
+    blinds: &'a mut [u8],
     batch: &'a mut Batch,
     tallies: &'a mut [Tally],
     spots: &'a mut Vec<Spot>,
@@ -579,6 +583,8 @@ impl Env {
         encode_with_strength(&observation, &self.memory, &strength, features)
             .expect("engine observations are encodable");
         out.policy[slot] = self.codes[seat];
+        out.blinds[slot] =
+            takes_the_blinds(&observation, &self.memory).map_or(NO_RAISE, |raise| raise as u8);
         self.seat = seat;
         self.scale = typical_swing(&observation);
         let size = ((self.scale / 1.5).max(1.0).log2() as usize).min(7);
@@ -993,6 +999,9 @@ pub struct Simulator {
     pub features: Vec<u8>,
     pub privileged: Vec<u8>,
     pub policy: Vec<SeatCode>,
+    /// The raise that [`takes_the_blinds`] would make, or [`NO_RAISE`]. Who plays with that
+    /// rule and who does not is up to whoever chooses the actions.
+    pub blinds: Vec<u8>,
     batches: Vec<Batch>,
     tallies: Vec<Vec<Tally>>,
     spots: Vec<Vec<Spot>>,
@@ -1054,6 +1063,7 @@ impl Simulator {
             features: vec![0; tables * FEATURE_COUNT],
             privileged: vec![0; tables * PRIVILEGED_COUNT],
             policy: vec![0; tables],
+            blinds: vec![NO_RAISE; tables],
             batches: (0..threads).map(|_| Batch::default()).collect(),
             spots: vec![Vec::new(); threads],
             illegal_actions: 0,
@@ -1094,18 +1104,24 @@ impl Simulator {
                 .chunks_mut(size)
                 .zip(self.features.chunks_mut(size * FEATURE_COUNT))
                 .zip(self.privileged.chunks_mut(size * PRIVILEGED_COUNT))
-                .zip(self.policy.chunks_mut(size))
+                .zip(
+                    self.policy
+                        .chunks_mut(size)
+                        .zip(self.blinds.chunks_mut(size)),
+                )
                 .zip(self.batches.iter_mut().zip(self.tallies.iter_mut()))
                 .zip(&mut self.spots);
             let workers: Vec<_> = chunks
                 .enumerate()
                 .map(|(worker, (chunk, spots))| {
-                    let ((((envs, features), privileged), policy), (batch, tallies)) = chunk;
+                    let ((((envs, features), privileged), (policy, blinds)), (batch, tallies)) =
+                        chunk;
                     scope.spawn(move || {
                         let mut out = Outputs {
                             features,
                             privileged,
                             policy,
+                            blinds,
                             batch,
                             tallies,
                             spots,

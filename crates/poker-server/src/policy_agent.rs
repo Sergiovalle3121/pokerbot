@@ -16,6 +16,7 @@ use poker_engine::{
     SCHEMA_VERSION,
 };
 use poker_eval::AgentManifest as StorageAgentManifest;
+use poker_policy::absent_rule::{takes_the_blinds, ABSENT_RULE_VERSION};
 use poker_policy::features::{
     action_index, encode_with_strength, layout_sha256, ACTION_COUNT, ACTION_SCHEMA_VERSION,
     FEATURE_COUNT, FEATURE_SCHEMA_VERSION, FOLD,
@@ -57,6 +58,9 @@ pub(crate) struct PolicyManifest {
     /// The network plays with the rule of [`poker_policy::river_rule`]. Without it, alone.
     #[serde(default)]
     pub river_rule: Option<String>,
+    /// The same with that of [`poker_policy::absent_rule`].
+    #[serde(default)]
+    pub absent_rule: Option<String>,
     pub training: Value,
     pub verification: Value,
 }
@@ -98,6 +102,13 @@ impl PolicyManifest {
             (
                 matches!(self.river_rule.as_deref(), None | Some(RIVER_RULE_VERSION)),
                 "river_rule",
+            ),
+            (
+                matches!(
+                    self.absent_rule.as_deref(),
+                    None | Some(ABSENT_RULE_VERSION)
+                ),
+                "absent_rule",
             ),
             (
                 flag(&self.training, "trained") == Some(true),
@@ -349,6 +360,13 @@ impl ModelAgent {
     }
 
     fn distribution(&mut self, observation: &Observation) -> Result<[f32; ACTION_COUNT], String> {
+        if self.factory.manifest.absent_rule.is_some() {
+            if let Some(raise) = takes_the_blinds(observation, &self.memory) {
+                let mut only = [0.0; ACTION_COUNT];
+                only[raise] = 1.0;
+                return Ok(only);
+            }
+        }
         let strength = self
             .strength(observation)
             .ok_or_else(|| "the visible cards are not valid".to_owned())?;
@@ -441,8 +459,8 @@ fn elapsed_micros(started: Instant) -> u64 {
 #[cfg(test)]
 mod tests {
     use poker_engine::{
-        baseline_model_hash, ActionBucket, SeatState, Street, Tournament, TournamentConfig,
-        TournamentStatus,
+        baseline_model_hash, ActionBucket, PlayerAction, SeatState, Street, Tournament,
+        TournamentConfig, TournamentStatus,
     };
 
     use super::*;
@@ -556,18 +574,21 @@ mod tests {
                 "{field}: {error:?}"
             );
         }
-        for (rule, known) in [
-            ("river_rule.v1", true),
-            ("river_rule.v2", false),
-            ("", false),
+        for (field, rule, known) in [
+            ("river_rule", "river_rule.v1", true),
+            ("river_rule", "river_rule.v2", false),
+            ("river_rule", "", false),
+            ("absent_rule", "absent_rule.v1", true),
+            ("absent_rule", "absent_rule.v2", false),
+            ("absent_rule", "river_rule.v1", false),
         ] {
             let mut changed = manifest.clone();
-            changed["river_rule"] = json!(rule);
+            changed[field] = json!(rule);
             let refused = matches!(
                 load(&model, &changed),
-                Some(OnnxAgentError::InvalidManifest("river_rule"))
+                Some(OnnxAgentError::InvalidManifest(name)) if name == field
             );
-            assert_eq!(refused, !known, "{rule:?}");
+            assert_eq!(refused, !known, "{field}: {rule:?}");
         }
         let mut unknown = manifest;
         unknown["claims"] = json!("unbeatable");
@@ -734,6 +755,54 @@ mod tests {
         }
         assert!((10..50).contains(&good_hands), "{good_hands}");
         assert!(folded > 1.0, "{folded}");
+    }
+
+    /// The first of six players is the bot, and the others only check and fold.
+    #[test]
+    fn the_blinds_of_whoever_is_not_there_are_taken_if_the_manifest_asks_for_the_rule() {
+        let alone = factory();
+        let mut ruled = factory();
+        Arc::make_mut(&mut ruled.manifest).absent_rule = Some(ABSENT_RULE_VERSION.to_owned());
+        let names = (0..6).map(|seat| format!("P{seat}")).collect();
+        let mut game = Tournament::new(TournamentConfig::default(), names, 5).unwrap();
+        let mut agents =
+            [&alone, &ruled].map(|factory| factory.create_agent(1, BaselineStyle::Tag));
+        let mut taken = 0;
+        for dealt in 0..30 {
+            game.start_next_hand().unwrap();
+            while let Some(seat) = game.current_actor() {
+                let observation = game.observation(seat).unwrap();
+                let free = observation.to_call == 0;
+                let mut action = if free {
+                    PlayerAction::Check
+                } else {
+                    PlayerAction::Fold
+                };
+                if seat == 0 {
+                    let [before, after] = agents
+                        .each_mut()
+                        .map(|agent| agent.distribution(&observation).unwrap());
+                    if dealt < 12 {
+                        assert_eq!(after, before);
+                    } else {
+                        // Nobody ever enters, so it always raises, and as little as it can.
+                        assert_eq!(after.iter().filter(|share| **share > 0.0).count(), 1);
+                        let decision = agents[1].decide(&observation);
+                        action = decision.action;
+                        let smallest = observation.minimum_raise_to.unwrap();
+                        assert_eq!(action, PlayerAction::RaiseTo(smallest));
+                        assert_eq!(decision.model_hash, ruled.manifest.model_sha256);
+                        taken += 1;
+                    }
+                }
+                game.apply_action(seat, action).unwrap();
+            }
+            let betting = game.completed_betting().unwrap();
+            for agent in &mut agents {
+                agent.hand_completed(&betting);
+            }
+        }
+        assert!(taken > 10, "{taken}");
     }
 
     #[test]

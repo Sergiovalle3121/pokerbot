@@ -167,6 +167,24 @@ Para no volver a gastar tiempo en ello:
 - **`--schedule-rows 1000000000` no «continúa»:** sube de golpe el ritmo y el azar. Para
   mantener un valor, dale el mismo número a la opción inicial y a la final.
 - **La memoria de rivales no es la fuga.** Sin ella, `rival-1` gana todavía más (+40.0 %).
+- **Los trucos sencillos de antes de la última ronda no le ganan al bot de la app.** Un sexto
+  jugador igual que él los usa o no en cada mano según una moneda (`training/tools/coin_tricks.py`,
+  20,000 torneos). Cada vez que usa uno, en % de una entrada: subir al mínimo desde el botón con
+  tres vivos, en vez de retirarse, **−1.9 (±0.9)**; seguir apostando el 75 % del bote en cada ronda
+  después de haber subido, **−1.8 (±1.2)**; subir a medio bote la primera apuesta del flop, **−1.2
+  (±0.9)**. El control, que es la propia red otra vez, −0.8 (±2.2).
+- **En la última ronda tampoco le gana ninguna costumbre sencilla.** Se le podrían ganar 24.2 ciegas
+  por cada 100 manos (±0.9), pero solo jugándola perfecta. Diez costumbres pierden o se quedan en
+  nada (`selfplay/river_habits.py`, 1,600 finales): farolear siempre con lo peor, de −0.4 a −1.3
+  según el tamaño; pagar siempre con una pareja, −1.5; apostar fuerte con lo mejor, −0.3. Las tres
+  que propuso otra IA, con 25 ciegas o más, dan −0.2 (±0.2), −0.1 (±0.1) y −0.0 (±0.1); ella
+  esperaba +2.8, +1.9 y +1.3. Y una tabla con lo que hacer en cada situación y con cada mano,
+  elegida con la mitad de los torneos y medida con la otra: su mejor casilla da +0.2 (±0.1), las
+  diez mejores nada (−0.1 ±0.4) y entera pierde 1.1 (±0.6). **A una persona le costaría mucho
+  aprovechar ese hueco;** a un rival entrenado contra él, no.
+- **Sus faroles de la última ronda están en su punto donde más apuesta:** un bote (35 % de faroles;
+  harían falta 34) y todo (36 y 36). Le sobran con el 75 % del bote (46 y 31) y le faltan con dos
+  botes (14 y 41), que casi nunca apuesta.
 - **Un crítico que valora cada jugada** da medidas con menos ruido, pero ni un rival aprende
   más rápido con él ni basta un paso de mejora sobre el bot para ganarle.
 - **El reparto de fichas al entrenar está bien:** el 64 % de las decisiones son con 25
@@ -230,7 +248,8 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   **Desde ahora lo más que le gana un rival guardado a `autojuego-promedio` es 16.3, no 6.5.** Ese
   rival paga antes con manos raras y lo cobra en la última ronda, muchas veces yendo con todo.
   Ninguna red se da por buena con un solo rival nuevo: ni la última ronda exacta ni los ocho rivales
-  guardados veían este agujero.
+  guardados veían este agujero. **Si el bot calcula la última ronda, casi todo desaparece:** de 30.6
+  y 16.3 le quedan unas 3 (±4) en las dos (`docs/ultima-ronda-calculada.md`).
 - **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
   manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
 - **Si alguien se va de la mesa, una regla le quita siempre las ciegas.** Cuando solo quedan por
@@ -548,7 +567,8 @@ Sobre la medida:
 7. Para saber si algo empeora, partidos emparejados con las mismas cartas en `evaluate`.
 8. «Sondas»: trucos sueltos que repetiría un amigo (apostar dos botes solo con lo mejor,
    abrir cualquier mano desde el botón). Cada una se mide en minutos. **Las herramientas ya están:**
-   `river_habits.py`, `coin_tricks.py` y `against_people.py` (sección 3). Falta medir con ellas.
+   `river_habits.py`, `coin_tricks.py` y `against_people.py` (sección 3). Ninguna de las trece que
+   se probaron contra el bot de la app gana (sección 4).
 9. Medir `promedio` con `--target-minimum-probability 0.03`: quitar las jugadas raras quizá
    dé hasta 2 ciegas.
 

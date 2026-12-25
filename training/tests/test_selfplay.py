@@ -1195,11 +1195,13 @@ class RiverTests(unittest.TestCase):
         return policy, spec
 
     @contextlib.contextmanager
-    def tables(self, players, *, lineup=(0,) * 6, tables: int = 24, seed: int = 5):
+    def tables(
+        self, players, *, lineup=(0,) * 6, tables: int = 24, seed: int = 5, code: int = LEARNER
+    ):
         with Simulator(
             [Lineup(lineup)], tables=tables, threads=2, seed=seed, collect=False, quota=1
         ) as simulator:
-            simulator.watch_rivers(1.0, seed=seed)
+            simulator.watch_rivers(1.0, seed=seed, code=code)
             evaluate.play_out(simulator, players, seed=seed)
             yield simulator
 
@@ -1416,7 +1418,28 @@ class RiverSolveTests(unittest.TestCase):
         self.assertTrue(any(line.over for line in only))
         for line in found.plans["safe"]:
             self.assertFalse(line.over)
-            self.assertEqual(line.guarded, (line.exposed, line.gain, line.both))
+            self.assertEqual(line.guarded, (line.exposed, line.gain, line.both, line.lost))
+
+    def test_what_somebody_loses_who_is_alone_with_five_bots(self) -> None:
+        players = {0: self.player(1), 1: self.player(2)}
+        with self.tables(players, lineup=(1, 0, 0, 0, 0, 0), tables=60, code=1) as simulator:
+            rivers = simulator.rivers()
+            found = river_solve.work_out(
+                simulator, players, {}, self.PLANS, count=20, code=1, **self.SMALL
+            )
+            hands = simulator.tally(simulator.tallies(), 0, 1)["hands"]
+        # In each river there is one of each, and what is measured is the bot.
+        self.assertTrue(np.all(rivers["code/0"] + rivers["code/1"] == 1))
+        self.assertEqual(len(found.today), 20)
+        self.assertAlmostEqual(found.hands.sum(), hands)
+        safe = found.plans["safe"]
+        lost, gain = (self.column(safe, name) for name in ("lost", "gain"))
+        # Between the last two, what one loses is what the other one gains. If there are more
+        # left, it is not: with fewer chips at risk both do better, and the rest do worse.
+        last = found.about["dealt in"] == 2
+        self.assertTrue(0 < last.sum() < 20)
+        np.testing.assert_allclose(lost[last], gain[last], atol=1e-6)
+        self.assertGreater(np.abs(lost - gain)[~last].min(), 1e-3)
 
     def test_the_network_plays_where_some_pair_would_win_too_much(self) -> None:
         players = {0: self.player(1), 1: self.player(2)}
@@ -1428,7 +1451,8 @@ class RiverSolveTests(unittest.TestCase):
         only, safe = found.plans.values()
         self.assertTrue(any(line.over for line in only))
         for line, today in zip(only, found.today):
-            wanted = (today.exposed, 0.0, 0.0) if line.over else (line.exposed, line.gain, line.gain)
+            wanted = (line.exposed, line.gain, line.gain, line.lost)
+            wanted = (today.exposed, 0.0, 0.0, 0.0) if line.over else wanted
             np.testing.assert_allclose(line.guarded, wanted, atol=1e-6)
         # The other one is a player like any other: it does not win more than it could.
         pots = found.about["pot"]
@@ -1449,6 +1473,13 @@ class RiverSolveTests(unittest.TestCase):
                 "--threads", 1, "--json", output,
             )  # fmt: skip
             results = json.loads(output.read_text(encoding="utf-8"))
+            alone = call(
+                river_solve, checkpoint, "--rival", f"otro={checkpoint}", "--alone",
+                "--plan", "corta: known=0.3 exit=0 iterations=20", "--tournaments", 12,
+                "--rivers", 0, "--rival-rivers", 3, "--sizes", 1, "--all-in", 2, "--threads", 1,
+            )  # fmt: skip
+        self.assertIn("en los que él, solo contra cinco bots, gana", alone)
+        self.assertIn("y el otro pierde", alone)
         self.assertIn("contra otro: 3 finales sorteados de 12 torneos", printed)
         self.assertEqual(results["plans"]["corta"]["plays"], [4, 9])
         self.assertEqual(set(results["against"]), {"él mismo", "otro", "solo paga"})

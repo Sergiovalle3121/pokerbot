@@ -2,8 +2,9 @@
 //!
 //! With two players left and no card to come, the way to play in which nobody can do better
 //! is within reach: the two of them play the same river some hundreds of times, and after
-//! each one every hand moves towards what would have been better for it. This is CFR+: the
-//! two learn in turns, regrets never go below zero and later rounds count more.
+//! each one every hand moves towards what would have been better for it. This is discounted
+//! CFR: the two learn in turns, old regrets fade and later rounds count more. It gets as far
+//! as CFR+ in half the rounds.
 //!
 //! What hands the other player has is only known for the players that we know. A play that
 //! is perfect against those hands can be a gift to somebody who brings others, so the other
@@ -25,6 +26,17 @@ const WIDTH: usize = PAIRS.next_multiple_of(LANES);
 /// The least that the other player does each thing that it may do, at first and in the end.
 /// What it never did would be left without an answer.
 const LEAST: [f64; 2] = [5e-3, 5e-4];
+
+/// How much of what each play regretted is left after a round, if it is above and below zero.
+fn remembered(round: usize) -> [f32; 2] {
+    let power = (round as f32).powf(1.5);
+    [power / (power + 1.0), 0.5]
+}
+
+/// How much each round counts for the average play.
+fn counted(round: usize) -> f32 {
+    (round as f32).powi(2)
+}
 
 /// How to work out a way to play the river.
 #[derive(Clone, Debug, PartialEq)]
@@ -378,7 +390,8 @@ impl Solver {
 
     /// Takes those values back to the first decision, while `learner` moves towards what
     /// would have been better with each pair.
-    fn learn(&mut self, learner: usize) {
+    fn learn(&mut self, learner: usize, round: usize) {
+        let [above, below] = remembered(round);
         for (index, moment) in self.moments.iter().enumerate().rev() {
             let (before, after) = self.values.split_at_mut(index + 1);
             let total = &mut before[index].0;
@@ -402,15 +415,20 @@ impl Solver {
             for play in moment.plays.clone() {
                 let regrets = self.regrets[play].0.iter_mut().zip(&mut sum.0);
                 for (((regret, sum), value), total) in regrets.zip(worth(play)).zip(&*total) {
-                    *regret = (*regret + value - total).max(0.0);
-                    *sum += *regret;
+                    let left = if *regret > 0.0 { above } else { below };
+                    *regret = *regret * left + value - total;
+                    *sum += regret.max(0.0);
                 }
             }
             let alike = 1.0 / moment.plays.len() as f32;
             for play in moment.plays.clone() {
                 let regrets = self.regrets[play].0.iter().zip(&sum.0);
                 for (chance, (regret, sum)) in self.chances[play].0.iter_mut().zip(regrets) {
-                    *chance = if *sum > 0.0 { regret / sum } else { alike };
+                    *chance = if *sum > 0.0 {
+                        regret.max(0.0) / sum
+                    } else {
+                        alike
+                    };
                 }
             }
         }
@@ -502,23 +520,25 @@ impl Choice {
     }
 
     fn choose(&mut self) {
-        let total: f64 = self.regrets.iter().sum();
+        let total: f64 = self.regrets.iter().map(|regret| regret.max(0.0)).sum();
         let count = self.allowed.iter().filter(|allowed| **allowed).count();
         for (pair, chance) in self.chances.iter_mut().enumerate() {
             *chance = match (self.allowed[pair], total > 0.0) {
                 (false, _) => 0.0,
-                (true, true) => self.regrets[pair] / total,
+                (true, true) => self.regrets[pair].max(0.0) / total,
                 (true, false) => 1.0 / count as f64,
             };
         }
     }
 
     /// `margins` is how much more each pair wins than today, and then what it is to stay out.
-    fn learn(&mut self, margins: &[f64]) {
+    fn learn(&mut self, margins: &[f64], round: usize) {
+        let [above, below] = remembered(round).map(f64::from);
         let average: f64 = self.chances.iter().zip(margins).map(|(a, b)| a * b).sum();
         for (pair, regret) in self.regrets.iter_mut().enumerate() {
             if self.allowed[pair] {
-                *regret = (*regret + margins[pair] - average).max(0.0);
+                let left = if *regret > 0.0 { above } else { below };
+                *regret = *regret * left + margins[pair] - average;
             }
         }
         self.choose();
@@ -661,10 +681,10 @@ impl River {
             let hands = Line::read(&self.order, &bring(&choice));
             solver.spread(other, &hands, least as f32, 0.0);
             solver.finish(me);
-            solver.learn(me);
-            solver.spread(me, &own, 0.0, round as f32);
+            solver.learn(me, round);
+            solver.spread(me, &own, 0.0, counted(round));
             solver.finish(other);
-            solver.learn(other);
+            solver.learn(other, round);
             if plan.known < 1.0 {
                 let worth = solver.values[0].write(&self.order);
                 let margin = |pair: usize| match met[pair] > 0.0 {
@@ -672,7 +692,7 @@ impl River {
                     false => 0.0,
                 };
                 let margins = (0..PAIRS).map(margin).chain([exit]);
-                choice.learn(&margins.collect::<Vec<_>>());
+                choice.learn(&margins.collect::<Vec<_>>(), round);
             }
         }
         Ok(solver.average(&self.order, me, self.nodes.len()))

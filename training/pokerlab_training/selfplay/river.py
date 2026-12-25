@@ -38,7 +38,12 @@ GROUP = 8
 """Rivers that ask the networks at once."""
 RARE = 1e-6
 """Hands less likely than this to be the one that a player has in a decision are not asked."""
-STACKS = {"hasta 10 ciegas": 10.0, "10 a 25": 25.0, "25 a 50": 50.0, "más de 50": math.inf}
+STACKS = {
+    "hasta 10 ciegas": 10.0,
+    "10 a 25": 25.0,
+    "25 a 50": 50.0,
+    "más de 50": math.inf,
+}
 PLAYS = (
     *("retirarse", "pasar o pagar", "subida mínima", "33 %", "50 %", "75 %", "100 %"),
     *("150 %", "200 %", "todo"),
@@ -78,8 +83,8 @@ class Asked:
 
 
 @dataclass(frozen=True)
-class Found:
-    """What came out of some rivers, with a line for each best answer.
+class Drawn:
+    """Some rivers, with a line for each of the measured players of each one.
 
     They are drawn by chance, and those with more to win come out more often: ``weight``
     says how much more. A line counts for what it gives divided by its weight, so that in
@@ -88,42 +93,83 @@ class Found:
     about: dict[str, np.ndarray]
     """Of each line: where it comes from, its weight, the share of the pot that it should win
     if there were no more bets, the one with the real cards, and what it did win."""
-    values: dict[str, np.ndarray]
-    """For each way to play, a row per line with the values of ``fields``."""
-    fields: tuple[str, ...]
     hands: np.ndarray
     weights: np.ndarray
     draws: np.ndarray
     """Of each table: hands that the measured players were dealt, the weight of all the
     rivers that were set aside, also of those that were not drawn, and how many were."""
+    entries: float
+    """Tournaments that the measured players entered."""
 
     def factor(self) -> float:
         """From what the average draw gives, by its weight, to big blinds per 100 hands."""
         return 100.0 * self.weights.sum() / self.hands.sum() / self.draws.sum()
 
-    def gains(self, name: str) -> np.ndarray:
-        """What each line adds to the number, but for the factor."""
-        at = self.fields.index
-        gain = self.values[name][:, at("best")] - self.values[name][:, at("usual")]
-        return gain / self.about["weight"]
+    def total(self, gains: np.ndarray) -> float:
+        """Big blinds per 100 hands, when each line gives so many of them."""
+        return self.factor() * float((gains / self.about["weight"]).sum())
 
-    def number(self, name: str) -> float:
-        """Big blinds per 100 hands that the best answer adds."""
-        return self.factor() * float(self.gains(name).sum())
+    def money(self, gains: np.ndarray) -> np.ndarray:
+        """From big blinds to prizes: with this, the total is what each tournament of a player
+        gives, in % of an entry. A blind is worth much more when few players are left."""
+        return gains * self.about["blind"] * self.hands.sum() / self.entries / 100.0
 
-    def others(self, name: str, count: int = 2000) -> np.ndarray:
-        """The same number for other tournaments like these: whole tables drawn again. Two
-        names get the same ones, so their difference has its own margin."""
+    def totals(self, gains: np.ndarray, count: int = 2000) -> np.ndarray:
+        """The same number for other tournaments like these: whole tables drawn again. They
+        are always the same ones, so a difference between two of them has its own margin."""
         tables = len(self.hands)
         times = np.random.default_rng(1).multinomial(tables, np.full(tables, 1 / tables), count)
         table = self.about["table"].astype(int)
-        gains = times @ np.bincount(table, self.gains(name), minlength=tables)
+        sums = times @ np.bincount(table, gains / self.about["weight"], minlength=tables)
         draws = np.maximum(times @ self.draws, 1)
-        return 100.0 * (times @ self.weights) / (times @ self.hands) * gains / draws
+        return 100.0 * (times @ self.weights) / (times @ self.hands) * sums / draws
+
+    def error(self, gains: np.ndarray) -> float:
+        """The margin of that number, at 95 %."""
+        return 1.96 * float(self.totals(gains).std())
+
+    def in_groups(
+        self, gains: np.ndarray, group: np.ndarray, groups: Sequence[str]
+    ) -> dict[str, float]:
+        """The number of each group of lines, as a part of the hands of all of them."""
+        sums = np.bincount(group, gains / self.about["weight"], minlength=len(groups))
+        return dict(zip(groups, (self.factor() * sums).tolist()))
+
+    def groups(self) -> dict[str, tuple[np.ndarray, list[str]]]:
+        stack = np.searchsorted(list(STACKS.values()), self.about["stack"])
+        return {
+            "jugadores": (
+                self.about["dealt in"].astype(int) - 2,
+                ["2", "3", "4", "5", "6"],
+            ),
+            "fichas": (stack, list(STACKS)),
+        }
+
+    def mean(self, values: np.ndarray) -> float:
+        """Average over all the rivers, each one counted once."""
+        return float((values / self.about["weight"]).sum() / (1 / self.about["weight"]).sum())
+
+
+@dataclass(frozen=True)
+class Found(Drawn):
+    """What the best answers win in some rivers, for several ways to play."""
+
+    values: dict[str, np.ndarray]
+    """For each way to play, a row per line with the values of ``fields``."""
+    fields: tuple[str, ...]
+
+    def gains(self, name: str) -> np.ndarray:
+        """What the best answer adds in each line."""
+        at = self.fields.index
+        return self.values[name][:, at("best")] - self.values[name][:, at("usual")]
+
+    def number(self, name: str) -> float:
+        """Big blinds per 100 hands that the best answer adds."""
+        return self.total(self.gains(name))
 
     def margin(self, name: str, against: str | None = None) -> float:
-        others = self.others(name)
-        return 1.96 * float((others - self.others(against) if against else others).std())
+        others = self.gains(against) if against else 0.0
+        return self.error(self.gains(name) - others)
 
     def by_field(self, name: str, prefix: str) -> dict[str, float]:
         """What each part of the number is worth; together they are the number."""
@@ -132,21 +178,11 @@ class Found:
         return {key[len(prefix) :]: value for key, value in parts.items() if key.startswith(prefix)}
 
     def by_group(self, name: str, group: np.ndarray, groups: Sequence[str]) -> dict[str, float]:
-        """The same for groups of lines, each as a part of the hands of all of them."""
-        sums = np.bincount(group, self.gains(name), minlength=len(groups))
-        return dict(zip(groups, (self.factor() * sums).tolist()))
-
-    def groups(self) -> dict[str, tuple[np.ndarray, list[str]]]:
-        stack = np.searchsorted(list(STACKS.values()), self.about["stack"])
-        return {
-            "jugadores": (self.about["dealt in"].astype(int) - 2, ["2", "3", "4", "5", "6"]),
-            "fichas": (stack, list(STACKS)),
-        }
+        return self.in_groups(self.gains(name), group, groups)
 
     def average(self, name: str, field: str) -> float:
         """Average of a field over all the rivers, each one counted once."""
-        values = self.values[name][:, self.fields.index(field)]
-        return float((values / self.about["weight"]).sum() / (1 / self.about["weight"]).sum())
+        return self.mean(self.values[name][:, self.fields.index(field)])
 
 
 def weigh(rivers: Mapping[str, np.ndarray]) -> np.ndarray:
@@ -171,6 +207,81 @@ def chances(players: Mapping[int, Player], features: Tensor, codes: np.ndarray) 
     return output.numpy()
 
 
+def ask(
+    pool: ThreadPoolExecutor,
+    rivers: Sequence[River],
+    ways: Sequence[Mapping[int, Player]],
+    rare: float = RARE,
+    *,
+    whole: bool = True,
+) -> None:
+    """Lets the players of each way to play answer all that those rivers ask, or only what
+    tells which hands they bring."""
+    while True:
+        asked = list(pool.map(partial(River.ask, least=rare), rivers))
+        codes = np.concatenate([codes for _, codes in asked])
+        if len(codes) == 0:
+            break
+        rows = torch.from_numpy(np.concatenate([features for features, _ in asked]))
+        answers = np.stack([chances(players, rows, codes) for players in ways])
+        ends = np.cumsum([len(codes) for _, codes in asked])
+        for _ in pool.map(River.put, rivers, np.split(answers, ends[:-1], axis=1)):
+            pass
+        if not whole:
+            break
+
+
+def draw(rivers: Mapping[str, np.ndarray], most: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """The weight of each river, and so many of them drawn by it."""
+    weight = weigh(rivers)
+    if len(weight) == 0:
+        raise ValueError("no river began with two players and chips behind; play more tournaments")
+    draws = np.random.default_rng(seed).choice(len(weight), most, p=weight / weight.sum())
+    return weight, draws
+
+
+def lines(
+    simulator: Simulator,
+    rivers: Mapping[str, np.ndarray],
+    weight: np.ndarray,
+    draws: np.ndarray,
+    asked: Mapping[int, Sequence[int]],
+) -> tuple[Drawn, list[tuple[int, int]]]:
+    """A line for each of the players of ``asked`` in each river that was drawn, and which
+    river and which of its two players it is."""
+    each = [(i, index, me) for i, index in enumerate(draws.tolist()) for me in asked[index]]
+    place, index, me = np.array(each).T.astype(int)
+
+    def of_player(name: str) -> np.ndarray:
+        return np.where(me == 0, rivers[f"{name}/0"][index], rivers[f"{name}/1"][index])
+
+    hands = simulator.watched(LEARNER)[:, 0].astype(float)
+    table = rivers["table"].astype(int)
+    share = rivers["real share"][index]
+    about = {
+        "draw": place,
+        "river": index,
+        "table": rivers["table"][index],
+        "weight": weight[index],
+        "dealt in": rivers["dealt in"][index],
+        "pot": rivers["pot"][index],
+        "stack": of_player("stack"),
+        "behind": np.minimum(rivers["behind/0"], rivers["behind/1"])[index],
+        "speaks first": me == 0,
+        "real share": np.where(me == 0, share, 1.0 - share),
+        "gain": of_player("gain"),
+        "blind": of_player("blind"),
+    }
+    drawn = Drawn(
+        about=about,
+        hands=hands,
+        weights=np.bincount(table, weight, minlength=len(hands)),
+        draws=np.bincount(table[draws], minlength=len(hands)).astype(float),
+        entries=simulator.tally(simulator.tallies(), 0, LEARNER)["tournaments"],
+    )
+    return drawn, [(line[1], line[2]) for line in each]
+
+
 def work_out(
     simulator: Simulator,
     ways: Mapping[str, Mapping[int, Player]],
@@ -189,12 +300,7 @@ def work_out(
     players of each comparison, by their code; the one with code zero is measured."""
     _, fields = river_layout()
     rivers = simulator.rivers()
-    weight = weigh(rivers)
-    if len(weight) == 0:
-        raise ValueError("no river began with two players and chips behind; play more tournaments")
-    table = rivers["table"].astype(int)
-    hands = simulator.watched(LEARNER)[:, 0].astype(float)
-    draws = np.random.default_rng(seed).choice(len(weight), most, p=weight / weight.sum())
+    weight, draws = draw(rivers, most, seed)
     # One that is drawn twice is worked out once.
     left = list(dict.fromkeys(draws.tolist()))
     results: dict[int, tuple[int, dict[int, list[np.ndarray]]]] = {}
@@ -206,40 +312,16 @@ def work_out(
             results[index] = river.nodes, answers
 
     def found(done: int) -> Found:
-        lines = [
-            (index, draw, me, answers)
-            for draw, index in enumerate(draws[:done].tolist())
-            for me, answers in results[index][1].items()
-        ]
-        index = np.array([line[0] for line in lines])
-        me = np.array([line[2] for line in lines])
-
-        def of_player(name: str) -> np.ndarray:
-            return np.where(me == 0, rivers[f"{name}/0"][index], rivers[f"{name}/1"][index])
-
-        share = rivers["real share"][index]
+        asked = {index: list(answers) for index, (_, answers) in results.items()}
+        drawn, each = lines(simulator, rivers, weight, draws[:done], asked)
+        drawn.about["nodes"] = np.array([results[index][0] for index, _ in each])
         return Found(
-            about={
-                "draw": np.array([line[1] for line in lines]),
-                "river": index,
-                "table": rivers["table"][index],
-                "weight": weight[index],
-                "dealt in": rivers["dealt in"][index],
-                "pot": rivers["pot"][index],
-                "stack": of_player("stack"),
-                "behind": np.minimum(rivers["behind/0"], rivers["behind/1"])[index],
-                "speaks first": me == 0,
-                "nodes": np.array([results[line[0]][0] for line in lines]),
-                "real share": np.where(me == 0, share, 1.0 - share),
-                "gain": of_player("gain"),
-            },
+            **vars(drawn),
             values={
-                name: np.array([line[3][way] for line in lines]) for way, name in enumerate(ways)
+                name: np.array([results[index][1][me][way] for index, me in each])
+                for way, name in enumerate(ways)
             },
             fields=tuple(fields),
-            hands=hands,
-            weights=np.bincount(table, weight, minlength=len(hands)),
-            draws=np.bincount(table[draws[:done]], minlength=len(hands)).astype(float),
         )
 
     # The last rivers are added up in other threads while the networks answer the next ones.
@@ -249,19 +331,14 @@ def work_out(
         for start in range(0, len(left), GROUP):
             group = left[start : start + GROUP]
             opened = partial(
-                simulator.river, sizes=sizes, all_in=all_in, only=LEARNER, ways=len(ways)
+                simulator.river,
+                sizes=sizes,
+                all_in=all_in,
+                only=LEARNER,
+                ways=len(ways),
             )
             working = list(pool.map(opened, group))
-            while True:
-                asked = list(pool.map(partial(River.ask, least=rare), working))
-                codes = np.concatenate([codes for _, codes in asked])
-                if len(codes) == 0:
-                    break
-                rows = torch.from_numpy(np.concatenate([features for features, _ in asked]))
-                answers = np.stack([chances(players, rows, codes) for players in ways.values()])
-                ends = np.cumsum([len(codes) for _, codes in asked])
-                for _ in pool.map(River.put, working, np.split(answers, ends[:-1], axis=1)):
-                    pass
+            ask(pool, working, list(ways.values()), rare)
             for future in finishing:
                 future.result()
             finishing = [pool.submit(finish, *each) for each in zip(group, working)]
@@ -355,7 +432,10 @@ def report(found: Found) -> tuple[str, dict[str, Any]]:
         text.append(f"{name}: {number:.2f} ±{margin:.2f} ciegas por cada 100 manos")
         if name != first:
             other = found.margin(name, first)
-            result["difference"], result["difference_ci95"] = number - found.number(first), other
+            result["difference"], result["difference_ci95"] = (
+                number - found.number(first),
+                other,
+            )
             text[-1] += f" ({number - found.number(first):+.2f} ±{other:.2f} frente a «{first}»)"
         text.append(table("situación", lines))
         text.append(table("la mejor jugada", plays))
@@ -365,7 +445,10 @@ def report(found: Found) -> tuple[str, dict[str, Any]]:
             text.append(table(title, result[f"by_{title}"]))
         text.append(f"  tamaños que el árbol no tiene: {100 * missing:.2f} % de las veces")
         output["results"][name] = result
-    for title, name in (("del bote al enseñar", "share"), ("en la mano, en botes", "gain")):
+    for title, name in (
+        ("del bote al enseñar", "share"),
+        ("en la mano, en botes", "gain"),
+    ):
         seen = output["checks"][name]
         text.append(
             f"comprobación en {seen['rivers']} finales distintos, lo que gana {title}: debía ser "
@@ -386,7 +469,9 @@ def main() -> None:
         "same rivers; the tournaments are played with the first one",
     )
     parser.add_argument(
-        "--river-policy", type=Path, help="plays the river against one opponent for the bot"
+        "--river-policy",
+        type=Path,
+        help="plays the river against one opponent for the bot",
     )
     parser.add_argument(
         "--against",
@@ -403,13 +488,17 @@ def main() -> None:
     parser.add_argument("--most", type=int, default=6000, help="and at most")
     parser.add_argument("--margin", type=float, default=0.3, help="stop when it is this small")
     parser.add_argument(
-        "--sizes", type=int, default=2, help="the best answer bets any size below so many bets"
+        "--sizes",
+        type=int,
+        default=2,
+        help="the best answer bets any size below so many bets",
     )
+    parser.add_argument("--all-in", type=int, default=3, help="and only goes all in below so many")
     parser.add_argument(
-        "--all-in", type=int, default=3, help="and only goes all in below so many"
-    )
-    parser.add_argument(
-        "--rare", type=float, default=RARE, help="hands less likely than this are not asked"
+        "--rare",
+        type=float,
+        default=RARE,
+        help="hands less likely than this are not asked",
     )
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--threads", type=int, default=4)

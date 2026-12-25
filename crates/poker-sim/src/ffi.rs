@@ -593,11 +593,35 @@ pub unsafe extern "C" fn river_compare(
     }
 }
 
-/// For each pair of cards of player `me`, what its best answer wins from the other one, how
-/// often it meets a hand of it, and how likely `me` is to have it when it plays in that way.
+/// What each of the two gets when both play like that, how often each one chooses a size that
+/// counts as a call, and how likely they were to get there: see [`River::values`].
 ///
 /// # Safety
-/// `river` is live and `output` holds three times as many values as pairs there are.
+/// `river` is live, `ways` and `solutions` hold two values and `output` holds five.
+#[no_mangle]
+pub unsafe extern "C" fn river_values(
+    river: *const River,
+    ways: *const u32,
+    solutions: *const i32,
+    output: *mut f64,
+) -> i32 {
+    let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
+    match (*river).values(sides) {
+        Ok(values) => {
+            let ([one, two], [first, second]) = (values.worth, values.missing);
+            let output = std::slice::from_raw_parts_mut(output, 5);
+            output.copy_from_slice(&[one, two, first, second, values.often]);
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// For each pair of cards of player `me`, what its best answer wins from the other one and how
+/// often it meets a hand of it.
+///
+/// # Safety
+/// `river` is live and `output` holds twice as many values as pairs there are.
 #[no_mangle]
 pub unsafe extern "C" fn river_by_pair(
     river: *const River,
@@ -606,16 +630,32 @@ pub unsafe extern "C" fn river_by_pair(
     solution: i32,
     output: *mut f64,
 ) -> i32 {
-    let me = (me as usize).min(1);
-    let found = (*river)
-        .by_pair(side(way, solution), me)
-        .and_then(|[worth, met]| Ok([worth, met, (*river).range(way as usize, me)?]));
-    match found {
+    match (*river).by_pair(side(way, solution), (me as usize).min(1)) {
         Ok(columns) => {
             let output = std::slice::from_raw_parts_mut(output, columns.len() * PAIRS);
             for (output, column) in output.chunks_exact_mut(PAIRS).zip(&columns) {
                 output.copy_from_slice(column);
             }
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// How likely player `me` is to have each pair of cards when it plays in that way.
+///
+/// # Safety
+/// `river` is live and `output` holds a value for each pair.
+#[no_mangle]
+pub unsafe extern "C" fn river_range(
+    river: *const River,
+    me: u32,
+    way: u32,
+    output: *mut f64,
+) -> i32 {
+    match (*river).range(way as usize, (me as usize).min(1)) {
+        Ok(range) => {
+            std::slice::from_raw_parts_mut(output, PAIRS).copy_from_slice(&range);
             0
         }
         Err(message) => fail(message, -1),

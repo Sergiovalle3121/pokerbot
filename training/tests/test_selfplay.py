@@ -1052,7 +1052,9 @@ class FoundTests(unittest.TestCase):
                 "weight": np.array([weights[index] for index in lines]),
                 "dealt in": np.array([2.0 + index % 5 for index in lines]),
                 "stack": np.array([12.0 * (1 + index) for index in lines]),
+                "blind": np.array([2.0 if index % 5 else 10.0 for index in lines]),
             },
+            entries=50.0,
             values={"way": values},
             fields=self.FIELDS,
             hands=np.full(tables, 1000 / tables),
@@ -1075,6 +1077,9 @@ class FoundTests(unittest.TestCase):
             parts = found.by_group("way", group, groups)
             self.assertAlmostEqual(sum(parts.values()), found.number("way"))
         self.assertAlmostEqual(found.average("way", "usual"), 3.0)
+        # A blind of the first river is worth 10 % of an entry, and those of the others, 2 %.
+        money = found.total(found.money(found.gains("way")))
+        self.assertAlmostEqual(money, 2 * (10 * gains[0] + 2 * sum(gains[1:])) / 50)
 
     def test_the_margin_is_that_of_other_tables(self) -> None:
         random = np.random.default_rng(2)
@@ -1215,7 +1220,8 @@ class RiverTests(unittest.TestCase):
             )
         self.assertGreater(count, 20)
         # The tournaments are the same ones, so all that is left is the luck of the draw.
-        draws = np.bincount(found.about["draw"], found.gains("way"))
+        gains = found.gains("way") / found.about["weight"]
+        draws = np.bincount(found.about["draw"], gains)
         luck = found.factor() * draws.std() * len(draws) ** 0.5
         self.assertLess(luck, 0.05 * exact)
         self.assertLess(abs(found.number("way") - exact), 4 * luck)

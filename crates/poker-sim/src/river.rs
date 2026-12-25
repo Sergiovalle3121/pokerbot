@@ -152,7 +152,7 @@ impl Spot {
     }
 
     /// Names of the values of [`Self::about`].
-    pub const ABOUT: [&'static str; 13] = [
+    pub const ABOUT: [&'static str; 15] = [
         "table",
         "dealt in",
         "folded",
@@ -166,6 +166,8 @@ impl Spot {
         "real share",
         "gain/0",
         "gain/1",
+        "blind/0",
+        "blind/1",
     ];
 
     /// In big blinds.
@@ -177,6 +179,7 @@ impl Spot {
     /// Where this river comes from. Stacks are those of the beginning of the hand and what
     /// is left of them now, for the first to speak and for the other, in big blinds. The
     /// real share is what the first one would get of the pot with the cards that both have.
+    /// Last comes what a big blind is worth to each of them, in prizes.
     pub fn about(&self) -> [f64; Self::ABOUT.len()] {
         let hand = self.game.privileged_hand().expect("a hand is open");
         let blinds = |chips: u64| chips as f64 / hand.big_blind as f64;
@@ -202,6 +205,8 @@ impl Spot {
             f64::from(u8::from(mine > theirs) + u8::from(mine >= theirs)) / 2.0,
             self.gains[0],
             self.gains[1],
+            self.unit[self.seats[0]],
+            self.unit[self.seats[1]],
         ]
     }
 }
@@ -620,20 +625,28 @@ impl River {
     /// How likely each player is to have each pair of cards: as likely as it was to do
     /// with them what it did. They add up to one.
     fn ranges(&self, policy: &[f32]) -> Result<[Vec<f64>; 2], String> {
+        Ok(self.reaches(policy)?.0)
+    }
+
+    /// The same, and how likely each one was to do all that before it saw its cards.
+    fn reaches(&self, policy: &[f32]) -> Result<([Vec<f64>; 2], [f64; 2]), String> {
         let mut ranges = [vec![1.0; PAIRS], vec![1.0; PAIRS]];
+        let mut often = [1.0; 2];
+        for (range, often) in ranges.iter_mut().zip(&mut often) {
+            *often = scale(range)? / PAIRS as f64;
+        }
         let mut first = 0;
         for past in &self.spot.decisions {
             let hands = self.hands(past.shown);
-            let range = &mut ranges[usize::from(past.seat == self.spot.seats[1])];
-            for (weight, hand) in range.iter_mut().zip(&hands.of_pair) {
+            let player = usize::from(past.seat == self.spot.seats[1]);
+            for (weight, hand) in ranges[player].iter_mut().zip(&hands.of_pair) {
                 let row = first + usize::from(*hand);
                 *weight *= f64::from(policy[row * ACTION_COUNT + usize::from(past.action)]);
             }
-            scale(range)?;
+            often[player] *= scale(&mut ranges[player])?;
             first += hands.inputs.len();
         }
-        ranges.iter_mut().try_for_each(|range| scale(range))?;
-        Ok(ranges)
+        Ok((ranges, often))
     }
 
     /// The best answer of player `me` when the networks play in one of the ways.
@@ -655,6 +668,80 @@ impl River {
         self.best_answer(&[one?, other?], plays, me)
     }
 
+    /// What each of the two gets when both play as their side says.
+    pub fn values(&self, sides: [Side; 2]) -> Result<Values, String> {
+        if sides.iter().any(|side| side.way >= self.policies.len()) {
+            return Err("there is no such way to play".to_owned());
+        }
+        let plays = [self.plays(sides[0])?, self.plays(sides[1])?];
+        let ([one, _], [often, _]) = self.reaches(&self.policies[sides[0].way])?;
+        let ([_, other], [_, other_often]) = self.reaches(&self.policies[sides[1].way])?;
+        let reach = [self.possible(&one), self.possible(&other)];
+        let total = self.order.met(&reach[0], &reach[1]);
+        if total <= 0.0 {
+            return Err("the two players cannot have reached this river".to_owned());
+        }
+        let mut found = [[0.0; 2]; 2];
+        self.meet(Next::Node(0), &plays, reach, &mut found);
+        let [worth, missing] = found.map(|values| values.map(|value| value / total));
+        Ok(Values {
+            worth,
+            missing,
+            often: often * other_often * total,
+        })
+    }
+
+    fn meet(
+        &self,
+        next: Next,
+        plays: &[Plays<'_>; 2],
+        reach: [Vec<f64>; 2],
+        found: &mut [[f64; 2]; 2],
+    ) {
+        let index = match next {
+            Next::Node(index) => index,
+            Next::End(index) => {
+                let [one, other] = &self.ends[index].0;
+                if one[0] == one[1] && one[1] == one[2] {
+                    let met = self.order.met(&reach[0], &reach[1]);
+                    found[0][0] += one[0] * met;
+                    found[0][1] += other[0] * met;
+                } else {
+                    let often = self.order.outcomes(&reach[0], &reach[1]);
+                    for outcome in 0..3 {
+                        found[0][0] += one[outcome] * often[outcome];
+                        found[0][1] += other[2 - outcome] * often[outcome];
+                    }
+                }
+                return;
+            }
+        };
+        let node = &self.nodes[index];
+        let chances = |action| self.chances(&plays[node.player], index, action);
+        let mut calls = chances(CHECK_OR_CALL);
+        for action in (0..ACTION_COUNT).filter(|action| !self.limits.allow(node.raises, *action)) {
+            let left_out = chances(action);
+            let mine = product(&reach[node.player], &left_out);
+            found[1][node.player] += self.order.met(&mine, &reach[1 - node.player]);
+            add(&mut calls, &left_out);
+        }
+        for action in (0..ACTION_COUNT).filter(|action| self.limits.allow(node.raises, *action)) {
+            let Some(next) = node.next[action] else {
+                continue;
+            };
+            let mine = if action == CHECK_OR_CALL {
+                product(&reach[node.player], &calls)
+            } else {
+                product(&reach[node.player], &chances(action))
+            };
+            if mine.iter().any(|weight| *weight > 0.0) {
+                let mut reach = reach.clone();
+                reach[node.player] = mine;
+                self.meet(next, plays, reach, found);
+            }
+        }
+    }
+
     fn plays(&self, side: Side) -> Result<Plays<'_>, String> {
         let solution = side.solution.map(|index| self.solutions.get(index));
         if solution == Some(None) {
@@ -673,16 +760,9 @@ impl River {
         plays: [Plays<'_>; 2],
         me: usize,
     ) -> Result<Answer, String> {
-        let known = |range: &[f64]| -> Vec<f64> {
-            let possible = |pair: &[Card; 2]| cards_mask(pair) & self.spot.folded == 0;
-            let weights = range.iter().zip(&self.pairs);
-            weights
-                .map(|(weight, pair)| if possible(pair) { *weight } else { 0.0 })
-                .collect()
-        };
-        let own = known(&ranges[me]);
+        let own = self.possible(&ranges[me]);
         let rival = Reach {
-            known: known(&ranges[1 - me]),
+            known: self.possible(&ranges[1 - me]),
             open: ranges[1 - me].clone(),
         };
         let sum = |values: &[f64]| -> f64 { own.iter().zip(values).map(|(a, b)| a * b).sum() };
@@ -707,6 +787,28 @@ impl River {
         answer.share = sum(&share);
         answer.for_each(|value| *value /= total);
         Ok(answer)
+    }
+}
+
+impl River {
+    /// The same weights without the pairs that have a card of the folded hands.
+    fn possible(&self, range: &[f64]) -> Vec<f64> {
+        let possible = |pair: &[Card; 2]| cards_mask(pair) & self.spot.folded == 0;
+        let weights = range.iter().zip(&self.pairs);
+        weights
+            .map(|(weight, pair)| if possible(pair) { *weight } else { 0.0 })
+            .collect()
+    }
+
+    /// Probability of an action in a node for each pair of cards.
+    fn chances(&self, plays: &Plays<'_>, node: usize, action: usize) -> Vec<f64> {
+        if let Some(chances) = plays.solution.and_then(|known| known.chances(node, action)) {
+            return chances.iter().map(|chance| f64::from(*chance)).collect();
+        }
+        let hands = self.hands(5);
+        let rows = &plays.policy[node * hands.inputs.len() * ACTION_COUNT..];
+        let of_hand = |hand: &u16| f64::from(rows[usize::from(*hand) * ACTION_COUNT + action]);
+        hands.of_pair.iter().map(of_hand).collect()
     }
 }
 
@@ -736,14 +838,27 @@ struct Plays<'a> {
     solution: Option<&'a Solution>,
 }
 
-/// Makes some weights add up to one.
-fn scale(weights: &mut [f64]) -> Result<(), String> {
+/// Makes some weights add up to one, and says how much they were.
+fn scale(weights: &mut [f64]) -> Result<f64, String> {
     let total: f64 = weights.iter().sum();
     if total <= 0.0 {
         return Err("a player did what it never does".to_owned());
     }
     weights.iter_mut().for_each(|weight| *weight /= total);
-    Ok(())
+    Ok(total)
+}
+
+/// What two players get when nobody looks for the best answer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Values {
+    /// What each of the two gets, in big blinds.
+    pub worth: [f64; 2],
+    /// How often each one chooses a size that [`Limits`] leaves out, which counts as a call
+    /// here too.
+    pub missing: [f64; 2],
+    /// How likely those two were to do all that they did before. It is only good to compare
+    /// two players in the same river.
+    pub often: f64,
 }
 
 /// What the best answer of one player is worth, in its big blinds per hand.
@@ -843,16 +958,9 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    /// Probability of an action for each pair of cards.
     fn chances(&self, node: usize, action: usize) -> Vec<f64> {
-        let plays = self.plays[self.river.nodes[node].player];
-        if let Some(chances) = plays.solution.and_then(|known| known.chances(node, action)) {
-            return chances.iter().map(|chance| f64::from(*chance)).collect();
-        }
-        let hands = self.river.hands(5);
-        let rows = &plays.policy[node * hands.inputs.len() * ACTION_COUNT..];
-        let of_hand = |hand: &u16| f64::from(rows[usize::from(*hand) * ACTION_COUNT + action]);
-        hands.of_pair.iter().map(of_hand).collect()
+        let player = self.river.nodes[node].player;
+        self.river.chances(&self.plays[player], node, action)
     }
 
     /// `own` is how often the network of the one who deviates gets here.
@@ -1012,6 +1120,46 @@ impl Order {
         } else {
             self.show(values, reach, output);
         }
+    }
+
+    /// How often two players with these hands meet.
+    fn met(&self, one: &[f64], other: &[f64]) -> f64 {
+        let mut all = Sums::new();
+        for (cards, pair) in &self.sorted {
+            all.add(*cards, other[usize::from(*pair)]);
+        }
+        let pairs = self.sorted.iter().map(|(cards, pair)| {
+            let pair = usize::from(*pair);
+            one[pair] * (all.without(*cards) + other[pair])
+        });
+        pairs.sum()
+    }
+
+    /// How often the first one of them wins, ties and loses.
+    fn outcomes(&self, one: &[f64], other: &[f64]) -> [f64; 3] {
+        let mut worse = Sums::new();
+        let (mut won, mut not_lost) = (0.0, 0.0);
+        let mut start = 0;
+        for end in &self.groups {
+            let group = &self.sorted[start..*end];
+            for (cards, pair) in group {
+                won += one[usize::from(*pair)] * worse.without(*cards);
+            }
+            for (cards, pair) in group {
+                worse.add(*cards, other[usize::from(*pair)]);
+            }
+            for (cards, pair) in group {
+                let pair = usize::from(*pair);
+                not_lost += one[pair] * (worse.without(*cards) + other[pair]);
+            }
+            start = *end;
+        }
+        // All the weights have been added by now.
+        let pairs = self.sorted.iter().map(|(cards, pair)| {
+            let pair = usize::from(*pair);
+            one[pair] * (worse.without(*cards) + other[pair])
+        });
+        [won, not_lost - won, pairs.sum::<f64>() - not_lost]
     }
 
     fn fold(&self, value: f64, reach: &[f64], output: &mut [f64]) {
@@ -1402,6 +1550,35 @@ mod tests {
         }
         // Whoever plays at random is always far from the best answer.
         assert_eq!(negative, 0);
+    }
+
+    #[test]
+    fn two_networks_get_what_their_best_answers_are_compared_with() {
+        for (pot, behind) in [(240, 700), (400, 90), (600, 1_000)] {
+            let spot = heads_up(0, pot, behind);
+            // Without limits nobody has to call instead of what it would do.
+            let limits = Limits {
+                sizes: usize::MAX,
+                all_in: usize::MAX,
+            };
+            let mut river = River::new(spot, limits, None, 1, quick).unwrap();
+            play(&mut river, 0.0, whims);
+            // Another one who does the same until the river and then only checks and calls.
+            let mut calm = river.policies[0].clone();
+            for chances in calm[river.past() * ACTION_COUNT..].chunks_exact_mut(ACTION_COUNT) {
+                chances.copy_from_slice(&only(CHECK_OR_CALL));
+            }
+            river.policies.push(calm);
+            for ways in [[0, 0], [0, 1], [1, 0]] {
+                let sides = ways.map(Side::of);
+                let values = river.values(sides).unwrap();
+                assert_eq!(values.missing, [0.0; 2]);
+                for (me, usual) in values.worth.into_iter().enumerate() {
+                    let answer = river.compare(sides, me).unwrap();
+                    assert!((usual - answer.usual).abs() < 1e-9, "{usual} {answer:?}");
+                }
+            }
+        }
     }
 
     #[test]

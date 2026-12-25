@@ -111,7 +111,10 @@ def find_library(explicit: str | os.PathLike[str] | None = None) -> Path:
     else:
         repository = Path(__file__).resolve().parents[3]
         target = Path(os.environ.get("CARGO_TARGET_DIR", repository / "target"))
-        candidates += [target / "native" / "release" / _library_name(), target / "release" / _library_name()]
+        candidates += [
+            target / "native" / "release" / _library_name(),
+            target / "release" / _library_name(),
+        ]
     for candidate in candidates:
         if candidate.is_file():
             return candidate
@@ -159,14 +162,26 @@ def _load(path: Path) -> ctypes.CDLL:
             [pointer, u8, u8, u8, f32, f32, f32, u8, u8, ctypes.c_uint64],
         ),
         "sim_tallies": (None, [pointer, f64, ctypes.c_uint8]),
-        "sim_watch": (ctypes.c_int32, [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8]),
+        "sim_watch": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8],
+        ),
         "sim_spots": (ctypes.c_uint64, [pointer]),
-        "sim_watched": (None, [pointer, ctypes.c_int8, ctypes.POINTER(ctypes.c_uint32)]),
+        "sim_watched": (
+            None,
+            [pointer, ctypes.c_int8, ctypes.POINTER(ctypes.c_uint32)],
+        ),
         "sim_about": (None, [pointer, f64]),
         "river_layout": (ctypes.c_char_p, []),
         "river_open": (
             pointer,
-            [pointer, ctypes.c_uint64, *(ctypes.c_uint32,) * 2, ctypes.c_int8, ctypes.c_uint32],
+            [
+                pointer,
+                ctypes.c_uint64,
+                *(ctypes.c_uint32,) * 2,
+                ctypes.c_int8,
+                ctypes.c_uint32,
+            ],
         ),
         "river_close": (None, [pointer]),
         "river_size": (None, [pointer, ctypes.POINTER(ctypes.c_uint64)]),
@@ -177,15 +192,29 @@ def _load(path: Path) -> ctypes.CDLL:
         "river_take": (ctypes.c_int32, [pointer, pointer]),
         "river_solve": (
             ctypes.c_int32,
-            [pointer, *(ctypes.c_uint32,) * 3, f64, ctypes.c_uint32, *(ctypes.c_double,) * 4],
+            [
+                pointer,
+                *(ctypes.c_uint32,) * 3,
+                f64,
+                ctypes.c_uint32,
+                *(ctypes.c_double,) * 4,
+            ],
         ),
         "river_compare": (
             ctypes.c_int32,
             [pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32, f64],
         ),
+        "river_values": (
+            ctypes.c_int32,
+            [pointer, ctypes.POINTER(ctypes.c_uint32), i32, f64],
+        ),
         "river_by_pair": (
             ctypes.c_int32,
             [pointer, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32, f64],
+        ),
+        "river_range": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_uint32, ctypes.c_uint32, f64],
         ),
         "river_pairs": (ctypes.c_uint32, []),
     }
@@ -278,7 +307,9 @@ class Simulator:
         self._handle: int | None = handle
         view = np.ctypeslib.as_array
         self.features = view(self._library.sim_features(handle), (tables, self.feature_count))
-        self.privileged = view(self._library.sim_privileged(handle), (tables, self.privileged_count))
+        self.privileged = view(
+            self._library.sim_privileged(handle), (tables, self.privileged_count)
+        )
         self.policy = view(self._library.sim_policy(handle), (tables,))
         self.ready_rows = 0
 
@@ -430,7 +461,9 @@ class Simulator:
             self.close()
 
 
-def river_layout(library: str | os.PathLike[str] | None = None) -> tuple[list[str], list[str]]:
+def river_layout(
+    library: str | os.PathLike[str] | None = None,
+) -> tuple[list[str], list[str]]:
     """Names of what is known of each river, and of each value of its best answers."""
     return _river_layout(_load(find_library(library)))
 
@@ -438,6 +471,14 @@ def river_layout(library: str | os.PathLike[str] | None = None) -> tuple[list[st
 def _river_layout(library: ctypes.CDLL) -> tuple[list[str], list[str]]:
     about, answer = library.river_layout().decode().split("\n\n")
     return about.split("\n"), answer.split("\n")
+
+
+def _sides(sides: Sequence[tuple[int, int | None]]) -> tuple[object, object]:
+    if len(sides) != 2:
+        raise ValueError("there are two players")
+    ways = np.array([way for way, _ in sides], dtype=np.uint32)
+    solutions = np.array([-1 if own is None else own for _, own in sides], dtype=np.int32)
+    return _pointer(ways, ctypes.c_uint32), _pointer(solutions, ctypes.c_int32)
 
 
 @dataclass(frozen=True)
@@ -541,30 +582,34 @@ class River:
     def compare(self, me: int, *sides: tuple[int, int | None]) -> np.ndarray:
         """The same as ``answer`` when each of the two, starting with the first to speak, has
         the hands of a way to play and plays as that network or as a solution."""
-        if len(sides) != 2:
-            raise ValueError("there are two players")
-        ways = np.array([way for way, _ in sides], dtype=np.uint32)
-        solutions = np.array([-1 if own is None else own for _, own in sides], dtype=np.int32)
         output = np.zeros(self._fields)
-        self._check(
-            self._library.river_compare(
-                self._handle,
-                me,
-                _pointer(ways, ctypes.c_uint32),
-                _pointer(solutions, ctypes.c_int32),
-                _pointer(output, ctypes.c_double),
-            )
-        )
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_compare(self._handle, me, *_sides(sides), target))
+        return output
+
+    def values(self, *sides: tuple[int, int | None]) -> np.ndarray:
+        """What each of the two gets when both play like that, how often each one chooses a
+        size that is left out, which counts as a call, and how likely those two were to do all
+        that they did before. The last one is only good to compare players in one river."""
+        output = np.zeros(5)
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_values(self._handle, *_sides(sides), target))
         return output
 
     def by_pair(self, me: int, way: int = 0, solution: int | None = None) -> np.ndarray:
         """For each pair of cards of one of the two: what its best answer wins from the other
-        one, that plays in that way or as a solution, how often it meets a hand of it, and how
-        likely it is to have it if it plays in that way."""
-        output = np.zeros((3, self._library.river_pairs()))
+        one, that plays in that way or as a solution, and how often it meets a hand of it."""
+        output = np.zeros((2, self._library.river_pairs()))
         number = -1 if solution is None else solution
         target = _pointer(output, ctypes.c_double)
         self._check(self._library.river_by_pair(self._handle, me, way, number, target))
+        return output
+
+    def range(self, me: int, way: int = 0) -> np.ndarray:
+        """How likely one of the two is to have each pair of cards if it plays in that way."""
+        output = np.zeros(self._library.river_pairs())
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_range(self._handle, me, way, target))
         return output
 
     def _check(self, answer: int) -> int:

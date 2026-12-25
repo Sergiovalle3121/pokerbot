@@ -98,6 +98,7 @@ if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
 import bot_habits  # noqa: E402
+import absent_players  # noqa: E402
 import coin_tricks  # noqa: E402
 import cross_table  # noqa: E402
 import river_answers  # noqa: E402
@@ -1631,6 +1632,30 @@ class AgainstPeopleTests(unittest.TestCase):
         self.assertEqual(results["match"]["tournaments"], 32)
         self.assertEqual(results["match"]["raised"], 0.0)
         self.assertNotIn("river", results)
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class AbsentPlayersTests(unittest.TestCase):
+    @staticmethod
+    def raises(features: torch.Tensor) -> torch.Tensor:
+        """Whatever it has, as little as it can, but only one time out of two."""
+        legal = features[:, -ACTION_COUNT:] != 0
+        logits = torch.full(legal.shape, ILLEGAL_LOGIT)
+        logits[torch.arange(len(legal)), people.Look(features).size(2)] = 0.0
+        logits[legal[:, FOLD], FOLD] = 0.0
+        return logits
+
+    def test_only_those_who_never_enter_are_absent(self) -> None:
+        found = absent_players.count(self.raises, tournaments=96, threads=2, seed=1)
+        alone, mixed = found.values()
+        self.assertGreater(len(alone), 500)
+        self.assertAlmostEqual((alone[:, 0] > 1).mean(), 0.5, delta=0.1)
+        self.assertGreater(len(np.unique(alone[:, 1])), 3)
+        # The copies enter half of their hands, so the only one that is left is the absent one.
+        self.assertGreater(len(mixed), 20)
+        self.assertEqual(set(mixed[:, 1]), {1.0})
+        text = absent_players.report(found)
+        self.assertIn("con cinco ausentes, en total: sube el", text)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")

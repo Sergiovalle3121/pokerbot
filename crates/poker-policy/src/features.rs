@@ -26,6 +26,7 @@ pub const FEATURE_SCHEMA_VERSION: &str = "observation.v2";
 /// the last action; see [`action_index`].
 pub const ACTION_SCHEMA_VERSION: &str = "discrete_bets.v2";
 pub const ACTION_COUNT: usize = 10;
+pub const FOLD: usize = 0;
 /// The one action that is always available.
 pub const CHECK_OR_CALL: usize = 1;
 /// Opponents are listed clockwise from the acting seat, skipping seats that

@@ -10,12 +10,27 @@ entrenar, al evaluar y al jugar.
   quien juega millones de manos.
 - `memory`: qué hizo cada rival en las manos anteriores del torneo, a partir de las
   apuestas públicas.
+- `river_rule`: en qué decisiones de la última ronda no se permite retirarse. Es la única
+  regla que no aprende la red, y solo la usa el modelo que la pide en su manifiesto.
 - `icm`: cuánto valen las fichas en premios.
 - `styles`: jugadores de reglas fijas con hábitos variables, para entrenar y medir.
 - `eval`: evaluador de siete cartas, comprobado contra el certificado del motor.
 
 La red nunca recibe cartas de otros jugadores, la semilla, ni la identidad de un
 rival.
+
+## La regla de la última ronda
+
+Contra un solo rival que apuesta un bote o más, el bot no se retira con sus mejores manos.
+Cuáles son lo dice `golden/river_rule.v1.json`: para cada precio de la apuesta, la mano más
+floja que ya no se tira (256 si la regla no habla de ese precio). La tabla sale de `limits()`
+en `training/pokerlab_training/selfplay/river_rule.py`, y Rust la incluye tal cual, sin
+calcularla otra vez, porque algún límite cae justo en un empate al redondear. Una prueba de
+Python comprueba que son la misma y otra compara el veredicto de las dos lenguas.
+
+Para cambiar la regla basta con otra tabla y otro nombre, `river_rule.v2`: un modelo ya
+publicado tiene que seguir jugando con la suya. El nombre está en `river_rule.rs`, en
+`river_rule.py` y en `browser/prepare.py`.
 
 ## Cambiar lo que ve la red
 

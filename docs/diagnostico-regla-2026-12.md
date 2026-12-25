@@ -202,7 +202,17 @@ python training/tools/bot_habits.py nuevo=$N --others promedio=$P --others-river
 # B: cuánto sube de más
 python training/tools/river_rule_raises.py promedio=$P --rival nuevo=$N --tournaments 20000
 python training/tools/river_rule_raises.py promedio=$P --tournaments 20000
+# C, con la regla de hoy: cada rival contra cinco promedio
+python -m pokerlab_training.selfplay.evaluate $N --groups rivals --rival promedio=$P \
+  --rival-river-rule --tournaments 20000 --seed 5
+# C y D: promedio entre cinco copias del bot de la app, y el protocolo
+python -m pokerlab_training.selfplay.evaluate $P --river-rule --groups rivals \
+  --rival v1=$E/bot/checkpoint.pt --tournaments 40000 --seed 1
+python -m pokerlab_training.selfplay.evaluate $P --river-rule --groups protocol --tournaments 20000
 ```
+
+La regla ampliada no está en el código. Para repetir sus partidos, añade sus cinco límites a
+`ENOUGH` y baja de 0.95 a 0.2375 el corte de `selfplay/river_rule.py`.
 
 Las dos primeras herramientas se paraban con un error una vez cada 300,000 manos, porque
 tomaban por un all-in pagar 774 de 775 fichas. Está corregido en el mismo cambio que estas

@@ -101,7 +101,9 @@ python -m pokerlab_training.selfplay.export <checkpoint> --agent-id my_bot_v1 --
 powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1 -Model my_bot_v1
 ```
 
-The export plays thousands of positions with both networks and writes nothing if
+With `--river-rule` the manifest asks the app to play the network with the rule of
+`selfplay/river_rule.py`; measure it with the same option of `evaluate`, or `publish` refuses
+the results. The export plays thousands of positions with both networks and writes nothing if
 they disagree. `crates/poker-batch-eval/README.md` explains the frozen protocol,
 which alone can label a model `strong`. `python -m pokerlab_training.selfplay.publish`
 writes the results the app shows; `--help` lists the files it needs.

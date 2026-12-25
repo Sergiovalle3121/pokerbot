@@ -145,15 +145,11 @@ el promedio pierde lo mismo sin ella (4.0 % ±1.5) que con ella (3.6 % ±1.5).
 3. **Confirmarla con otra semilla: hecho, 7.8** (`rival-promedio-con-regla-3`), frente al
    17.2 del bot con esa misma semilla. De qué vive ese rival nuevo y cuánto infla la regla
    las subidas está en `docs/diagnostico-regla-2026-12.md`.
-4. **Pon la regla en el código del bot.** Hoy solo existe en Python
-   (`selfplay/river_rule.py`). Tiene que jugar igual en `action_probabilities` de
-   `crates/poker-server/src/policy_agent.rs` y en su copia `browser/poker-web/src/policy.rs`,
-   activada por un campo nuevo del manifiesto que escriba `selfplay/export.py`, para que la
-   versión 1 no cambie. `selfplay/evaluate.py` ya tiene la misma opción, `--river-rule`.
-   Una prueba debe comparar Python y Rust con las mismas decisiones. Cuidado con el orden:
-   si primero se quitan las jugadas raras (`minimum_probability`) y luego la regla quita
-   retirarse, puede no quedar ninguna jugada legal. Hoy no pasa porque el manifiesto usa
-   0.0, pero Python no lo evita: aplica la regla antes de podar y prueba ese caso.
+4. **Poner la regla en el código del bot: hecho.** La app y la versión del navegador juegan
+   con ella si el manifiesto del modelo trae `"river_rule": "river_rule.v1"`, que escribe
+   `export --river-rule`. La versión 1 no la pide y juega igual que antes. El código está en
+   `crates/poker-policy/src/river_rule.rs` y los límites, en una tabla aparte: para cambiar la
+   regla (paso 6) bastan otra tabla y otro nombre, como explica el README de `poker-policy`.
 5. **Publicarla como versión 2: todavía no.** Se pedían tres cosas. Cumple dos: quedar al
    menos 4 ciegas por debajo del bot (7.3 y 7.8) y pasar el protocolo congelado (en su copia
    de Python gana un +163.7 %; el bot, +164.1 %). **Falla la otra:** no perder más del 2 %
@@ -258,7 +254,7 @@ Con `X` como su carpeta y `R` como la de su rival:
 ```bash
 N=sng6_selfplay_v2; M=~/ejecuciones/medidas-v2; mkdir -p $M
 python -m pokerlab_training.selfplay.export X/checkpoint.pt --agent-id $N \
-  --description "..." --output-directory models
+  --description "..." --output-directory models   # y --river-rule, si juega con la regla
 
 # Protocolo congelado, unos 35 minutos. plan-onnx imprime el hash que pide run.
 cargo build --release -p poker-batch-eval
@@ -281,6 +277,9 @@ $E X/checkpoint.pt --groups rivals --tournaments 40000 --json $M/rival.json \
 python -m pokerlab_training.selfplay.publish models/$N --protocol $M/protocolo \
   --styles $M/estilos.json --never-bets $M/nunca.json --earlier $M/v1.json --specialist $M/rival.json
 ```
+
+Si el bot nuevo juega con la regla de la última ronda, añade `--river-rule` también a los tres
+`evaluate` que lo miden (`estilos`, `v1` y `rival`): `publish` rechaza lo medido sin ella.
 
 La fila «Muy cauto (nit)» de esa pestaña es optativa. Para conservarla, juega el mismo
 protocolo con `plan --plan-id sng6-nit --candidate-id nit_reference --candidate-baseline nit`

@@ -189,12 +189,13 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   |---|---:|---:|---:|---:|
   | `promedio` | 20.1 (±0.5) | 13.8 (±1.7) | 7.7 | −4.0 % (±1.5) |
   | `promedio-temprano` | 17.2 (±0.6) | 12.8 (±1.6) | 6.3 | −4.5 % (±1.5) |
-  | `autojuego-largo` | 13.7 (±0.5) | 8.4 (±1.7) | 3.4 | **−1.3 % (±1.5)** |
-  | `autojuego-promedio` | **13.0 (±0.5)** | **6.5 (±1.5)** | 4.0 | −3.0 % (±1.5) |
+  | `autojuego-largo` | 13.7 (±0.5) | 8.4 (±1.7) | 3.4 | **−2.2 % (±1.0)** |
+  | `autojuego-promedio` | **13.0 (±0.5)** | **6.5 (±1.5)** | 4.0 | −3.2 % (±1.0) |
 
-  Los ocho rivales se entrenaron contra otras redes: falta uno nuevo, que es la medida de verdad, y
-  la segunda semilla contra el bot (el límite es perder un 2 % en los 80,000 torneos juntos). Están
-  en marcha.
+  **Ninguna pasa todavía el límite para la app,** que es no perder más del 2 % contra el bot en
+  80,000 torneos: la última versión se queda a dos décimas (−1.3 % y −3.0 % con dos semillas) y el
+  promedio pierde un 3.2 %. Los ocho rivales se entrenaron contra otras redes: falta uno nuevo, que es
+  la medida de verdad, y está en marcha.
 - **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
   manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
 - **Si alguien se va de la mesa, el bot no le quita las ciegas siempre.** Cuando solo quedan por

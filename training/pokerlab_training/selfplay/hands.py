@@ -42,6 +42,21 @@ class Hands:
     """What the bot had when the hand began, in big blinds."""
 
 
+def began_with(look: Look) -> np.ndarray:
+    """The big blinds that it had when the hand began."""
+    put = torch.expm1(look.seen("total_contribution_log").float() / 255 * math.log(451.0))
+    return (look.stack + put).numpy()
+
+
+def blind_value(look: Look) -> np.ndarray:
+    """What a big blind is worth for it, in entries, from its first decision of a hand. It is
+    the same as in the simulator: its prizes, less the one that it has for certain, are spread
+    over its chips."""
+    certain = np.where(look.count("dealt_in", 5).numpy() == 0, PRIZES[1], 0.0)
+    prize = look.seen("icm_equity").numpy() / 255.0 * sum(PRIZES)
+    return np.maximum(prize - certain, 0.0) / began_with(look)
+
+
 def note(rows: Rows) -> Hands:
     """What the bot saw in some hands, from its decisions in them."""
     last = np.flatnonzero(rows.last)
@@ -50,11 +65,6 @@ def note(rows: Rows) -> Hands:
     dealt = look.count("dealt_in", 5).numpy() + 2
     memory = np.stack([look.seen("rival_read", 7, slot).numpy() for slot in range(5)]).max(axis=0)
     share = memory / 255.0
-    stack = look.stack + torch.expm1(
-        look.seen("total_contribution_log").float() / 255 * math.log(451.0)
-    )
-    floor = np.where(dealt == 2, PRIZES[1], 0.0)
-    prize = look.seen("icm_equity").numpy() / 255.0 * sum(PRIZES)
     # The first decision of each hand on the river, if there is one.
     river = (look.street == RIVER).numpy()
     hand = np.cumsum(np.concatenate(([0], rows.last[:-1] != 0)))
@@ -72,10 +82,10 @@ def note(rows: Rows) -> Hands:
         dealt=dealt[first],
         seen=np.rint(15.0 * share / np.maximum(1.0 - share, 1e-3))[first],
         gain=rows.result[first].astype(float),
-        blind=(np.maximum(prize - floor, 0.0) / stack.numpy())[first],
+        blind=blind_value(look)[first],
         opponents=opponents,
         pot=pot,
-        stack=stack.numpy()[first],
+        stack=began_with(look)[first],
     )
 
 

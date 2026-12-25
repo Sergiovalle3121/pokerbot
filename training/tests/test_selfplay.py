@@ -98,6 +98,7 @@ if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
 import bot_habits  # noqa: E402
+import coin_tricks  # noqa: E402
 import cross_table  # noqa: E402
 import river_answers  # noqa: E402
 import river_bets_and_raises  # noqa: E402
@@ -1630,6 +1631,53 @@ class AgainstPeopleTests(unittest.TestCase):
         self.assertEqual(results["match"]["tournaments"], 32)
         self.assertEqual(results["match"]["raised"], 0.0)
         self.assertNotIn("river", results)
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class CoinTricksTests(unittest.TestCase):
+    """A trick against the network that everybody else has."""
+
+    NAMES = list(coin_tricks.TRICKS)
+
+    def test_whoever_steals_from_those_who_fold_wins_the_blinds(self) -> None:
+        def folds(features: torch.Tensor) -> torch.Tensor:
+            """With more than three it often goes all in, so that three are left in time."""
+            legal = features[:, -ACTION_COUNT:] != 0
+            logits = torch.full(legal.shape, ILLEGAL_LOGIT)
+            logits[torch.arange(len(legal)), (~legal[:, FOLD]).long()] = 0.0
+            many = people.Look(features).count("dealt_in", 5) > 1
+            logits[legal[:, -1] & many, -1] = 0.0
+            return logits
+
+        rows, hands = coin_tricks.play(folds, tournaments=256, tables=256, threads=2, seed=3)
+        steals = rows[rows[:, 0] == 1]
+        self.assertEqual(set(steals[:, 2]), {3.0})
+        self.assertGreater(len(steals), 100)
+        self.assertLess(len(rows), hands)
+        self.assertAlmostEqual((rows[:, 1] == 1).mean(), 0.5, delta=1.5 / len(rows) ** 0.5)
+        # Nobody answers, so it is always the two blinds and the antes. But with three left and
+        # two prizes, what is won is worth less than what one has.
+        gain, margin = coin_tricks.difference(steals, "gain")
+        self.assertAlmostEqual(gain, 1.1, delta=0.5)
+        self.assertLess(margin, 0.2)
+        money, margin = coin_tricks.difference(steals, "money")
+        self.assertGreater(money, margin)
+
+    def test_the_command_says_what_each_trick_wins(self) -> None:
+        network, spec = RiverTests.network()
+        about = {"spec": spec.to_json(), "layout_sha256": layout_sha256()}
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "new", "tricks.json")
+            torch.save({**about, "average": network.state_dict()}, checkpoint)
+            printed = call(
+                coin_tricks, checkpoint, "--tournaments", 48, "--threads", 1, "--json", output
+            )
+            results = json.loads(output.read_text())
+        self.assertEqual(list(results["tricks"]), self.NAMES)
+        for name, result in results["tricks"].items():
+            self.assertIn(f"{name}: ", printed)
+            self.assertLess(result["coins"], results["hands"])
+        self.assertGreater(results["tricks"][self.NAMES[0]]["coins"], 0)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")

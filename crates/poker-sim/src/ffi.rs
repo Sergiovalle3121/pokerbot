@@ -309,6 +309,19 @@ pub unsafe extern "C" fn sim_tallies(simulator: *mut Simulator, output: *mut f64
     }
 }
 
+/// Writes how many hands each table has dealt.
+///
+/// # Safety
+/// `simulator` is live and `output` holds one value per table.
+#[no_mangle]
+pub unsafe extern "C" fn sim_hands(simulator: *const Simulator, output: *mut u32) {
+    let simulator = &*simulator;
+    let output = std::slice::from_raw_parts_mut(output, simulator.tables());
+    for (hands, output) in simulator.hands().zip(output) {
+        *output = hands;
+    }
+}
+
 /// From now on, sets aside with this probability each river that two networks begin alone,
 /// one of them with this code. See [`Simulator::watch`].
 ///

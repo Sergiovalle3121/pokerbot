@@ -166,6 +166,7 @@ def _load(path: Path) -> ctypes.CDLL:
             ctypes.c_int32,
             [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8],
         ),
+        "sim_hands": (None, [pointer, ctypes.POINTER(ctypes.c_uint32)]),
         "sim_spots": (ctypes.c_uint64, [pointer]),
         "sim_watched": (
             ctypes.c_int32,
@@ -406,6 +407,12 @@ class Simulator:
 
     def tally(self, tallies: np.ndarray, lineup: int, code: int) -> dict[str, float]:
         return dict(zip(TALLY_FIELDS, tallies[lineup, code + _CODE_OFFSET].tolist()))
+
+    def hands(self) -> np.ndarray:
+        """How many hands each table has dealt. As long as it is the same, so is the hand."""
+        output = np.zeros(self.tables, dtype=np.uint32)
+        self._library.sim_hands(self._live(), _pointer(output, ctypes.c_uint32))
+        return output
 
     def watch_rivers(self, probability: float, *, seed: int, code: int = LEARNER) -> None:
         """From now on, set aside with this probability each river that two networks begin

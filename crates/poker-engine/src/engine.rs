@@ -287,11 +287,22 @@ impl Tournament {
             previous_player_count,
             &active,
         );
+        let blind_seats = blind_positions(button, &active).expect("two or more active seats");
+        let level = blind_level_for_hand(&self.config, self.completed_hands)?;
+        let deck = shuffled_deck_from_state(&mut self.rng_state);
+        self.deal(button, blind_seats, level, deck)
+    }
+
+    /// Deals a hand from the top of this deck and posts its blinds.
+    fn deal(
+        &mut self,
+        button: usize,
+        (small_blind_seat, big_blind_seat): (usize, usize),
+        (level_index, blinds): (usize, BlindLevel),
+        mut deck: Vec<Card>,
+    ) -> Result<(), EngineError> {
+        let active = self.active_seats();
         self.button = Some(button);
-        let (small_blind_seat, big_blind_seat) =
-            blind_positions(button, &active).expect("two or more active seats");
-        let (level_index, blinds) = blind_level_for_hand(&self.config, self.completed_hands)?;
-        let mut deck = shuffled_deck_from_state(&mut self.rng_state);
         let deck_commitment = sha256_hex(&deck.iter().map(|card| card.0).collect::<Vec<_>>());
         let mut deck_cursor = 0usize;
 
@@ -824,42 +835,71 @@ impl Tournament {
         self.hand.as_ref()
     }
 
-    /// A copy of the live hand to try actions on, for offline training only. It knows no
-    /// more than the players do: the events of the tournament stay out, and all the cards
-    /// that are not on the board are others, the same ones for every hand with that board.
-    /// What each player puts into the pot is what it would be; who wins it means nothing.
-    #[cfg(feature = "privileged-training")]
-    pub fn hypothetical(&self) -> Result<Self, EngineError> {
-        let live = self.hand.as_ref().filter(|hand| hand.actor.is_some());
-        let mut hand = live.ok_or(EngineError::NoHandInProgress)?.clone();
-        let mut deck: Vec<Card> = (0..52)
-            .map(Card)
-            .filter(|card| !hand.board.contains(card))
+    /// The hand that a player sees, back at its first decision, to play it again and to try
+    /// other actions in it. It knows no more than that player, and not even its two cards:
+    /// all those that are not on the board are others, the same ones for every hand with that
+    /// board. What each one puts into the pot is what it would be; who wins it means nothing,
+    /// and no other hand comes after it.
+    pub fn beginning_of(seen: &Observation) -> Result<Self, EngineError> {
+        let players: Vec<TournamentPlayer> = seen
+            .players
+            .iter()
+            .map(|player| {
+                let stack = player.stack + player.total_contribution;
+                TournamentPlayer {
+                    seat: player.seat,
+                    name: player.name.clone(),
+                    stack,
+                    eliminated: stack == 0,
+                    place: None,
+                    prize: 0,
+                }
+            })
             .collect();
-        for player in &mut hand.players {
-            if let Some(cards) = &mut player.hole_cards {
-                *cards = [
-                    deck.pop().ok_or(EngineError::DeckExhausted)?,
-                    deck.pop().ok_or(EngineError::DeckExhausted)?,
-                ];
+        let dealt = players.iter().filter(|player| !player.eliminated).count();
+        if dealt < 2 || players.iter().enumerate().any(|(at, one)| one.seat != at) {
+            return Err(EngineError::InvalidConfig(
+                "nobody can be dealt a hand like that".to_owned(),
+            ));
+        }
+
+        let mut others = (0..52).map(Card).filter(|card| !seen.board.contains(card));
+        let mut board = seen.board.iter().copied();
+        let mut deck: Vec<Card> = others.by_ref().take(2 * dealt).collect();
+        for shown in [3, 1, 1] {
+            deck.extend(others.next()); // The one that is burned.
+            for _ in 0..shown {
+                deck.extend(board.next().or_else(|| others.next()));
             }
         }
-        hand.burned.clear();
-        hand.deck = deck;
-        hand.deck_cursor = 0;
-        Ok(Self {
-            schema_version: self.schema_version,
-            config: self.config.clone(),
-            players: self.players.clone(),
-            completed_hands: self.completed_hands,
-            button: self.button,
-            status: self.status,
-            hand: Some(hand),
+        deck.extend(others);
+
+        let blinds = BlindLevel {
+            small_blind: seen.small_blind,
+            big_blind: seen.big_blind,
+        };
+        let mut game = Self {
+            schema_version: SCHEMA_VERSION,
+            config: TournamentConfig {
+                preset_id: seen.preset_id.clone(),
+                payouts: seen.payouts.clone(),
+                blind_levels: vec![blinds.clone()],
+                ante: 0,
+                ..TournamentConfig::default()
+            },
+            total_chips: players.iter().map(|player| player.stack).sum(),
+            players,
+            completed_hands: seen.hand_number.saturating_sub(1),
+            button: None,
+            status: TournamentStatus::Ready,
+            hand: None,
             replay: Vec::new(),
-            total_chips: self.total_chips,
-            finish_order: self.finish_order.clone(),
+            finish_order: Vec::new(),
             rng_state: 0,
-        })
+        };
+        let blind_seats = (seen.small_blind_seat, seen.big_blind_seat);
+        game.deal(seen.button, blind_seats, (0, blinds), deck)?;
+        Ok(game)
     }
 
     pub fn winner(&self) -> Option<&TournamentPlayer> {
@@ -1782,70 +1822,68 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "privileged-training")]
     #[test]
-    fn a_hypothetical_hand_knows_no_more_than_the_players_do() {
-        let mut streets = BTreeSet::new();
-        for seed in 0..12 {
-            let mut game = Tournament::new(TournamentConfig::default(), names(4), seed).unwrap();
-            assert!(game.hypothetical().is_err());
-            game.start_next_hand().unwrap();
-            while let Some(seat) = game.current_actor() {
-                // The same hand with all the cards that not everybody has seen turned around.
-                let mut other = game.clone();
-                let hand = other.hand.as_mut().unwrap();
-                let hidden: Vec<Card> = (0..52)
-                    .map(Card)
-                    .filter(|card| !hand.board.contains(card))
-                    .collect();
-                let turn = |card: &mut Card| {
-                    if let Some(place) = hidden.iter().position(|other| other == card) {
-                        *card = hidden[hidden.len() - 1 - place];
+    fn a_hand_that_is_played_again_from_what_a_player_sees_is_the_same_hand() {
+        let mut seen_in = BTreeSet::new();
+        for (seed, stacks) in (0..12).zip(
+            [[1_500; 6], [300, 900, 4_000, 150, 2_500, 1_150]]
+                .iter()
+                .cycle(),
+        ) {
+            let mut game = Tournament::new_with_stacks(
+                TournamentConfig::default(),
+                names(6),
+                stacks.to_vec(),
+                seed,
+            )
+            .unwrap();
+            let mut turn = seed as usize;
+            while game.status != TournamentStatus::Complete && game.completed_hands < 40 {
+                game.start_next_hand().unwrap();
+                while let Some(seat) = game.current_actor() {
+                    let seen = game.observation(seat).unwrap();
+                    let start = Tournament::beginning_of(&seen).unwrap();
+                    // It does not even know the cards of whoever sees it.
+                    let mut other = seen.clone();
+                    let free = |card: &Card| !seen.board.contains(card);
+                    let cards: Vec<Card> = (0..52).map(Card).filter(free).collect();
+                    other.hero_hole_cards = [cards[turn % 40], cards[turn % 40 + 1]];
+                    let again = Tournament::beginning_of(&other).unwrap();
+                    assert_eq!(format!("{:?}", start.hand), format!("{:?}", again.hand));
+
+                    let mut copy = start;
+                    for record in &seen.action_history {
+                        assert_eq!(copy.current_actor(), Some(record.seat));
+                        copy.apply_action(record.seat, record.action).unwrap();
                     }
-                };
-                let holes = hand.players.iter_mut();
-                holes
-                    .filter_map(|player| player.hole_cards.as_mut())
-                    .flatten()
-                    .for_each(turn);
-                hand.deck.iter_mut().for_each(turn);
-                hand.burned.iter_mut().for_each(turn);
-                assert_ne!(game.own_cards(seat), other.own_cards(seat));
+                    let mut now = copy.observation(seat).unwrap();
+                    now.hero_hole_cards = seen.hero_hole_cards;
+                    assert_eq!(now, seen);
 
-                let copy = game.hypothetical().unwrap();
-                let text = |game: &Tournament| format!("{:?}", game.hand);
-                assert_eq!(text(&copy), text(&other.hypothetical().unwrap()));
-                assert!(copy.replay.is_empty() && copy.rng_state == 0);
-                // To the players it is the hand that they are playing.
-                let mut seen = copy.observation(seat).unwrap();
-                seen.hero_hole_cards = game.own_cards(seat).unwrap();
-                assert_eq!(seen, game.observation(seat).unwrap());
-
-                streets.insert(format!("{:?}", seen.street));
-                let raise = seen.legal_actions.iter().find(|legal| {
-                    matches!(legal.action, PlayerAction::RaiseTo(_))
-                        && seen.action_history.len() < 7
-                });
-                let calm = seen
-                    .legal_actions
-                    .iter()
-                    .find(|legal| !matches!(legal.action, PlayerAction::Fold));
-                let chosen = raise.or(calm).unwrap().action;
-                let mut copy = copy;
-                copy.apply_action(seat, chosen).unwrap();
-                game.apply_action(seat, chosen).unwrap();
-                let paid = |game: &Tournament| -> Vec<u64> {
-                    let hand = game.privileged_hand().unwrap();
-                    hand.players
-                        .iter()
-                        .map(|player| player.total_contribution)
-                        .collect()
-                };
-                assert_eq!(paid(&copy), paid(&game));
+                    seen_in.insert((format!("{:?}", seen.street), game.active_seats().len()));
+                    turn += 7;
+                    let options = &seen.legal_actions;
+                    let calm = &options[usize::from(seen.to_call > 0)];
+                    let chosen = if turn.is_multiple_of(3) {
+                        &options[turn % options.len()]
+                    } else {
+                        calm
+                    };
+                    // Nobody says that it has to be one of the sizes that are offered.
+                    let action = match chosen.action {
+                        PlayerAction::RaiseTo(target) if target < seen.maximum_raise_to => {
+                            PlayerAction::RaiseTo(target + (turn % 5) as u64)
+                        }
+                        other => other,
+                    };
+                    game.apply_action(seat, action).unwrap();
+                }
             }
-            assert!(game.hypothetical().is_err());
         }
-        assert_eq!(streets.len(), 4);
+        for street in ["Preflop", "Flop", "Turn", "River"] {
+            let tables = seen_in.iter().filter(|(seen, _)| seen == street).count();
+            assert_eq!(tables, 5, "{seen_in:?}");
+        }
     }
 
     #[test]

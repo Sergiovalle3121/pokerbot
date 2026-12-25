@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use poker_engine::{
     baseline_model_hash, BaselineBot, BaselineStyle, Bot, CompletedBetting, EngineError,
@@ -29,6 +30,10 @@ pub const DEFAULT_ONNX_MODEL_PATH: &str = "models/sng6_selfplay_v1.onnx";
 pub const DEFAULT_ONNX_MANIFEST_PATH: &str = "models/sng6_selfplay_v1.manifest.json";
 pub const ABSOLUTE_MAX_EVALUATION_TOURNAMENTS: u32 = 1_000;
 pub const ABSOLUTE_MAX_BOOTSTRAP_ITERATIONS: u32 = 20_000;
+/// How long a bot may think about a river before its network plays it. A river has a limit of
+/// work as well, which is what counts: this is only for a computer that is much slower, or
+/// very busy.
+const RIVER_TIME: Duration = Duration::from_secs(3);
 
 #[derive(Clone)]
 pub struct ServerConfig {
@@ -197,6 +202,7 @@ impl AppState {
         let (onnx_factory, model) = if config.onnx_enabled {
             match ModelFactory::load(&config.onnx_model_path, &config.onnx_manifest_path) {
                 Ok(factory) => {
+                    let factory = factory.with_river_time(RIVER_TIME);
                     let view = factory.view();
                     (Some(factory), view)
                 }

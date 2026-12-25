@@ -61,6 +61,22 @@ pub fn equities(stacks: &[f64], payouts: &[f64], alive_before: usize) -> [f64; M
     output
 }
 
+/// What a hand is played for: the prize value of every seat before it, and how much of that a
+/// big blind is for each one, which is what gains are measured in. `stacks` are those of its
+/// beginning.
+pub fn stakes(stacks: &[f64], payouts: &[f64], big_blind: f64) -> [[f64; MAX_SEATS]; 2] {
+    let alive = stacks.iter().filter(|stack| **stack > 0.0).count();
+    let before = equities(stacks, payouts, alive);
+    // Nobody can lose the prize of whoever goes out next.
+    let floor = alive.checked_sub(1).and_then(|place| payouts.get(place));
+    let floor = floor.copied().unwrap_or(0.0);
+    let mut unit = [1.0; MAX_SEATS];
+    for (seat, stack) in stacks.iter().enumerate().filter(|(_, stack)| **stack > 0.0) {
+        unit[seat] = (before[seat] - floor) / stack * big_blind;
+    }
+    [before, unit]
+}
+
 /// Same value as `equities(..)[seat]`, in linear time for two paid places.
 pub fn seat_equity(stacks: &[f64], payouts: &[f64], alive_before: usize, seat: usize) -> f64 {
     if payouts.len() != 2 || stacks[seat] <= 0.0 {

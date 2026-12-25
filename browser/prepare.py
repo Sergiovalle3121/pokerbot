@@ -143,6 +143,7 @@ def write_bot(model_name):
     rules = {name: manifest.get(name) for name in RULES}
     for name, rule in rules.items():
         require(rule in (None, f"{name}.v1"), f"policy.rs no sabe jugar con la regla {rule}")
+    require("river_plan" not in manifest, "policy.rs todavía no sabe calcular la última ronda")
     model = (folder / f"{model_name}.onnx").read_bytes()
     require(
         manifest["model_sha256"] == sha256(model).hexdigest(),

@@ -12,7 +12,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 6
+INTERFACE_VERSION = 7
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 OTHER_INPUTS = (
     "was trained on other inputs than this simulator library computes. If the code is "
@@ -168,6 +168,7 @@ def _load(path: Path) -> ctypes.CDLL:
             [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8],
         ),
         "sim_hands": (None, [pointer, ctypes.POINTER(ctypes.c_uint32)]),
+        "sim_seeds": (None, [pointer, ctypes.POINTER(ctypes.c_uint64)]),
         "sim_spots": (ctypes.c_uint64, [pointer]),
         "sim_watched": (
             ctypes.c_int32,
@@ -201,6 +202,10 @@ def _load(path: Path) -> ctypes.CDLL:
                 ctypes.c_uint32,
                 *(ctypes.c_double,) * 4,
             ],
+        ),
+        "river_choices": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_uint32, ctypes.c_uint32, u8, ctypes.c_uint32, f32],
         ),
         "river_compare": (
             ctypes.c_int32,
@@ -417,6 +422,13 @@ class Simulator:
         self._library.sim_hands(self._live(), _pointer(output, ctypes.c_uint32))
         return output
 
+    def seeds(self) -> np.ndarray:
+        """The seed of the tournament that each table is playing. The engine deals the same
+        cards with it, unless the table began with fewer players than usual."""
+        output = np.zeros(self.tables, dtype=np.uint64)
+        self._library.sim_seeds(self._live(), _pointer(output, ctypes.c_uint64))
+        return output
+
     def watch_rivers(self, probability: float, *, seed: int, code: int = LEARNER) -> None:
         """From now on, set aside with this probability each river that two networks begin
         alone, one of them with this code. Ask for it before the first ``step``. The games
@@ -504,7 +516,7 @@ def _sides(sides: Sequence[tuple[int, int | None]]) -> tuple[object, object]:
 
 @dataclass(frozen=True)
 class Plan:
-    """How to work out a way to play the river: see ``crates/poker-sim/src/river/solve.rs``."""
+    """How to work out a way to play the river: see ``crates/poker-river/src/solve.rs``."""
 
     iterations: int = 400
     plays: tuple[int, ...] = tuple(range(2, 10))
@@ -527,7 +539,7 @@ class Plan:
 
 
 class River:
-    """The river of one hand between two networks, as ``crates/poker-sim/src/river.rs`` works
+    """The river of one hand between two networks, as ``crates/poker-river/src/lib.rs`` works
     it out. Ask, let the networks answer and put the answers, until it asks for nothing; then
     it knows the best answers. A river is for one thread at a time."""
 
@@ -600,6 +612,19 @@ class River:
                 float("nan") if plan.exit is None else plan.exit,
             )
         )
+
+    def choices(self, me: int, solution: int, path: Sequence[int] = ()) -> np.ndarray:
+        """How likely one of the two is to choose each action, with the cards that it really
+        has, if it plays as a solution and these actions were done before in the river."""
+        output = np.zeros(self._library.sim_dimension(2), dtype=np.float32)
+        steps = np.array(path, dtype=np.uint8)
+        target = _pointer(output, ctypes.c_float)
+        self._check(
+            self._library.river_choices(
+                self._handle, me, solution, _pointer(steps, ctypes.c_uint8), len(steps), target
+            )
+        )
+        return output
 
     def compare(self, me: int, *sides: tuple[int, int | None]) -> np.ndarray:
         """The same as ``answer`` when each of the two, starting with the first to speak, has

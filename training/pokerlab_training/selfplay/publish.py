@@ -265,6 +265,8 @@ def main() -> None:
     model = arguments.model.with_name(arguments.model.name + ".onnx")
     manifest = arguments.model.with_name(arguments.model.name + ".manifest.json")
     about = json.loads(manifest.read_text(encoding="utf-8"))
+    if "river_plan" in about:
+        raise SystemExit("a bot that works out its rivers has no way to be published yet")
     training = about["training"]
     bot = describe(
         training["checkpoint_sha256"],

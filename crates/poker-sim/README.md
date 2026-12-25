@@ -21,16 +21,14 @@ el ROI saldría más bajo de lo real.
 
 ## La última ronda, exacta
 
-`src/river.rs` calcula la mejor respuesta a una red en la última ronda entre dos jugadores. El
-simulador aparta los finales que empiezan así, `river_ask` dice qué decisiones tiene que
-contestar la red, con cada mano que podría tener, y `river_answer` da lo que ganaría quien
-respondiera lo mejor posible y lo que gana hoy. Las cartas de quienes juegan esa ronda no se
-usan: solo sirven para comprobar después que se gana lo calculado. Las de los que ya se retiraron
-sí, para que cada mano valga lo que de verdad podía valer, pero quien responde elige sin verlas.
-Lo usa `pokerlab_training.selfplay.river`; los
-resultados están en `docs/ultima-ronda-exacta.md`.
+Las cuentas de la última ronda entre dos están en `crates/poker-river`. Aquí `src/kept.rs` aparta
+los finales que empiezan así y `src/ffi.rs` los lleva a Python: `river_ask` dice qué decisiones
+tiene que contestar la red, con cada mano que podría tener, y `river_answer` da lo que ganaría quien
+respondiera lo mejor posible y lo que gana hoy. Las cartas de quienes juegan esa ronda no se usan:
+solo sirven para comprobar después que se gana lo calculado. Las de los que ya se retiraron sí, para
+que cada mano valga lo que de verdad podía valer, pero quien responde elige sin verlas.
 
-`src/river/solve.rs` va más allá: calcula cómo jugar esa ronda en vez de preguntarle a la red, sin
-que ninguna pareja del rival gane más que hoy. Lo usa `selfplay.river_solve`; los resultados están
-en `docs/ultima-ronda-calculada.md`. `src/river/table.rs` juega la ronda con una tabla de costumbres
-(`selfplay.river_habits`).
+Con eso, `selfplay.river` mide cuánto se le puede ganar a una red (`docs/ultima-ronda-exacta.md`),
+`selfplay.river_solve`, qué pasa si calcula en vez de preguntarle a su red
+(`docs/ultima-ronda-calculada.md`), y `selfplay.river_habits`, cuánto le saca una tabla de
+costumbres.

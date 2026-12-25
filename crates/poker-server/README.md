@@ -146,7 +146,15 @@ identidad de ese sustituto y `fallbackDecisions` cuenta cuántas hubo.
 Solo se admite `agent_manifest.v2`: una red sin estado sobre `observation.v2`. Lo que
 recuerda de cada rival sale de las apuestas públicas de la partida. Si el manifiesto trae
 `"river_rule": "river_rule.v1"`, la red juega con la regla de la última ronda de
-`poker-policy`; sin ese campo juega sola, y con otro valor el modelo se rechaza.
+`poker-policy`, y con `"absent_rule": "absent_rule.v1"`, con la de los ausentes; sin esos campos
+juega sola, y con otro valor el modelo se rechaza.
+
+Con `river_plan`, el bot calcula la última ronda entre dos en vez de preguntarle a la red
+(`crates/poker-river`). Es un objeto con `"version": "river_plan.v1"` y los números del plan, que
+escribe `export --river-plan`. La red sigue jugando esa ronda si el cálculo pide demasiado trabajo o
+si alguna pareja de cartas del rival ganaría con él más que hoy. La app lleva además un reloj de
+tres segundos, para una computadora muy lenta. `poker-batch-eval` no lo lleva: con él, la misma
+jugada podría salir distinta en cada equipo.
 
 En Windows, el build de `ort` copia `DirectML.dll` junto al ejecutable aunque el motor
 solo use el procesador. El paquete local debe conservar ese

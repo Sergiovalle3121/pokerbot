@@ -8,102 +8,41 @@
 use poker_engine::{HandState, SeatState, Street};
 use poker_policy::eval::{card_mask, evaluate, CardMask};
 use poker_policy::icm::{settled_equities, MAX_SEATS};
+use poker_policy::pots::Pots;
 use poker_policy::styles::SplitMix64;
 
 /// Random runouts for hands decided before the flop; later streets are exact.
 const PREFLOP_RUNOUTS: usize = 256;
 
-/// Everything about a showdown except the cards still to come.
-pub struct Pots {
-    pub seats: usize,
-    pub button: usize,
-    pub contributed: [u64; MAX_SEATS],
-    pub behind: [u64; MAX_SEATS],
-    pub live: [bool; MAX_SEATS],
-    pub holes: [CardMask; MAX_SEATS],
+/// Everything about a showdown except the cards still to come: the pots, and the cards that
+/// each seat was dealt.
+fn read(hand: &HandState) -> (Pots, [CardMask; MAX_SEATS]) {
+    let mut holes = [0; MAX_SEATS];
+    let mut pots = Pots {
+        seats: hand.players.len(),
+        button: hand.button,
+        contributed: [0; MAX_SEATS],
+        behind: [0; MAX_SEATS],
+        live: [false; MAX_SEATS],
+    };
+    for player in &hand.players {
+        let seat = player.seat;
+        pots.contributed[seat] = player.total_contribution;
+        pots.behind[seat] = player.stack_at_start - player.total_contribution;
+        pots.live[seat] = matches!(player.state, SeatState::InHand | SeatState::AllIn);
+        if let Some([first, second]) = player.hole_cards {
+            holes[seat] = card_mask(first.index()) | card_mask(second.index());
+        }
+    }
+    (pots, holes)
 }
 
-impl Pots {
-    pub fn read(hand: &HandState) -> Self {
-        let mut pots = Self {
-            seats: hand.players.len(),
-            button: hand.button,
-            contributed: [0; MAX_SEATS],
-            behind: [0; MAX_SEATS],
-            live: [false; MAX_SEATS],
-            holes: [0; MAX_SEATS],
-        };
-        for player in &hand.players {
-            let seat = player.seat;
-            pots.contributed[seat] = player.total_contribution;
-            pots.behind[seat] = player.stack_at_start - player.total_contribution;
-            pots.live[seat] = matches!(player.state, SeatState::InHand | SeatState::AllIn);
-            if let Some([first, second]) = player.hole_cards {
-                pots.holes[seat] = card_mask(first.index()) | card_mask(second.index());
-            }
-        }
-        pots
-    }
-
-    /// Stacks after a showdown, with the engine's side-pot and odd-chip rules.
-    pub fn settle(&self, values: &[u32; MAX_SEATS]) -> [u64; MAX_SEATS] {
-        let mut stacks = self.behind;
-        let clockwise = |seat: usize| (seat + self.seats - self.button - 1) % self.seats;
-        let mut paid = 0u64;
-        let mut pending: (u32, u64) = (0, 0);
-        let mut award = |(winners, amount): (u32, u64)| {
-            if winners == 0 {
-                return;
-            }
-            let count = u64::from(winners.count_ones());
-            let first = (0..self.seats)
-                .filter(|seat| winners & (1 << seat) != 0)
-                .min_by_key(|seat| clockwise(*seat))
-                .expect("a pot has a winner");
-            for seat in (0..self.seats).filter(|seat| winners & (1 << seat) != 0) {
-                stacks[seat] += amount / count;
-            }
-            stacks[first] += amount % count;
-        };
-        // Each layer is capped by the smallest contribution not yet paid out.
-        while let Some(cap) = self.contributed[..self.seats]
-            .iter()
-            .copied()
-            .filter(|value| *value > paid)
-            .min()
-        {
-            let inside = |seat: &usize| self.contributed[*seat] >= cap;
-            let amount = (cap - paid) * (0..self.seats).filter(inside).count() as u64;
-            let eligible = || {
-                (0..self.seats)
-                    .filter(inside)
-                    .filter(|seat| self.live[*seat])
-            };
-            let best = eligible().map(|seat| values[seat]).max().unwrap_or(0);
-            let winners = eligible()
-                .filter(|seat| values[*seat] == best)
-                .fold(0u32, |mask, seat| mask | 1 << seat);
-            if winners == pending.0 {
-                pending.1 += amount;
-            } else {
-                award(pending);
-                pending = (winners, amount);
-            }
-            paid = cap;
-        }
-        award(pending);
-        stacks
-    }
-
-    pub fn values(&self, board: CardMask) -> [u32; MAX_SEATS] {
-        let mut values = [0; MAX_SEATS];
-        for (seat, value) in values.iter_mut().enumerate().take(self.seats) {
-            if self.live[seat] {
-                *value = evaluate(board | self.holes[seat]);
-            }
-        }
-        values
-    }
+/// How good the hand of each seat that has not folded is on this board.
+fn values(pots: &Pots, holes: &[CardMask; MAX_SEATS], board: CardMask) -> [u32; MAX_SEATS] {
+    std::array::from_fn(|seat| match pots.live[seat] {
+        true => evaluate(board | holes[seat]),
+        false => 0,
+    })
 }
 
 /// Board as it stood when the last betting decision was made.
@@ -134,7 +73,7 @@ pub fn hand_equities(
         let settled: Vec<u64> = hand.players.iter().map(|player| player.stack).collect();
         settled_equities(&starting, &settled, hand.button, payouts)
     };
-    let pots = Pots::read(hand);
+    let (pots, holes) = read(hand);
     let known = decided_board(hand);
     if known.len() == 5 || pots.live.iter().filter(|live| **live).count() < 2 {
         return actual();
@@ -143,7 +82,7 @@ pub fn hand_equities(
     let board = known
         .iter()
         .fold(0, |mask, card| mask | card_mask(card.index()));
-    let dead = pots.holes.iter().fold(board, |mask, hole| mask | hole);
+    let dead = holes.iter().fold(board, |mask, hole| mask | hole);
     let mut deck = [0u8; 52];
     let mut size = 0;
     for card in 0..52u8 {
@@ -158,7 +97,7 @@ pub fn hand_equities(
     let mut outcomes: Vec<(u32, u32, [u32; MAX_SEATS])> = Vec::with_capacity(16);
     let mut runouts = 0u32;
     let mut visit = |full: CardMask| {
-        let values = pots.values(full);
+        let values = values(&pots, &holes, full);
         let mut key = 0u32;
         for seat in 0..seats {
             let rank = if pots.live[seat] {
@@ -236,7 +175,10 @@ mod tests {
                 let Some(hand) = game.privileged_hand().filter(|hand| hand.result.is_some()) else {
                     continue;
                 };
-                let pots = Pots::read(hand);
+                let (pots, holes) = read(hand);
+                // It can also be told from what everybody saw.
+                let seen = game.completed_betting().unwrap();
+                assert_eq!(Pots::of(&seen, hand.button), pots);
                 let live = pots.live.iter().filter(|live| **live).count();
                 if live < 2 {
                     continue;
@@ -245,7 +187,7 @@ mod tests {
                     .board
                     .iter()
                     .fold(0, |mask, card| mask | card_mask(card.index()));
-                let settled = pots.settle(&pots.values(board));
+                let settled = pots.settle(&values(&pots, &holes, board));
                 for player in &hand.players {
                     assert_eq!(settled[player.seat], player.stack, "seed {seed}: {hand:#?}");
                 }

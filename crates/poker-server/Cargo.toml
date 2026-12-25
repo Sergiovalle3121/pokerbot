@@ -19,6 +19,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "serd
 poker-engine = { path = "../poker-engine" }
 poker-eval = { path = "../poker-eval" }
 poker-policy = { path = "../poker-policy" }
+poker-river = { path = "../poker-river" }
 qrcodegen = "1.8"
 rand = "0.8"
 ort = "2.0.0-rc.13"

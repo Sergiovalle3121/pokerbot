@@ -3,7 +3,7 @@
 A rival trained against a bot takes most of an hour and brings the luck of its training.
 This takes minutes. It plays tournaments, sets aside the rivers that two networks begin
 alone, and adds up in each one what the best player would win there, minus what the network
-in its seat wins. The sums are in ``crates/poker-sim/src/river.rs``; here the networks say
+in its seat wins. The sums are in ``crates/poker-river/src/lib.rs``; here the networks say
 what they do with each hand that they may have.
 
 The result is what is won by whoever plays as the bot until those rivers and as well as

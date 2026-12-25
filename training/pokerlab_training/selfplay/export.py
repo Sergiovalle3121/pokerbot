@@ -32,7 +32,8 @@ from .network import (
     parameter_count,
 )
 from .river_rule import RULES
-from .simulator import OTHER_INPUTS, Simulator
+from .river_solve import MIXTURE, for_the_app, read_plan
+from .simulator import OTHER_INPUTS, Plan, Simulator
 
 MANIFEST_VERSION = "agent_manifest.v2"
 FEATURE_SCHEMA_VERSION = "observation.v2"
@@ -152,13 +153,15 @@ def export(
     minimum_probability: float = 0.0,
     river_rule: str | None = None,
     absent_rule: str | None = None,
+    river_plan: Plan | None = None,
     positions: int = 4096,
 ) -> Path:
     """Writes ``<agent_id>.onnx`` and its manifest; returns the manifest path.
 
     With ``river_rule`` the app plays this network with that rule of ``river_rule.py``, and
-    with ``absent_rule``, with that of ``absent_rule.py``. The network is the same: the rules
-    are in the code of the app, and the manifest asks for them.
+    with ``absent_rule``, with that of ``absent_rule.py``. With ``river_plan`` it works out the
+    rivers between two players as ``river_solve.py`` does with that plan. The network is the
+    same: all that is in the code of the app, and the manifest asks for it.
     """
     checked_minimum(minimum_probability)
     checkpoint_bytes = checkpoint_path.read_bytes()
@@ -223,7 +226,8 @@ def export(
             "pytorch_version": torch.__version__.split("+")[0],
         },
     }
-    rules = {"river_rule": river_rule, "absent_rule": absent_rule}
+    plan = river_plan and for_the_app(river_plan)
+    rules = {"river_rule": river_rule, "absent_rule": absent_rule, "river_plan": plan}
     manifest.update({name: rule for name, rule in rules.items() if rule})
     output_directory.mkdir(parents=True, exist_ok=True)
     (output_directory / manifest["model_file"]).write_bytes(model)
@@ -246,7 +250,13 @@ def main() -> None:
         "--river-rule", choices=RULES, help="the app plays it with this rule of river_rule.py"
     )
     parser.add_argument("--absent-rule", choices=(RULE,), help="and with this one of absent_rule.py")
+    parser.add_argument(
+        "--river-plan",
+        metavar="PLAN",
+        help="and works out the river with this plan, as in river_solve.py but without a name",
+    )
     arguments = parser.parse_args()
+    plan = arguments.river_plan
     manifest_path = export(
         arguments.checkpoint,
         arguments.output_directory,
@@ -256,6 +266,7 @@ def main() -> None:
         minimum_probability=arguments.minimum_probability,
         river_rule=arguments.river_rule,
         absent_rule=arguments.absent_rule,
+        river_plan=read_plan(f"app: {plan}", Plan(mixture=MIXTURE))[1] if plan else None,
     )
     print(manifest_path.read_text(encoding="utf-8"), end="")
 

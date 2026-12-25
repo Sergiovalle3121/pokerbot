@@ -551,10 +551,20 @@ impl BoardSweep {
     }
 }
 
-/// Features of all 1,326 holdings on a complete board, by [`combo_index`]; those that share
-/// a card with it stay at zero. Much faster than asking for each one.
-pub fn river_strengths(board: [Card; 5]) -> Vec<Strength> {
-    BoardSweep::new().board_strengths(&board.map(Card::index))
+/// What [`hand_strength`] says of all 1,326 holdings on a board, by [`combo_index`]; those that
+/// share a card with it stay at zero. Much faster than asking for each one.
+///
+/// # Panics
+/// If the board has not zero, three, four or five cards.
+pub fn every_strength(board: &[Card]) -> Vec<Strength> {
+    assert!(matches!(board.len(), 0 | 3..=5), "that is not a board");
+    let mut sweep = BoardSweep::new();
+    if board.is_empty() {
+        let classes = sweep.pairs.iter().map(|(a, b)| preflop_class(*a, *b));
+        return classes.map(preflop_strength).collect();
+    }
+    let board: Vec<u8> = board.iter().map(|card| card.index()).collect();
+    sweep.board_strengths(&board)
 }
 
 /// The 24 suit relabelings, as card maps.
@@ -904,6 +914,22 @@ impl StrengthTable {
         let combo = combo_index(permutation[first as usize], permutation[second as usize]);
         Some(values[board_id as usize * COMBO_COUNT + combo])
     }
+
+    /// Same contract as [`every_strength`].
+    pub fn every_strength(&self, board: &[Card]) -> Vec<Strength> {
+        if !(3..=4).contains(&board.len()) {
+            return every_strength(board);
+        }
+        let mut every = vec![[0; STRENGTH_LEN]; COMBO_COUNT];
+        for high in 1..52 {
+            for low in 0..high {
+                if let Some(strength) = self.hand_strength([Card(low), Card(high)], board) {
+                    every[combo_index(low, high)] = strength;
+                }
+            }
+        }
+        every
+    }
 }
 
 /// Recomputes the embedded starting-hand table by exact enumeration of every
@@ -1161,10 +1187,16 @@ mod tests {
     }
 
     #[test]
-    fn all_the_strengths_of_a_river_are_those_of_each_hand() {
-        for board in ["Ks Qd 7h 4c 2s", "9h 8h 7h 6h 2c", "Ts Td 5c 5h 5d"] {
+    fn all_the_strengths_of_a_board_are_those_of_each_hand() {
+        for board in [
+            "",
+            "Ks Qd 7h 4c",
+            "Ks Qd 7h 4c 2s",
+            "9h 8h 7h 6h 2c",
+            "Ts Td 5c 5h 5d",
+        ] {
             let board: Vec<Card> = cards(board);
-            let all = river_strengths(board[..].try_into().unwrap());
+            let all = every_strength(&board);
             for high in 1..52 {
                 for low in 0..high {
                     let hole = [Card(low), Card(high)];

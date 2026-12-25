@@ -1,7 +1,8 @@
 # Calcular la última ronda en vez de preguntarle a la red
 
-El bot juega con su red hasta la última ronda y ahí, contra un solo rival, calcula. Todavía no está
-en la app: aquí se mide si vale la pena, con las cuentas de `docs/ultima-ronda-exacta.md`.
+El bot juega con su red hasta la última ronda y ahí, contra un solo rival, calcula. El código ya
+está en el bot de la app, apagado: aquí se mide si vale la pena, con las cuentas de
+`docs/ultima-ronda-exacta.md`.
 
 **Cierra el hueco, pero contra gente que juega mal gana menos.** A `promedio` se le pueden ganar en
 la última ronda 19.9 ciegas por cada 100 manos (±1.1), un 28.7 % de una entrada por torneo. Si
@@ -48,6 +49,9 @@ juntos si jugaran perfecto la última ronda. Los números son sin la vigilancia.
   Calcular solo la última ronda vale el doble.
 - La vigilancia casi no cambia nada: contra `rival-1` gana +7.4 en vez de +7.8, y a sí mismo le
   siguen ganando 1.4.
+- La fila de `rival-1`, repetida con otra semilla y otros 400 finales, da +8.0 (±1.6); las dos
+  juntas, +7.9 (±1.2). Otro programa, hecho aparte, midió +4.6 (±1.9) con 303 finales, y no se sabe
+  por qué.
 - Si calculan los dos, cada uno gana +0.19 (±0.07), y con ningún número de jugadores vivos pierden.
 
 ## Contra el rival que más gana ahí
@@ -110,6 +114,78 @@ Las sigue ganando a todas, y por mucho: lo que se pierde es una parte. Pero es a
 - **Lo siguiente:** que en el cálculo una parte del rival juegue como la gente, con sus errores, sin
   quitar el límite que protege de los demás.
 
+## El plan que copia a la gente, congelado antes de medirlo
+
+Escrito el 25 de diciembre de 2026 **antes de confirmarlo**, para no elegir después de ver el
+resultado. Aún no está en el código del bot: irá en su propia pull request.
+
+Una parte del rival del cálculo ya no juega perfecto: hace lo que haría la gente, con sus errores.
+El bot no sabe a quién tiene delante. Se fija en lo que ese jugador ha hecho en el torneo y en la
+mano, y copia más a quien más se le parece.
+
+```text
+known=0.075 copied=5.5/17 near=0.02 exit=0 least=0 plays=3-5-7-9 iterations=400
+mixture=95/0/5 among=cualquiera+normal+se_rinde+solo_paga+farolero+cambia
+remembers=1 recognised=1
+```
+
+- **El rival del cálculo es varios a la vez.** De cada 100 veces, 7.5 trae las manos que traería el
+  bot y las juega perfecto; 5.5 juega como la red; 17, como una de las personas que conoce, y las
+  otras 70 elige su mejor pareja. Esas 70 ponen el límite: ninguna pareja debe ganar más que hoy.
+- **Conoce a cinco personas** de `people.py` (normal, se rinde, solo paga, farolero y cambia) y a
+  300 sorteadas, de las que cuentan las 12 más parecidas a quien está delante. No conoce a farolero
+  sin faroles, no suelta una pareja, líder que aprieta ni tramposo: son la prueba. Tramposo, menos
+  que los demás: a las 300 se les añadió gente tímida después de verlo a él.
+- **Separarse de la red cuesta** (`near`), para cambiar solo lo que vale la pena. Una jugada que
+  ella hace la mitad de las veces cuesta 0.014 botes; el 10 %, 0.05, y el 1 % o menos, 0.09. Es
+  solo para elegir: nadie gana ni pierde esas fichas.
+
+**Cómo se eligió.** Con `promedio`, la semilla 1 y 200 finales por fila. La regla se escribió
+antes: entre los planes a los que se les gana 5 o menos, y en los que ninguna pareja pasa de su
+límite en más del 1 % de los finales, el que más gane de media a las nueve personas. Aquí no se mira
+el límite de −0.5: con 200 finales el margen no da para eso. Ciegas por cada 100 manos, sin la
+vigilancia. Menos en la primera fila y la última, lo que el bot gana más que con su red:
+
+| Rival | 6 y 14 | 6 y 14, cerca 0.02 | 5.5 y 17 | **5.5 y 17, cerca 0.02** |
+|---|---:|---:|---:|---:|
+| *Lo que se le puede ganar al bot* | 4.0 ±0.5 | 3.9 ±0.5 | 5.0 ±0.6 | **4.8 ±0.6** |
+| él mismo | +5.5 ±0.7 | +4.9 ±0.7 | +6.0 ±0.8 | **+5.4 ±0.8** |
+| normal | +3.5 ±1.2 | +3.1 ±1.1 | +4.3 ±1.2 | **+3.8 ±1.1** |
+| se rinde | +3.3 ±1.3 | +2.9 ±1.2 | +3.8 ±1.3 | **+3.4 ±1.2** |
+| solo paga | +6.3 ±1.6 | +5.4 ±1.6 | +7.3 ±1.6 | **+6.5 ±1.6** |
+| farolero | +2.4 ±1.3 | +2.3 ±1.2 | +3.3 ±1.3 | **+3.2 ±1.3** |
+| farolero sin faroles | +1.5 ±1.2 | +1.0 ±1.1 | +2.0 ±1.3 | **+1.4 ±1.2** |
+| cambia | +4.5 ±1.2 | +4.0 ±1.1 | +5.3 ±1.2 | **+4.9 ±1.1** |
+| no suelta una pareja | −1.3 ±4.6 | +1.3 ±4.0 | +0.5 ±4.4 | **+3.4 ±3.8** |
+| líder que aprieta | +2.2 ±0.8 | +2.4 ±0.7 | +2.7 ±0.8 | **+2.7 ±0.7** |
+| tramposo | +0.1 ±1.6 | +0.6 ±1.4 | +0.1 ±1.6 | **+0.6 ±1.4** |
+| *Media de las nueve personas* | +2.5 ±0.7 | +2.6 ±0.6 | +3.3 ±0.6 | **+3.3 ±0.6** |
+| *Finales en que alguna pareja pasa de su límite* | 0.6 % | 0.6 % | 2.0 % | **0.6 %** |
+
+- El nombre es lo que copia a la red y lo que copia a la gente; «cerca» es `near`. La última fila
+  es la de la persona con la que más pasa.
+- **«5.5 y 17» no cuenta:** con «se rinde», alguna pareja pasa de su límite en el 2.0 % de los
+  finales; con `near`, en ninguno. Si contara, tampoco saldría: gana 3.27 de media, y el elegido,
+  3.33.
+- Las personas no son las de la tabla de arriba: ahora pagan menos cuando no tienen nada, como dicen
+  los promedios públicos, y nadie tira antes del flop lo que casi no cuesta.
+- Copiar menos a quien juega como el propio bot (`spares`) baja lo que se le puede ganar de 3.9 a
+  2.0, pero gana menos a todas las personas. Además no quita el hueco: quien sepa cómo juega el bot
+  puede parecer otro hasta la última ronda. Fuera.
+
+**Cómo se confirma, una sola vez.** Con `autojuego-promedio`, que será la red de la versión 2, y
+finales nuevos: tandas de 1,536 torneos y 600 finales con las semillas 2, 3, 4… En los mismos
+finales se mide el plan de hoy, el que no copia, solo para comparar.
+
+- **Cada una de las nueve personas** tiene que quedar en −0.5 o más, con un margen de ±0.7 como
+  mucho (±1.5 con «no suelta una pareja»). Si no llega, otra tanda. Se para por el margen, nunca por
+  el resultado.
+- **Al bot se le gana 5 o menos** si el otro juega perfecto la última ronda (una tanda).
+- **Contra los cuatro rivales guardados** sigue ganando más que su red (una tanda con cada uno), y
+  ninguna pareja pasa de su límite en más del 1 % de los finales.
+- **Si falla con alguien no se prueba otro plan:** se escriben las cifras y se decide.
+- Después, un examen con seis personas nuevas que no ha visto quien hizo el plan.
+
 ## Lo que se probó
 
 120 finales de `promedio` contra sí mismo (la red: 20.7 ±2.0). «Obligadas» es la parte de las veces
@@ -153,7 +229,36 @@ python -m pokerlab_training.selfplay.river_solve entrenamiento/promedio/checkpoi
 
 Unos siete minutos por rival con dos hilos. Con `--alone`, cada `--rival` juega solo contra cinco
 bots y se dice cuánto deja de ganar. `river_solve.py --help` explica los planes, y
-`crates/poker-sim/src/river/solve.rs`, el cálculo.
+`crates/poker-river/src/solve.rs`, el cálculo.
+
+## En el código del bot
+
+`crates/poker-river` hace en la app lo mismo que `river_solve.py` en las medidas. **Está apagado:**
+lo enciende `river_plan` en el manifiesto del bot, con los números del plan, y el de hoy no lo trae.
+Lo escribe `export --river-plan`, con el mismo plan que `--plan`, pero sin nombre.
+
+- **Juega lo que se midió.** En 20 torneos guardados, con 428 jugadas de la última ronda, la
+  probabilidad que más cambia entre los dos programas lo hace en 0.9 puntos de media, y en la mitad
+  de las jugadas en menos de 0.1. Es el redondeo de la red, que el cálculo agranda: cambiarla en una
+  millonésima ya mueve lo mismo. En una de las 428, la vigilancia cae del otro lado del 1 %.
+- **Solo mira lo público:** lo que ve su asiento, lo que recuerda de la mesa y, al final, sus dos
+  cartas. El plan sirve para todas las que podría tener. Una prueba cambia las cartas que nadie
+  enseñó y la jugada es la misma.
+- **Vale para cualquier apuesta.** Si le apuestan un tamaño que no está en el árbol y todavía no ha
+  jugado en esa ronda, calcula con ese tamaño dentro. Si ya jugó, vuelve a calcular desde ahí: cada
+  uno tiene las manos que le deja la primera solución, y ninguna pareja del rival debería ganar más
+  que en ella. **Apostar raro no sirve de nada:** con siete tamaños que no están en el árbol, de
+  0.15 a 3 botes, y eligiendo para cada pareja el mejor, un rival que lo supiera todo ganaría de más
+  un 0.05 % (±0.02) del bote, y un 1.2 % en el peor de 193 finales.
+- **El tope está en trabajo, no en segundos.** Si hay que preguntarle a la red por más de 80,000
+  jugadas, esa ronda la juega la red. En 386 finales de una prueba con `autojuego-promedio` hicieron
+  falta 16,000 en la mitad de ellos, y 41,000 en el que más. El árbol llega a unas 500 decisiones, y
+  las vueltas las pone el plan. Así la jugada es la misma en cualquier computadora. La primera
+  jugada de la ronda tarda 0.7 segundos (de 0.4 a 1.3, con la máquina ocupada); las siguientes, casi
+  nada. La app lleva además un reloj de 3 segundos, por si la computadora es mucho más lenta. El
+  evaluador del protocolo congelado y las medidas no llevan reloj.
+- **Todavía no sabe calcular la página del navegador:** `browser/prepare.py` rechaza un bot así. En
+  las mesas donde solo juegan bots, un torneo entero tardaría decenas de segundos.
 
 ## Qué cubre y qué no
 
@@ -164,13 +269,11 @@ bots y se dice cuánto deja de ganar. `river_solve.py --help` explica los planes
 - «Las manos que traería» salen de preguntarle a la red por toda la mano. Si alguien jugó antes
   cosas que la red casi nunca haría, ese reparto de manos es poco de fiar, y esas rondas cuentan
   aquí como las demás: contra las personas inventadas son muchas. La raíz segura está para eso.
-- En el árbol solo caben ocho tamaños: al ponerlo en el bot de verdad hay que añadir la que apostó y
-  volver a calcular. Contestar con la red solo vale si el bot todavía no ha hecho nada en esa ronda,
-  y entonces sigue la red hasta el final de la mano.
+- En el árbol de estas medidas solo caben ocho tamaños. El bot de la app añade el que le apuesten.
 - La vigilancia no cuenta lo que dicen las manos de los que ya se retiraron. En 3 de 91 rondas
   comprobadas aparte, la peor pareja pasaba del 1 % sin que se viera (hasta un 1.5 %).
 
-**Comprobaciones.** Las pruebas de `crates/poker-sim/src/river/solve.rs` tienen casos con la
+**Comprobaciones.** Las pruebas de `crates/poker-river/src/solve.rs` tienen casos con la
 solución conocida: la apuesta que vale 0.375 botes, el punto en que pagar empieza a valer la pena
 (cuando un tercio de las apuestas es aire; la prueba lo encuentra entre 0.328 y 0.336) y el ejemplo
 con premios y tres jugadores (paga el 48 % de las veces, y el 36 % de las apuestas son faroles). Una

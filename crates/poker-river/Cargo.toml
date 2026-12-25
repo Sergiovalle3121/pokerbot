@@ -1,0 +1,14 @@
+[package]
+name = "poker-river"
+version = "0.1.0"
+edition = "2021"
+description = "The last betting round between two players, worked out exactly from what one of them sees"
+license = "MIT"
+
+[lib]
+name = "poker_river"
+path = "src/lib.rs"
+
+[dependencies]
+poker-engine = { path = "../poker-engine" }
+poker-policy = { path = "../poker-policy" }

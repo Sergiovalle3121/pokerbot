@@ -13,6 +13,7 @@ pub mod eval;
 pub mod features;
 pub mod icm;
 pub mod memory;
+pub mod pots;
 mod preflop_table;
 pub mod river_rule;
 pub mod strength;

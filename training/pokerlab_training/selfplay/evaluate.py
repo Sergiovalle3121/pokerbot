@@ -189,20 +189,6 @@ def describe(
     }
 
 
-def checked_rule(river_rule: bool, minimum_probability: float) -> bool:
-    """Whether a policy plays with the rule of ``river_rule``, as if its code had it.
-
-    The rule takes the fold away after the rare actions are gone. If only the fold was
-    left, nothing would be, so the two are refused together until the rule goes first.
-    """
-    if river_rule and minimum_probability > 0.0:
-        raise ValueError(
-            "the river rule cannot yet be played together with a minimum probability: "
-            "it would leave some decisions without any action"
-        )
-    return river_rule
-
-
 def named_path(text: str) -> tuple[str, Path]:
     """``NAME=PATH``, or a path that is named after its run and its file."""
     name, separator, path = text.partition("=")
@@ -275,7 +261,7 @@ def main() -> None:
     player: dict[str, Any] = {"name": NEVER_BETS}
     if arguments.policy != Path(NEVER_BETS):
         minimum = arguments.minimum_probability
-        rule = checked_rule(arguments.river_rule, minimum)
+        rule = arguments.river_rule
         policy, digest = load_policy(
             arguments.policy, weights=arguments.weights, minimum_probability=minimum
         )
@@ -283,7 +269,7 @@ def main() -> None:
         if rule:
             policy = with_rule(policy, feature_names())
     minimum = arguments.rival_minimum_probability
-    rule = checked_rule(arguments.rival_river_rule, minimum)
+    rule = arguments.rival_river_rule
     opponents: dict[str, Player] = {
         name: load_policy(path, minimum_probability=minimum)[0] for name, path in rivals.items()
     }

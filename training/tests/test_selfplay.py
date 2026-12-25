@@ -8,9 +8,11 @@ that file. Without them those tests are skipped.
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import dataclasses
 import hashlib
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -52,7 +54,13 @@ from pokerlab_training.selfplay.network import (  # noqa: E402
     half_precision,
 )
 from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E402
-from pokerlab_training.selfplay.river_rule import FOLD, big_river_bets, with_rule  # noqa: E402
+from pokerlab_training.selfplay.river_rule import (  # noqa: E402
+    FOLD,
+    RULE_VERSION,
+    big_river_bets,
+    limits,
+    with_rule,
+)
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
     IDLE,
     LEARNER,
@@ -250,11 +258,35 @@ class RiverRuleTests(unittest.TestCase):
                 "ten pots, a better hand": (True, True),
             },
         )
-        logits = with_rule(lambda shown: torch.zeros(len(shown), ACTION_COUNT), self.NAMES)(
-            features
-        )
-        self.assertEqual((logits[:, FOLD] == ILLEGAL_LOGIT).tolist(), forbidden.tolist())
-        self.assertTrue(torch.all(logits[:, 1:] == 0.0))
+        # The same decisions for a network, with every action legal.
+        wide = torch.ones(len(features), SPEC.feature_count, dtype=torch.uint8)
+        wide[:, : len(self.NAMES)] = features
+        policy = Policy(SPEC)
+        alone, ruled = policy(wide), with_rule(policy, self.WIDE_NAMES)(wide)
+        self.assertEqual((ruled[:, FOLD] == ILLEGAL_LOGIT).tolist(), forbidden.tolist())
+        self.assertTrue(torch.equal(ruled[:, 1:], alone[:, 1:]))
+        self.assertTrue(torch.equal(ruled[~forbidden], alone[~forbidden]))
+
+    def test_a_forbidden_fold_goes_before_the_rare_actions(self) -> None:
+        """The same case as in ``policy_agent.rs``. After them only the fold is left."""
+        policy = Policy(SPEC)
+        with torch.no_grad():
+            policy.tower[-1].weight.zero_()
+            policy.tower[-1].bias[:] = -50.0
+            policy.tower[-1].bias[:3] = torch.tensor([0.97, 0.02, 0.01]).log()
+        policy.minimum_probability = 0.03
+        decision = _river_bet(self.WIDE_NAMES)
+        for player, expected in (
+            (policy, [1.0, 0.0, 0.0]),
+            (with_rule(policy, self.WIDE_NAMES), [0.0, 2 / 3, 1 / 3]),
+        ):
+            shares = player(decision).softmax(-1)[0]
+            self.assertTrue(torch.allclose(shares[:3], torch.tensor(expected)), shares)
+            self.assertAlmostEqual(shares.sum().item(), 1.0, places=6)
+
+    def test_the_app_has_the_same_table(self) -> None:
+        table = TRAINING_ROOT.parent / "crates/poker-policy/golden" / f"{RULE_VERSION}.json"
+        self.assertEqual(json.loads(table.read_text()), limits().tolist())
 
     def test_one_limit_for_every_size_is_also_a_rule(self) -> None:
         rows = [
@@ -470,12 +502,6 @@ class EvaluateTests(unittest.TestCase):
                     call(evaluate, snapshot, "--weights", "policy")
                 with self.assertRaises(SystemExit):
                     call(evaluate, checkpoint, "--json", directory)
-                # The rule would be applied after the rare actions are gone.
-                rare = ("--minimum-probability", 0.03)
-                rival = ("--rival", snapshot, "--rival-minimum-probability", 0.03)
-                for options in (("--river-rule", *rare), ("--rival-river-rule", *rival)):
-                    with self.assertRaisesRegex(ValueError, "cannot yet be played together"):
-                        call(evaluate, checkpoint, *options)
                 for policy, option in (
                     (evaluate.NEVER_BETS, "--river-rule"),
                     (checkpoint, "--rival-river-rule"),
@@ -772,10 +798,66 @@ class ToolTablesTests(unittest.TestCase):
         shown = bot_habits.View(self.names)(decisions)
         self.assertEqual(shown["calls_all_in"], [True, False])
 
+    def test_the_app_forbids_the_same_folds(self) -> None:
+        library = ctypes.CDLL(str(find_library()))
+
+        def by_the_app(features: np.ndarray) -> list[bool]:
+            answers = np.empty(len(features), dtype=np.uint8)
+            inputs, outputs = (each.ctypes.data_as(ctypes.c_void_p) for each in (features, answers))
+            library.sim_forbids_fold(inputs, ctypes.c_uint64(len(features)), outputs)
+            return (answers != 0).tolist()
+
+        def by_python(features: np.ndarray) -> list[bool]:
+            return masks(torch.from_numpy(features))[1].tolist()
+
+        # Every price with every hand, whatever the other inputs say.
+        masks, at = big_river_bets(self.names), self.names.index
+        random = np.random.default_rng(8)
+        features = random.integers(0, 256, (256 * 256, len(self.names)), dtype=np.uint8)
+        features[:, at("pot_odds[0]")], features[:, at("strength[0]")] = np.divmod(
+            np.arange(256 * 256), 256
+        )
+        for on in itertools.product((0, 1), repeat=3):
+            for name, value in zip(("street[3]", "live_opponents[0]", "to_call_log[0]"), on):
+                features[:, at(name)] = value
+            answers = by_the_app(features)
+            self.assertTrue(answers == by_python(features), on)
+            self.assertEqual(any(answers), all(on))
+
+        # And the decisions of whole tournaments, with bets of any size on the river.
+        seen: list[np.ndarray] = []
+
+        def bettor(features: torch.Tensor) -> torch.Tensor:
+            logits = torch.from_numpy(random.random((len(features), ACTION_COUNT))).float()
+            bets = (features[:, at("street[3]")] > 0) & (features[:, at("to_call_log[0]")] == 0)
+            logits[:, 1] += 2.0
+            logits[bets, 2:] += 3.0
+            return logits.masked_fill(features[:, -ACTION_COUNT:] == 0, ILLEGAL_LOGIT)
+
+        def answer(features: torch.Tensor) -> torch.Tensor:
+            seen.append(features.numpy().copy())
+            return evaluate.never_bets(features)
+
+        evaluate.play(
+            {0: bettor, 1: answer},
+            {"river": Lineup((0, 1, 1, 1, 1, 1))},
+            tournaments=200, tables=200, threads=1, seed=4,
+        )  # fmt: skip
+        features = np.concatenate(seen)
+        answers = by_the_app(features)
+        self.assertTrue(answers == by_python(features))
+        self.assertGreater(sum(answers), 100)
+        self.assertGreater(len(set(features[answers, at("pot_odds[0]")])), 10)
+
     def test_the_table_of_answers_is_of_those_who_play_with_the_rule(self) -> None:
+        def told(features: torch.Tensor, no_fold: torch.Tensor) -> torch.Tensor:
+            logits = evaluate.never_bets(features)
+            logits[no_fold, FOLD] = ILLEGAL_LOGIT
+            return logits
+
         folds = {}
         for rule in (False, True):
-            others = with_rule(evaluate.never_bets, self.names) if rule else evaluate.never_bets
+            others = with_rule(told, self.names) if rule else evaluate.never_bets
             answers: list[tuple] = []
             bot_habits.first_level(
                 [self.bettor, others],

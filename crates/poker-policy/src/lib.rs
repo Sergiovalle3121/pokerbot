@@ -13,5 +13,6 @@ pub mod features;
 pub mod icm;
 pub mod memory;
 mod preflop_table;
+pub mod river_rule;
 pub mod strength;
 pub mod styles;

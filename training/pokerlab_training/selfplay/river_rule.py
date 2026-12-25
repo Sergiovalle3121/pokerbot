@@ -5,6 +5,10 @@ river, so it never learns to, and a rival trained against it alone lives on thos
 The rule: against a single opponent who bets about the pot or more on the river, a hand
 that beats enough of all hands is not folded. How many it has to beat grows with the bet,
 so the bot does not call too much either.
+
+The app plays with the same rule if the manifest of its model names it, ``RULE_VERSION``.
+Its code is ``crates/poker-policy/src/river_rule.rs``, and its table is what ``limits``
+answers here, kept in ``golden/`` of that crate.
 """
 
 from __future__ import annotations
@@ -15,10 +19,11 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from .network import ILLEGAL_LOGIT, Policy
+from .network import FOLD, Policy
 
+RULE_VERSION = "river_rule.v1"
+"""How a manifest names the rule. With another table it needs another name."""
 RIVER = 3
-FOLD = 0
 BIG_BET = 1.25
 ENOUGH = (
     *((1.0, 0.73), (1.25, 0.78), (1.5, 0.81), (2.0, 0.82)),
@@ -26,6 +31,22 @@ ENOUGH = (
 )
 """Bet in pots, and the share of all hands to beat for as many to call as it takes to leave
 bluffs of that size with no profit of their own. From the river hands of the bot's average."""
+
+
+def limits(beats: float | None = None) -> np.ndarray:
+    """For each of the 256 values of ``pot_odds[0]``, the lowest of ``strength[0]`` that is
+    not folded, or 256 if the rule is not about that bet.
+
+    ``beats`` is what such a hand beats; without it, it depends on the bet, as in ``ENOUGH``.
+    """
+    odds = np.arange(256)
+    if beats is None:
+        size = odds / np.maximum(255 - 2 * odds, 0.01)
+        found = np.where(size >= 0.95, np.round(255 * np.interp(size, *zip(*ENOUGH))), 256)
+    else:
+        big = odds >= round(255 * BIG_BET / (1 + 2 * BIG_BET))
+        found = np.where(big, round(255 * beats), 256)
+    return found.astype(np.int64)
 
 
 def river_duels(names: Sequence[str]) -> Callable[[Tensor], Tensor]:
@@ -39,19 +60,9 @@ def big_river_bets(
     names: Sequence[str], beats: float | None = None
 ) -> Callable[[Tensor], tuple[Tensor, Tensor]]:
     """Tells, for encoded decisions, which answer a bet the rule is about, and in which of
-    those the hand is good enough for the rule to forbid folding it.
-
-    ``beats`` is what such a hand beats; without it, it depends on the bet, as in ``ENOUGH``.
-    """
+    those the hand is good enough for the rule to forbid folding it. See ``limits``."""
     at = list(names).index
-    odds = np.arange(256)
-    if beats is None:
-        size = odds / np.maximum(255 - 2 * odds, 0.01)
-        limits = np.where(size >= 0.95, np.round(255 * np.interp(size, *zip(*ENOUGH))), 256)
-    else:
-        big = odds >= round(255 * BIG_BET / (1 + 2 * BIG_BET))
-        limits = np.where(big, round(255 * beats), 256)
-    limit = torch.from_numpy(limits.astype(np.int64))
+    limit = torch.from_numpy(limits(beats))
     duels = river_duels(names)
     to_call, pot_odds, strength = at("to_call_log[0]"), at("pot_odds[0]"), at("strength[0]")
 
@@ -68,10 +79,4 @@ def with_rule(
 ) -> Callable[[Tensor], Tensor]:
     """The policy, but it does not fold decent hands to a big bet on the river."""
     masks = big_river_bets(names, beats)
-
-    def play_with_rule(features: Tensor) -> Tensor:
-        logits = policy(features).float()
-        logits[masks(features)[1], FOLD] = ILLEGAL_LOGIT
-        return logits
-
-    return play_with_rule
+    return lambda features: policy(features, masks(features)[1])

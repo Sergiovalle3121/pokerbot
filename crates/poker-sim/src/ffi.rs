@@ -9,6 +9,7 @@ use crate::sim::{
 };
 use poker_policy::features::{feature_names, layout_sha256, ACTION_COUNT, FEATURE_COUNT};
 use poker_policy::icm::MAX_SEATS;
+use poker_policy::river_rule::forbids_fold;
 use poker_policy::strength::StrengthTable;
 use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
@@ -67,6 +68,21 @@ pub extern "C" fn sim_layout() -> *const c_char {
             .expect("feature names contain no NUL")
         })
         .as_ptr()
+}
+
+/// Tells in which of these encoded decisions the app forbids a fold, for the test that
+/// compares its river rule with the one of Python.
+///
+/// # Safety
+/// `features` holds `rows` encoded decisions and `forbidden` holds `rows` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sim_forbids_fold(features: *const u8, rows: u64, forbidden: *mut u8) {
+    let rows = rows as usize;
+    let decisions = std::slice::from_raw_parts(features, rows * FEATURE_COUNT);
+    let forbidden = std::slice::from_raw_parts_mut(forbidden, rows);
+    for (decision, answer) in decisions.chunks_exact(FEATURE_COUNT).zip(forbidden) {
+        *answer = u8::from(forbids_fold(decision.try_into().expect("a whole decision")));
+    }
 }
 
 /// Simulators in one process share the 290 MB strength table.

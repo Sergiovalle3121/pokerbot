@@ -250,6 +250,8 @@ struct Row {
 struct Env {
     random: SplitMix64,
     game: Tournament,
+    /// The one that the game was made with.
+    seed: u64,
     memory: TableMemory,
     lineup: usize,
     finished: u32,
@@ -357,6 +359,7 @@ impl Env {
             game: Tournament::new(shared.config.clone(), vec![String::new(); MAX_SEATS], 0)
                 .expect("the default preset is valid"),
             memory: TableMemory::new(),
+            seed: 0,
             lineup: 0,
             finished: 0,
             standard: true,
@@ -421,13 +424,13 @@ impl Env {
             self.players[seat] = scripted(self.codes[seat], &mut self.random);
         }
         let names = vec![String::new(); seats];
-        let seed = self.random.next_u64();
+        self.seed = self.random.next_u64();
         self.game = if self.standard {
-            Tournament::new(shared.config.clone(), names, seed)
+            Tournament::new(shared.config.clone(), names, self.seed)
         } else {
             let chips = shared.config.initial_stack * MAX_SEATS as u64;
             let stacks = random_stacks(&mut self.random, seats, chips);
-            Tournament::new_with_stacks(shared.config.clone(), names, stacks, seed)
+            Tournament::new_with_stacks(shared.config.clone(), names, stacks, self.seed)
         }
         .expect("generated tables are valid");
         if !self.standard {
@@ -1162,6 +1165,11 @@ impl Simulator {
     /// The rivers set aside so far, in no particular order.
     pub fn spots(&self) -> impl Iterator<Item = &Kept> {
         self.spots.iter().flatten()
+    }
+
+    /// The seed of the tournament of each table: see `sim_seeds`.
+    pub fn seeds(&self) -> impl Iterator<Item = u64> + '_ {
+        self.envs.iter().map(|env| env.seed)
     }
 
     /// How many hands each table has dealt. As long as it is the same, so is the hand.

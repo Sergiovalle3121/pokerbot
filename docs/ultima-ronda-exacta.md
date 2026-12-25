@@ -64,5 +64,5 @@ de más ese jugador contra cinco copias de `X`, y `--river-policy Y` pone otra r
 **Comprobaciones.** En 21,816 situaciones distintas, con las cartas que de verdad se repartieron, se
 ganó lo calculado: al enseñar, 0.529 del bote previsto y 0.532 real (±0.006), y por cada punto que
 se esperaba de más, 1.01 (±0.02). Con lo que ganó cada uno en la mano entera, 0.98 (±0.03). Las
-pruebas de `crates/poker-sim/src/river.rs` y `training/tests/test_selfplay.py` tienen casos con la
+pruebas de `crates/poker-river/src/lib.rs` y `training/tests/test_selfplay.py` tienen casos con la
 respuesta conocida.

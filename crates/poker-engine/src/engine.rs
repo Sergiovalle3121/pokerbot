@@ -1864,7 +1864,7 @@ mod tests {
                     turn += 7;
                     let options = &seen.legal_actions;
                     let calm = &options[usize::from(seen.to_call > 0)];
-                    let chosen = if turn % 3 == 0 {
+                    let chosen = if turn.is_multiple_of(3) {
                         &options[turn % options.len()]
                     } else {
                         calm

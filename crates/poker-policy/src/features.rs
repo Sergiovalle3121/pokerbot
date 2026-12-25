@@ -86,6 +86,11 @@ pub fn legal_mask(observation: &Observation) -> [bool; ACTION_COUNT] {
     mask
 }
 
+/// The same, read from the features of a decision.
+pub fn legal_in(features: &[u8; FEATURE_COUNT]) -> [bool; ACTION_COUNT] {
+    std::array::from_fn(|index| features[FEATURE_COUNT - ACTION_COUNT + index] != 0)
+}
+
 /// Network output that stands for an engine action.
 ///
 /// The engine names a raise after the first size that reaches its amount, so
@@ -1217,6 +1222,9 @@ mod tests {
                 let mask = legal_mask(&observation);
                 assert_eq!(mask.iter().filter(|legal| **legal).count(), options.len());
                 assert!(mask[CHECK_OR_CALL]);
+                let mut features = [0; FEATURE_COUNT];
+                encode(&observation, &TableMemory::new(), &mut features).unwrap();
+                assert_eq!(legal_in(&features), mask);
                 for (index, legal) in mask.into_iter().enumerate() {
                     assert_eq!(action_at(options, index).is_some(), legal);
                 }

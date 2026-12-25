@@ -7,16 +7,21 @@
 //! have there the hands that the first solution leaves them, and what each pair of the other
 //! one won in it is what that pair should not go over.
 //!
-//! The network plays the whole river as always if it is not one between two players, if there
-//! is no time, or if some pair would win more than it wins from the network.
+//! The network plays the whole river as always if it is not one between two players, if it
+//! takes too much work, or if some pair would win more than it wins from the network. All that
+//! is the same on every computer: only where somebody waits there is a clock as well.
 
 use super::{
     scale, Limits, Next, Plan, Plays, River, Solution, Spot, ACTION_COUNT, FEATURE_COUNT, PAIRS,
 };
 use crate::solve::Rival;
 use poker_engine::{Card, Observation, PlayerAction, Street};
+use poker_policy::eval::cards_mask;
 use poker_policy::memory::TableMemory;
 use poker_policy::strength::{every_strength, Strength};
+
+/// How a manifest names the way of playing the river that is in this file.
+pub const RIVER_PLAN_VERSION: &str = "river_plan.v1";
 
 /// How much more than from the network a pair of the other one may win, in pots.
 const LIMIT: f64 = 0.01;
@@ -24,6 +29,10 @@ const LIMIT: f64 = 0.01;
 const RARE: f64 = 1e-6;
 /// How many decisions the network is asked about at once. Between them there may be no time.
 const ROWS: usize = 256;
+/// A river where the network would have to be asked about more decisions than this is not
+/// worked out. The rest of the work has its limits already: the rounds are those of the plan,
+/// and with [`Limits::OFFICIAL`] a tree has some hundreds of decisions at most.
+const MOST_ASKED: usize = 80_000;
 
 /// What a player needs from outside to work out a river.
 pub trait Help {
@@ -37,7 +46,8 @@ pub trait Help {
         false
     }
 
-    /// Whether there is still time to go on.
+    /// Whether there is still time to go on, where somebody waits. Whoever measures something
+    /// never says no: with a clock, what is played would depend on the computer.
     fn goes_on(&mut self) -> bool;
 
     /// See [`every_strength`], which takes a while on the flop. Whoever keeps a table of it
@@ -52,6 +62,8 @@ pub trait Help {
 pub enum Why {
     /// It is not a river that began between two players with chips.
     NotADuel,
+    /// The network would have to be asked too much.
+    TooBig,
     NoTime,
     /// Some pair of the other one would win more than it wins from the network.
     TooMuch,
@@ -64,15 +76,32 @@ impl From<String> for Why {
     }
 }
 
+/// What has become of the rivers of a player that began between two with chips.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rivers {
+    pub worked_out: u32,
+    /// How many times it worked out what was left of one, because of a size that was not in
+    /// the tree.
+    pub again: u32,
+    /// Those that the network plays, at least from some moment on, for each of the reasons.
+    pub too_much: u32,
+    pub too_big: u32,
+    pub no_time: u32,
+    pub failed: u32,
+}
+
 /// Somebody who works out its rivers. It remembers the last one, to go on with it.
 pub struct Player {
     plan: Plan,
+    most_asked: usize,
     last: Option<Last>,
+    rivers: Rivers,
 }
 
 /// The river that was looked at last, and all that had been done in its hand.
 struct Last {
     hand: u64,
+    board: Vec<Card>,
     history: Vec<(usize, PlayerAction)>,
     worked: Result<Worked, Why>,
 }
@@ -93,16 +122,25 @@ struct Worked {
     /// followed.
     from: usize,
     done: usize,
-    /// How many big blinds more than it did before the pair of the other one that gains most
-    /// from this wins.
-    more: f64,
+    /// See [`Player::given`].
+    given: Vec<[f64; 2]>,
 }
 
 impl Player {
     /// Of the mixture of the plan there is only one way to play that brings hands: that of its
     /// own network.
     pub fn new(plan: Plan) -> Self {
-        Self { plan, last: None }
+        Self {
+            plan,
+            most_asked: MOST_ASKED,
+            last: None,
+            rivers: Rivers::default(),
+        }
+    }
+
+    /// What has become of its rivers until now.
+    pub fn rivers(&self) -> Rivers {
+        self.rivers
     }
 
     /// What the one who has to act does, as how likely each of the actions of a network is.
@@ -116,6 +154,7 @@ impl Player {
         if seen.street != Street::River {
             return Err(Why::NotADuel);
         }
+        let last = last.filter(|last| last.hand == seen.hand_number && last.board == seen.board);
         let history = seen.action_history.iter();
         let earlier = history.filter(|past| past.street != Street::River).count();
         let history = seen.action_history.iter();
@@ -124,23 +163,43 @@ impl Player {
             .iter()
             .map(|(_, action)| *action)
             .collect();
+        let last = last.filter(|last| history.starts_with(&last.history));
+        let begins = last.is_none();
         let worked = match last {
-            Some(last) if last.hand == seen.hand_number && history.starts_with(&last.history) => {
-                last.worked
-            }
-            _ => self.begin(seen, memory, help),
+            Some(last) => last.worked,
+            None => self.begin(seen, memory, help),
+        };
+        let (ready, from) = match &worked {
+            Ok(worked) => (true, worked.from),
+            Err(_) => (false, 0),
         };
         let worked = worked.and_then(|worked| worked.follow(&done, &self.plan, help));
+        self.rivers.worked_out += u32::from(begins && ready);
+        match &worked {
+            Ok(worked) => self.rivers.again += u32::from(worked.from > from),
+            Err(why) if begins || ready => self.rivers.count(why),
+            Err(_) => {}
+        }
         let chances = match &worked {
             Ok(worked) => worked.chances(seen.hero_hole_cards),
             Err(why) => Err(why.clone()),
         };
         self.last = Some(Last {
             hand: seen.hand_number,
+            board: seen.board.clone(),
             history,
             worked,
         });
         chances
+    }
+
+    /// What the last thing that was worked out gives to each pair of the other one, if its best
+    /// answer is played: how likely it is to have it, and how many big blinds more than before
+    /// it wins. At first, before is what it wins from the network. If it did something that was
+    /// not in the tree, before is what it won there without that.
+    pub fn given(&self) -> Option<&[[f64; 2]]> {
+        let worked = self.last.as_ref()?.worked.as_ref().ok()?;
+        Some(&worked.given)
     }
 
     /// Works out the river of the one who has to act now for the first time in it.
@@ -158,10 +217,14 @@ impl Player {
         let (limits, roles) = (Limits::OFFICIAL, only(1 - me));
         let strengths = |board: &[Card]| help.strengths(board);
         let mut river = River::new(spot, first, limits, roles, 1, strengths)?;
+        let mut asked = 0;
         loop {
             let count = river.ask_only(RARE, only(me))?;
+            asked += count;
             if count == 0 {
                 break;
+            } else if asked > self.most_asked {
+                return Err(Why::TooBig);
             }
             let mut features = vec![0; count * FEATURE_COUNT];
             river.write_wanted(&mut features, &mut vec![0; count]);
@@ -177,10 +240,23 @@ impl Player {
         let limit = LIMIT * river.spot.pot();
         let (own, rival) = river.meeting(me, &self.plan)?;
         let worked = Worked::new(river, me, own, rival, 0, &self.plan, help)?;
-        if worked.more > limit {
+        if worked.given.iter().any(|[_, more]| *more > limit) {
             return Err(Why::TooMuch);
         }
         Ok(worked)
+    }
+}
+
+impl Rivers {
+    fn count(&mut self, why: &Why) {
+        let reason = match why {
+            Why::NotADuel => return,
+            Why::TooBig => &mut self.too_big,
+            Why::NoTime => &mut self.no_time,
+            Why::TooMuch => &mut self.too_much,
+            Why::Failed(_) => &mut self.failed,
+        };
+        *reason += 1;
     }
 }
 
@@ -212,9 +288,12 @@ impl Worked {
         let solutions = [0, 1].map(|player| solver.average(&river.order, player, nodes));
         let [now, _] = river.by_pair_from(0, both(&solutions), own.clone(), 1 - me);
         let there = (0..PAIRS).filter(|pair| rival.met[*pair] > 0.0);
-        let more = there.fold(f64::MIN, |most, pair| {
-            most.max(now[pair] - rival.today[pair])
-        });
+        let given = there
+            .map(|pair| {
+                let often = rival.mixture[pair] * rival.met[pair];
+                [often, now[pair] - rival.today[pair]]
+            })
+            .collect();
         // What the network does has already been used, and it takes a lot of room.
         river.policies.clear();
         let mut reach = [own, rival.mixture];
@@ -228,7 +307,7 @@ impl Worked {
             reach,
             from,
             done: from,
-            more,
+            given,
         })
     }
 
@@ -288,15 +367,8 @@ impl Worked {
     }
 
     fn chances(&self, hole: [Card; 2]) -> Result<[f32; ACTION_COUNT], Why> {
-        let pair = self.river.pair(hole);
-        let pair = pair.ok_or_else(|| "those cards are on the board".to_owned())?;
-        let mut chances = [0.0; ACTION_COUNT];
-        for (action, chance) in chances.iter_mut().enumerate() {
-            let known = self.solutions[self.me].chances(self.node, action);
-            *chance = known.ok_or_else(|| "it is not its turn".to_owned())?[pair];
-        }
-        let total: f32 = chances.iter().sum();
-        Ok(chances.map(|chance| chance / total))
+        let (solution, hole) = (&self.solutions[self.me], cards_mask(&hole));
+        Ok(self.river.with_cards(solution, self.node, hole)?)
     }
 }
 
@@ -360,6 +432,19 @@ mod tests {
         }
     }
 
+    impl Player {
+        fn solutions(&self) -> &[Solution; 2] {
+            &self
+                .last
+                .as_ref()
+                .unwrap()
+                .worked
+                .as_ref()
+                .unwrap()
+                .solutions
+        }
+    }
+
     fn look(game: &Tournament) -> Observation {
         game.observation(game.current_actor().unwrap()).unwrap()
     }
@@ -396,6 +481,7 @@ mod tests {
 
             let mut player = Player::new(plan());
             let mut next = Next::Node(0);
+            let mut path = Vec::new();
             let mut turn = 0;
             while let Next::Node(node) = next {
                 let seen = look(&game);
@@ -410,12 +496,10 @@ mod tests {
                         break;
                     }
                     let found = found.unwrap();
-                    let pair = river.pair(seen.hero_hole_cards).unwrap();
-                    let Next::Node(at) = next else { unreachable!() };
-                    for (action, chance) in found.iter().enumerate() {
-                        let known = &river.solutions[solution].chances(at, action).unwrap();
-                        let far = (chance - known[pair]).abs();
-                        assert!(far < 1e-5, "{chance} {}", known[pair]);
+                    let hole = cards_mask(&seen.hero_hole_cards);
+                    let known = river.choices(solution, &path, hole).unwrap();
+                    for (chance, known) in found.iter().zip(known) {
+                        assert!((chance - known).abs() < 1e-5, "{chance} {known}");
                     }
                     open.retain(|action| found[*action] > 0.0);
                     turns += 1;
@@ -430,6 +514,7 @@ mod tests {
                 game.apply_action(seen.acting_seat, node.plays[chosen].unwrap())
                     .unwrap();
                 next = node.next[chosen].unwrap();
+                path.push(chosen);
             }
         }
         assert!(turns > 24 && later > 5, "{turns} {later}");
@@ -454,6 +539,7 @@ mod tests {
     fn a_river_is_played_to_the_end_whatever_the_other_one_does() {
         let mut random = SplitMix64(6);
         let (mut turns, mut later, mut again) = (0, 0, 0);
+        let none = Rivers::default();
         for seed in 0..24 {
             let mut game = calm(seed, 0, 80 + 40 * seed, 2_000);
             let memory = TableMemory::new();
@@ -471,15 +557,34 @@ mod tests {
                 }
                 let chances = match player.play(&seen, &memory, &mut help) {
                     Ok(chances) => chances,
-                    Err(Why::TooMuch) if turn == 0 => break,
+                    Err(Why::TooMuch) if turn == 0 => {
+                        assert_eq!(
+                            player.rivers(),
+                            Rivers {
+                                too_much: 1,
+                                ..none
+                            }
+                        );
+                        break;
+                    }
                     Err(why) => panic!("{why:?}"),
                 };
                 let legal = legal_mask(&seen);
                 assert!((chances.iter().sum::<f32>() - 1.0).abs() < 1e-5);
                 assert!((0..ACTION_COUNT).all(|action| chances[action] == 0.0 || legal[action]));
-                // Whoever sits down now, knowing the same, plays the same.
-                let fresh = Player::new(plan()).play(&seen, &memory, &mut Whims::new());
-                assert_eq!(fresh, Ok(chances));
+                // Whoever sits down now, knowing the same, plays the same. With other cards,
+                // what it works out is the same too: its own are only looked at in the end.
+                let mut fresh = Player::new(plan());
+                let same = fresh.play(&seen, &memory, &mut Whims::new());
+                assert_eq!(same, Ok(chances));
+                let mut others = (0..52).map(Card).filter(|card| {
+                    !seen.board.contains(card) && !seen.hero_hole_cards.contains(card)
+                });
+                let mut other = seen.clone();
+                other.hero_hole_cards = [others.next().unwrap(), others.next().unwrap()];
+                let mut neighbour = Player::new(plan());
+                neighbour.play(&other, &memory, &mut Whims::new()).unwrap();
+                assert!(neighbour.solutions() == player.solutions());
                 // The later turns are told from what was worked out in the first one.
                 if turn == 0 {
                     asked = help.asked;
@@ -488,8 +593,11 @@ mod tests {
                 turn += 1;
                 turns += 1;
                 later += u32::from(turn > 1);
-                let worked = player.last.as_ref().unwrap().worked.as_ref().unwrap();
-                again += u32::from(worked.from > 0);
+                assert_eq!(
+                    (player.rivers().worked_out, player.rivers().too_much),
+                    (1, 0)
+                );
+                again += player.rivers().again.min(1);
                 // If something that it does leaves more to play, it does that.
                 let after = (0..ACTION_COUNT).filter(|action| chances[*action] > 0.0);
                 let after = after.map(|action| {
@@ -511,7 +619,7 @@ mod tests {
     }
 
     #[test]
-    fn without_time_the_network_plays_the_whole_river() {
+    fn without_time_or_with_too_much_to_ask_the_network_plays_the_whole_river() {
         let found = played(&[1_500; 6], 40, 1).pop().unwrap();
         let Played { mut game, spot, .. } = found;
         let memory = spot.memory;
@@ -523,6 +631,10 @@ mod tests {
         // It does not try again in the middle of it.
         help = Whims::new();
         assert_eq!(player.play(&seen, &memory, &mut help), Err(Why::NoTime));
+        let mut hurried = Player::new(plan());
+        hurried.most_asked = 100;
+        let answer = hurried.play(&seen, &memory, &mut Whims::new());
+        assert_eq!(answer, Err(Why::TooBig));
         for _ in 0..2 {
             let seen = look(&game);
             let bets = seen.legal_actions.last().unwrap().action;
@@ -534,11 +646,14 @@ mod tests {
             game.apply_action(seen.acting_seat, if first { checks } else { bets })
                 .unwrap();
         }
-        assert_eq!(
-            player.play(&look(&game), &memory, &mut help),
-            Err(Why::NoTime)
-        );
+        let seen = look(&game);
+        assert_eq!(player.play(&seen, &memory, &mut help), Err(Why::NoTime));
         assert_eq!(help.asked, 0);
+        assert_eq!(hurried.play(&seen, &memory, &mut help), Err(Why::TooBig));
+        // Each of them has had one river, and not worked out any.
+        let none = Rivers::default();
+        assert_eq!(player.rivers(), Rivers { no_time: 1, ..none });
+        assert_eq!(hurried.rivers(), Rivers { too_big: 1, ..none });
     }
 
     #[test]
@@ -564,5 +679,6 @@ mod tests {
         }
         let answer = player.play(&look(&game), &TableMemory::new(), &mut Whims::new());
         assert_eq!(answer, Err(Why::NotADuel));
+        assert_eq!(player.rivers(), Rivers::default());
     }
 }

@@ -10,8 +10,9 @@ entrenar, al evaluar y al jugar.
   quien juega millones de manos.
 - `memory`: qué hizo cada rival en las manos anteriores del torneo, a partir de las
   apuestas públicas.
-- `river_rule`: en qué decisiones de la última ronda no se permite retirarse. Es la única
-  regla que no aprende la red, y solo la usa el modelo que la pide en su manifiesto.
+- `river_rule`: en qué decisiones de la última ronda no se permite retirarse.
+- `absent_rule`: cómo quitarle las ciegas a quien se ha ido de la mesa. Estas dos reglas no las
+  aprende la red, y solo las usa el modelo que las pide en su manifiesto.
 - `icm`: cuánto valen las fichas en premios.
 - `styles`: jugadores de reglas fijas con hábitos variables, para entrenar y medir.
 - `eval`: evaluador de siete cartas, comprobado contra el certificado del motor.

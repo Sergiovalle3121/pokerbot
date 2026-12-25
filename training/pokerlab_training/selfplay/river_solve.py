@@ -8,7 +8,7 @@ player can win now, compared with what it could win from the network. And how lo
 
 First the bot plays against itself, and then alone against five copies of each rival, or
 against five times the same person of ``people.py``.
-``crates/poker-sim/src/river/solve.rs`` explains the plans.
+``crates/poker-river/src/solve.rs`` explains the plans.
 """
 
 from __future__ import annotations
@@ -47,6 +47,8 @@ PLANS = (
 )
 MIXTURE = (0.95, 0.0, 0.05)
 """The bot, the known players and any pair at all, in the hands of the mixture."""
+APP_PLAN = "river_plan.v1"
+"""How the app names what it does with a plan: see ``crates/poker-river/src/play.rs``."""
 
 
 def shares(plan: Plan, known: int) -> tuple[float, float]:
@@ -390,6 +392,23 @@ def read_plan(text: str, default: Plan) -> tuple[str, Plan]:
     if plan.mixture and (len(plan.mixture) != 3 or not math.isclose(sum(plan.mixture), 1.0)):
         raise ValueError("a mixture has three shares, and they add up to 100")
     return name.strip(), plan
+
+
+def for_the_app(plan: Plan) -> dict[str, Any]:
+    """A plan as the manifest of a bot asks for it. The app knows nobody but its network."""
+    own, others, _ = plan.mixture or MIXTURE
+    if others:
+        raise ValueError("the app does not know the other players of that mixture")
+    return {
+        "version": APP_PLAN,
+        "iterations": plan.iterations,
+        "plays": list(plan.plays),
+        "own_hands": own,
+        "known": plan.known,
+        "any": plan.any,
+        "least": plan.least,
+        "exit": plan.exit,
+    }
 
 
 def named(text: str) -> tuple[str, Path]:

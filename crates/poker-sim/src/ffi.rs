@@ -9,6 +9,7 @@ use crate::sim::{
     code_index, is_known_code, Lineup, Options, SeatCode, Simulator, Watch, CODE_COUNT,
     GROUP_COUNT, PRIVILEGED_COUNT, TALLY_FIELDS,
 };
+use poker_policy::eval::CardMask;
 use poker_policy::features::{feature_names, layout_sha256, ACTION_COUNT, FEATURE_COUNT};
 use poker_policy::icm::MAX_SEATS;
 use poker_policy::river_rule::forbids_fold;
@@ -37,7 +38,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 6;
+const INTERFACE_VERSION: usize = 7;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -333,6 +334,20 @@ pub unsafe extern "C" fn sim_hands(simulator: *const Simulator, output: *mut u32
     }
 }
 
+/// Writes the seed of the tournament that each table is playing, or of its last one:
+/// [`poker_engine::Tournament::new`] deals the same cards with it.
+///
+/// # Safety
+/// `simulator` is live and `output` holds one value per table.
+#[no_mangle]
+pub unsafe extern "C" fn sim_seeds(simulator: *const Simulator, output: *mut u64) {
+    let simulator = &*simulator;
+    let output = std::slice::from_raw_parts_mut(output, simulator.tables());
+    for (seed, output) in simulator.seeds().zip(output) {
+        *output = seed;
+    }
+}
+
 /// From now on, sets aside with this probability each river that two networks begin alone,
 /// one of them with this code. See [`Simulator::watch`].
 ///
@@ -416,10 +431,11 @@ pub extern "C" fn river_layout() -> *const c_char {
         .as_ptr()
 }
 
-/// A river that is being worked out, and whose play each of the two has.
+/// A river that is being worked out, and whose play and which cards each of the two has.
 pub struct Opened {
     river: River,
     codes: [SeatCode; 2],
+    holes: [CardMask; 2],
 }
 
 /// Everything that may happen in one of the rivers set aside, for networks that play in so
@@ -458,6 +474,7 @@ pub unsafe extern "C" fn river_open(
         Ok(river) => Box::into_raw(Box::new(Opened {
             river: river.knowing(kept.folded),
             codes: kept.codes,
+            holes: kept.holes,
         })),
         Err(message) => fail(message, std::ptr::null_mut()),
     }
@@ -606,6 +623,33 @@ pub unsafe extern "C" fn river_solve(
     };
     match (*river).river.solve((me as usize).min(1), &plan) {
         Ok(solution) => solution as i32,
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// How likely player `me` is to choose each action with the cards that it really has, if it
+/// plays as a solution and all of `path` was done before in the river.
+///
+/// # Safety
+/// `river` is live, `path` holds `steps` actions and `output` a value for each action.
+#[no_mangle]
+pub unsafe extern "C" fn river_choices(
+    river: *const Opened,
+    me: u32,
+    solution: u32,
+    path: *const u8,
+    steps: u32,
+    output: *mut f32,
+) -> i32 {
+    let opened = &*river;
+    let path = std::slice::from_raw_parts(path, steps as usize);
+    let path: Vec<usize> = path.iter().map(|action| usize::from(*action)).collect();
+    let hole = opened.holes[(me as usize).min(1)];
+    match opened.river.choices(solution as usize, &path, hole) {
+        Ok(chances) => {
+            std::slice::from_raw_parts_mut(output, chances.len()).copy_from_slice(&chances);
+            0
+        }
         Err(message) => fail(message, -1),
     }
 }

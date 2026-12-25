@@ -22,7 +22,7 @@ mod solve;
 mod spot;
 mod table;
 
-pub use play::{Help, Player, Why};
+pub use play::{Help, Player, Rivers, Why, RIVER_PLAN_VERSION};
 pub use solve::{Plan, Solution};
 pub use spot::{duel, Decision, Spot};
 pub use table::{Bet, CELLS, GRADES};
@@ -267,10 +267,46 @@ impl River {
         &self.spot
     }
 
-    /// The place of two cards among the pairs, if neither of them is on the board.
-    fn pair(&self, hole: [Card; 2]) -> Option<usize> {
-        let hole = cards_mask(&hole);
+    /// What a player does with two cards in the decision that comes after all of `path`, whose
+    /// steps are actions of a network, if it plays as this solution.
+    pub fn choices(
+        &self,
+        solution: usize,
+        path: &[usize],
+        hole: CardMask,
+    ) -> Result<[f32; ACTION_COUNT], String> {
+        let solution = self.solutions.get(solution);
+        let solution = solution.ok_or_else(|| "nobody worked that out".to_owned())?;
+        let mut node = 0;
+        for action in path {
+            node = match self.nodes[node].next.get(*action) {
+                Some(Some(Next::Node(next))) => *next,
+                _ => return Err("nobody has to decide after that".to_owned()),
+            };
+        }
+        self.with_cards(solution, node, hole)
+    }
+
+    /// Where two cards are among the pairs, unless one of them is on the board.
+    fn pair(&self, hole: CardMask) -> Option<usize> {
         self.pairs.iter().position(|pair| cards_mask(pair) == hole)
+    }
+
+    fn with_cards(
+        &self,
+        solution: &Solution,
+        node: usize,
+        hole: CardMask,
+    ) -> Result<[f32; ACTION_COUNT], String> {
+        let pair = self.pair(hole);
+        let pair = pair.ok_or_else(|| "those cards are not among the pairs".to_owned())?;
+        let mut chances = [0.0; ACTION_COUNT];
+        for (action, chance) in chances.iter_mut().enumerate() {
+            let known = solution.chances(node, action);
+            *chance = known.ok_or_else(|| "that decision is of the other one".to_owned())?[pair];
+        }
+        let total: f32 = chances.iter().sum();
+        Ok(chances.map(|chance| chance / total))
     }
 
     /// Whether each of the two players is asked for its best answer.
@@ -1284,7 +1320,7 @@ mod tests {
                 assert_eq!(what(told), what(real));
                 let hole = found.game.own_cards(real.seat).unwrap();
                 let hands = river.hands(real.shown);
-                let hand = usize::from(hands.of_pair[river.pair(hole).unwrap()]);
+                let hand = usize::from(hands.of_pair[river.pair(cards_mask(&hole)).unwrap()]);
                 let mut features = [0; FEATURE_COUNT];
                 assert_eq!(
                     river.write_row(first + hand, &mut features),
@@ -1317,7 +1353,9 @@ mod tests {
             let observation = game.observation(seat).unwrap();
             let mut seen = [0; FEATURE_COUNT];
             encode(&observation, &river.spot.memory, &mut seen).unwrap();
-            let pair = river.pair(observation.hero_hole_cards).unwrap();
+            let pair = river
+                .pair(cards_mask(&observation.hero_hole_cards))
+                .unwrap();
             let hands = river.hands(5);
             let row = index * hands.inputs.len() + usize::from(hands.of_pair[pair]);
             let mut features = [0; FEATURE_COUNT];
@@ -1586,6 +1624,27 @@ mod tests {
             }),
             1_452
         );
+    }
+
+    /// What it takes to work out a river goes with the size of its tree, and no river of a
+    /// tournament has a bigger one for whoever works it out: only the other one is limited.
+    #[test]
+    fn no_tree_of_a_player_is_bigger_than_this() {
+        let whole = 9_000;
+        let mut most = 0;
+        for pot in [40, 80, 120, 200, 300, 600, 1_200, 2_400] {
+            for behind in [400, 1_600, 4_000, 4_480] {
+                if pot + 2 * behind > whole {
+                    continue;
+                }
+                for roles in [[true, false], [false, true]] {
+                    let spot = heads_up(0, pot, behind);
+                    let river = River::new(spot, &[], Limits::OFFICIAL, roles, 1, quick);
+                    most = most.max(river.unwrap().size()[0]);
+                }
+            }
+        }
+        assert_eq!(most, 516);
     }
 
     #[test]

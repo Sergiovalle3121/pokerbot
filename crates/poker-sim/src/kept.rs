@@ -59,8 +59,9 @@ impl Kept {
     }
 
     /// Names of the values of [`Self::about`].
-    pub const ABOUT: [&'static str; 15] = [
+    pub const ABOUT: [&'static str; 16] = [
         "table",
+        "hand",
         "dealt in",
         "folded",
         "pot",
@@ -94,6 +95,7 @@ impl Kept {
         let [mine, theirs] = self.holes.map(|hole| evaluate(board | hole));
         [
             self.table as f64,
+            start.hand_number as f64,
             dealt.count() as f64,
             f64::from(self.folded.count_ones() / 2),
             self.spot.pot(),

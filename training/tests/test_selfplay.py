@@ -107,6 +107,7 @@ import cross_table  # noqa: E402
 import pluribus_habits  # noqa: E402
 import river_answers  # noqa: E402
 import river_bets_and_raises  # noqa: E402
+import river_cases  # noqa: E402
 import river_rule_raises  # noqa: E402
 
 SPEC = NetworkSpec(feature_count=40, privileged_count=6, policy_width=16, critic_width=16)
@@ -186,7 +187,7 @@ def call(module: object, *arguments: object) -> str:
 class HelpTests(unittest.TestCase):
     def test_every_command_explains_itself(self) -> None:
         tools = (absent_players, bot_habits, coin_tricks, cross_table, pluribus_habits)
-        tools += (river_answers, river_bets_and_raises, river_rule_raises)
+        tools += (river_answers, river_bets_and_raises, river_cases, river_rule_raises)
         measures = (against_people, evaluate, river_habits, river_module, river_solve)
         for module in (*tools, *measures, distill, publish, train_module):
             with self.subTest(module.__name__), self.assertRaises(SystemExit) as ended:
@@ -1504,6 +1505,48 @@ class RiverSolveTests(unittest.TestCase):
         self.assertEqual(river_solve.shares(Plan(), 0), (0.95, 0.0))
         with self.assertRaisesRegex(ValueError, "there is nobody"):
             river_solve.shares(Plan(mixture=(0.6, 0.3, 0.1)), 0)
+
+    def test_the_app_is_told_a_plan_with_nobody_but_its_own_network(self) -> None:
+        plan = Plan(iterations=7, known=0.35, exit=0.0, plays=(2, 9), mixture=(0.9, 0.0, 0.1))
+        told = river_solve.for_the_app(plan)
+        self.assertEqual((told["version"], told["own_hands"]), ("river_plan.v1", 0.9))
+        fields = ("iterations", "known", "any", "least", "exit")
+        self.assertEqual([told[name] for name in fields], [7, 0.35, 0.05, 0.0, 0.0])
+        self.assertEqual(json.loads(json.dumps(told))["plays"], [2, 9])
+        with self.assertRaisesRegex(ValueError, "other players"):
+            river_solve.for_the_app(Plan(mixture=(0.6, 0.3, 0.1)))
+
+    def test_the_rivers_for_the_app_say_what_the_two_would_do(self) -> None:
+        """The app is what compares them with its own: here nothing but their shape is looked at."""
+        network, spec = RiverTests.network()
+        about = {"spec": spec.to_json(), "layout_sha256": layout_sha256()}
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "new", "cases.json")
+            torch.save({**about, "average": network.state_dict()}, checkpoint)
+            manifest = {
+                "model_sha256": "ab",
+                "training": {"checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest()},
+            }
+            Path(name, "bot.manifest.json").write_text(json.dumps(manifest))
+            command = [checkpoint, Path(name, "bot"), output, "--tournaments", 8, "--threads", 1]
+            call(river_cases, *command, "--plan", "known=0.3 exit=0 plays=4-9 iterations=20")
+            cases = json.loads(output.read_text(encoding="utf-8"))
+            manifest["training"]["checkpoint_sha256"] = "cd"
+            Path(name, "bot.manifest.json").write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(SystemExit, "did not come from"):
+                call(river_cases, *command)
+        self.assertEqual((cases["model_sha256"], cases["plan"]["plays"]), ("ab", [4, 9]))
+        self.assertEqual(len({case["seed"] for case in cases["tournaments"]}), 8)
+        rivers = [river for case in cases["tournaments"] for river in case["rivers"]]
+        self.assertGreater(len(rivers), 4)
+        played = [found for _, _, found in rivers if found]
+        self.assertTrue(played)
+        for found in played:
+            self.assertAlmostEqual(sum(found), 1.0, places=4)
+            # Besides to fold, check or call, only what the plan lets it do.
+            self.assertTrue(all(chance == 0.0 for chance in found[2:4] + found[5:9]))
+        # The first to speak has nothing to fold to.
+        self.assertTrue(all(not found or found[0] == 0.0 for _, me, found in rivers if me == 0))
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")

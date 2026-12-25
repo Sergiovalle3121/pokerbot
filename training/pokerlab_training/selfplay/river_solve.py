@@ -1,12 +1,12 @@
 """What a bot gains if it works out the river instead of asking its network.
 
 It takes the same rivers as ``river.py``: those that two networks begin alone, drawn by
-chance. In each one, and for each of the two players, it works out how to play it in every
-way of a list of plans. Then it asks four things. How much the best answer would win from it.
-What it wins, compared with the network, from players who bring their own hands and play as
-they do. What each pair of cards of the other player can win now, compared with what it could
-win from the network. And how long it takes.
+chance. In each one it works out how the bot should play it, in every way of a list of plans.
+Then it asks four things. How much the best answer would win from it. What it wins, compared
+with its network, from the player that it has in front. What each pair of cards of that
+player can win now, compared with what it could win from the network. And how long it takes.
 
+First the bot plays against itself, and then alone against five copies of each rival.
 ``crates/poker-sim/src/river/solve.rs`` explains the plans.
 """
 
@@ -26,19 +26,19 @@ import numpy as np
 import torch
 
 from .evaluate import load_policy, play_out, summarise
-from .network import Policy
 from .river import GROUP, RARE, Drawn, ask, draw, lines
+from .river_rule import Player
 from .simulator import LEARNER, Lineup, Plan, River, Simulator
 
+RIVAL = 1
 LIMIT = 0.01
 """If some pair of the other player wins so many pots more than today, the network plays."""
-ITSELF = "él mismo"
 PLANS = (
     "margen máximo: known=0",
     "10 %: known=0.1",
     "20 %: known=0.2",
-    "10 % con salida: known=0.1 exit=0",
-    "20 % con salida: known=0.2 exit=0",
+    "10 % con salida: known=0.1 exit=0 least=0",
+    "20 % con salida: known=0.2 exit=0 least=0",
     "solo la mezcla: known=1",
 )
 MIXTURE = (0.6, 0.3, 0.1)
@@ -47,16 +47,12 @@ MIXTURE = (0.6, 0.3, 0.1)
 
 @dataclass(frozen=True)
 class Today:
-    """One player of one river when both ask their networks. Money is in big blinds."""
+    """One player of one river when it asks its network. Money is in big blinds."""
 
-    alone: float
-    """What the best answer of this one adds, if the other one is the bot."""
-    often: tuple[float, ...]
-    """How likely each rival is to come here, compared with the bot."""
-    missing: tuple[float, ...]
-    """How often each rival does something that is not in the tree."""
-    best: tuple[float, ...]
-    """What the best answer adds to what each rival wins, with the hands of that rival."""
+    exposed: float
+    """What the best answer of the other one adds to what that one wins."""
+    missing: float
+    """How often the other one does something that is not in the tree."""
 
 
 @dataclass(frozen=True)
@@ -64,21 +60,22 @@ class Line:
     """The same player when it works out the river with one plan."""
 
     seconds: float
-    alone: float
-    """What the best answer of this one adds, if both work it out."""
+    exposed: float
+    """What the best answer of the other one adds. If that one is the bot, it works out the
+    river too."""
+    best: float
+    """What that best answer wins now, compared with today."""
+    gain: float
+    """What this one gains while the other one plays as always."""
     both: float
-    """What this one gains if both work it out."""
-    guarded: float
-    guarded_both: float
-    """Those two if the network plays wherever some pair wins more than it should."""
-    against: tuple[float, ...]
-    """What it gains against each rival, that asks its network."""
-    best: tuple[float, ...]
-    """What the best answer with the hands of each rival gains."""
+    """What this one gains if the other one works out the river too, when it is the bot."""
+    guarded: tuple[float, float, float]
+    """``exposed``, ``gain`` and ``both`` if the network plays wherever some pair wins more
+    than it should."""
     more: np.ndarray
     """For each pair that the other one may have, how many pots more it can win."""
     likely: np.ndarray
-    """Which of those pairs some player of the list brings now and then."""
+    """Which of those pairs some known player brings now and then."""
 
     @property
     def over(self) -> bool:
@@ -86,92 +83,90 @@ class Line:
 
 
 def solve_all(
-    river: River, plans: Sequence[Plan], *, ways: int, rivals: int, pot: float
-) -> list[tuple[Today, list[Line]]]:
-    """What comes out for the two players of a river. The first of its ways to play is the
-    bot. That one and the next ones up to ``rivals`` play against it, and of the rest only
-    their hands count."""
-    network = (0, None)
-    seats = []
-    usual = river.values(network, network)
-    for me in range(2):
-        other = 1 - me
-        best, now = river.compare(me, network, network)[:2]
-        worth, met = river.by_pair(other)
-        ranges = np.array([river.range(other, way) for way in range(ways)])
-        # How each rival plays with its hands, and how often it brings each one.
-        played = [river.values(*_seated(me, network, (way, None))) for way in range(rivals)]
-        shares = ranges[:rivals] * met
-        shares /= shares.sum(axis=1, keepdims=True)
-        today = Today(
-            alone=best - now,
-            often=tuple(float(found[4] / usual[4]) for found in played),
-            missing=tuple(float(found[2 + other]) for found in played),
-            best=tuple((shares @ worth - [found[other] for found in played]).tolist()),
-        )
-        seats.append((today, now, worth, met, ranges.max(axis=0), played, shares))
-    lines: list[list[Line]] = [[], []]
+    river: River,
+    plans: Sequence[Plan],
+    *,
+    players: Sequence[int],
+    rival: int,
+    ways: int,
+    pot: float,
+) -> dict[int, tuple[Today, list[Line]]]:
+    """What comes out of a river for those of its two players that are the bot. The bot is
+    the first of its ways to play and ``rival``, which may be the same one, is the way in
+    which the other player does. Of the rest only the hands count."""
+    network, other = (0, None), (rival, None)
+
+    def seated(me: int, mine: Any, theirs: Any) -> tuple[Any, Any]:
+        return (mine, theirs) if me == 0 else (theirs, mine)
+
+    results: dict[int, tuple[Today, list[Line]]] = {}
+    before: dict[int, tuple[Any, ...]] = {}
+    for me in players:
+        sides = seated(me, network, other)
+        best, usual = river.compare(1 - me, *sides)[:2]
+        values = river.values(*sides)
+        worth, met = river.by_pair(1 - me)
+        brought = np.max([river.range(1 - me, way) for way in range(ways)], axis=0)
+        before[me] = best, values[me], worth, met > 0, brought
+        results[me] = Today(exposed=best - usual, missing=float(values[3 - me])), []
     for plan in plans:
-        sides, guarded, seconds, more = [], [], [], []
-        for me, (_, _, worth, met, _, _, _) in enumerate(seats):
+        seconds, more, mine, safe = {}, {}, {}, {}
+        for me in players:
             began = time.thread_time()
-            solution = river.solve(me, plan)
-            seconds.append(time.thread_time() - began)
-            more.append((river.by_pair(1 - me, 0, solution)[0] - worth) / pot)
-            sides.append((0, solution))
-            guarded.append(network if more[me][met > 0].max() > LIMIT else sides[me])
-        for me, (_, before, _, met, most, played, shares) in enumerate(seats):
-            best, now = river.compare(me, *sides)[:2]
-            safe, safe_now = (best, now) if guarded == sides else river.compare(me, *guarded)[:2]
-            found = [river.values(*_seated(me, sides[me], (way, None))) for way in range(rivals)]
-            there = met > 0
-            lines[me].append(
+            mine[me] = 0, river.solve(me, plan)
+            seconds[me] = time.thread_time() - began
+            _, _, worth, there, _ = before[me]
+            more[me] = ((river.by_pair(1 - me, *mine[me])[0] - worth) / pot)[there]
+            safe[me] = network if more[me].max() > LIMIT else mine[me]
+
+        def play(me: int, sides: Mapping[int, Any]) -> tuple[float, float, float]:
+            """What the best answer of the other one adds and what this one gains from it as
+            it is, and if it works out the river too."""
+            _, now, *_ = before[me]
+            gain = both = river.values(*seated(me, sides[me], other))[me] - now
+            pair = seated(me, sides[me], sides.get(1 - me, other))
+            best, usual = river.compare(1 - me, *pair)[:2]
+            if 1 - me in sides:
+                both = river.values(*pair)[me] - now
+            return best - usual, gain, both
+
+        for me in players:
+            best, _, _, there, brought = before[me]
+            exposed, gain, both = play(me, mine)
+            results[me][1].append(
                 Line(
                     seconds=seconds[me],
-                    alone=best - now,
-                    both=now - before,
-                    guarded=safe - safe_now,
-                    guarded_both=safe_now - before,
-                    against=tuple(float(a[me] - b[me]) for a, b in zip(found, played)),
-                    best=tuple((shares @ more[me] * pot).tolist()),
-                    more=more[me][there].astype(np.float32),
-                    likely=(most * len(most) >= plan.least)[there],
+                    exposed=exposed,
+                    best=river.compare(1 - me, *seated(me, mine[me], other))[0] - best,
+                    gain=gain,
+                    both=both,
+                    guarded=(exposed, gain, both) if safe == mine else play(me, safe),
+                    more=more[me].astype(np.float32),
+                    likely=(brought * len(brought) >= plan.least)[there],
                 )
             )
-    return [(seat[0], line) for seat, line in zip(seats, lines)]
-
-
-def _seated(me: int, mine: Any, other: Any) -> tuple[Any, Any]:
-    return (mine, other) if me == 0 else (other, mine)
+    return results
 
 
 @dataclass(frozen=True)
 class Solved(Drawn):
-    """What came out of some rivers, with a line for each player of each one."""
+    """What came out of some rivers, with a line for each time that the bot played one."""
 
-    rivals: tuple[str, ...]
     today: list[Today]
     plans: dict[str, list[Line]]
 
-    def often(self, rival: int) -> np.ndarray:
-        """A line of a rival counts as often as that one, and not the bot, comes there."""
-        return np.array([line.often[rival] for line in self.today])
-
     def percentiles(self, values: np.ndarray, places: Sequence[float]) -> list[float]:
-        """Over all the rivers, each one counted once, and all their values alike."""
-        weight = np.broadcast_to(1 / self.about["weight"], values.T.shape).T.ravel()
-        values = values.ravel()
+        """Over all the rivers, each one counted once."""
         order = np.argsort(values)
-        sums = np.cumsum(weight[order])
+        sums = np.cumsum(1 / self.about["weight"][order])
         at = np.searchsorted(sums, np.array(places) / 100 * sums[-1])
         return values[order][np.minimum(at, len(values) - 1)].tolist()
 
 
 def work_out(
     simulator: Simulator,
-    bot: Policy,
-    rivals: Mapping[str, Policy],
-    known: Mapping[str, Policy],
+    players: Mapping[int, Player],
+    known: Mapping[str, Player],
     plans: Mapping[str, Plan],
     *,
     count: int,
@@ -181,21 +176,20 @@ def work_out(
     rare: float = RARE,
     helpers: int = 3,
 ) -> Solved:
-    """Works out ``count`` rivers of a simulator that has finished. ``rivals`` play as they
-    do; ``known`` are those whose hands are in the mixture. The mixture of each plan has
+    """Works out ``count`` rivers of a simulator that has finished, for the player with code
+    zero. ``known`` are those whose hands are in the mixture. The mixture of each plan has
     three shares here: see ``MIXTURE``."""
     rivers = simulator.rivers()
     weight, draws = draw(rivers, count, seed)
     left = list(dict.fromkeys(draws.tolist()))
-    playing = [bot, *rivals.values()]
-    networks = [*playing, *(each for each in known.values() if each not in playing)]
+    bot = players[LEARNER]
+    playing = list(dict.fromkeys(players.values()))
+    ways = list(dict.fromkeys([bot, *playing, *known.values()]))
 
     def shares(plan: Plan) -> tuple[float, ...]:
         own, others, _ = plan.mixture or MIXTURE
         each = others / len(known) if known else 0.0
-        return tuple(
-            own * (network is bot) + each * (network in known.values()) for network in networks
-        )
+        return tuple(own * (way is bot) + each * (way in known.values()) for way in ways)
 
     ready = [replace(plan, mixture=shares(plan)) for plan in plans.values()]
     results: dict[int, dict[int, tuple[Today, list[Line]]]] = {}
@@ -204,23 +198,29 @@ def work_out(
         return simulator.river(index, sizes=sizes, all_in=all_in, ways=1)
 
     def finish(index: int, river: River) -> None:
+        codes = [int(rivers[f"code/{me}"][index]) for me in range(2)]
+        measured = [me for me in range(2) if codes[me] == LEARNER]
+        other = players[codes[1 - measured[0]]]
         with river:
-            pot = float(rivers["pot"][index])
-            found = solve_all(river, ready, ways=len(networks), rivals=len(playing), pot=pot)
-        results[index] = {
-            me: each for me, each in enumerate(found) if rivers[f"code/{me}"][index] == LEARNER
-        }
+            results[index] = solve_all(
+                river,
+                ready,
+                players=measured,
+                rival=ways.index(other),
+                ways=len(ways),
+                pot=float(rivers["pot"][index]),
+            )
 
     with ThreadPoolExecutor(helpers) as pool:
         finishing: list[Future[None]] = []
         for start in range(0, len(left), GROUP):
             group = left[start : start + GROUP]
             whole: list[River] = []
-            for place, network in enumerate(networks):
+            for way in ways:
                 # Each one answers only what it needs with the hands that it brings.
                 opened = list(pool.map(open_river, group))
-                ask(pool, opened, [{LEARNER: network}], rare, whole=place < len(playing))
-                if place == 0:
+                ask(pool, opened, [dict.fromkeys(players, way)], rare, whole=way in playing)
+                if way is bot:
                     whole = opened
                     continue
                 for river, other in zip(whole, opened):
@@ -235,7 +235,6 @@ def work_out(
     drawn, each = lines(simulator, rivers, weight, draws, asked)
     return Solved(
         **vars(drawn),
-        rivals=(ITSELF, *rivals),
         today=[results[index][me][0] for index, me in each],
         plans={
             name: [results[index][me][1][place] for index, me in each]
@@ -244,38 +243,39 @@ def work_out(
     )
 
 
-def report(found: Solved) -> tuple[str, dict[str, Any]]:
+def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
     """What a person reads, and the same for a file."""
+    alive, names = found.groups()["jugadores"]
 
-    def number(gains: np.ndarray) -> dict[str, float]:
-        return {"bb_per_100": found.total(gains), "ci95": found.error(gains)}
+    def number(gains: np.ndarray) -> dict[str, Any]:
+        money = found.money(gains)
+        return {
+            "bb_per_100": found.total(gains),
+            "ci95": found.error(gains),
+            "percent_of_entry": found.total(money),
+            "percent_of_entry_ci95": found.error(money),
+            "by_players": found.in_groups(gains, alive, names),
+            "percent_of_entry_by_players": found.in_groups(money, alive, names),
+        }
 
-    def shown(value: Mapping[str, float], sign: str = "+") -> str:
+    def shown(value: Mapping[str, Any], sign: str = "+") -> str:
         return f"{value['bb_per_100']:{sign}.2f} ±{value['ci95']:.2f}"
 
-    alive, names = found.groups()["jugadores"]
-    today = np.array([line.alone for line in found.today])
-    network: dict[str, Any] = {"best_answer": number(today), "rivals": {}}
-    for place, rival in enumerate(found.rivals):
-        often = found.often(place)
-        rows = [(line.missing[place], line.best[place]) for line in found.today]
-        missing, best = np.array(rows).T
-        network["rivals"][rival] = {
-            "how_often": found.mean(often),
-            "missing_sizes": found.mean(missing * often) / found.mean(often),
-            "best_answer": number(best * often),
-        }
+    def money(value: Mapping[str, Any], sign: str = "+") -> str:
+        return (
+            f"{value['percent_of_entry']:{sign}.2f} ±{value['percent_of_entry_ci95']:.2f} % de "
+            "una entrada"
+        )
+
+    today = np.array([line.exposed for line in found.today])
+    network = {
+        "best_answer": number(today),
+        "missing_sizes": found.mean(np.array([line.missing for line in found.today])),
+    }
     text = [
-        f"la red: la mejor respuesta le gana {shown(network['best_answer'], '')} ciegas por cada "
-        "100 manos; con las manos de cada rival, "
-        + ", ".join(
-            f"{rival} {shown(each['best_answer'], '')}" for rival, each in network["rivals"].items()
-        ),
-        "  lo que hacen los rivales y el árbol no tiene: "
-        + ", ".join(
-            f"{rival} {100 * each['missing_sizes']:.2f} %"
-            for rival, each in network["rivals"].items()
-        ),
+        f"  la red: la mejor respuesta le gana {shown(network['best_answer'], '')} ciegas por "
+        f"cada 100 manos ({money(network['best_answer'], '')} por torneo); el otro hace algo "
+        f"que el árbol no tiene el {100 * network['missing_sizes']:.2f} % de las veces"
     ]
     output: dict[str, Any] = {
         "drawn": int(found.draws.sum()),
@@ -285,75 +285,63 @@ def report(found: Solved) -> tuple[str, dict[str, Any]]:
         "plans": {},
     }
     for name, rows in found.plans.items():
-
-        def column(field: str, rows: Sequence[Line] = rows) -> np.ndarray:
-            return np.array([getattr(line, field) for line in rows])
-
-        over = column("over").astype(float)
-        worst = np.array([line.more.max() for line in rows])
-        likely = np.array([line.more[line.likely].max() for line in rows])
-        high = np.array([np.percentile(line.more, 95) for line in rows])
-        seconds = column("seconds")
-        against, best = column("against"), column("best")
-        result = {
-            "best_answer": number(column("alone")),
-            "best_answer_guarded": number(column("guarded")),
-            "both": number(column("both")),
-            "both_by_players": found.in_groups(column("both"), alive, names),
-            "both_guarded": number(column("guarded_both")),
-            "both_guarded_by_players": found.in_groups(column("guarded_both"), alive, names),
-            "against": {},
-            "against_guarded": {},
-            "best_answer_against": {},
-            "guarded_share": found.mean(over),
-            "guarded_by_players": {
+        columns = {
+            field: np.array([getattr(line, field) for line in rows])
+            for field in ("seconds", "exposed", "best", "gain", "both", "guarded", "over")
+        }
+        over = columns["over"].astype(float)
+        pairs = {
+            "worst": [line.more.max() for line in rows],
+            "worst of the likely": [
+                line.more[line.likely].max() if line.likely.any() else -1.0 for line in rows
+            ],
+            "95 of each 100": [np.percentile(line.more, 95) for line in rows],
+        }
+        result = {field: number(columns[field]) for field in ("exposed", "best", "gain", "both")}
+        for place, field in enumerate(("exposed", "gain", "both")):
+            result[f"{field}_guarded"] = number(columns["guarded"][:, place])
+        result |= {
+            "over": found.mean(over),
+            "over_by_players": {
                 players: [int(over[alive == group].sum()), int((alive == group).sum())]
                 for group, players in enumerate(names)
             },
-            "pairs_in_pots": {
-                "worst: 50, 95, 100": found.percentiles(worst, (50, 95, 100)),
-                "worst of the likely: 50, 95, 100": found.percentiles(likely, (50, 95, 100)),
-                "the 95th: 50, 95, 100": found.percentiles(high, (50, 95, 100)),
-                "average": found.mean(np.array([line.more.mean() for line in rows])),
+            "pairs_in_pots_50_95_100": {
+                title: found.percentiles(np.array(values), (50, 95, 100))
+                for title, values in pairs.items()
             },
-            "seconds: 50, 95, 100": found.percentiles(seconds, (50, 95, 100)),
+            "seconds_50_95_100": found.percentiles(columns["seconds"], (50, 95, 100)),
         }
-        for place, rival in enumerate(found.rivals):
-            often = found.often(place)
-            result["against"][rival] = number(against[:, place] * often)
-            result["against_guarded"][rival] = number(against[:, place] * often * (1 - over))
-            result["best_answer_against"][rival] = number(best[:, place] * often)
         output["plans"][name] = result
-        pairs = {
-            title: " / ".join(f"{100 * value:+.2f}" for value in values)
-            for title, values in result["pairs_in_pots"].items()
-            if title != "average"
-        }
-        players = [f"{group} {result['both_by_players'][group]:+.2f}" for group in names]
+        worst, likely, high = (
+            " / ".join(f"{100 * value:+.2f}" for value in values)
+            for values in result["pairs_in_pots_50_95_100"].values()
+        )
+        seconds = " / ".join(f"{value:.2f}" for value in result["seconds_50_95_100"])
         flagged = ", ".join(
-            f"{group}: {many} de {total}"
-            for group, (many, total) in result["guarded_by_players"].items()
+            f"{many} de {total} con {players}"
+            for players, (many, total) in result["over_by_players"].items()
         )
         text += [
-            f"{name}: la mejor respuesta le gana {shown(result['best_answer'], '')}; con la red "
-            f"donde alguna pareja pasa del límite, {shown(result['best_answer_guarded'], '')}",
-            "  gana más que la red contra "
-            + ", ".join(f"{rival} {shown(each)}" for rival, each in result["against"].items()),
-            "  la mejor respuesta con las manos de cada uno cambia "
-            + ", ".join(
-                f"{rival} {shown(each)}" for rival, each in result["best_answer_against"].items()
-            ),
-            f"  si calculan los dos, cada uno gana {shown(result['both'])}; por jugadores vivos, "
-            + "  ".join(players),
-            f"  lo que gana de más la peor pareja, en % del bote (mediana / 95 % / máximo): "
-            f"{pairs['worst: 50, 95, 100']}; de las probables, "
-            f"{pairs['worst of the likely: 50, 95, 100']}; la del percentil 95, "
-            f"{pairs['the 95th: 50, 95, 100']}",
-            f"  pasan del límite el {100 * result['guarded_share']:.1f} % de las veces; por "
-            f"jugadores vivos, {flagged}",
-            "  segundos por solución en un hilo (mediana / 95 % / máximo): "
-            + " / ".join(f"{value:.2f}" for value in result["seconds: 50, 95, 100"]),
+            f"  {name}: la mejor respuesta le gana {shown(result['exposed'], '')} "
+            f"({money(result['exposed'], '')}) y cambia {shown(result['best'])}",
+            f"    gana más que la red: {shown(result['gain'])} ({money(result['gain'])})",
+            "    con la red donde una pareja pasa del límite: "
+            f"{shown(result['exposed_guarded'], '')} y {shown(result['gain_guarded'])}; pasa el "
+            f"{100 * result['over']:.1f} % de las veces ({flagged})",
+            "    lo que gana de más cada pareja, en % del bote (mediana / 95 % / máximo): la "
+            f"peor {worst}; de las probables {likely}; la del percentil 95 {high}",
+            f"    segundos en un hilo (mediana / 95 % / máximo): {seconds}",
         ]
+        if itself:
+            players = "  ".join(
+                f"{group} {value:+.2f}" for group, value in result["both"]["by_players"].items()
+            )
+            text.insert(
+                -3,
+                f"    si calculan los dos, cada uno gana {shown(result['both'])}; por jugadores "
+                f"vivos, {players}",
+            )
     return "\n".join(text), output
 
 
@@ -367,10 +355,8 @@ def read_plan(text: str, default: Plan) -> tuple[str, Plan]:
             changes[key] = tuple(int(play) for play in value.split("-"))
         elif key == "mixture":
             changes[key] = tuple(float(share) / 100 for share in value.split("/"))
-        elif key == "iterations":
-            changes[key] = int(value)
         else:
-            changes[key] = float(value)
+            changes[key] = int(value) if key == "iterations" else float(value)
     plan = replace(default, **changes)
     if plan.mixture and (len(plan.mixture) != 3 or not math.isclose(sum(plan.mixture), 1.0)):
         raise ValueError("a mixture has three shares, and they add up to 100")
@@ -387,21 +373,17 @@ def named(text: str) -> tuple[str, Path]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("policy", type=Path, help="checkpoint or snapshot of the bot")
+    several: dict[str, Any] = {
+        "type": named,
+        "action": "append",
+        "default": [],
+        "metavar": "NAME=PATH",
+    }
     parser.add_argument(
-        "--rival",
-        type=named,
-        action="append",
-        default=[],
-        metavar="NAME=PATH",
-        help="plays against the bot as it does",
+        "--rival", **several, help="the bot also plays alone against five copies of it"
     )
     parser.add_argument(
-        "--known",
-        type=named,
-        action="append",
-        default=[],
-        metavar="NAME=PATH",
-        help="its hands are in the mixture. It may be a rival too",
+        "--known", **several, help="its hands are in the mixture. It may be a rival too"
     )
     parser.add_argument(
         "--plan",
@@ -411,8 +393,11 @@ def main() -> None:
         "exit, plays=2-5-9 and mixture=60/30/10. Without any, " + "; ".join(PLANS),
     )
     parser.add_argument("--iterations", type=int, default=200, help="of plans that do not say")
-    parser.add_argument("--tournaments", type=int, default=3072)
-    parser.add_argument("--rivers", type=int, default=400)
+    parser.add_argument("--tournaments", type=int, default=3072, help="against each one")
+    parser.add_argument(
+        "--rivers", type=int, default=400, help="against itself. None, not to play against it"
+    )
+    parser.add_argument("--rival-rivers", type=int, default=400, help="against each rival")
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")
     parser.add_argument("--all-in", type=int, default=3)
     parser.add_argument("--rare", type=float, default=RARE)
@@ -425,9 +410,9 @@ def main() -> None:
 
     torch.set_num_threads(arguments.threads)
     digests: dict[str, str] = {}
-    loaded: dict[Path, Policy] = {}
+    loaded: dict[Path, Player] = {}
 
-    def load(path: Path) -> Policy:
+    def load(path: Path) -> Player:
         if path.resolve() not in loaded:
             loaded[path.resolve()], digests[str(path)] = load_policy(path)
         return loaded[path.resolve()]
@@ -435,47 +420,57 @@ def main() -> None:
     bot = load(arguments.policy)
     rivals = {name: load(path) for name, path in arguments.rival}
     known = {name: load(path) for name, path in arguments.known}
+    options = json.loads(json.dumps(vars(arguments), default=str))
+    measured: dict[str, Any] = {
+        "options": options,
+        "plans": {name: asdict(plan) for name, plan in plans.items()},
+        "sha256": digests,
+        "against": {},
+    }
     tables = min(arguments.tournaments, 3072)
-    with Simulator(
-        [Lineup((LEARNER,) * 6)],
-        tables=tables,
-        threads=arguments.threads,
-        seed=arguments.seed,
-        collect=False,
-        quota=math.ceil(arguments.tournaments / tables),
-    ) as simulator:
-        simulator.watch_rivers(1.0, seed=arguments.seed)
-        play_out(simulator, {LEARNER: bot}, seed=arguments.seed)
-        match = summarise(simulator.tally(simulator.tallies(), 0, LEARNER))
-        with torch.inference_mode():
-            found = work_out(
-                simulator,
-                bot,
-                rivals,
-                known,
-                plans,
-                count=arguments.rivers,
-                seed=arguments.seed,
-                sizes=arguments.sizes,
-                all_in=arguments.all_in,
-                rare=arguments.rare,
-                helpers=arguments.threads,
-            )
-    text, output = report(found)
-    print(f"{output['drawn']} finales sorteados de {arguments.tournaments} torneos")
-    print(text)
-    if arguments.json:
-        arguments.json.parent.mkdir(parents=True, exist_ok=True)
-        options = json.loads(json.dumps(vars(arguments), default=str))
-        measured = {
-            "options": options,
-            "plans": {name: asdict(plan) for name, plan in plans.items()},
-            "sha256": digests,
-            "match": match,
-            "results": output,
-        }
-        text = json.dumps(measured, indent=2, ensure_ascii=False)
-        arguments.json.write_text(text + "\n", encoding="utf-8")
+    for name, rival in (("él mismo", None), *rivals.items()):
+        count = arguments.rival_rivers if rival else arguments.rivers
+        if count == 0:
+            continue
+        players = {LEARNER: bot} if rival is None else {LEARNER: bot, RIVAL: rival}
+        lineup = Lineup((LEARNER,) * 6 if rival is None else (LEARNER, *(RIVAL,) * 5))
+        with Simulator(
+            [lineup],
+            tables=tables,
+            threads=arguments.threads,
+            seed=arguments.seed,
+            collect=False,
+            quota=math.ceil(arguments.tournaments / tables),
+        ) as simulator:
+            simulator.watch_rivers(1.0, seed=arguments.seed)
+            play_out(simulator, players, seed=arguments.seed)
+            match = summarise(simulator.tally(simulator.tallies(), 0, LEARNER))
+            with torch.inference_mode():
+                found = work_out(
+                    simulator,
+                    players,
+                    known,
+                    plans,
+                    count=count,
+                    seed=arguments.seed,
+                    sizes=arguments.sizes,
+                    all_in=arguments.all_in,
+                    rare=arguments.rare,
+                    helpers=arguments.threads,
+                )
+        text, output = report(found, itself=rival is None)
+        print(
+            f"contra {name}: {output['drawn']} finales sorteados de {arguments.tournaments} "
+            f"torneos, en los que el bot gana {match['bb_per_100']:+.1f} "
+            f"±{match['bb_per_100_ci95']:.1f} por cada 100 manos y {100 * match['roi']:+.1f} "
+            f"±{100 * match['roi_ci95']:.1f} % de una entrada",
+        )
+        print(text, flush=True)
+        measured["against"][name] = {"match": match, **output}
+        if arguments.json:
+            arguments.json.parent.mkdir(parents=True, exist_ok=True)
+            text = json.dumps(measured, indent=2, ensure_ascii=False)
+            arguments.json.write_text(text + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

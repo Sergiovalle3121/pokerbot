@@ -1500,6 +1500,65 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_pot_bet_with_a_third_of_bluffs_is_as_good_to_call_as_to_fold() {
+        // The bet is all that they have, so nobody can raise it.
+        let mut spot = heads_up(0, 40, 40);
+        spot.board = cards("Ks Qd 7h 4c 2s");
+        let mut river = whole(spot);
+        let board = cards_mask(&river.spot.board);
+        let hands = |river: &River, texts: &[&str], share: f64| -> Vec<f64> {
+            let chosen: Vec<CardMask> = texts
+                .iter()
+                .map(|text| cards_mask(&cards::<2>(text)))
+                .collect();
+            let pairs = river
+                .pairs
+                .iter()
+                .map(|pair| chosen.contains(&cards_mask(pair)));
+            pairs
+                .map(|inside| f64::from(u8::from(inside)) * share / texts.len() as f64)
+                .collect()
+        };
+        let mut bets = hands(&river, &["Kh Kd", "Kh Kc", "Kd Kc", "7s 7d"], 2.0 / 3.0);
+        add(&mut bets, &hands(&river, &["6h 5h", "6d 5d"], 1.0 / 3.0));
+        let aces = hands(&river, &["Ah Ad", "Ac As"], 1.0);
+        assert!(
+            evaluate(board | cards_mask(&cards::<2>("Ah Ad")))
+                > evaluate(board | cards_mask(&cards::<2>("6h 5h")))
+        );
+        // Whoever speaks first bets it all; the other one folds, or calls.
+        for calls in [0.0, 1.0] {
+            play(&mut river, -1.0, |row| {
+                let mut chances = [0.0; ACTION_COUNT];
+                if legal(row, 0) {
+                    (chances[0], chances[1]) = (1.0 - calls, calls);
+                } else {
+                    chances = only(ALL_IN);
+                }
+                chances
+            });
+            let answer = river
+                .best_answer(&[bets.clone(), aces.clone()], &river.policies[0], 1)
+                .unwrap();
+            // It has already put a big blind in, which is what it loses either way.
+            assert!(
+                (answer.best + 1.0).abs() < 1e-9 && (answer.usual + 1.0).abs() < 1e-9,
+                "{answer:?}"
+            );
+            // If it could see the cards it would call the bluffs, and win two thirds of a pot.
+            let seen = hands(&river, &["6h 5h", "6d 5d"], 1.0);
+            let answer = river
+                .best_answer(&[seen, aces.clone()], &river.policies[0], 1)
+                .unwrap();
+            assert!(
+                ((answer.best + 1.0) / 3.0 / 2.0 - 2.0 / 3.0).abs() < 1e-9,
+                "{answer:?}"
+            );
+            river = whole(river.spot);
+        }
+    }
+
     fn feature(name: &str) -> usize {
         let names = poker_policy::features::feature_names();
         names.iter().position(|other| other == name).unwrap()

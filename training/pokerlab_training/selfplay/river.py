@@ -165,8 +165,9 @@ def chances(players: Mapping[int, Player], features: Tensor, codes: np.ndarray) 
         for code, player in players.items():
             mine = codes == code
             if mine.all():
-                return player(features).softmax(dim=-1).numpy()
-            output[torch.from_numpy(mine)] = player(features[torch.from_numpy(mine)]).softmax(-1)
+                return player(features).float().softmax(dim=-1).numpy()
+            mine = torch.from_numpy(mine)
+            output[mine] = player(features[mine]).float().softmax(dim=-1)
     return output.numpy()
 
 
@@ -189,6 +190,8 @@ def work_out(
     _, fields = river_layout()
     rivers = simulator.rivers()
     weight = weigh(rivers)
+    if len(weight) == 0:
+        raise ValueError("no river began with two players and chips behind; play more tournaments")
     table = rivers["table"].astype(int)
     hands = simulator.watched(LEARNER)[:, 0].astype(float)
     draws = np.random.default_rng(seed).choice(len(weight), most, p=weight / weight.sum())

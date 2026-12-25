@@ -221,6 +221,7 @@ def work_out(
         return Found(
             about={
                 "draw": np.array([line[1] for line in lines]),
+                "river": index,
                 "table": rivers["table"][index],
                 "weight": weight[index],
                 "dealt in": rivers["dealt in"][index],
@@ -285,6 +286,7 @@ def agreement(expected: np.ndarray, real: np.ndarray) -> dict[str, float]:
     slope = float((away * real).sum() / (away**2).sum())
     rest = real - real.mean() - slope * away
     return {
+        "rivers": len(real),
         "expected": float(expected.mean()),
         "real": float(real.mean()),
         "difference_ci95": error * float((real - expected).std()),
@@ -296,9 +298,10 @@ def agreement(expected: np.ndarray, real: np.ndarray) -> dict[str, float]:
 def check(found: Found) -> dict[str, dict[str, float]]:
     """The hands that the players may have against those that they have, and what they should
     win in the hand against what they do win. The tournaments are those of the first way to
-    play. Of the two players of a river only one counts, or both would always win half."""
+    play. A river counts once, although it was drawn more often, and only one of its two
+    players, or both would always win half."""
     first = next(iter(found.values.values()))
-    _, one = np.unique(found.about["draw"], return_index=True)
+    _, one = np.unique(found.about["river"], return_index=True)
     at = found.fields.index
     unit = found.about["weight"][one]
     return {
@@ -365,9 +368,9 @@ def report(found: Found) -> tuple[str, dict[str, Any]]:
     for title, name in (("del bote al enseñar", "share"), ("en la mano, en botes", "gain")):
         seen = output["checks"][name]
         text.append(
-            f"comprobación, lo que gana {title}: debía ser {seen['expected']:.4f} y es "
-            f"{seen['real']:.4f} (±{seen['difference_ci95']:.4f}); por cada punto que se espera "
-            f"de más, {seen['slope']:.3f} ±{seen['slope_ci95']:.3f}"
+            f"comprobación en {seen['rivers']} finales distintos, lo que gana {title}: debía ser "
+            f"{seen['expected']:.4f} y es {seen['real']:.4f} (±{seen['difference_ci95']:.4f}); por "
+            f"cada punto que se espera de más, {seen['slope']:.3f} ±{seen['slope_ci95']:.3f}"
         )
     return "\n".join(text), output
 

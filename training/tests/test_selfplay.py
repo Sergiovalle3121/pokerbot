@@ -1219,6 +1219,10 @@ class RiverTests(unittest.TestCase):
         luck = found.factor() * draws.std() * len(draws) ** 0.5
         self.assertLess(luck, 0.05 * exact)
         self.assertLess(abs(found.number("way") - exact), 4 * luck)
+        # Most of them came out several times, but each one only happened once.
+        checks = river_module.check(found)
+        self.assertLessEqual(checks["share"]["rivers"], count)
+        self.assertEqual(checks["gain"]["rivers"], len(np.unique(found.about["river"])))
 
     def test_tournaments_without_rivers_are_refused(self) -> None:
         with Simulator(

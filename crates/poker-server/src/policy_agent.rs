@@ -18,9 +18,10 @@ use poker_engine::{
 use poker_eval::AgentManifest as StorageAgentManifest;
 use poker_policy::features::{
     action_index, encode_with_strength, layout_sha256, ACTION_COUNT, ACTION_SCHEMA_VERSION,
-    FEATURE_COUNT, FEATURE_SCHEMA_VERSION,
+    FEATURE_COUNT, FEATURE_SCHEMA_VERSION, FOLD,
 };
 use poker_policy::memory::TableMemory;
+use poker_policy::river_rule::{forbids_fold, RIVER_RULE_VERSION};
 use poker_policy::strength::{hand_strength, Strength, StrengthTable};
 use poker_policy::styles::SplitMix64;
 use serde::Deserialize;
@@ -53,6 +54,9 @@ pub(crate) struct PolicyManifest {
     pub parameter_count: u64,
     /// Actions the network rates below this share are never played.
     pub minimum_probability: f32,
+    /// The network plays with the rule of [`poker_policy::river_rule`]. Without it, alone.
+    #[serde(default)]
+    pub river_rule: Option<String>,
     pub training: Value,
     pub verification: Value,
 }
@@ -90,6 +94,10 @@ impl PolicyManifest {
             (
                 (0.0..0.1).contains(&self.minimum_probability),
                 "minimum_probability",
+            ),
+            (
+                matches!(self.river_rule.as_deref(), None | Some(RIVER_RULE_VERSION)),
+                "river_rule",
             ),
             (
                 flag(&self.training, "trained") == Some(true),
@@ -355,7 +363,11 @@ impl ModelAgent {
                 .map_err(|_| "the model session is unusable".to_owned())?;
             infer(&mut session, &features)?
         };
-        let legal = poker_policy::features::legal_mask(observation);
+        let mut legal = poker_policy::features::legal_mask(observation);
+        // Before the rare actions go: after them, the fold can be all that is left.
+        if self.factory.manifest.river_rule.is_some() && forbids_fold(&features) {
+            legal[FOLD] = false;
+        }
         action_probabilities(&logits, &legal, self.factory.manifest.minimum_probability)
             .ok_or_else(|| "the model returned an invalid distribution".to_owned())
     }
@@ -428,7 +440,10 @@ fn elapsed_micros(started: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use poker_engine::{baseline_model_hash, Tournament, TournamentConfig, TournamentStatus};
+    use poker_engine::{
+        baseline_model_hash, ActionBucket, SeatState, Street, Tournament, TournamentConfig,
+        TournamentStatus,
+    };
 
     use super::*;
 
@@ -541,6 +556,19 @@ mod tests {
                 "{field}: {error:?}"
             );
         }
+        for (rule, known) in [
+            ("river_rule.v1", true),
+            ("river_rule.v2", false),
+            ("", false),
+        ] {
+            let mut changed = manifest.clone();
+            changed["river_rule"] = json!(rule);
+            let refused = matches!(
+                load(&model, &changed),
+                Some(OnnxAgentError::InvalidManifest("river_rule"))
+            );
+            assert_eq!(refused, !known, "{rule:?}");
+        }
         let mut unknown = manifest;
         unknown["claims"] = json!("unbeatable");
         assert!(matches!(
@@ -637,6 +665,75 @@ mod tests {
         logits[3] = f32::NAN;
         assert!(action_probabilities(&logits, &legal, 0.0).is_none());
         assert!(action_probabilities(&logits, &[false; ACTION_COUNT], 0.0).is_none());
+    }
+
+    /// The same case as in `test_selfplay.py`. After the rare actions only the fold is left.
+    #[test]
+    fn a_forbidden_fold_goes_before_the_rare_actions() {
+        let mut legal = [true; ACTION_COUNT];
+        let mut logits = [f32::NEG_INFINITY; ACTION_COUNT];
+        (logits[FOLD], logits[1], logits[2]) = (0.97f32.ln(), 0.02f32.ln(), 0.01f32.ln());
+        let alone = action_probabilities(&logits, &legal, 0.03).unwrap();
+        assert_eq!(alone[..3], [1.0, 0.0, 0.0]);
+        legal[FOLD] = false;
+        let ruled = action_probabilities(&logits, &legal, 0.03).unwrap();
+        assert_eq!(ruled[FOLD], 0.0);
+        assert!((ruled[1] - 2.0 / 3.0).abs() < 1e-6 && (ruled[2] - 1.0 / 3.0).abs() < 1e-6);
+    }
+
+    /// One of two players raises before the flop, bets half a pot on it and on the turn, and
+    /// two pots on the river. The answer to that last bet, with whatever cards were dealt.
+    fn answer_to_two_pots(seed: u64) -> Observation {
+        let names = (0..6).map(|seat| format!("P{seat}")).collect();
+        let mut game = Tournament::new(TournamentConfig::default(), names, seed).unwrap();
+        game.start_next_hand().unwrap();
+        loop {
+            let seat = game.current_actor().unwrap();
+            let observation = game.observation(seat).unwrap();
+            let players = observation.players.iter();
+            let live = players.filter(|player| player.state == SeatState::InHand);
+            let raised = observation.current_bet > observation.big_blind;
+            let wanted = match observation.street {
+                Street::Preflop if live.count() > 2 => ActionBucket::Fold,
+                Street::Preflop if !raised => ActionBucket::Pot100,
+                Street::River if observation.to_call > 0 => return observation,
+                Street::River => ActionBucket::Pot200,
+                _ if observation.to_call == 0 => ActionBucket::Pot50,
+                _ => ActionBucket::CheckCall,
+            };
+            let mut options = observation.legal_actions.iter();
+            let action = options.find(|legal| legal.bucket == wanted).unwrap().action;
+            game.apply_action(seat, action).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_good_hand_is_not_folded_if_the_manifest_asks_for_the_rule() {
+        let alone = factory();
+        let mut ruled = factory();
+        Arc::make_mut(&mut ruled.manifest).river_rule = Some(RIVER_RULE_VERSION.to_owned());
+        let (mut good_hands, mut folded) = (0, 0.0);
+        for seed in 0..100 {
+            let observation = answer_to_two_pots(seed);
+            let [before, after] = [&alone, &ruled].map(|factory| {
+                let mut agent = factory.create_agent(seed, BaselineStyle::Tag);
+                agent.distribution(&observation).unwrap()
+            });
+            let strength = hand_strength(observation.hero_hole_cards, &observation.board);
+            // Against two pots the rule keeps what beats 82 % of all hands.
+            if strength.unwrap()[0] < 209 {
+                assert_eq!(after, before);
+                continue;
+            }
+            good_hands += 1;
+            folded += before[FOLD];
+            assert_eq!(after[FOLD], 0.0);
+            for (now, then) in after.iter().zip(before).skip(1) {
+                assert!((now - then / (1.0 - before[FOLD])).abs() < 1e-4);
+            }
+        }
+        assert!((10..50).contains(&good_hands), "{good_hands}");
+        assert!(folded > 1.0, "{folded}");
     }
 
     #[test]

@@ -144,7 +144,9 @@ decisión, juega en su lugar el TAG de reglas fijas; la jugada se guarda con la
 identidad de ese sustituto y `fallbackDecisions` cuenta cuántas hubo.
 
 Solo se admite `agent_manifest.v2`: una red sin estado sobre `observation.v2`. Lo que
-recuerda de cada rival sale de las apuestas públicas de la partida.
+recuerda de cada rival sale de las apuestas públicas de la partida. Si el manifiesto trae
+`"river_rule": "river_rule.v1"`, la red juega con la regla de la última ronda de
+`poker-policy`; sin ese campo juega sola, y con otro valor el modelo se rechaza.
 
 En Windows, el build de `ort` copia `DirectML.dll` junto al ejecutable aunque el motor
 solo use el procesador. El paquete local debe conservar ese

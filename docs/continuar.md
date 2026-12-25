@@ -72,6 +72,15 @@ La primera son ciegas grandes por cada 100 manos que gana una copia suya entrena
 contra él, siempre con la misma práctica. El partido directo contra el bot actual no mide
 el progreso: solo sirve para comprobar que no pierde mucho.
 
+**Pero un rival entrenado solo da un mínimo** (sección 4). Desde diciembre de 2026 cada candidata
+se mide de dos formas, y el rival nuevo queda para la finalista:
+
+- **Lo que más le gana cualquiera de los rivales guardados**, solo contra cinco copias suyas, con
+  las mismas cartas para todos: `python training/tools/cross_table.py --bot "nuevo=X/checkpoint.pt"
+  --rival "rival-1=entrenamiento/rival-1/snapshots/000144.pt" …`.
+- **C, lo que se le podría ganar en la última ronda**, calculado exacto en unos minutos:
+  `python -m pokerlab_training.selfplay.river X/checkpoint.pt` (`docs/ultima-ronda-exacta.md`).
+
 `rival.sh` acepta además semilla, decisiones y opciones del entrenador. Con
 `--target-river-rule river_rule.v1` (o `v2`) el bot medido juega con esa regla de la última
 ronda, como si estuviera en su código, y con `--target-river-policy Y/checkpoint.pt`, la última
@@ -109,8 +118,16 @@ Para no volver a gastar tiempo en ello:
   `rival-promedio-v2`, que se entrenó contra la regla ampliada, le gana **12.5 (±1.1)** a
   `promedio` con la regla de hoy y 10.8 (±1.0) sin ella, en 20,000 torneos cada uno: encontró
   algo que los otros dos no vieron, y vale igual con regla que sin ella.
+  El cálculo exacto dice lo mismo: con la regla se le puede ganar algo **más** en la última ronda,
+  +0.7 (±0.2) a `promedio` y +0.3 (±0.2) al bot de la app. Al bot, un rival nuevo le gana 15.4 con
+  ella y 17.2 sin ella, con la misma semilla (`rival-bot-con-regla-3`): cabe en el ruido.
 - **Un solo rival entrenado da un mínimo de lo que se puede ganar, no la medida.** Dos
   candidatas se comparan por lo que más les gana *cualquiera* de los rivales guardados.
+- **En la última ronda se les puede ganar mucho a todos, y repartido** (cálculo exacto,
+  `docs/ultima-ronda-exacta.md`): 24.9 ciegas por cada 100 manos al bot de la app y 20.1 a
+  `promedio`. No es una fuga que tape una regla: hay que calcular la ronda.
+- **El final del autojuego empeora la última ronda.** A la versión 001000 se le pueden ganar 18.5
+  (±0.6) ahí; a la 001440, cuando el azar ya ha bajado de 0.0065, 23.7 (±0.6); al bot, 24.9 (±0.6).
 - **Ampliar esa regla a las apuestas pequeñas la estropea.** Con `river_rule.v2`, que tampoco
   se retira con sus mejores manos ante apuestas de menos de 0.95 botes, `promedio` mide 15.1:
   el doble que con la de hoy (7.3) y más que sin ninguna (11.4), con la misma semilla

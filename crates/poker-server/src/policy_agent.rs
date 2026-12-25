@@ -1041,6 +1041,9 @@ mod tests {
     struct Cases {
         model_sha256: String,
         plan: RiverPlan,
+        /// If the network played with it.
+        #[serde(default)]
+        absent_rule: Option<String>,
         /// What goes in the file of a plan that copies.
         #[serde(default)]
         people: Option<Value>,
@@ -1074,7 +1077,9 @@ mod tests {
     /// The bot of the app, but it works out its rivers.
     fn with_plan(cases: &Cases) -> ModelFactory {
         let mut factory = network_alone();
-        Arc::make_mut(&mut factory.manifest).river_plan = Some(cases.plan.clone());
+        let manifest = Arc::make_mut(&mut factory.manifest);
+        manifest.river_plan = Some(cases.plan.clone());
+        manifest.absent_rule = cases.absent_rule.clone();
         factory.company = cases.people.as_ref().map(|people| {
             let people: People = serde_json::from_value(people.clone()).unwrap();
             let nearest = cases.plan.copies.as_ref().unwrap().nearest;

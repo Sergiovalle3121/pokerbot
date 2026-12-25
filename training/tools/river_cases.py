@@ -27,6 +27,7 @@ import numpy as np
 from torch import Tensor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pokerlab_training.selfplay.absent_rule import takes_the_blinds  # noqa: E402
 from pokerlab_training.selfplay.evaluate import load_policy, play_out  # noqa: E402
 from pokerlab_training.selfplay.network import half_precision  # noqa: E402
 from pokerlab_training.selfplay.people import (  # noqa: E402
@@ -123,6 +124,9 @@ def main() -> None:
     named = read_plan(f"app: {arguments.plan}", Plan(mixture=MIXTURE))
     usual = json.loads(arguments.usual.read_text("utf-8")) if arguments.usual else None
     in_manifest, people = for_the_app(named, usual, nearest=arguments.nearest)
+    if about.get("river_rule"):
+        raise SystemExit("nobody has measured that rule of the river together with a plan")
+    absent_rule = about.get("absent_rule")
     policy = unrounded(load_policy(arguments.policy)[0])
     # The ways to play of a river: the network, and then the people that the plan knows.
     known = [name for name in named.among if name != CROWD]
@@ -146,10 +150,12 @@ def main() -> None:
         ) as simulator,
         ThreadPoolExecutor(1) as pool,
     ):
-        simulator.watch_rivers(1.0, seed=arguments.seed)
+        simulator.watch_rivers(1.0, seed=arguments.seed, absent_rule=absent_rule is not None)
         on_river = simulator.feature_names.index("street[3]")
 
         def keep(simulator: Simulator, actions: np.ndarray) -> None:
+            if absent_rule:
+                takes_the_blinds(simulator, actions)
             hands, late = simulator.hands(), simulator.features[:, on_river] > 0
             for table in np.flatnonzero(simulator.policy != IDLE).tolist():
                 turns[table].append((int(hands[table]), bool(late[table]), int(actions[table])))
@@ -190,6 +196,7 @@ def main() -> None:
         for seed, played, rivers in zip(seeds, turns, cases)
     ]
     head = {"model_sha256": about["model_sha256"], "plan": in_manifest}
+    head |= {"absent_rule": absent_rule} if absent_rule else {}
     head |= {"people": people} if people else {}
     lines = ",\n".join(json.dumps(tournament, separators=(",", ":")) for tournament in tournaments)
     text = json.dumps(head)[:-1] + ',\n"tournaments": [\n' + lines + "\n]}\n"

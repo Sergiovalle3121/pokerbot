@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from .absent_rule import RULE, takes_the_blinds
 from .evaluate import load_policy, play_out, shape, summarise
 from .people import (
     ALL_IN,
@@ -637,6 +638,9 @@ def main() -> None:
         help="each rival plays alone against five copies of the bot, as when it was trained: "
         "how much less it wins. Then everything is for 100 hands of the rival",
     )
+    parser.add_argument(
+        "--absent-rule", choices=(RULE,), help="the bot plays with this rule, as with evaluate.py"
+    )
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")
     parser.add_argument("--all-in", type=int, default=3)
     parser.add_argument("--rare", type=float, default=RARE)
@@ -684,6 +688,7 @@ def main() -> None:
         "against": {},
     }
     tables, each = shape(arguments.tournaments)
+    change = takes_the_blinds if arguments.absent_rule else None
     for name, rival in (("él mismo", None), *rivals.items()):
         count = arguments.rival_rivers if rival else arguments.rivers
         if count == 0:
@@ -701,8 +706,10 @@ def main() -> None:
             odd_sizes=ODD_SIZES if name in arguments.person else 0.0,
             quota=each,
         ) as simulator:
-            simulator.watch_rivers(1.0, seed=arguments.seed, code=who)
-            play_out(simulator, players, seed=arguments.seed)
+            simulator.watch_rivers(
+                1.0, seed=arguments.seed, code=who, absent_rule=change is not None
+            )
+            play_out(simulator, players, seed=arguments.seed, change=change)
             match = summarise(simulator.tally(simulator.tallies(), 0, who))
             with torch.inference_mode():
                 found = work_out(

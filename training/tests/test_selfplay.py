@@ -2196,6 +2196,38 @@ class AbsentPlayersTests(unittest.TestCase):
         self.assertGreater(after["bb_per_100"], before["bb_per_100"])
         self.assertAlmostEqual(np.concatenate(changed).mean(), 0.5, delta=0.1)
 
+    def test_what_the_rule_decides_says_nothing_of_the_cards_in_the_river(self) -> None:
+        """One of those who were not there comes back and calls everything."""
+        gone = evaluate.never_bets
+
+        def comes_back(features: torch.Tensor) -> torch.Tensor:
+            late = people.Look(features).seen("rival_read", 7) >= round(255 * 20 / 35)
+            called = torch.full_like(gone(features), ILLEGAL_LOGIT)
+            called[:, people.CALL] = 0.0
+            return torch.where(late[:, None], called, gone(features))
+
+        lineup = Lineup((LEARNER, 1, *(2,) * 4))
+        rows = []
+        for rule in (False, True):
+            with Simulator([lineup], tables=32, threads=1, seed=1, collect=False, quota=1) as simulator:
+                simulator.watch_rivers(1.0, seed=1, absent_rule=rule)
+                evaluate.play_out(
+                    simulator,
+                    {LEARNER: self.raises, 1: comes_back, 2: gone},
+                    seed=1,
+                    change=absent_rule.takes_the_blinds,
+                )
+                each = []
+                for index in range(len(simulator.rivers()["table"])):
+                    with simulator.river(index) as river:
+                        each.append(river.rows)
+                rows.append(np.array(each))
+        # The raise that was not of the network is one decision less, and before the flop there
+        # are 169 hands to ask about.
+        less = rows[0] - rows[1]
+        self.assertEqual(set(less), {0, 169})
+        self.assertGreater((less > 0).sum(), 10)
+
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
 class CoinTricksTests(unittest.TestCase):

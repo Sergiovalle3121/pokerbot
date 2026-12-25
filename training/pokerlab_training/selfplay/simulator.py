@@ -167,7 +167,7 @@ def _load(path: Path) -> ctypes.CDLL:
         "sim_tallies": (None, [pointer, f64, ctypes.c_uint8]),
         "sim_watch": (
             ctypes.c_int32,
-            [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8],
+            [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8, ctypes.c_uint8],
         ),
         "sim_hands": (None, [pointer, ctypes.POINTER(ctypes.c_uint32)]),
         "sim_seeds": (None, [pointer, ctypes.POINTER(ctypes.c_uint64)]),
@@ -436,12 +436,15 @@ class Simulator:
         self._library.sim_seeds(self._live(), _pointer(output, ctypes.c_uint64))
         return output
 
-    def watch_rivers(self, probability: float, *, seed: int, code: int = LEARNER) -> None:
+    def watch_rivers(
+        self, probability: float, *, seed: int, code: int = LEARNER, absent_rule: bool = False
+    ) -> None:
         """From now on, set aside with this probability each river that two networks begin
         alone, one of them with this code. Ask for it before the first ``step``. The games
-        go on as if nobody watched."""
+        go on as if nobody watched. With ``absent_rule`` the learner plays with that of
+        ``absent_rule.py``, and what the rule decides says nothing of its cards."""
         seed &= 0xFFFF_FFFF_FFFF_FFFF
-        if self._library.sim_watch(self._live(), probability, seed, code) != 0:
+        if self._library.sim_watch(self._live(), probability, seed, code, absent_rule) != 0:
             raise SimulatorError(self._error())
 
     def rivers(self) -> dict[str, np.ndarray]:

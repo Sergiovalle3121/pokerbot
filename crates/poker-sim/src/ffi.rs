@@ -390,7 +390,8 @@ pub unsafe extern "C" fn sim_seeds(simulator: *const Simulator, output: *mut u64
 }
 
 /// From now on, sets aside with this probability each river that two networks begin alone,
-/// one of them with this code. See [`Simulator::watch`].
+/// one of them with this code. The one with code 0 may play with the rule for the players who
+/// are not there. See [`Simulator::watch`].
 ///
 /// # Safety
 /// `simulator` is live.
@@ -400,6 +401,7 @@ pub unsafe extern "C" fn sim_watch(
     probability: f32,
     seed: u64,
     code: i8,
+    absent_rule: u8,
 ) -> i32 {
     if code < 0 || !is_known_code(code) {
         return fail("only the rivers of a network can be watched", -1);
@@ -408,6 +410,7 @@ pub unsafe extern "C" fn sim_watch(
         probability,
         seed,
         code,
+        absent_rule: absent_rule != 0,
     });
     0
 }

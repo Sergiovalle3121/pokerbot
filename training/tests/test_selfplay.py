@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from functools import partial
 from unittest import mock
 
 TRAINING_ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +60,7 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
     Lineup,
     Simulator,
     SimulatorError,
+    feature_names,
     find_library,
     layout_sha256,
 )
@@ -67,6 +69,14 @@ from pokerlab_training.selfplay.train import (  # noqa: E402
     Trainer,
     hand_advantages,
 )
+
+TOOLS = TRAINING_ROOT / "tools"
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+
+import bot_habits  # noqa: E402
+import river_answers  # noqa: E402
+import river_rule_raises  # noqa: E402
 
 SPEC = NetworkSpec(feature_count=40, privileged_count=6, policy_width=16, critic_width=16)
 
@@ -115,6 +125,22 @@ class AdvantageTests(unittest.TestCase):
         np.testing.assert_allclose(
             hand_advantages(values, result, last, 1.0), [6.0, 5.0, 4.0, -5.0]
         )
+
+
+def _river_bet(names: list[str], beats: float = 0.85) -> torch.Tensor:
+    """The river, one opponent who bet two pots, a hand that beats 85 % of all, and every
+    action legal."""
+    row = torch.zeros(1, len(names), dtype=torch.uint8)
+    row[0, -ACTION_COUNT:] = 1
+    for feature, value in {
+        "street[3]": 255,
+        "live_opponents[0]": 255,
+        "to_call_log[0]": 90,
+        "pot_odds[0]": round(255 * 2 / 5),
+        "strength[0]": round(255 * beats),
+    }.items():
+        row[0, names.index(feature)] = value
+    return row
 
 
 def call(module: object, *arguments: object) -> str:
@@ -176,6 +202,9 @@ class RiverRuleTests(unittest.TestCase):
         "pot_odds[0]",
         "strength[0]",
     ]
+
+    WIDE_NAMES = NAMES + [f"other[{index}]" for index in range(SPEC.feature_count - len(NAMES))]
+    """As many as the inputs of ``SPEC``; the last ten say which actions are legal."""
 
     def decision(self, **changes: int) -> list[int]:
         """The river, one opponent who bet two pots, and a hand that beats 85 % of all."""
@@ -307,6 +336,8 @@ class PublishTests(unittest.TestCase):
                 evaluate.describe("ab", "policy", False, 0.03),
                 evaluate.describe("ab", "average", True, 0.03),
                 evaluate.describe("ab", "average", False, 0.0),
+                # The model does not play with the river rule until its manifest says so.
+                evaluate.describe("ab", "average", False, 0.03, True),
             ]
             for player in others:
                 content = {"player": player, "results": groups}
@@ -376,6 +407,48 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(results["results"], {"rivales": {"Copia": self.ROW, "Otra": self.ROW}})
         self.assertEqual(limits, [[0.03, 0.01]] * 2)
 
+    def test_the_river_rule_is_played_by_whoever_is_told_to(self) -> None:
+        policy = Policy(SPEC)
+        weights = policy.state_dict()
+        state = {"spec": SPEC.to_json(), "layout_sha256": "layout", "average": weights}
+        names = RiverRuleTests.WIDE_NAMES
+        decision = _river_bet(names)
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "results.json")
+            torch.save(state, checkpoint)
+            folds = []
+
+            def play(networks, lineups, **options):
+                with torch.inference_mode():
+                    answers = [networks[slot](decision)[0, FOLD] for slot in sorted(networks)]
+                folds.append([answer.item() != ILLEGAL_LOGIT for answer in answers])
+                return dict.fromkeys(lineups, self.ROW)
+
+            with (
+                mock.patch.object(evaluate, "layout_sha256", return_value="layout"),
+                mock.patch.object(evaluate, "feature_names", return_value=tuple(names)),
+                mock.patch.object(evaluate, "play", side_effect=play),
+            ):
+                for options, can_fold in (
+                    ((), [True, True]),
+                    (("--river-rule",), [False, True]),
+                    (("--rival-river-rule",), [True, False]),
+                    (("--river-rule", "--rival-river-rule"), [False, False]),
+                ):
+                    with self.subTest(options):
+                        printed = call(
+                            evaluate, checkpoint, "--groups", "rivals", "--rival",
+                            f"Copia={checkpoint}", *options, "--json", output,
+                        )  # fmt: skip
+                        results = json.loads(output.read_text())
+                        self.assertEqual(folds.pop(), can_fold)
+                        self.assertEqual(results["player"]["river_rule"], not can_fold[0])
+                        self.assertEqual(
+                            results["rivals"],
+                            {"minimum_probability": 0.0, "river_rule": not can_fold[1]},
+                        )
+                        self.assertEqual(printed.count("regla"), len(options))
+
     def test_mistakes_are_noticed_before_playing(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
@@ -397,6 +470,18 @@ class EvaluateTests(unittest.TestCase):
                     call(evaluate, snapshot, "--weights", "policy")
                 with self.assertRaises(SystemExit):
                     call(evaluate, checkpoint, "--json", directory)
+                # The rule would be applied after the rare actions are gone.
+                rare = ("--minimum-probability", 0.03)
+                rival = ("--rival", snapshot, "--rival-minimum-probability", 0.03)
+                for options in (("--river-rule", *rare), ("--rival-river-rule", *rival)):
+                    with self.assertRaisesRegex(ValueError, "cannot yet be played together"):
+                        call(evaluate, checkpoint, *options)
+                for policy, option in (
+                    (evaluate.NEVER_BETS, "--river-rule"),
+                    (checkpoint, "--rival-river-rule"),
+                ):
+                    with self.assertRaises(SystemExit):
+                        call(evaluate, policy, option)
                 layout.return_value = "a later one"
                 with self.assertRaisesRegex(RuntimeError, "build it again"):
                     call(evaluate, checkpoint)
@@ -414,6 +499,198 @@ class EvaluateTests(unittest.TestCase):
             self.assertEqual(evaluate.named_path(f"Primera={odd}"), ("Primera", odd))
         with self.assertRaises(SystemExit):
             call(evaluate, "never-bets", "--rival", "Una=a.pt", "--rival", "Una=b.pt")
+
+
+class ToolTests(unittest.TestCase):
+    def test_tools_give_the_river_rule_to_whoever_is_told_to(self) -> None:
+        names = RiverRuleTests.WIDE_NAMES
+        decision = _river_bet(names)
+        policies = [Policy(SPEC), Policy(SPEC)]
+        paths = [("bot", Path("bot.pt")), ("others", Path("others.pt"))]
+        loaded = [(policy, "digest") for policy in policies * 3]
+        with (
+            mock.patch.object(bot_habits, "load_policy", side_effect=loaded),
+            mock.patch.object(bot_habits, "feature_names", return_value=tuple(names)) as asked,
+        ):
+            self.assertEqual(bot_habits.load_players(paths, [False, False]), policies)
+            asked.assert_not_called()
+            only_others = bot_habits.load_players(paths, [False, True])
+            alone = bot_habits.load_players(paths[:1], [True])
+        self.assertIs(only_others[0], policies[0])
+        other, ruled = policies[1], only_others[1]
+        with torch.inference_mode():
+            self.assertNotEqual(other(decision)[0, FOLD].item(), ILLEGAL_LOGIT)
+            self.assertEqual(ruled(decision)[0, FOLD].item(), ILLEGAL_LOGIT)
+            self.assertEqual(alone[0](decision)[0, FOLD].item(), ILLEGAL_LOGIT)
+            # Nothing else changes, and a worse hand is folded as before.
+            weaker = _river_bet(names, beats=0.5)
+            self.assertTrue(torch.equal(ruled(decision)[0, 1:], other(decision)[0, 1:]))
+            self.assertTrue(torch.equal(ruled(weaker), other(weaker)))
+        for tool in (bot_habits, river_answers):
+            with self.assertRaises(SystemExit):
+                call(tool, "a=a.pt", "--others-river-rule")
+        both = ("--rule", "size", "--others-river-rule")
+        with self.assertRaises(SystemExit):
+            call(river_answers, "a=a.pt", "--others", "b=b.pt", *both)
+
+    def test_a_bet_earns_what_not_making_it_would_not_have(self) -> None:
+        # Folded or not, price, pot to win, pot before the bet, how often a bluff has to
+        # work, the hand that answers, the hand that bet, and whether the answer was a raise.
+        pot_bet = (10.0, 20.0, 10.0, 0.5)
+        answers = np.array(
+            [
+                (0, *pot_bet, 0.6, 0.2, 0),  # a bluff that works wins the pot
+                (0, *pot_bet, 0.1, 0.9, 0),  # the best hand wins nothing more by betting
+                (1, *pot_bet, 0.6, 0.9, 0),  # called by a worse hand, it wins the bet
+                (1, *pot_bet, 0.95, 0.9, 1),  # called or raised by a better one, it loses it
+                (0, *pot_bet, 0.7, 0.7, 0),  # a pot that would have been split
+                # A raise to 20 over a bet of 5 into 10: calling would have lost those 5.
+                (0, 15.0, 35.0, 15.0, 20 / 35, 0.8, 0.3, 0),
+                (1, 15.0, 35.0, 15.0, 20 / 35, 0.8, 0.3, 0),
+            ]
+        )
+        cost, earned = river_answers.bets_earned(answers)
+        np.testing.assert_allclose(cost, [1.0] * 5 + [0.75] * 2)
+        np.testing.assert_allclose(earned, [10.0, 0.0, 10.0, -10.0, 5.0, 20.0, -15.0])
+
+        # Sixty bluffs that work and forty value bets that lose, in 1,000 hands of the bettor.
+        printed = river_answers.report(np.repeat(answers[[0, 3]], [60, 40], axis=0), 1000)
+        row = next(line for line in printed.splitlines() if line.startswith("  0.95 to 1.3"))
+        self.assertEqual(
+            row.split()[3:], "100 10.00 60.0 60.0 40.0 -40.00 +60.00 +20.00 ±19.20".split()
+        )
+
+    def test_the_rule_turns_folds_into_calls_and_raises_in_proportion(self) -> None:
+        torch.manual_seed(2)
+        names = RiverRuleTests.WIDE_NAMES
+        features = torch.from_numpy(_positions(64))
+        features[::2] = torch.where(_river_bet(names) > 0, _river_bet(names), features[::2])
+        features[:, -ACTION_COUNT:] = torch.from_numpy(_positions(64))[:, -ACTION_COUNT:]
+        policy = Policy(SPEC)
+        with torch.no_grad():
+            policy.tower[-1].weight.mul_(30.0)
+            logits = policy(features)
+        forbidden = big_river_bets(names)(features)[1]
+        self.assertTrue(forbidden.any() and not forbidden.all())
+        played, wanted = river_rule_raises.rule_effect(logits, forbidden)
+        with torch.inference_mode():
+            self.assertTrue(torch.equal(played, with_rule(policy, names)(features)))
+        before = logits.double().softmax(-1)
+        fold, raises = before[:, FOLD], before[:, 2:].sum(-1)
+        more = torch.where(forbidden, fold * raises / (1 - fold), 0.0)
+        self.assertGreater(float(more.max()), 0.01)
+        np.testing.assert_allclose(wanted[:, 0], fold, atol=1e-6)
+        np.testing.assert_allclose(wanted[:, 1], before[:, 1], atol=1e-6)
+        np.testing.assert_allclose(wanted[:, 2], raises, atol=1e-6)
+        np.testing.assert_allclose(wanted[:, 3], more, atol=1e-5)
+        all_in = torch.where(forbidden, fold * before[:, 9] / (1 - fold), 0.0)
+        np.testing.assert_allclose(wanted[:, 4], all_in, atol=1e-5)
+
+    def test_more_raises_are_counted_per_hand_and_kind_of_decision(self) -> None:
+        # What the hand beats, the bet in pots, whether the rule forbids the fold and a
+        # raise is legal, and fold, call, raise, more raises and more all-ins.
+        rows = np.array(
+            [
+                (186 / 255, 1.0, 1, 1, 0.5, 0.4, 0.1, 0.1, 0.05),  # what the rule calls 73 %
+                (0.85, 2.0, 1, 0, 0.2, 0.8, 0.0, 0.0, 0.0),
+                (0.95, 1.5, 1, 1, 0.0, 0.5, 0.5, 0.0, 0.0),
+                (0.5, 1.0, 0, 1, 0.9, 0.1, 0.0, 0.0, 0.0),  # folded as before
+            ]
+        )
+        groups = {name: len(some) for name, some in river_rule_raises.groups(rows).items()}
+        legal, not_legal = "a raise is legal", "no raise is legal"
+        expected = {
+            ("all",): 3,
+            (legal,): 2,
+            (legal, "hand beats 73 to 80 %"): 1,
+            (legal, "hand beats 90 to 100 %"): 1,
+            (legal, "bet of 0.95 to 1.2 pots"): 1,
+            (legal, "bet of 1.2 to 1.75 pots"): 1,
+            (legal, "it folded 0 to 50 %"): 1,
+            (legal, "it folded 50 to 90 %"): 1,
+            (not_legal,): 1,
+            (not_legal, "hand beats 80 to 90 %"): 1,
+            (not_legal, "bet of 1.75 to 2.5 pots"): 1,
+            (not_legal, "it folded 0 to 50 %"): 1,
+        }
+        self.assertEqual({name: count for name, count in groups.items() if count}, expected)
+        everything = river_rule_raises.summary(rows[:3], hands=1000)
+        self.assertEqual(everything["cases"], 3)
+        self.assertAlmostEqual(everything["per_100_hands"], 0.3)
+        self.assertAlmostEqual(everything["fold"], 0.7 / 3)
+        self.assertAlmostEqual(everything["folds_less_per_100_hands"], 0.07)
+        self.assertAlmostEqual(everything["raises_more_per_100_hands"], 0.01)
+        self.assertAlmostEqual(everything["all_in_more_per_100_hands"], 0.005)
+        played = {"hands": 1000.0, "tournaments": 5.0, "river_answers": 40.0, "river_raises": 4.0}
+        printed = river_rule_raises.report(rows, played)
+        self.assertIn("4 decisions, 0.400 per 100 hands", printed)
+        self.assertIn("forbids the fold in 3 of them", printed)
+        self.assertIn("raises 0.400 times per 100 hands with the rule", printed)
+        self.assertIn("(10.0 % of 4.00 answers)", printed)
+
+    def test_decisions_are_noted_while_the_bot_plays_with_the_rule(self) -> None:
+        names = RiverRuleTests.WIDE_NAMES
+        only_call = _river_bet(names, beats=0.95)
+        only_call[0, -ACTION_COUNT + 2 :] = 0
+        turn = _river_bet(names)
+        turn[0, names.index("street[3]")], turn[0, names.index("street[2]")] = 0, 255
+        decisions = torch.cat((_river_bet(names), _river_bet(names, beats=0.5), turn, only_call))
+        wanted = torch.tensor([0.6, 0.3, 0.02, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.08]).log()
+
+        def bot(features: torch.Tensor) -> torch.Tensor:
+            legal = features[:, -ACTION_COUNT:] != 0
+            return wanted.expand(len(features), -1).masked_fill(~legal, ILLEGAL_LOGIT)
+
+        class Tables:
+            """Shows those four decisions two hundred times each, and then it is over."""
+
+            feature_names, illegal_actions, taken = tuple(names), 0, []
+
+            def __init__(self, lineups: list[Lineup], *, tables: int, **options: object) -> None:
+                self.features = decisions.repeat(tables // 4, 1).numpy()
+                self.policy = np.zeros(tables, dtype=np.int8)
+
+            def __enter__(self) -> "Tables":
+                return self
+
+            def __exit__(self, *_: object) -> None:
+                pass
+
+            def step(self, actions: np.ndarray, ignored: np.ndarray) -> None:
+                self.taken.append(actions.copy())
+                self.policy[:] = IDLE
+
+            def tallies(self) -> None:
+                return None
+
+            def tally(self, tallies: None, lineup: int, code: int) -> dict[str, float]:
+                return {"hands": 4000.0, "tournaments": 60.0}
+
+        with mock.patch.object(river_rule_raises, "Simulator", Tables):
+            rows, played = river_rule_raises.note(bot, None, tournaments=800, tables=800, seed=3)
+        (actions,) = Tables.taken
+        folded = (actions.reshape(-1, 4) == FOLD).mean(axis=0)
+        # Only the worse hand and the hand on the turn are folded, as often as before.
+        self.assertEqual(folded[0], 0.0)
+        self.assertEqual(folded[3], 0.0)
+        self.assertTrue(0.5 < folded[1] < 0.7 and 0.5 < folded[2] < 0.7)
+        # The turn is not noted. Of the others: what the hand beats, the bet, whether the
+        # rule forbids the fold and a raise is legal, and what the policy wanted.
+        self.assertEqual(rows.shape, (600, 9))
+        np.testing.assert_allclose(
+            rows[:3],
+            [
+                (217 / 255, 2.0, 1, 1, 0.6, 0.3, 0.1, 0.15, 0.12),
+                (128 / 255, 2.0, 0, 1, 0.6, 0.3, 0.1, 0.0, 0.0),
+                (242 / 255, 2.0, 1, 0, 2 / 3, 1 / 3, 0.0, 0.0, 0.0),
+            ],
+            atol=1e-6,
+        )
+        self.assertEqual(played["hands"], 4000.0)
+        self.assertEqual(played["tournaments"], 10.0)
+        self.assertEqual(played["river_answers"], 600.0)
+        # A tenth of two in three answers as before, and what the rule adds to one of them.
+        self.assertAlmostEqual(played["river_raises"], 200 * (0.1 + 0.25), places=3)
 
 
 def _simulator_is_ready() -> bool:
@@ -455,6 +732,82 @@ class SimulatorTests(unittest.TestCase):
         # Nobody is left out of the prizes: 390 + 210 in every tournament.
         self.assertEqual(alone["prize"], 600 * alone["tournaments"] / 6)
         self.assertEqual(hero["prize"] + others["prize"], 600 * hero["tournaments"])
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class ToolTablesTests(unittest.TestCase):
+    """One player who calls before the flop and bets two pots on the river, against five
+    who never bet and fold to any bet, unless the river rule forbids it."""
+
+    TWO_POTS, ENOUGH = 8, 209
+    """The action that bets 200 % of the pot, and the byte of a hand that beats 82 %."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        names = list(feature_names())
+        river, to_call = names.index("street[3]"), names.index("to_call_log[0]")
+
+        def bettor(features: torch.Tensor) -> torch.Tensor:
+            logits = torch.full((len(features), ACTION_COUNT), ILLEGAL_LOGIT)
+            logits[:, 1] = 0.0
+            bets = (features[:, river] > 0) & (features[:, to_call] == 0)
+            bets &= features[:, -ACTION_COUNT + cls.TWO_POTS] != 0
+            logits[bets, cls.TWO_POTS] = 1.0e6
+            return logits
+
+        cls.names, cls.bettor = names, staticmethod(bettor)
+
+    def test_the_names_of_the_features_need_no_tables(self) -> None:
+        with Simulator([Lineup((0,) * 6)], tables=1, threads=1, seed=1, collect=False) as simulator:
+            self.assertEqual(feature_names(), simulator.feature_names)
+            self.assertEqual(len(self.names), simulator.feature_count)
+
+    def test_the_table_of_answers_is_of_those_who_play_with_the_rule(self) -> None:
+        folds = {}
+        for rule in (False, True):
+            others = with_rule(evaluate.never_bets, self.names) if rule else evaluate.never_bets
+            answers: list[tuple] = []
+            bot_habits.first_level(
+                [self.bettor, others],
+                tournaments=40,
+                hands=(1, bot_habits.HANDS_PER_LEVEL),
+                depth=(50, 100),
+                threads=1,
+                seed=4,
+                table=partial(river_answers.RiverTable, answers=answers),
+            )
+            table = np.array(answers, dtype=float)
+            self.assertGreater(len(table), 100)
+            # Every answer is of one of the five to a bet of two pots of the other one.
+            self.assertTrue(np.all(table[:, 0] == 1) and np.all(table[:, 1] == 0))
+            cost, _ = river_answers.bets_earned(table[:, 2:])
+            np.testing.assert_allclose(cost, 2.0)
+            good = np.rint(255 * table[:, 7]) >= self.ENOUGH
+            self.assertTrue(10 < good.sum() < len(table) - 10)
+            folds[rule] = table[:, 2] == 0
+            self.assertTrue(np.array_equal(folds[rule], ~good if rule else np.ones_like(good)))
+
+    def test_the_decisions_of_the_rule_are_found_at_real_tables(self) -> None:
+        rows, played = river_rule_raises.note(
+            evaluate.never_bets, self.bettor, tournaments=24, tables=24, threads=1, seed=4
+        )
+        beats, bet, forbidden, can_raise, fold, call, raises, more, all_in = rows.T
+        self.assertGreater(len(rows), 100)
+        # With few chips left the bet is smaller, and what a hand has to beat with it.
+        two = bet == 2.0
+        self.assertGreater(two.mean(), 0.8)
+        self.assertTrue(np.all(bet >= 0.95))
+        good = np.rint(255 * beats) >= self.ENOUGH
+        self.assertTrue(np.array_equal(forbidden[two] > 0, good[two]))
+        self.assertTrue(np.all(np.rint(255 * beats[forbidden > 0]) >= round(255 * 0.73)))
+        self.assertTrue(10 < forbidden.sum() < len(rows) - 10)
+        # They wanted to fold them all, and without the fold nothing is left but the call.
+        self.assertTrue(np.all(fold == 1.0) and np.all(call == 0.0))
+        self.assertTrue(np.all(raises == 0.0) and np.all(more == 0.0) and np.all(all_in == 0.0))
+        self.assertEqual(played["tournaments"], 24)
+        self.assertGreaterEqual(played["river_answers"], len(rows))
+        self.assertEqual(played["river_raises"], 0.0)
+        self.assertGreater(played["hands"], 5 * 24 * 12)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")

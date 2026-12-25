@@ -550,6 +550,9 @@ impl Bot for ModelAgent {
 
     fn hand_completed(&mut self, betting: &CompletedBetting<'_>) {
         self.memory.record(betting);
+        if let Some(river) = &mut self.river {
+            river.hand_completed();
+        }
     }
 }
 

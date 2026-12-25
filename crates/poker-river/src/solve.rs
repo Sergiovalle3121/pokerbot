@@ -1141,7 +1141,7 @@ mod tests {
                 let observation = game.observation(seat).unwrap();
                 if observation.board.len() == 5 {
                     assert_eq!(observation.pot, 1_000);
-                    spot = Spot::seen(&observation, &TableMemory::new(), |_| false);
+                    spot = Spot::seen(&observation, &TableMemory::new(), |_| false).unwrap();
                     break;
                 }
                 let action = if seat == large {

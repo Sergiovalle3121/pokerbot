@@ -34,7 +34,8 @@ impl Kept {
         decisions: &[Decision],
         table: usize,
     ) -> Option<Self> {
-        let (mut spot, done) = Spot::seen(seen, memory, |_| false)?;
+        let seen = Spot::seen(seen, memory, |_| false);
+        let (mut spot, done) = seen.expect("the simulator can play its own hands again")?;
         if !done.is_empty() {
             return None;
         }

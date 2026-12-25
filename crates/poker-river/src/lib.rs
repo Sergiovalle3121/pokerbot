@@ -1265,7 +1265,8 @@ mod tests {
                     let observation = game.observation(seat).unwrap();
                     if waiting && observation.board.len() == 5 {
                         waiting = false;
-                        if let Some((spot, done)) = Spot::seen(&observation, &memory, |_| false) {
+                        let seen = Spot::seen(&observation, &memory, |_| false);
+                        if let Some((spot, done)) = seen.unwrap() {
                             assert!(done.is_empty());
                             found.push(played_until(&game, spot, &decisions));
                         }
@@ -1650,7 +1651,8 @@ mod tests {
     pub(super) fn heads_up(played: u64, pot: u64, behind: u64) -> Spot {
         let game = calm(5, played, pot, behind);
         let seen = game.observation(game.current_actor().unwrap()).unwrap();
-        let (mut spot, _) = Spot::seen(&seen, &TableMemory::new(), |_| false).unwrap();
+        let seen = Spot::seen(&seen, &TableMemory::new(), |_| false);
+        let (mut spot, _) = seen.unwrap().unwrap();
         assert_eq!(spot.start.pot, pot);
         // Nobody asks what hands they may bring.
         spot.decisions.clear();

@@ -168,6 +168,11 @@ impl Player {
         self.rivers
     }
 
+    /// The hand is over, and the river that it kept takes a lot of room.
+    pub fn hand_completed(&mut self) {
+        self.last = None;
+    }
+
     /// What the one who has to act does, as how likely each of the actions of a network is.
     pub fn play(
         &mut self,
@@ -198,16 +203,23 @@ impl Player {
             Ok(worked) => (true, worked.from),
             Err(_) => (false, 0),
         };
-        let worked = worked.and_then(|worked| worked.follow(&done, self.most_asked, help));
         self.rivers.worked_out += u32::from(begins && ready);
-        match &worked {
-            Ok(worked) => self.rivers.again += u32::from(worked.from > from),
-            Err(why) if begins || ready => self.rivers.count(why),
-            Err(_) => {}
-        }
-        let chances = match &worked {
-            Ok(worked) => worked.chances(seen.hero_hole_cards),
-            Err(why) => Err(why.clone()),
+        let found = worked.and_then(|worked| {
+            let worked = worked.follow(&done, self.most_asked, help)?;
+            let chances = worked.chances(seen.hero_hole_cards)?;
+            Ok((worked, chances))
+        });
+        let (worked, chances) = match found {
+            Ok((worked, chances)) => {
+                self.rivers.again += u32::from(worked.from > from);
+                (Ok(worked), Ok(chances))
+            }
+            Err(why) => {
+                if begins || ready {
+                    self.rivers.count(&why);
+                }
+                (Err(why.clone()), Err(why))
+            }
         };
         self.last = Some(Last {
             hand: seen.hand_number,
@@ -235,7 +247,10 @@ impl Player {
         help: &mut impl Help,
     ) -> Result<Worked, Why> {
         let blind = |seen: &Observation| help.blind(seen, memory);
-        let (spot, done) = Spot::seen(seen, memory, blind).ok_or(Why::NotADuel)?;
+        let (spot, done) = Spot::seen(seen, memory, blind)?.ok_or(Why::NotADuel)?;
+        if !help.goes_on() {
+            return Err(Why::NoTime);
+        }
         let me = usize::from(seen.acting_seat == spot.seats[1]);
         // The one who speaks second already knows what the other one did.
         let first = &done[..me.min(done.len())];

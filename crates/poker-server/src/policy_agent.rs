@@ -1264,6 +1264,38 @@ mod tests {
         }
     }
 
+    /// Whoever writes down a hand may get it wrong. The one that answers is still the network,
+    /// and not who plays when even that is not possible.
+    #[test]
+    fn a_hand_that_cannot_be_played_again_is_played_by_the_network() {
+        let cases = cases(1);
+        let (alone, worked) = (network_alone(), with_plan(&cases));
+        let mut rivers = 0;
+        let agent = || worked.create_agent(0, BaselineStyle::Tag);
+        replay(&cases.tournaments[0], agent, |seen, agent, turn| {
+            if turn.is_none() {
+                return;
+            }
+            let mut wrong = seen.clone();
+            wrong.action_history[0].action = PlayerAction::RaiseTo(1);
+            let mut other = worked.create_agent(1, BaselineStyle::Tag);
+            other.memory = agent.memory.clone();
+            let network = network_of(agent, &alone, &wrong);
+            assert_eq!(other.distribution(&wrong).unwrap(), network);
+            assert_eq!(
+                other.decide(&wrong).model_hash,
+                worked.manifest.model_sha256
+            );
+            let failed = Rivers {
+                failed: 1,
+                ..Rivers::default()
+            };
+            assert_eq!(other.rivers(), Some(failed));
+            rivers += 1;
+        });
+        assert!(rivers > 10, "{rivers}");
+    }
+
     /// The same hand, but all the cards that the bot does not see are others.
     #[test]
     fn the_cards_that_nobody_shows_change_nothing_on_the_river() {

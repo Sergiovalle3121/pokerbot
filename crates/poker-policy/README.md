@@ -28,9 +28,11 @@ en `training/pokerlab_training/selfplay/river_rule.py`, y Rust la incluye tal cu
 calcularla otra vez, porque algún límite cae justo en un empate al redondear. Una prueba de
 Python comprueba que son la misma y otra compara el veredicto de las dos lenguas.
 
-Para cambiar la regla basta con otra tabla y otro nombre, `river_rule.v2`: un modelo ya
-publicado tiene que seguir jugando con la suya. El nombre está en `river_rule.rs`, en
-`river_rule.py` y en `browser/prepare.py`.
+Para cambiar la regla hacen falta otra tabla y otro nombre: un modelo ya publicado tiene que
+seguir jugando con la suya. El nombre está en `river_rule.rs`, en `river_rule.py` y en
+`browser/prepare.py`. `river_rule.py` ya tiene `river_rule.v2`, que aquí no está: se está
+midiendo. Usa dos tablas, una ante apuestas y la de siempre ante subidas, así que `forbids_fold`
+tendría que mirar además `raises_this_street`.
 
 ## Cambiar lo que ve la red
 

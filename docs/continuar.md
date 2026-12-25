@@ -71,8 +71,11 @@ contra él, siempre con la misma práctica. El partido directo contra el bot act
 el progreso: solo sirve para comprobar que no pierde mucho.
 
 `rival.sh` acepta además semilla, decisiones y opciones del entrenador. Con
-`--target-river-rule` el bot medido juega con la regla de la última ronda, como si estuviera
-en su código: `bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x 2 3.78e7 --target-river-rule`.
+`--target-river-rule river_rule.v1` (o `v2`) el bot medido juega con esa regla de la última
+ronda, como si estuviera en su código, y con `--target-river-policy Y/checkpoint.pt`, la última
+ronda contra un solo rival la juega otra red:
+`bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x 2 3.78e7 --target-river-rule river_rule.v2`.
+`medida.py` enseña además cuánto gana el rival según cuántos juegan y con cuántas fichas.
 
 **Cuánto cambia por azar.** El bot mide 19.2 con una semilla (la 20261224) y 17.2 con otra
 (la 3): unas 2 ciegas. `promedio` y sus variantes se midieron con la semilla 2. Compara
@@ -94,7 +97,7 @@ Para no volver a gastar tiempo en ello:
   apuestas de 1.25 a 2.5 botes con sus mejores manos acierta el 43 % de las veces y necesita
   cerca del 40 %. Ni gana ni pierde con ello, así que nunca lo aprende.
 - **Enseñarle la regla de la última ronda a la red no basta.** Tras 60 millones de
-  decisiones con `distill --river-rule --rule-weight 10 --river-bets 0.25`, todavía tira el
+  decisiones con `distill --river-rule river_rule.v1 --rule-weight 10 --river-bets 0.25`, todavía tira el
   47 % de las manos que superan a entre el 80 y el 90 % (antes, el 80 %) y un rival nuevo le
   gana 12.3, frente a 11.4 (`promedio-regla`). En autojuego, las apuestas de 2.5 botes o más
   en la última ronda son el 0.1 % de las decisiones: por eso hay apuestas de práctica.
@@ -147,7 +150,7 @@ el promedio pierde lo mismo sin ella (4.0 % ±1.5) que con ella (3.6 % ±1.5).
    las subidas está en `docs/diagnostico-regla-2026-12.md`.
 4. **Poner la regla en el código del bot: hecho.** La app y la versión del navegador juegan
    con ella si el manifiesto del modelo trae `"river_rule": "river_rule.v1"`, que escribe
-   `export --river-rule`. La versión 1 no la pide y juega igual que antes. El código está en
+   `export --river-rule river_rule.v1`. La versión 1 no la pide y juega igual que antes. El código está en
    `crates/poker-policy/src/river_rule.rs` y los límites, en una tabla aparte: para cambiar la
    regla (paso 6) bastan otra tabla y otro nombre, como explica el README de `poker-policy`.
 5. **Publicarla como versión 2: todavía no.** Se pedían tres cosas. Cumple dos: quedar al
@@ -155,18 +158,19 @@ el promedio pierde lo mismo sin ella (4.0 % ±1.5) que con ella (3.6 % ±1.5).
    de Python gana un +163.7 %; el bot, +164.1 %). **Falla la otra:** no perder más del 2 %
    contra el bot en 40,000 torneos; pierde un 3.6 % (±1.5). No es por la regla: sin ella,
    `promedio` pierde lo mismo.
-6. **La siguiente candidata: ampliar la regla** a apuestas de entre 0.24 y 0.95 botes, donde
-   el bot todavía se retira unos 9 puntos de más. Sin entrenar nada, el rival nuevo pasa de
-   ganarle un 11.2 % por torneo a ganarle un 2.5 %, y entre cinco copias del bot actual pierde
-   un 2.2 % (±1.5), justo en el límite (parte C de `docs/diagnostico-regla-2026-12.md`). Falta
-   medirla con un rival nuevo, y decidir antes si el límite del 2 % se mantiene.
+6. **La siguiente candidata: ampliar la regla a apuestas de menos de 0.95 botes**, donde el bot
+   todavía se retira unos 11 puntos de más: `river_rule.v2`. Vale solo para apuestas, no para
+   subidas pequeñas: ante ellas se retiraría unos 19 puntos menos de lo necesario (parte E de
+   `docs/diagnostico-regla-2026-12.md`). **El límite del 2 % se mantiene**, y desde ahora se
+   mide con 80,000 torneos por candidata: dos semillas de 40,000, juntas, y cuenta el valor
+   central. Se está midiendo con rivales nuevos.
 
 ### 2. Autojuego con freno (unas cinco horas)
 
 **Antes de lanzarlo, lee las ideas 1 a 4 y la 12 de la sección 8** y decide con el dueño si
 se cambia. Tal como está, el guion mide el último punto de cada brazo y lo compara con
 `promedio`, que es un promedio de 23 versiones: puede rechazar una mejora real. Tampoco mide
-con `--target-river-rule`.
+con `--target-river-rule river_rule.v2`.
 
 ```bash
 bash entrenamiento/experimento-2.sh entrenamiento/promedio ~/ejecuciones/e2
@@ -254,7 +258,7 @@ Con `X` como su carpeta y `R` como la de su rival:
 ```bash
 N=sng6_selfplay_v2; M=~/ejecuciones/medidas-v2; mkdir -p $M
 python -m pokerlab_training.selfplay.export X/checkpoint.pt --agent-id $N \
-  --description "..." --output-directory models   # y --river-rule, si juega con la regla
+  --description "..." --output-directory models   # y --river-rule river_rule.v1, si juega con ella
 
 # Protocolo congelado, unos 35 minutos. plan-onnx imprime el hash que pide run.
 cargo build --release -p poker-batch-eval
@@ -278,8 +282,9 @@ python -m pokerlab_training.selfplay.publish models/$N --protocol $M/protocolo \
   --styles $M/estilos.json --never-bets $M/nunca.json --earlier $M/v1.json --specialist $M/rival.json
 ```
 
-Si el bot nuevo juega con la regla de la última ronda, añade `--river-rule` también a los tres
-`evaluate` que lo miden (`estilos`, `v1` y `rival`): `publish` rechaza lo medido sin ella.
+Si el bot nuevo juega con una regla de la última ronda, añade `--river-rule` y su nombre también
+a los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`): `publish` rechaza lo medido sin
+ella. La app solo conoce `river_rule.v1`: para otra, falta su tabla en `crates/poker-policy`.
 
 La fila «Muy cauto (nit)» de esa pestaña es optativa. Para conservarla, juega el mismo
 protocolo con `plan --plan-id sng6-nit --candidate-id nit_reference --candidate-baseline nit`
@@ -391,9 +396,9 @@ En lo que coinciden los tres:
 
 Sobre la medida:
 
-5. `medida.py` cuenta dos veces las vueltas que se repiten tras un corte ✔ (pasa en
-   `experimento-721m`), y una ejecución reanudada cerca de los 30 M de decisiones mide una
-   mezcla de situaciones algo distinta.
+5. `medida.py` contaba dos veces las vueltas que se repiten tras un corte: **corregido**, cuenta
+   la última. Una ejecución reanudada cerca de los 30 M de decisiones mide además una mezcla de
+   situaciones algo distinta.
 6. La mesa sigue jugando cuando el que aprende ya quedó eliminado ✔ (`network_alive` en
    `poker-sim/src/sim.rs`). Cortar ahí ahorraría del 15 al 25 % de cada medida, según ellos.
 7. Para saber si algo empeora, partidos emparejados con las mismas cartas en `evaluate`.

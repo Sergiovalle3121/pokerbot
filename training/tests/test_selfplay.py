@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from functools import partial
 from unittest import mock
 
@@ -86,6 +87,7 @@ if str(TOOLS) not in sys.path:
 
 import bot_habits  # noqa: E402
 import river_answers  # noqa: E402
+import river_bets_and_raises  # noqa: E402
 import river_rule_raises  # noqa: E402
 
 SPEC = NetworkSpec(feature_count=40, privileged_count=6, policy_width=16, critic_width=16)
@@ -1087,6 +1089,84 @@ class ToolTablesTests(unittest.TestCase):
         self.assertGreaterEqual(played["river_answers"], len(rows))
         self.assertEqual(played["river_raises"], 0.0)
         self.assertGreater(played["hands"], 5 * 24 * 12)
+
+    def test_answers_to_bets_and_to_raises_are_told_apart(self) -> None:
+        at = self.names.index
+        shown: list[int] = []
+
+        def bettor(features: torch.Tensor) -> torch.Tensor:
+            logits = self.bettor(features)
+            shown.extend(features[logits.argmax(dim=1) == self.TWO_POTS, at("strength[0]")].tolist())
+            return logits
+
+        def raiser(features: torch.Tensor) -> torch.Tensor:
+            """Calls everything, but raises on the river whoever bets there."""
+            logits = torch.full((len(features), ACTION_COUNT), ILLEGAL_LOGIT)
+            logits[:, 1] = 0.0
+            river = (features[:, at("street[3]")] > 0) & (features[:, at("to_call_log[0]")] > 0)
+            legal = features[:, -ACTION_COUNT + 2 :] != 0
+            logits[:, 2:][river[:, None] & legal] = 1.0e3
+            return logits
+
+        played = {"tournaments": 24, "tables": 24, "threads": 1, "seed": 4}
+        rows, hands = river_bets_and_raises.note(evaluate.never_bets, bettor, **played)
+        raises, odds, strength, held, fold, price, pot, needs = rows.T
+        self.assertGreater(len(rows), 100)
+        self.assertGreater(hands, 24 * 12)
+        self.assertTrue(np.all(raises == 1) and np.all(fold == 1.0))
+        # Most bets are of two pots, and then a bluff has to win two of every three.
+        two = odds == round(255 * 2 / 5)
+        self.assertGreater(two.mean(), 0.8)
+        np.testing.assert_allclose(needs[two], 2 / 3, atol=0.03)
+        np.testing.assert_allclose(price[two] / pot[two], 2 / 3, atol=0.03)
+        # The other hand of every row is one of those that were bet, and none counts twice.
+        self.assertFalse(Counter(held.astype(int).tolist()) - Counter(shown))
+        self.assertGreater(len(set(held)), 20)
+
+        rows, _ = river_bets_and_raises.note(bettor, raiser, **played)
+        raises, odds, strength, held, fold, price, pot, needs = rows.T
+        self.assertGreater(len(rows), 50)
+        self.assertTrue(np.all(raises == 2) and np.all(fold == 0.0))
+        # He bets two pots and she raises: what she risks is her whole raise, and the price
+        # is only what is above his bet. The pot of before is a fifth of what is left.
+        before = (pot - price) / 5
+        cheap = price < 4 * before
+        self.assertGreater(cheap.sum(), 30)
+        np.testing.assert_allclose(needs[cheap], ((price + 2 * before) / pot)[cheap], atol=0.04)
+        self.assertTrue(np.all(needs > price / pot))
+
+    def test_what_the_rules_do_to_bets_and_raises_is_counted_by_hand(self) -> None:
+        # A bet of a pot and another of half a pot: what they cost and what they can win.
+        rows = np.array(
+            [
+                [1, 85, 230, 100, 0.5, 10.0, 20.0, 1 / 2],
+                [1, 85, 100, 200, 0.8, 10.0, 20.0, 1 / 2],
+                [1, 64, 170, 200, 0.4, 5.0, 15.0, 1 / 3],
+                [1, 64, 170, 170, 0.0, 5.0, 15.0, 1 / 3],
+            ]
+        )
+        row = river_bets_and_raises.summary(rows, hands=200.0)
+        self.assertAlmostEqual(row["per_100_hands"], 2.0)
+        self.assertAlmostEqual(row["folds"], 1.7 / 4)
+        # The first rule is only about the bet of a pot, and only with the best hand.
+        self.assertAlmostEqual(row[RULES[0]], 1.2 / 4)
+        self.assertAlmostEqual(row[RULES[1]], 0.8 / 4)
+        self.assertAlmostEqual(row["short_of_needs"], (5 / 3 - 0.8) / 4)
+        # It calls with the first, which wins 20, and with the third, which loses 5.
+        self.assertAlmostEqual(row["earned"], (0.5 * 20 - 0.4 * 5) / 0.9)
+        self.assertAlmostEqual(row["earned_per_100_hands"], 100 * 8 / 200)
+        tie = river_bets_and_raises.summary(
+            np.array([[2, 64, 170, 170, 1.0, 5.0, 15.0, 0.5]] * 2), hands=100.0
+        )
+        self.assertAlmostEqual(tie["earned"], 5.0)
+        self.assertAlmostEqual(tie["earned_margin"], 0.0)
+        many = np.repeat(rows, 20, axis=0)
+        printed = river_bets_and_raises.report(np.concatenate((many, many + np.eye(8)[0])), 1000.0)
+        self.assertIn("160 answers, 1,000 hands of who bets", printed)
+        bets, raises = printed.split("answers to raises")
+        for part in (bets, raises):
+            self.assertRegex(part, r"less than 0\.95 +40 +4\.000 +20\.0 +20\.0 +0\.0 +33\.3")
+            self.assertRegex(part, r"0\.95 or more +40 +4\.000 +65\.0 +40\.0 +40\.0 +50\.0")
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")

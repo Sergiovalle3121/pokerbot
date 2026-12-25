@@ -71,8 +71,9 @@ weights and the corrected inputs, so a new run will not end in exactly the same 
 Its weak point: it folds the river too often to bets larger than the pot. A copy of it
 that trained for 30 more minutes against it alone (`--against`, below) lives on that. It
 wins +34.0 % (±1.6) among five copies of the bot, and was still improving when it stopped.
-`tools/river_answers.py` shows the leak and what it costs, and `tools/bot_habits.py` counts
-the habits of a policy beside those of Pluribus.
+`tools/river_answers.py` shows the leak and what it costs, `tools/river_bets_and_raises.py`
+tells apart its answers to bets and to raises, and `tools/bot_habits.py` counts the habits of a
+policy beside those of Pluribus.
 
 One attempt to fix it did not work. The bot trained for 218 million more decisions with
 four versions of that rival among its opponents. The result beats that rival (+9.7 %
@@ -101,9 +102,9 @@ python -m pokerlab_training.selfplay.export <checkpoint> --agent-id my_bot_v1 --
 powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1 -Model my_bot_v1
 ```
 
-With `--river-rule` the manifest asks the app to play the network with the rule of
-`selfplay/river_rule.py`; measure it with the same option of `evaluate`, or `publish` refuses
-the results. The export plays thousands of positions with both networks and writes nothing if
+With `--river-rule river_rule.v1` the manifest asks the app to play the network with that rule
+of `selfplay/river_rule.py`; measure it with the same option of `evaluate`, or `publish` refuses
+the results. The app does not know the second rule yet. The export plays thousands of positions with both networks and writes nothing if
 they disagree. `crates/poker-batch-eval/README.md` explains the frozen protocol,
 which alone can label a model `strong`. `python -m pokerlab_training.selfplay.publish`
 writes the results the app shows; `--help` lists the files it needs.

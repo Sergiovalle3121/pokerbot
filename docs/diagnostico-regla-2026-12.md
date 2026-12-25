@@ -4,8 +4,9 @@ La candidata a versión 2 es `promedio` jugando con una regla en su código: en 
 contra un solo rival que apuesta un bote o más, no se retira con sus mejores manos. Con ella,
 un rival nuevo le gana 7.3 ciegas por cada 100 manos con una semilla y 7.8 con otra; al bot de
 la app, 19.2 y 17.2. Aquí está de qué vive ese rival (A), si la regla hace subir de más (B),
-qué pasaría si también cubriera apuestas más pequeñas (C) y las comprobaciones para la
-versión 2 (D). No se entrenó nada para esto ni se cambió la regla.
+qué pasaría si también cubriera apuestas más pequeñas (C), las comprobaciones para la
+versión 2 (D) y qué hace ante subidas, que no son como las apuestas (E). De ahí salió la
+segunda regla, `river_rule.v2`. No se entrenó nada para esto.
 
 Los rivales: el **nuevo** es `rival-promedio-con-regla`, entrenado contra `promedio` con la
 regla. El **viejo** es `rival-promedio`, entrenado contra `promedio` sin ella. Un **farol** es
@@ -146,16 +147,8 @@ cada partido, con la misma semilla:
 | `rival-1`, por torneo | −16.3 % ±2.0 | **−22.7 % ±1.9** |
 | … en ciegas por cada 100 manos | −21.4 ±1.4 | **−26.3 ±1.5** |
 
-**Cuánto se retira `promedio`** en la última ronda contra el rival nuevo, en esos torneos:
-
-| Tamaño de la apuesta | Sin la regla | Regla de hoy | Regla ampliada | Un farol necesita |
-|---|---:|---:|---:|---:|
-| Menos de 0.29 | 24 % | 24 % | 22 % | 12 % |
-| 0.29 a 0.45 | 39 % | 39 % | 26 % | 26 % |
-| 0.45 a 0.7 | 45 % | 45 % | 33 % | 34 % |
-| 0.7 a 0.95 | 54 % | 54 % | 41 % | 44 % |
-| 0.95 a 1.3 | 60 % | 53 % | 53 % | 50 % |
-| 1.3 a 2.5 | 71 % | 64 % | 64 % | 64 % |
+Cuánto se retira `promedio` ante cada tamaño está en la parte E. La tabla que había aquí
+estaba mal contada: mezclaba apuestas con subidas, y las del rival con las de otro `promedio`.
 
 **`promedio` entre cinco copias del bot de la app**, en 40,012 torneos cada vez, con la misma
 semilla:
@@ -169,9 +162,8 @@ semilla:
 - **La ampliada quita casi todo lo que ganaba el rival nuevo**, y los otros dos pierden más
   que antes. Entre los bots de hoy no cuesta nada: la diferencia con la regla actual no se
   distingue del azar.
-- Con ella el bot se retira casi justo lo que hace falta desde 0.29 hasta 2.5 botes. Por eso
-  no hace falta usar los límites más bajos, los de torneos enteros. Por debajo de 0.24 botes
-  no actúa, y ahí se sigue retirando el doble de lo necesario.
+- Con ella el bot se retira casi justo lo que hace falta ante apuestas de 0.24 a 0.95 botes
+  (parte E). Por eso no hace falta usar los límites más bajos, los de torneos enteros.
 - **Falta lo importante: medirla con un rival nuevo**, que buscará otro sitio por donde
   ganar. Es la candidata a la siguiente vuelta.
 
@@ -192,27 +184,85 @@ semilla:
   candidata así puede pasar o fallar por azar. Conviene decidir antes de la siguiente vuelta
   si se mantiene el 2 %.
 
+## E. Apuestas y subidas, por separado
+
+La regla mide el tamaño por lo que cuesta pagar. Para una **apuesta** está bien. Para una
+**subida** se queda corto: quien sube también pone lo que cuesta igualar, así que arriesga más
+de lo que pide y un farol suyo necesita que se retiren más veces. Se contaron por separado las
+respuestas de `promedio` (jugando con la regla de hoy) al rival nuevo en la última ronda, sin
+nadie más en la mano. Son 12,000 torneos con el rival de cada semilla:
+
+| Rival de la semilla 2 | Por cada 100 manos | Se retira sin regla | Con la de hoy | Con la ampliada | Un farol necesita |
+|---|---:|---:|---:|---:|---:|
+| Apuestas de 0 a 0.24 botes | 0.11 | 13 % | 13 % | 6 % | 9 % |
+| … de 0.24 a 0.45 | 0.27 | 39 % | 39 % | 29 % | 25 % |
+| … de 0.45 a 0.7 | 0.54 | 44 % | 44 % | 29 % | 34 % |
+| … de 0.7 a 0.95 | 0.26 | 54 % | 54 % | 41 % | 44 % |
+| … de 0.95 a 1.3 | 0.87 | 62 % | 56 % | 56 % | 50 % |
+| … de 1.3 a 2.5 | 0.36 | 74 % | 68 % | 68 % | 65 % |
+| … de 2.5 o más | 0.78 | 93 % | 93 % | 93 % | 86 % |
+| **Subidas de menos de 0.95 botes** | 0.47 | 64 % | 64 % | **34 %** | **53 %** |
+| **Subidas de 0.95 o más** | 0.22 | 77 % | **59 %** | 59 % | **72 %** |
+
+Cuánto le falta a la regla ampliada para retirarse lo que un farol necesita (con signo menos,
+se retira de más), y qué gana el bot por pagar con las manos que la regla le quita de tirar:
+
+| | Semilla | Se queda corta en | Por cada mano que paga | Por cada 100 manos del rival |
+|---|---|---:|---:|---:|
+| Apuestas de menos de 0.95 | 2 | +2.5 puntos ±0.9 | +19.8 ciegas ±1.8 | +3.0 |
+| | 3 | −0.9 ±1.0 | +22.2 ±2.0 | +2.3 |
+| Apuestas de 0.95 o más | 2 | −5.6 ±0.6 | −23.2 ±1.8 | −1.6 |
+| | 3 | −6.7 ±0.7 | −16.3 ±1.6 | −1.0 |
+| **Subidas de menos de 0.95** | 2 | **+19.6 ±1.6** | +24.0 ±2.1 | +3.4 |
+| | 3 | **+18.9 ±1.8** | +6.0 ±2.0 | +0.6 |
+| **Subidas de 0.95 o más** | 2 | **+12.9 ±2.3** | −19.4 ±2.7 | −0.8 |
+| | 3 | **+20.9 ±2.3** | −20.9 ±1.5 | −1.3 |
+
+- **La parte nueva de la regla vale solo para apuestas.** Lo acordado era dejar fuera las
+  subidas si ante ellas el bot se retiraba más de 5 puntos menos de lo necesario, y son unos
+  19. Pagarlas ganaría hoy, porque estos rivales suben ahí a menudo de farol. Pero uno nuevo
+  subiría solo con buenas manos, y cobraría casi siempre.
+- **`river_rule.v2`** es la de hoy más eso: ante una apuesta de menos de 0.95 botes tampoco se
+  retira con sus mejores manos. Los límites por debajo de 0.24 botes salen de la misma receta
+  que en la parte C, ya sin subidas, y crecen con la apuesta:
+
+  | Apuesta, en botes | 0.05 | 0.10 | 0.15 | 0.20 | 0.25 | 0.33 | 0.5 | 0.75 | 0.9 |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+  | Manos que hay que superar, % | 21 ±4 | 25 ±2 | 31 ±2 | 34 ±1 | 42 | 48 | 62 | 66 | 70 |
+
+- **La regla de hoy también falla ante subidas de un bote o más:** el bot se retira entre 13 y
+  21 puntos menos de lo necesario, y le cuesta alrededor de una ciega por cada 100 manos del
+  rival. No se cambió: es la candidata a una tercera regla, solo para apuestas de cualquier
+  tamaño.
+- Ante apuestas de un bote o más, estos rivales casi no farolean, porque aprendieron contra la
+  regla: pagarlas pierde. Sin la regla volverían a farolear (parte A).
+- **Un error corregido.** La primera cuenta incluía también las respuestas de un `promedio` a
+  otro, que eran dos de cada tres, y con ella pagar las apuestas de un bote o más parecía
+  costar menos. La decisión sobre las subidas es la misma con las dos cuentas.
+
 ## Cómo repetirlo
 
 ```bash
 E=entrenamiento; P=$E/promedio/checkpoint.pt; N=$E/rival-promedio-con-regla/snapshots/000144.pt
 # A: qué ganan las apuestas del rival, y las costumbres de cada uno
-python training/tools/river_answers.py nuevo=$N --others promedio=$P --others-river-rule --tournaments 30000
-python training/tools/bot_habits.py nuevo=$N --others promedio=$P --others-river-rule
+python training/tools/river_answers.py nuevo=$N --others promedio=$P --others-river-rule river_rule.v1 --tournaments 30000
+python training/tools/bot_habits.py nuevo=$N --others promedio=$P --others-river-rule river_rule.v1
 # B: cuánto sube de más
 python training/tools/river_rule_raises.py promedio=$P --rival nuevo=$N --tournaments 20000
 python training/tools/river_rule_raises.py promedio=$P --tournaments 20000
 # C, con la regla de hoy: cada rival contra cinco promedio
 python -m pokerlab_training.selfplay.evaluate $N --groups rivals --rival promedio=$P \
-  --rival-river-rule --tournaments 20000 --seed 5
+  --rival-river-rule river_rule.v1 --tournaments 20000 --seed 5
 # C y D: promedio entre cinco copias del bot de la app, y el protocolo
-python -m pokerlab_training.selfplay.evaluate $P --river-rule --groups rivals \
+python -m pokerlab_training.selfplay.evaluate $P --river-rule river_rule.v1 --groups rivals \
   --rival v1=$E/bot/checkpoint.pt --tournaments 40000 --seed 1
-python -m pokerlab_training.selfplay.evaluate $P --river-rule --groups protocol --tournaments 20000
+python -m pokerlab_training.selfplay.evaluate $P --river-rule river_rule.v1 --groups protocol --tournaments 20000
+# E: apuestas y subidas por separado (con la semilla 3, rival-promedio-con-regla-3 y --seed 22)
+python training/tools/river_bets_and_raises.py promedio=$P --rival nuevo=$N --seed 11
 ```
 
-La regla ampliada no está en el código. Para repetir sus partidos, añade sus cinco límites a
-`ENOUGH` y baja de 0.95 a 0.2375 el corte de `selfplay/river_rule.py`.
+La regla ampliada de la parte C no está en el código: valía también para subidas y no actuaba
+por debajo de 0.24 botes. `river_rule.v2` es la que salió de la parte E.
 
 Las dos primeras herramientas se paraban con un error una vez cada 300,000 manos, porque
 tomaban por un all-in pagar 774 de 775 fichas. Está corregido en el mismo cambio que estas

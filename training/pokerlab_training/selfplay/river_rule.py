@@ -101,23 +101,28 @@ def with_rule(policy: Policy, names: Sequence[str], rule: str | float) -> Player
     return lambda features: policy(features, masks(features)[1])
 
 
-def by_street(before: Player, river: Player, names: Sequence[str]) -> Player:
-    """A player who decides as ``river`` on the river against a single opponent, and as
-    ``before`` everywhere else. Each of them only sees its own decisions."""
-    duels = river_duels(names)
+def switched(one: Player, other: Player, when: Callable[[Tensor], Tensor]) -> Player:
+    """A player who decides as ``other`` where ``when`` says so, and as ``one`` everywhere
+    else. Each of them only sees its own decisions."""
 
     def play(features: Tensor) -> Tensor:
-        there = duels(features)
+        there = when(features)
         if not there.any():
-            return before(features)
-        answers = river(features[there])
+            return one(features)
+        answers = other(features[there])
         if len(answers) == len(features):
             return answers
         logits = answers.new_empty((len(features), answers.shape[-1]))
-        logits[there], logits[~there] = answers, before(features[~there])
+        logits[there], logits[~there] = answers, one(features[~there])
         return logits
 
     return play
+
+
+def by_street(before: Player, river: Player, names: Sequence[str]) -> Player:
+    """A player who decides as ``river`` on the river against a single opponent, and as
+    ``before`` everywhere else."""
+    return switched(before, river, river_duels(names))
 
 
 def seated(

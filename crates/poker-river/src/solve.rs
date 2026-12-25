@@ -36,6 +36,10 @@ const WIDTH: usize = PAIRS.next_multiple_of(LANES);
 const LEAST: [f64; 2] = [5e-3, 5e-4];
 /// What the network does less often than this costs the same as this.
 const HARDLY: f64 = 0.01;
+/// A pair that meets a hand of ours less often than this cannot be there. To be chosen as often as
+/// any other it would have to weigh so much that the sums, which keep seven digits, would lose
+/// all the rest.
+const MET: f64 = 1e-5;
 
 /// How much of what each play regretted is left after a round, if it is above and below zero.
 fn remembered(round: usize) -> [f32; 2] {
@@ -671,8 +675,8 @@ impl Choice {
 
 impl River {
     /// What the best answer of player `me` wins with each pair of cards from the other one,
-    /// when it plays as `side`, and how often that pair meets a hand of it. Nobody knows here
-    /// which cards were folded.
+    /// when it plays as `side`, and how often that pair meets a hand of it: both are zero for
+    /// one that hardly ever does. Nobody knows here which cards were folded.
     pub fn by_pair(&self, side: Side, me: usize) -> Result<[Vec<f64>; 2], String> {
         if side.way >= self.policies.len() || !self.roles[me] {
             return Err("that best answer was not asked for".to_owned());
@@ -681,7 +685,8 @@ impl River {
         Ok(self.by_pair_from(0, [self.plays(side)?; 2], range, me))
     }
 
-    /// The same from a node on, when the other one gets there with each pair so often.
+    /// The same from a node on, when the other one gets there with each pair so often. That
+    /// adds up to one.
     pub(super) fn by_pair_from(
         &self,
         node: usize,
@@ -691,6 +696,8 @@ impl River {
     ) -> [Vec<f64>; 2] {
         let mut met = vec![0.0; PAIRS];
         self.order.fold(1.0, &range, &mut met);
+        let hardly = met.iter_mut().filter(|met| **met < MET);
+        hardly.for_each(|met| *met = 0.0);
         let mut walk = Walk {
             river: self,
             me,
@@ -1233,6 +1240,57 @@ mod tests {
                 }
                 // The first way only looks after the pair that wins the most.
                 assert!(found[0] < found[1].min(found[2]) + 0.01, "{found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_pair_that_can_hardly_be_there_changes_nothing() {
+        for spot in rivers(&[1_500; 2], 70, 4) {
+            let mut river = whole(spot);
+            play(&mut river, 0.0, whims);
+            for me in 0..2 {
+                // All the hands that it brings have the same card, but for a few that are as
+                // unlikely as this. Who has that card would hardly meet any of them.
+                let card = card_mask(river.pairs[PAIRS - 1][0].index());
+                let [without, with] = [0.0, 1e-8].map(|unlikely| {
+                    let mut own = river.range(0, me).unwrap();
+                    for (weight, pair) in own.iter_mut().zip(&river.pairs) {
+                        if cards_mask(pair) & card == 0 {
+                            *weight *= unlikely;
+                        }
+                    }
+                    scale(&mut own);
+                    let network = river.plays(Side::of(0)).unwrap();
+                    let [today, met] = river.by_pair_from(0, [network; 2], own.clone(), 1 - me);
+                    let rival = Rival {
+                        mixture: river.range(0, 1 - me).unwrap(),
+                        allowed: vec![true; PAIRS],
+                        today: today.clone(),
+                        met: met.clone(),
+                        copied: Vec::new(),
+                    };
+                    let plan = Plan {
+                        known: 0.35,
+                        any: 0.05,
+                        exit: Some(0.0),
+                        mixture: vec![1.0],
+                        ..against(400)
+                    };
+                    let solver = river.work_out(me, &plan, &own, &rival, || true).unwrap();
+                    let solution = solver.unwrap().average(&river.order, me, river.nodes.len());
+                    let plays = Plays {
+                        solution: Some(&solution),
+                        ..network
+                    };
+                    let [now, _] = river.by_pair_from(0, [plays; 2], own, 1 - me);
+                    let there = (0..PAIRS).filter(|pair| met[*pair] > 0.0);
+                    let more = there.map(|pair| (now[pair] - today[pair]) / river.spot.pot());
+                    let more: Vec<f64> = more.collect();
+                    (more.len(), more.into_iter().fold(f64::MIN, f64::max))
+                });
+                assert_eq!(without.0, with.0);
+                assert!((without.1 - with.1).abs() < 1e-3, "{without:?} {with:?}");
             }
         }
     }

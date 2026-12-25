@@ -252,9 +252,10 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   cinco ya les ganaba a todos; solo acaba antes. Quien lo finja engaña una sola vez: en cuanto
   juega, su cuenta vuelve a cero. **Si no se va nadie, no cambia nada:** contra cinco copias
   normales la usa 0.15 veces por cada 100 manos y el torneo cambia un +0.1 % (±0.1); contra gente
-  inventada (normal, se rinde y tramposo), menos todavía. Está en la app, apagada: la enciende una
-  línea del manifiesto del bot. Se mide con `training/tools/absent_players.py --rule` y
-  `coin_tricks.py --absent`.
+  inventada (normal, se rinde y tramposo), menos todavía. En el protocolo congelado, +163.7 % en vez
+  de +163.6 %: solo le gana algo más a los muy cautos (+104.9 % en vez de +104.0 %), que a veces
+  pasan 12 manos sin entrar. Está en la app, apagada: la enciende una línea del manifiesto del bot.
+  Se mide con `training/tools/absent_players.py --rule` y `coin_tricks.py --absent`.
 
 La idea que une los tres primeros experimentos: frenar las vueltas del autojuego.
 

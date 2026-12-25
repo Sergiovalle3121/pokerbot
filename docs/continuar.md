@@ -188,9 +188,10 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   hablar jugadores ausentes, subir gana las ciegas gratis: lo hace el 70 % de las veces con un
   ausente y el 40 % con cinco (`training/tools/absent_players.py`). No hace falta entrenar para
   arreglarlo: basta una regla.
-- **En marcha, el autojuego largo:** parte de `promedio-temprano`, con el azar (0.012) y el ritmo
-  (1.5e-4) fijos, 160 millones de decisiones. Al acabar se destilan solo sus versiones nuevas, sin
-  los primeros 20 millones, y se miden C, la tabla cruzada y 40,000 torneos contra el bot.
+- **El autojuego largo terminó y se está midiendo** (`entrenamiento/autojuego-largo/`): parte de
+  `promedio-temprano`, con el azar (0.012) y el ritmo (1.5e-4) fijos, 160 millones de decisiones. Se
+  destilan solo sus versiones nuevas, sin los primeros 20 millones, y se miden C, la tabla cruzada y
+  40,000 torneos contra el bot.
 
 La idea que une los tres primeros experimentos: frenar las vueltas del autojuego.
 
@@ -242,7 +243,7 @@ el promedio pierde lo mismo sin ella (4.0 % ±1.5) que con ella (3.6 % ±1.5).
 ### 2. Autojuego con freno (unas cinco horas)
 
 **Antes de lanzarlo, lee las ideas 1 a 4 y la 12 de la sección 8** y decide con el dueño si
-se cambia. El autojuego largo que está en marcha es casi su brazo `azar`: espera a su resultado.
+se cambia. El autojuego largo es casi su brazo `azar`: espera a su resultado.
 Tal como está, el guion mide el último punto de cada brazo y lo compara con su punto de partida,
 que es un promedio de versiones: puede rechazar una mejora real.
 

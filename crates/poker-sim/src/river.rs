@@ -143,6 +143,54 @@ impl Spot {
             table,
         })
     }
+
+    /// Names of the values of [`Self::about`].
+    pub const ABOUT: [&'static str; 13] = [
+        "table",
+        "dealt in",
+        "folded",
+        "pot",
+        "code/0",
+        "code/1",
+        "stack/0",
+        "stack/1",
+        "behind/0",
+        "behind/1",
+        "real share",
+        "gain/0",
+        "gain/1",
+    ];
+
+    /// Where this river comes from. Stacks are those of the beginning of the hand and what
+    /// is left of them now, for the first to speak and for the other, in big blinds. The
+    /// real share is what the first one would get of the pot with the cards that both have.
+    pub fn about(&self) -> [f64; Self::ABOUT.len()] {
+        let hand = self.game.privileged_hand().expect("a hand is open");
+        let blinds = |chips: u64| chips as f64 / hand.big_blind as f64;
+        let players = self.seats.map(|seat| &hand.players[seat]);
+        let code = self.seats.map(|seat| f64::from(self.codes[seat]));
+        let dealt = hand
+            .players
+            .iter()
+            .filter(|player| player.stack_at_start > 0);
+        let board = cards_mask(&self.board);
+        let [mine, theirs] = self.holes.map(|hole| evaluate(board | hole));
+        [
+            self.table as f64,
+            dealt.count() as f64,
+            f64::from(self.folded.count_ones() / 2),
+            blinds(self.game.current_pot()),
+            code[0],
+            code[1],
+            blinds(players[0].stack_at_start),
+            blinds(players[1].stack_at_start),
+            blinds(players[0].stack),
+            blinds(players[1].stack),
+            f64::from(u8::from(mine > theirs) + u8::from(mine >= theirs)) / 2.0,
+            self.gains[0],
+            self.gains[1],
+        ]
+    }
 }
 
 /// What the one who deviates may do. The other one keeps every play of its network: with
@@ -176,6 +224,10 @@ enum Next {
 struct Node {
     /// 0 for the one who spoke first on the river.
     player: usize,
+    /// The last decision of this player on the river, and what it did there.
+    earlier: Option<(usize, usize)>,
+    /// How many of its decisions on the river there are up to this one.
+    level: usize,
     raises: usize,
     line: usize,
     /// The inputs of the network, with those of the cards still to be written.
@@ -226,6 +278,13 @@ pub struct River {
     made: Vec<u8>,
     nodes: Vec<Node>,
     ends: Vec<End>,
+    /// What the networks do, for each way to play that is compared: the probability of each
+    /// action in each decision. The rows are the earlier decisions of the two, with every
+    /// hand that they might have, and then those of the nodes.
+    policies: Vec<Vec<f32>>,
+    /// The level of the decisions that are being asked for, and which ones they are.
+    level: usize,
+    wanted: Vec<usize>,
 }
 
 fn street_of(shown: usize) -> usize {
@@ -234,13 +293,15 @@ fn street_of(shown: usize) -> usize {
 
 impl River {
     /// `strength` knows the flop and the turn, as [`StrengthTable`] does. `only` leaves out
-    /// the best answers of the players that do not have that code.
+    /// the best answers of the players that do not have that code. Before those answers, the
+    /// networks have to answer all that [`Self::ask`] asks, in as many `ways` as are compared.
     ///
     /// [`StrengthTable`]: poker_policy::strength::StrengthTable
     pub fn new(
         spot: Spot,
         limits: Limits,
         only: Option<SeatCode>,
+        ways: usize,
         strength: impl Fn([Card; 2], &[Card]) -> Option<Strength>,
     ) -> Result<Self, String> {
         let board = spot.board;
@@ -283,12 +344,19 @@ impl River {
             hands,
             nodes: Vec::new(),
             ends: Vec::new(),
+            policies: Vec::new(),
+            level: 0,
+            wanted: Vec::new(),
             spot,
         };
         let game = river.spot.game.clone();
         river
-            .grow(game, roles)
+            .grow(game, roles, [None; 2])
             .map_err(|error| format!("the river does not go on: {error}"))?;
+        // Whoever is not asked checks or calls, which is always possible.
+        let mut calm = [0.0; ACTION_COUNT];
+        calm[CHECK_OR_CALL] = 1.0;
+        river.policies = vec![calm.repeat(river.rows()); ways];
         Ok(river)
     }
 
@@ -301,8 +369,14 @@ impl River {
         self.roles
     }
 
-    /// Adds what may come after `game`. `within` tells for whose best answer it matters.
-    fn grow(&mut self, game: Tournament, within: [bool; 2]) -> Result<Next, EngineError> {
+    /// Adds what may come after `game`. `within` tells for whose best answer it matters, and
+    /// `earlier` is the last decision of each of the two.
+    fn grow(
+        &mut self,
+        game: Tournament,
+        within: [bool; 2],
+        earlier: [Option<(usize, usize)>; 2],
+    ) -> Result<Next, EngineError> {
         let Some(seat) = game.current_actor() else {
             self.ends.push(self.end(&game));
             return Ok(Next::End(self.ends.len() - 1));
@@ -339,6 +413,8 @@ impl River {
         let index = self.nodes.len();
         self.nodes.push(Node {
             player,
+            earlier: earlier[player],
+            level: 1 + earlier[player].map_or(0, |(node, _)| self.nodes[node].level),
             raises,
             line,
             features,
@@ -353,9 +429,11 @@ impl River {
             if within == [false; 2] {
                 continue;
             }
+            let mut earlier = earlier;
+            earlier[player] = Some((index, action));
             let mut after = game.clone();
             after.apply_action(seat, legal.action)?;
-            self.nodes[index].next[action] = Some(self.grow(after, within)?);
+            self.nodes[index].next[action] = Some(self.grow(after, within, earlier)?);
         }
         Ok(Next::Node(index))
     }
@@ -405,12 +483,15 @@ impl River {
             .expect("the streets with decisions are prepared")
     }
 
-    /// How many decisions the networks have to answer.
+    /// Decisions of the two players, with each hand that they might have in them.
     pub fn rows(&self) -> usize {
-        let past = self.spot.decisions.iter().map(|past| past.shown);
-        past.map(|shown| self.hands(shown).inputs.len())
-            .sum::<usize>()
-            + self.nodes.len() * self.hands(5).inputs.len()
+        self.past() + self.nodes.len() * self.hands(5).inputs.len()
+    }
+
+    /// How many of those are earlier than the river. They go first.
+    fn past(&self) -> usize {
+        let shown = self.spot.decisions.iter().map(|past| past.shown);
+        shown.map(|shown| self.hands(shown).inputs.len()).sum()
     }
 
     /// Decisions of the river in it, and ways for the river to end.
@@ -418,75 +499,106 @@ impl River {
         [self.nodes.len(), self.ends.len()]
     }
 
-    /// Names of the values of [`Self::about`].
-    pub const ABOUT: [&'static str; 15] = [
-        "table",
-        "dealt in",
-        "pot",
-        "folded",
-        "code/0",
-        "code/1",
-        "stack/0",
-        "stack/1",
-        "behind/0",
-        "behind/1",
-        "asked/0",
-        "asked/1",
-        "real share",
-        "gain/0",
-        "gain/1",
-    ];
-
-    /// Where this river comes from. Stacks are those of the beginning of the hand and what
-    /// is left of them now, for the first to speak and for the other, in big blinds. The
-    /// real share is what the first one would get of the pot with the cards that both have.
-    pub fn about(&self) -> [f64; Self::ABOUT.len()] {
-        let hand = self.spot.game.privileged_hand().expect("a hand is open");
-        let blinds = |chips: u64| chips as f64 / hand.big_blind as f64;
-        let players = self.spot.seats.map(|seat| &hand.players[seat]);
-        let code = self.spot.seats.map(|seat| f64::from(self.spot.codes[seat]));
-        let dealt = hand
-            .players
-            .iter()
-            .filter(|player| player.stack_at_start > 0);
-        let board = cards_mask(&self.spot.board);
-        let [mine, theirs] = self.spot.holes.map(|hole| evaluate(board | hole));
-        [
-            self.spot.table as f64,
-            dealt.count() as f64,
-            blinds(self.spot.game.current_pot()),
-            f64::from(self.spot.folded.count_ones() / 2),
-            code[0],
-            code[1],
-            blinds(players[0].stack_at_start),
-            blinds(players[1].stack_at_start),
-            blinds(players[0].stack),
-            blinds(players[1].stack),
-            f64::from(u8::from(self.roles[0])),
-            f64::from(u8::from(self.roles[1])),
-            f64::from(u8::from(mine > theirs) + u8::from(mine >= theirs)) / 2.0,
-            self.spot.gains[0],
-            self.spot.gains[1],
-        ]
+    /// Looks for the next decisions that the networks have to answer, once they have
+    /// answered the last ones, and says how many they are: none in the end. First come all
+    /// the earlier ones, which tell what hands each player may have, and then those of the
+    /// river, the first one of each player, its second one... What it would do with a hand
+    /// that is less likely than `least` to be the one it has there is not asked: it checks
+    /// or calls, and that changes the result by no more than so much of what is at stake.
+    pub fn ask(&mut self, least: f64) -> Result<usize, String> {
+        if self.level == 0 && self.wanted.is_empty() {
+            self.wanted = (0..self.past()).collect();
+            if !self.wanted.is_empty() {
+                return Ok(self.wanted.len());
+            }
+        }
+        self.level += 1;
+        self.wanted.clear();
+        let (past, width) = (self.past(), self.hands(5).inputs.len());
+        let mut wanted = vec![false; self.nodes.len() * width];
+        for policy in &self.policies {
+            let ranges = self.ranges(policy)?.map(|range| {
+                let mut weights = vec![0.0; width];
+                for (weight, hand) in range.iter().zip(&self.hands(5).of_pair) {
+                    weights[usize::from(*hand)] += weight;
+                }
+                weights
+            });
+            for (index, node) in self.nodes.iter().enumerate() {
+                if node.level != self.level {
+                    continue;
+                }
+                let mut weights = ranges[node.player].clone();
+                let mut earlier = node.earlier;
+                while let Some((node, action)) = earlier {
+                    let rows = policy[(past + node * width) * ACTION_COUNT..].chunks(ACTION_COUNT);
+                    for (weight, row) in weights.iter_mut().zip(rows) {
+                        *weight *= f64::from(row[action]);
+                    }
+                    earlier = self.nodes[node].earlier;
+                }
+                let places = wanted[index * width..].iter_mut();
+                for (wanted, weight) in places.zip(weights) {
+                    *wanted |= weight > least;
+                }
+            }
+        }
+        let places = wanted.iter().enumerate();
+        self.wanted.extend(
+            places
+                .filter(|(_, wanted)| **wanted)
+                .map(|(place, _)| past + place),
+        );
+        Ok(self.wanted.len())
     }
 
-    /// Writes those decisions, and the code of the player that each one is for.
-    pub fn write_rows(&self, features: &mut [u8], codes: &mut [SeatCode]) {
-        assert_eq!(codes.len(), self.rows());
-        let mut rows = features.chunks_exact_mut(FEATURE_COUNT).zip(codes);
-        let mut write = |public: &[u8; FEATURE_COUNT], hands: &Hands, seat: usize| {
-            for (input, (row, code)) in hands.inputs.iter().zip(&mut rows) {
-                row.copy_from_slice(public);
-                row[CARD_FEATURES].copy_from_slice(input);
-                *code = self.spot.codes[seat];
-            }
-        };
+    /// Writes the decisions that were asked for, and the code of the player of each one.
+    pub fn write_wanted(&self, features: &mut [u8], codes: &mut [SeatCode]) {
+        assert_eq!(codes.len(), self.wanted.len());
+        let places = features.chunks_exact_mut(FEATURE_COUNT).zip(codes);
+        for (row, (features, code)) in self.wanted.iter().zip(places) {
+            *code = self.write_row(*row, features);
+        }
+    }
+
+    fn write_row(&self, row: usize, features: &mut [u8]) -> SeatCode {
+        let mut hand = row;
         for past in &self.spot.decisions {
-            write(&past.features, self.hands(past.shown), past.seat);
+            let hands = self.hands(past.shown);
+            if let Some(input) = hands.inputs.get(hand) {
+                features.copy_from_slice(&past.features);
+                features[CARD_FEATURES].copy_from_slice(input);
+                return self.spot.codes[past.seat];
+            }
+            hand -= hands.inputs.len();
         }
-        for node in &self.nodes {
-            write(&node.features, self.hands(5), self.spot.seats[node.player]);
+        let inputs = &self.hands(5).inputs;
+        let node = &self.nodes[hand / inputs.len()];
+        features.copy_from_slice(&node.features);
+        features[CARD_FEATURES].copy_from_slice(&inputs[hand % inputs.len()]);
+        self.spot.codes[self.spot.seats[node.player]]
+    }
+
+    /// Takes the answers to those decisions: the probabilities of the ten actions in each
+    /// one, all of the first way to play and then all of the next.
+    pub fn put(&mut self, answers: &[f32]) -> Result<(), String> {
+        let count = self.wanted.len() * ACTION_COUNT;
+        if answers.len() != count * self.policies.len() {
+            return Err("there is an answer missing".to_owned());
         }
+        for row in answers.chunks_exact(ACTION_COUNT) {
+            let total: f32 = row.iter().sum();
+            if (total - 1.0).abs() > 1e-3 || row.iter().any(|chance| *chance < 0.0) {
+                return Err(format!("{row:?} are not probabilities"));
+            }
+        }
+        for (way, policy) in self.policies.iter_mut().enumerate() {
+            let answers = answers[way * count..].chunks_exact(ACTION_COUNT);
+            for (row, answer) in self.wanted.iter().zip(answers) {
+                policy[row * ACTION_COUNT..][..ACTION_COUNT].copy_from_slice(answer);
+            }
+        }
+        Ok(())
     }
 
     /// How likely each player is to have each pair of cards: as likely as it was to do
@@ -508,24 +620,14 @@ impl River {
         Ok(ranges)
     }
 
-    /// The best answer of player `me` when the networks play as `policy` says: for every
-    /// row of [`Self::write_rows`], the probability of each action.
-    pub fn answer(&self, policy: &[f32], me: usize) -> Result<Answer, String> {
-        if policy.len() != self.rows() * ACTION_COUNT || !self.roles[me] {
-            return Err("these are not the answers to this river".to_owned());
+    /// The best answer of player `me` when the networks play in one of the ways.
+    pub fn answer(&self, way: usize, me: usize) -> Result<Answer, String> {
+        if way >= self.policies.len() || !self.roles[me] {
+            return Err("that best answer was not asked for".to_owned());
         }
-        for row in policy.chunks_exact(ACTION_COUNT) {
-            let total: f32 = row.iter().sum();
-            if (total - 1.0).abs() > 1e-3 || row.iter().any(|chance| *chance < 0.0) {
-                return Err(format!("{row:?} are not probabilities"));
-            }
-        }
-        let river = self.nodes.len() * self.hands(5).inputs.len();
-        self.best_answer(
-            &self.ranges(policy)?,
-            &policy[(self.rows() - river) * ACTION_COUNT..],
-            me,
-        )
+        let policy = &self.policies[way];
+        let nodes = &policy[self.past() * ACTION_COUNT..];
+        self.best_answer(&self.ranges(policy)?, nodes, me)
     }
 
     /// The same with these ranges, when `policy` is only about the river.
@@ -980,7 +1082,7 @@ mod tests {
     }
 
     fn whole(spot: Spot) -> River {
-        River::new(spot, Limits::OFFICIAL, None, quick).unwrap()
+        River::new(spot, Limits::OFFICIAL, None, 1, quick).unwrap()
     }
 
     fn cards<const N: usize>(text: &str) -> [Card; N] {
@@ -991,14 +1093,22 @@ mod tests {
         cards.try_into().unwrap()
     }
 
-    /// What a player does in every decision of a river, as a network would answer it.
-    fn play(river: &River, choose: impl Fn(&[u8]) -> [f32; ACTION_COUNT]) -> Vec<f32> {
-        let mut features = vec![0; river.rows() * FEATURE_COUNT];
-        river.write_rows(&mut features, &mut vec![0; river.rows()]);
-        features
-            .chunks_exact(FEATURE_COUNT)
-            .flat_map(choose)
-            .collect()
+    /// Answers every decision of a river as a network would, but for those that are less
+    /// likely than `least`, and tells how many they were.
+    fn play(river: &mut River, least: f64, choose: impl Fn(&[u8]) -> [f32; ACTION_COUNT]) -> usize {
+        let mut asked = 0;
+        loop {
+            let count = river.ask(least).unwrap();
+            if count == 0 {
+                return asked;
+            }
+            asked += count;
+            let mut features = vec![0; count * FEATURE_COUNT];
+            river.write_wanted(&mut features, &mut vec![0; count]);
+            let rows = features.chunks_exact(FEATURE_COUNT);
+            let answers: Vec<f32> = rows.flat_map(&choose).collect();
+            river.put(&answers).unwrap();
+        }
     }
 
     fn legal(row: &[u8], action: usize) -> bool {
@@ -1052,12 +1162,12 @@ mod tests {
                 let hole = cards_mask(&observation.hero_hole_cards);
                 let pair = river.pairs.iter().position(|pair| cards_mask(pair) == hole);
                 let hands = river.hands(5);
-                let row = (river.rows() - river.nodes.len() * hands.inputs.len())
+                let row = river.past()
                     + index * hands.inputs.len()
                     + usize::from(hands.of_pair[pair.unwrap()]);
-                let mut features = vec![0; river.rows() * FEATURE_COUNT];
-                river.write_rows(&mut features, &mut vec![0; river.rows()]);
-                assert_eq!(features[row * FEATURE_COUNT..][..FEATURE_COUNT], seen);
+                let mut features = [0; FEATURE_COUNT];
+                river.write_row(row, &mut features);
+                assert_eq!(features, seen);
                 let plays: Vec<usize> = (0..ACTION_COUNT)
                     .filter(|action| node.next[*action].is_some())
                     .collect();
@@ -1152,7 +1262,9 @@ mod tests {
             let rows = |spot: Spot| {
                 let river = whole(spot);
                 let mut features = vec![0; river.rows() * FEATURE_COUNT];
-                river.write_rows(&mut features, &mut vec![0; river.rows()]);
+                for (row, features) in features.chunks_exact_mut(FEATURE_COUNT).enumerate() {
+                    river.write_row(row, features);
+                }
                 features
             };
             assert!(rows(spot) == rows(other.unwrap()));
@@ -1201,10 +1313,10 @@ mod tests {
         let mut negative = 0;
         for (index, (_, spot)) in rivers(&[1_500; 6], 60, 30).into_iter().enumerate() {
             let alone = spot.folded == 0;
-            let river = whole(spot);
-            let policy = play(&river, whims);
+            let mut river = whole(spot);
+            assert_eq!(play(&mut river, -1.0, whims), river.rows());
             for me in 0..2 {
-                let answer = river.answer(&policy, me).unwrap();
+                let answer = river.answer(0, me).unwrap();
                 let gain = answer.best - answer.usual;
                 let lines: f64 = answer.lines.iter().flatten().sum();
                 let made: f64 = answer.made.iter().sum();
@@ -1218,6 +1330,29 @@ mod tests {
         }
         // Whoever plays at random is always far from the best answer.
         assert_eq!(negative, 0);
+    }
+
+    #[test]
+    fn what_is_too_rare_to_be_asked_hardly_changes_the_answer() {
+        for (_, spot) in rivers(&[1_500; 6], 90, 12) {
+            let mut all = whole(spot.clone());
+            let every = play(&mut all, -1.0, whims);
+            for (least, difference) in [(1e-6, 2e-3), (1e-5, 2e-2)] {
+                let mut river = whole(spot.clone());
+                let asked = play(&mut river, least, whims);
+                assert!(asked < every, "{asked} of {every}");
+                for me in 0..2 {
+                    let gains = [&all, &river].map(|river| {
+                        let answer = river.answer(0, me).unwrap();
+                        answer.best - answer.usual
+                    });
+                    assert!(
+                        (gains[0] - gains[1]).abs() < difference * gains[0],
+                        "{gains:?} with {asked} of {every}"
+                    );
+                }
+            }
+        }
     }
 
     /// Two players who only called until the river, with this pot and stacks in chips. The
@@ -1249,7 +1384,7 @@ mod tests {
     #[test]
     fn the_tree_has_the_size_that_was_expected() {
         let nodes = |limits| {
-            let river = River::new(heads_up(24, 600, 2_000), limits, None, quick).unwrap();
+            let river = River::new(heads_up(24, 600, 2_000), limits, None, 1, quick).unwrap();
             river.size()[0]
         };
         assert_eq!(nodes(Limits::OFFICIAL), 244);
@@ -1266,10 +1401,10 @@ mod tests {
     #[test]
     fn against_one_who_never_bets_nor_calls_the_two_win_the_whole_pot() {
         for (pot, behind) in [(40, 600), (240, 800), (400, 90)] {
-            let river = whole(heads_up(0, pot, behind));
-            let policy = play(&river, |row| only(usize::from(!legal(row, 0))));
+            let mut river = whole(heads_up(0, pot, behind));
+            play(&mut river, 0.0, |row| only(usize::from(!legal(row, 0))));
             let gains = [0, 1].map(|me| {
-                let answer = river.answer(&policy, me).unwrap();
+                let answer = river.answer(0, me).unwrap();
                 answer.best - answer.usual
             });
             let expected = pot as f64 / 20.0;
@@ -1281,8 +1416,8 @@ mod tests {
     fn against_one_who_always_calls_each_hand_makes_its_best_bet() {
         let mut spot = heads_up(0, 240, 800);
         spot.board = cards("Ks Qd 7h 4c 2s");
-        let river = whole(spot);
-        let policy = play(&river, |_| only(CHECK_OR_CALL));
+        let mut river = whole(spot);
+        play(&mut river, 0.0, |_| only(CHECK_OR_CALL));
         let reach = vec![1.0 / PAIRS as f64; PAIRS];
         for me in 0..2 {
             // Nothing or all of these sizes, in chips, and the pot was 240.
@@ -1295,7 +1430,7 @@ mod tests {
                 });
                 total += worth.into_iter().fold(f64::MIN, f64::max) / 990.0;
             }
-            let answer = river.answer(&policy, me).unwrap();
+            let answer = river.answer(0, me).unwrap();
             assert!(
                 (answer.best - total).abs() < 1e-9,
                 "{} {total}",
@@ -1310,7 +1445,7 @@ mod tests {
         // The bet of a pot is all that they have left.
         let mut spot = heads_up(0, 40, 40);
         spot.board = cards("Ks Qd 7h 4c 2s");
-        let river = whole(spot);
+        let mut river = whole(spot);
         // So many of the pairs of those two ranks, all as likely.
         let range = |high: u8, low: u8, limit: usize| -> Vec<f64> {
             let ranks = |pair: &[Card; 2]| {
@@ -1332,7 +1467,7 @@ mod tests {
         scale(&mut aces).unwrap();
         // The aces check, fold 60 % to a pot, and to less so much less that it wins less.
         let odds = feature("pot_odds[0]");
-        let policy = play(&river, |row| {
+        play(&mut river, 0.0, |row| {
             if !legal(row, 0) {
                 return only(CHECK_OR_CALL);
             }
@@ -1350,7 +1485,7 @@ mod tests {
         for me in 0..2 {
             let mut ranges = [value.clone(), aces.clone()];
             ranges.swap(0, me);
-            let answer = river.best_answer(&ranges, &policy, me).unwrap();
+            let answer = river.best_answer(&ranges, &river.policies[0], me).unwrap();
             // Half a pot of two big blinds, after the one that it had put in.
             assert!(
                 (answer.best + 1.0 - 0.5 * 2.0).abs() < 1e-6,

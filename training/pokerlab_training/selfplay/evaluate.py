@@ -95,6 +95,29 @@ def style_lineups() -> dict[str, Lineup]:
 
 
 @torch.inference_mode()
+def play_out(
+    simulator: Simulator, networks: Mapping[int, Player], *, seed: int = 1, greedy: bool = False
+) -> None:
+    """Plays all the tournaments of a simulator with a quota, to the last one."""
+    noise = torch.Generator().manual_seed(seed)
+    features = torch.from_numpy(simulator.features)
+    actions = np.empty(simulator.tables, dtype=np.uint8)
+    ignored = np.zeros(simulator.tables, dtype=np.float32)
+    while np.any(simulator.policy != IDLE):
+        for slot, network in networks.items():
+            selected = np.flatnonzero(simulator.policy == slot)
+            if len(selected) == 0:
+                continue
+            with half_precision():
+                logits = network(features[torch.from_numpy(selected)])
+            if not greedy:
+                logits = logits - torch.empty_like(logits).exponential_(generator=noise).log_()
+            actions[selected] = logits.argmax(dim=-1).numpy()
+        simulator.step(actions, ignored)
+    if simulator.illegal_actions:
+        raise RuntimeError("the policy chose an illegal action")
+
+
 def play(
     networks: Mapping[int, Player],
     lineups: Mapping[str, Lineup],
@@ -115,7 +138,6 @@ def play(
     total = tournaments * len(names)
     each = math.ceil(total / tables)
     tables = math.ceil(total / each)
-    noise = torch.Generator().manual_seed(seed)
     with Simulator(
         [lineups[name] for name in names],
         tables=tables,
@@ -125,22 +147,7 @@ def play(
         odd_sizes=odd_sizes,
         quota=each,
     ) as simulator:
-        features = torch.from_numpy(simulator.features)
-        actions = np.empty(tables, dtype=np.uint8)
-        ignored = np.zeros(tables, dtype=np.float32)
-        while np.any(simulator.policy != IDLE):
-            for slot, network in networks.items():
-                selected = np.flatnonzero(simulator.policy == slot)
-                if len(selected) == 0:
-                    continue
-                with half_precision():
-                    logits = network(features[torch.from_numpy(selected)])
-                if not greedy:
-                    logits = logits - torch.empty_like(logits).exponential_(generator=noise).log_()
-                actions[selected] = logits.argmax(dim=-1).numpy()
-            simulator.step(actions, ignored)
-        if simulator.illegal_actions:
-            raise RuntimeError("the policy chose an illegal action")
+        play_out(simulator, networks, seed=seed, greedy=greedy)
         tallies = simulator.tallies()
         return {
             name: summarise(simulator.tally(tallies, index, LEARNER))

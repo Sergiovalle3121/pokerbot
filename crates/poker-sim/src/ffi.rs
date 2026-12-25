@@ -4,7 +4,7 @@
 //! valid, at the same address, until `sim_destroy`; their contents change on
 //! every `sim_step`.
 
-use crate::river::{Answer, Limits, River};
+use crate::river::{Answer, Limits, River, Spot};
 use crate::sim::{
     code_index, is_known_code, Lineup, Options, Simulator, Watch, CODE_COUNT, GROUP_COUNT,
     PRIVILEGED_COUNT, TALLY_FIELDS,
@@ -357,21 +357,36 @@ pub unsafe extern "C" fn sim_watched(simulator: *const Simulator, code: i8, outp
     }
 }
 
-/// Names of what `river_about` writes and, after an empty line, of what `river_answer` does.
+/// Writes what is known of each of them. See [`Spot::about`].
+///
+/// # Safety
+/// `simulator` is live and `output` holds, for each river, a value for each of the first
+/// names of `river_layout`.
+#[no_mangle]
+pub unsafe extern "C" fn sim_about(simulator: *const Simulator, output: *mut f64) {
+    let simulator = &*simulator;
+    let width = Spot::ABOUT.len();
+    let output = std::slice::from_raw_parts_mut(output, simulator.spots().count() * width);
+    for (spot, output) in simulator.spots().zip(output.chunks_exact_mut(width)) {
+        output.copy_from_slice(&spot.about());
+    }
+}
+
+/// Names of what `sim_about` writes and, after an empty line, of what `river_answer` does.
 #[no_mangle]
 pub extern "C" fn river_layout() -> *const c_char {
     static LAYOUT: OnceLock<CString> = OnceLock::new();
     LAYOUT
         .get_or_init(|| {
-            let names = [River::ABOUT.join("\n"), Answer::names().join("\n")];
+            let names = [Spot::ABOUT.join("\n"), Answer::names().join("\n")];
             CString::new(names.join("\n\n")).expect("names contain no NUL")
         })
         .as_ptr()
 }
 
-/// Everything that may happen in one of the rivers set aside. It is null on failure. With
-/// `only` the best answer is that of the players with that code, unless it is negative.
-/// Several threads may call it at once.
+/// Everything that may happen in one of the rivers set aside, for networks that play in so
+/// many ways. It is null on failure. With `only` the best answer is that of the players with
+/// that code, unless it is negative. Several threads may call it at once.
 ///
 /// # Safety
 /// `simulator` is live and is not used otherwise meanwhile.
@@ -382,6 +397,7 @@ pub unsafe extern "C" fn river_open(
     sizes: u32,
     all_in: u32,
     only: i8,
+    ways: u32,
 ) -> *mut River {
     let simulator = &*simulator;
     let Some(spot) = simulator.spots().nth(index as usize) else {
@@ -396,6 +412,7 @@ pub unsafe extern "C" fn river_open(
         spot.clone(),
         limits,
         (only >= 0).then_some(only),
+        ways as usize,
         |hole, board| table.hand_strength(hole, board),
     );
     match river {
@@ -413,8 +430,8 @@ pub unsafe extern "C" fn river_close(river: *mut River) {
     }
 }
 
-/// Writes how many decisions the networks have to answer, how many nodes the tree has and
-/// in how many ways it may end.
+/// Writes how many decisions there are with all the hands, how many without them and in how
+/// many ways the river may end.
 ///
 /// # Safety
 /// `river` is live and `output` holds three values.
@@ -429,44 +446,62 @@ pub unsafe extern "C" fn river_size(river: *const River, output: *mut u64) {
     ]);
 }
 
-/// Where the river comes from.
+/// How many decisions the networks have to answer now: see [`River::ask`]. It is negative
+/// on failure.
 ///
 /// # Safety
-/// `river` is live and `output` holds one value for each of the first names of
-/// `river_layout`.
+/// `river` is live, and nobody else uses it.
 #[no_mangle]
-pub unsafe extern "C" fn river_about(river: *const River, output: *mut f64) {
-    std::slice::from_raw_parts_mut(output, River::ABOUT.len()).copy_from_slice(&(*river).about());
+pub unsafe extern "C" fn river_ask(river: *mut River, least: f64) -> i64 {
+    match (*river).ask(least) {
+        Ok(count) => count as i64,
+        Err(message) => fail(message, -1),
+    }
 }
 
 /// # Safety
-/// `river` is live and the arrays hold its rows, one encoded decision and one code each.
+/// `river` is live and the arrays hold one encoded decision and one code for each of the
+/// `count` that `river_ask` said.
 #[no_mangle]
-pub unsafe extern "C" fn river_rows(river: *const River, features: *mut u8, codes: *mut i8) {
-    let river = &*river;
-    let rows = river.rows();
-    river.write_rows(
-        std::slice::from_raw_parts_mut(features, rows * FEATURE_COUNT),
-        std::slice::from_raw_parts_mut(codes, rows),
+pub unsafe extern "C" fn river_write(
+    river: *const River,
+    count: u64,
+    features: *mut u8,
+    codes: *mut i8,
+) {
+    let count = count as usize;
+    (*river).write_wanted(
+        std::slice::from_raw_parts_mut(features, count * FEATURE_COUNT),
+        std::slice::from_raw_parts_mut(codes, count),
     );
 }
 
-/// The best answer of one of the two players, 0 for the first to speak, to networks that
-/// play as `policy` says. Several threads may call it at once.
+/// Takes the probabilities of the ten actions in those decisions, way after way.
 ///
 /// # Safety
-/// `river` is live, `policy` holds ten probabilities per row and `output` one value for
-/// each name of `river_layout`.
+/// `river` is live, nobody else uses it, and `answers` holds `count` values.
+#[no_mangle]
+pub unsafe extern "C" fn river_put(river: *mut River, answers: *const f32, count: u64) -> i32 {
+    match (*river).put(std::slice::from_raw_parts(answers, count as usize)) {
+        Ok(()) => 0,
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// The best answer of one of the two players, 0 for the first to speak, to networks that
+/// play in one of the ways.
+///
+/// # Safety
+/// `river` is live and `output` holds one value for each of the last names of
+/// `river_layout`.
 #[no_mangle]
 pub unsafe extern "C" fn river_answer(
     river: *const River,
-    policy: *const f32,
+    way: u32,
     me: u32,
     output: *mut f64,
 ) -> i32 {
-    let river = &*river;
-    let policy = std::slice::from_raw_parts(policy, river.rows() * ACTION_COUNT);
-    match river.answer(policy, (me as usize).min(1)) {
+    match (*river).answer(way as usize, (me as usize).min(1)) {
         Ok(answer) => {
             std::slice::from_raw_parts_mut(output, Answer::FIELDS)
                 .copy_from_slice(&answer.as_array());

@@ -161,16 +161,18 @@ def _load(path: Path) -> ctypes.CDLL:
         "sim_watch": (ctypes.c_int32, [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8]),
         "sim_spots": (ctypes.c_uint64, [pointer]),
         "sim_watched": (None, [pointer, ctypes.c_int8, ctypes.POINTER(ctypes.c_uint32)]),
+        "sim_about": (None, [pointer, f64]),
         "river_layout": (ctypes.c_char_p, []),
         "river_open": (
             pointer,
-            [pointer, ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int8],
+            [pointer, ctypes.c_uint64, *(ctypes.c_uint32,) * 2, ctypes.c_int8, ctypes.c_uint32],
         ),
         "river_close": (None, [pointer]),
         "river_size": (None, [pointer, ctypes.POINTER(ctypes.c_uint64)]),
-        "river_about": (None, [pointer, f64]),
-        "river_rows": (None, [pointer, u8, i8]),
-        "river_answer": (ctypes.c_int32, [pointer, f32, ctypes.c_uint32, f64]),
+        "river_ask": (ctypes.c_int64, [pointer, ctypes.c_double]),
+        "river_write": (None, [pointer, ctypes.c_uint64, u8, i8]),
+        "river_put": (ctypes.c_int32, [pointer, f32, ctypes.c_uint64]),
+        "river_answer": (ctypes.c_int32, [pointer, *(ctypes.c_uint32,) * 2, f64]),
     }
 
     def bind(name: str) -> None:
@@ -357,10 +359,15 @@ class Simulator:
         if self._library.sim_watch(self._live(), probability, seed, code) != 0:
             raise SimulatorError(self._error())
 
-    @property
-    def rivers(self) -> int:
-        """How many are set aside. ``river`` opens one of them."""
-        return int(self._library.sim_spots(self._live()))
+    def rivers(self) -> dict[str, np.ndarray]:
+        """What is known of those that are set aside: a column for each name, and in it a
+        value for each river. Of its two players, 0 is the first to speak. Chips are in big
+        blinds."""
+        names, _ = _river_layout(self._library)
+        output = np.zeros((int(self._library.sim_spots(self._live())), len(names)))
+        if len(output):
+            self._library.sim_about(self._live(), _pointer(output, ctypes.c_double))
+        return dict(zip(names, output.T))
 
     def watched(self, code: int = LEARNER) -> np.ndarray:
         """For each table, the hands of the players with this code, how many times one of
@@ -371,17 +378,24 @@ class Simulator:
         return output
 
     def river(
-        self, index: int, *, sizes: int = 2, all_in: int = 3, only: int | None = None
+        self,
+        index: int,
+        *,
+        sizes: int = 2,
+        all_in: int = 3,
+        only: int | None = None,
+        ways: int = 1,
     ) -> "River":
-        """Everything that may happen in one of those rivers. Who gives the best answer can
-        use all the sizes while the round has fewer than ``sizes`` bets, and then only go all
-        in while it has fewer than ``all_in``. ``only`` leaves out the best answers of the
-        players without that code. Several threads can call it at once."""
+        """Everything that may happen in one of those rivers, if the networks play in so many
+        ways. Who gives the best answer can use all the sizes while the round has fewer than
+        ``sizes`` bets, and then only go all in while it has fewer than ``all_in``. ``only``
+        leaves out the best answers of the players without that code. Several threads can
+        call it at once."""
         code = IDLE if only is None else only
-        handle = self._library.river_open(self._live(), index, sizes, all_in, code)
+        handle = self._library.river_open(self._live(), index, sizes, all_in, code, ways)
         if not handle:
             raise SimulatorError(self._error())
-        return River(self._library, handle)
+        return River(self._library, handle, ways)
 
     def close(self) -> None:
         if self._handle is not None:
@@ -402,7 +416,7 @@ class Simulator:
 
 
 def river_layout(library: str | os.PathLike[str] | None = None) -> tuple[list[str], list[str]]:
-    """Names of what a ``River`` says of itself, and of each value of its ``answer``."""
+    """Names of what is known of each river, and of each value of its best answers."""
     return _river_layout(_load(find_library(library)))
 
 
@@ -412,45 +426,52 @@ def _river_layout(library: ctypes.CDLL) -> tuple[list[str], list[str]]:
 
 
 class River:
-    """The river of one hand between two networks, ``rows`` decisions that they have to
-    answer. It is worked out by ``crates/poker-sim/src/river.rs``."""
+    """The river of one hand between two networks, as ``crates/poker-sim/src/river.rs`` works
+    it out. Ask, let the networks answer and put the answers, until it asks for nothing; then
+    it knows the best answers. A river is for one thread at a time."""
 
-    def __init__(self, library: ctypes.CDLL, handle: int) -> None:
-        self._library, self._handle = library, handle
-        self._names, self._answer = _river_layout(library)
+    def __init__(self, library: ctypes.CDLL, handle: int, ways: int) -> None:
+        self._library, self._handle, self._ways = library, handle, ways
+        self._fields = len(_river_layout(library)[1])
         size = np.zeros(3, dtype=np.uint64)
         library.river_size(handle, _pointer(size, ctypes.c_uint64))
         self.rows, self.nodes, self.ends = size.tolist()
-        about = np.zeros(len(self._names))
-        library.river_about(handle, _pointer(about, ctypes.c_double))
-        self.about = dict(zip(self._names, about.tolist()))
-        """Its table, players and pot. Then, of the first to speak, 0, and of the other, 1:
-        code, chips in big blinds, whether its best answer is asked and what the hand gave it.
-        And what the first would win of the pot with the cards that both have."""
+        """Decisions with every hand that the players might have, decisions without telling
+        the hands apart, and ends."""
 
-    def write_rows(self, features: np.ndarray, codes: np.ndarray) -> None:
-        """Encodes those decisions, each one for the network with its code."""
-        if features.shape != (self.rows, self._library.sim_dimension(0)):
-            raise ValueError("one encoded decision per row is required")
-        if codes.shape != (self.rows,) or codes.dtype != np.int8 or features.dtype != np.uint8:
-            raise ValueError("the arrays have the wrong type or size")
-        if not (features.flags.c_contiguous and codes.flags.c_contiguous):
-            raise ValueError("the arrays must be contiguous")
-        self._library.river_rows(
-            self._handle, _pointer(features, ctypes.c_uint8), _pointer(codes, ctypes.c_int8)
-        )
+    def ask(self, least: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+        """The next decisions that the networks have to answer, encoded, and the code of the
+        one that each is for. Hands less likely than ``least`` are not asked."""
+        count = self._library.river_ask(self._handle, least)
+        if count < 0:
+            raise SimulatorError(self._library.sim_last_error().decode())
+        features = np.empty((count, self._library.sim_dimension(0)), dtype=np.uint8)
+        codes = np.empty(count, dtype=np.int8)
+        if count:
+            self._library.river_write(
+                self._handle,
+                count,
+                _pointer(features, ctypes.c_uint8),
+                _pointer(codes, ctypes.c_int8),
+            )
+        self._asked = count
+        return features, codes
 
-    def answer(self, chances: np.ndarray, me: int) -> np.ndarray:
-        """The best answer of one of the two if the networks play as ``chances`` says: the
-        probability of each action in each row. The values are those of ``river_layout``."""
-        if chances.shape != (self.rows, self._library.sim_dimension(2)):
-            raise ValueError("ten probabilities per row are required")
+    def put(self, chances: np.ndarray) -> None:
+        """For each way to play, the probability of each action in each of those decisions."""
+        if chances.shape != (self._ways, self._asked, self._library.sim_dimension(2)):
+            raise ValueError("ten probabilities per way and decision are required")
         chances = np.ascontiguousarray(chances, dtype=np.float32)
-        output = np.zeros(len(self._answer))
-        status = self._library.river_answer(
-            self._handle, _pointer(chances, ctypes.c_float), me, _pointer(output, ctypes.c_double)
-        )
-        if status != 0:
+        answers = _pointer(chances, ctypes.c_float)
+        if self._library.river_put(self._handle, answers, chances.size) != 0:
+            raise SimulatorError(self._library.sim_last_error().decode())
+
+    def answer(self, me: int, way: int = 0) -> np.ndarray:
+        """The best answer of one of the two if the networks play in that way. The values are
+        those of ``river_layout``."""
+        output = np.zeros(self._fields)
+        target = _pointer(output, ctypes.c_double)
+        if self._library.river_answer(self._handle, way, me, target) != 0:
             raise SimulatorError(self._library.sim_last_error().decode())
         return output
 

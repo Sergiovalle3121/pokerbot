@@ -18,8 +18,10 @@
 //! answered by a network. It is measured just like a network.
 
 mod solve;
+mod table;
 
 pub use solve::{Plan, Solution};
+pub use table::{Bet, CELLS, GRADES};
 
 use crate::settle::Pots;
 use crate::sim::SeatCode;
@@ -248,6 +250,8 @@ struct Node {
     level: usize,
     raises: usize,
     line: usize,
+    /// The bet or raise that it answers, in the pots that were there before it.
+    size: f64,
     /// The inputs of the network, with those of the cards still to be written.
     features: [u8; FEATURE_COUNT],
     next: [Option<Next>; ACTION_COUNT],
@@ -294,6 +298,8 @@ pub struct River {
     hands: [Option<Hands>; 4],
     order: Order,
     made: Vec<u8>,
+    /// Which tenth of all the hands each pair is in, by how many of them it beats.
+    grades: Vec<u8>,
     nodes: Vec<Node>,
     ends: Vec<End>,
     /// What the networks do, for each way to play that is compared: the probability of each
@@ -352,6 +358,10 @@ impl River {
             .iter()
             .map(|pair| evaluate(on_board | cards_mask(pair)))
             .collect();
+        let grades = pairs
+            .iter()
+            .map(|pair| table::grade(now[combo_index(pair[0].index(), pair[1].index())][0]))
+            .collect();
         let roles = spot
             .seats
             .map(|seat| only.is_none_or(|code| spot.codes[seat] == code));
@@ -360,6 +370,7 @@ impl River {
             roles,
             order: Order::new(&values),
             made: values.iter().map(|value| category(*value) as u8).collect(),
+            grades,
             pairs,
             hands,
             nodes: Vec::new(),
@@ -420,15 +431,12 @@ impl River {
             .clone()
             .filter(|record| matches!(record.action, PlayerAction::RaiseTo(_)))
             .count();
+        let price = observation.to_call.min(observation.players[seat].stack);
+        let size = price as f64 / (winnable_pot(&observation) - price).max(1) as f64;
         let line = match (river.count(), raises) {
             (0, _) => 0,
             (_, 0) => 1,
-            (_, 1) => {
-                let me = &observation.players[seat];
-                let price = observation.to_call.min(me.stack);
-                let size = price as f64 / (winnable_pot(&observation) - price).max(1) as f64;
-                2 + BET_SIZES.iter().filter(|limit| size >= **limit).count()
-            }
+            (_, 1) => 2 + BET_SIZES.iter().filter(|limit| size >= **limit).count(),
             _ => LINES.len() - 1,
         };
         let index = self.nodes.len();
@@ -438,6 +446,7 @@ impl River {
             level: 1 + earlier[player].map_or(0, |(node, _)| self.nodes[node].level),
             raises,
             line,
+            size,
             features,
             next: [None; ACTION_COUNT],
         });
@@ -657,6 +666,11 @@ impl River {
     /// The best answer of player `me` to these two. Its side says what hands it brings and
     /// what it is compared with.
     pub fn compare(&self, sides: [Side; 2], me: usize) -> Result<Answer, String> {
+        Ok(self.walk(sides, me, false)?.0)
+    }
+
+    /// The same, and what each cell of a table would give, if somebody wants to know.
+    fn walk(&self, sides: [Side; 2], me: usize, cells: bool) -> Result<(Answer, Vec<f64>), String> {
         if sides.iter().any(|side| side.way >= self.policies.len()) || !self.roles[me] {
             return Err("that best answer was not asked for".to_owned());
         }
@@ -665,7 +679,7 @@ impl River {
             let ranges = self.ranges(&self.policies[sides[player].way])?;
             Ok::<_, String>(ranges.into_iter().nth(player).expect("two players"))
         });
-        self.best_answer(&[one?, other?], plays, me)
+        self.best_answer(&[one?, other?], plays, me, cells)
     }
 
     /// What each of the two gets when both play as their side says.
@@ -759,7 +773,8 @@ impl River {
         ranges: &[Vec<f64>; 2],
         plays: [Plays<'_>; 2],
         me: usize,
-    ) -> Result<Answer, String> {
+        cells: bool,
+    ) -> Result<(Answer, Vec<f64>), String> {
         let own = self.possible(&ranges[me]);
         let rival = Reach {
             known: self.possible(&ranges[1 - me]),
@@ -779,14 +794,20 @@ impl River {
             me,
             plays,
             answer: Answer::default(),
+            cells: vec![0.0; if cells { CELLS * ACTION_COUNT } else { 0 }],
         };
         let worth = walk.worth(Next::Node(0), &rival, &own);
-        let mut answer = walk.answer;
+        let Walk {
+            mut answer,
+            mut cells,
+            ..
+        } = walk;
+        cells.iter_mut().for_each(|value| *value /= total);
         answer.best = sum(&worth.best);
         answer.usual = sum(&worth.usual);
         answer.share = sum(&share);
         answer.for_each(|value| *value /= total);
-        Ok(answer)
+        Ok((answer, cells))
     }
 }
 
@@ -955,6 +976,8 @@ struct Walk<'a> {
     /// Of the first to speak and of the other one.
     plays: [Plays<'a>; 2],
     answer: Answer,
+    /// Empty if nobody wants to know: see [`River::cells`].
+    cells: Vec<f64>,
 }
 
 impl Walk<'_> {
@@ -1021,6 +1044,7 @@ impl Walk<'_> {
         let mut total: Option<Worth> = None;
         // What its network gets if it plays the best way from the next decision on.
         let mut then_best = vec![0.0; PAIRS];
+        let mut each = Vec::new();
         // The check or call goes first, so that it is the one that wins a tie.
         let mut plays: Vec<_> = plays.filter(|(action, _)| allowed(action)).collect();
         plays.sort_by_key(|(action, _)| *action != CHECK_OR_CALL);
@@ -1031,6 +1055,9 @@ impl Walk<'_> {
             }
             let part = self.worth(next, rival, &product(own, &chances));
             add(&mut then_best, &product(&part.best, &chances));
+            if self.wants_cells() {
+                each.push((action, part.best.clone()));
+            }
             let usual = product(&part.usual, &chances);
             let Some(total) = &mut total else {
                 total = Some(Worth { usual, ..part });
@@ -1046,6 +1073,10 @@ impl Walk<'_> {
             }
         }
         let total = total.expect("check or call is always available");
+        if self.wants_cells() {
+            self.river
+                .fill(&mut self.cells, index, own, &each, &then_best);
+        }
         for pair in 0..PAIRS {
             let lost = own[pair] * (total.best[pair] - then_best[pair]);
             self.answer.lines[node.line][chosen[pair]] += lost;
@@ -1298,7 +1329,7 @@ mod tests {
     /// The best answer with these hands when nobody has decided anything before the river.
     fn with_hands(river: &River, ranges: &[Vec<f64>; 2], me: usize) -> Answer {
         let plays = [river.plays(Side::of(0)).unwrap(); 2];
-        river.best_answer(ranges, plays, me).unwrap()
+        river.best_answer(ranges, plays, me, false).unwrap().0
     }
 
     pub(super) fn cards<const N: usize>(text: &str) -> [Card; N] {

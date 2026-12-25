@@ -66,9 +66,9 @@ pub struct Plan {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solution {
     /// Where the probabilities of each action are, in the nodes that were worked out.
-    places: Vec<Option<[u32; ACTION_COUNT]>>,
+    pub(super) places: Vec<Option<[u32; ACTION_COUNT]>>,
     /// The first of them are zeros, for what it never does.
-    chances: Vec<f32>,
+    pub(super) chances: Vec<f32>,
 }
 
 impl Solution {
@@ -562,6 +562,7 @@ impl River {
             me,
             plays,
             answer: Default::default(),
+            cells: Vec::new(),
         };
         let rival = Reach {
             open: range.clone(),
@@ -869,8 +870,9 @@ mod tests {
         let plays = sides.map(|side| river.plays(side).unwrap());
         for me in 0..2 {
             let answer = river
-                .best_answer(&[bets.clone(), aces.clone()], plays, me)
-                .unwrap();
+                .best_answer(&[bets.clone(), aces.clone()], plays, me, false)
+                .unwrap()
+                .0;
             let expected = [0.375 * 2.0 - 1.0, 0.625 * 2.0 - 1.0][me];
             assert!((answer.usual - expected).abs() < 0.01, "{answer:?}");
             assert!(answer.best - answer.usual < 0.01, "{answer:?}");
@@ -966,7 +968,7 @@ mod tests {
             let solution = Some(index);
             river.plays(Side { way: 0, solution }).unwrap()
         });
-        let answer = river.best_answer(&[bets, aces], plays, 0).unwrap();
+        let (answer, _) = river.best_answer(&[bets, aces], plays, 0, false).unwrap();
         let seat = river.spot.seats[0];
         let money = answer.usual * river.spot.unit[seat] + river.spot.before[seat];
         assert!((money - 129.05).abs() < 0.3, "{money}");

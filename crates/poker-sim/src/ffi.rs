@@ -4,7 +4,7 @@
 //! valid, at the same address, until `sim_destroy`; their contents change on
 //! every `sim_step`.
 
-use crate::river::{Answer, Limits, Plan, River, Side, Spot, PAIRS};
+use crate::river::{Answer, Limits, Plan, River, Side, Spot, CELLS, PAIRS};
 use crate::sim::{
     code_index, is_known_code, Lineup, Options, Simulator, Watch, CODE_COUNT, GROUP_COUNT,
     PRIVILEGED_COUNT, TALLY_FIELDS,
@@ -662,8 +662,84 @@ pub unsafe extern "C" fn river_range(
     }
 }
 
+/// What player `me` would gain with each action in each cell of a table: see
+/// [`River::cells`].
+///
+/// # Safety
+/// `river` is live, `ways` and `solutions` have one for each player and `output` holds a value
+/// for each action of each cell.
+#[no_mangle]
+pub unsafe extern "C" fn river_cells(
+    river: *const River,
+    me: u32,
+    ways: *const u32,
+    solutions: *const i32,
+    output: *mut f64,
+) -> i32 {
+    let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
+    match (*river).cells(sides, (me as usize).min(1)) {
+        Ok(cells) => {
+            std::slice::from_raw_parts_mut(output, cells.len()).copy_from_slice(&cells);
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// The number of the solution in which player `me` plays as its network but for what a table
+/// says, or -1: see [`River::follow`].
+///
+/// # Safety
+/// `river` is live and `table` has an action for each cell.
+#[no_mangle]
+pub unsafe extern "C" fn river_follow(
+    river: *mut River,
+    me: u32,
+    way: u32,
+    table: *const i8,
+) -> i32 {
+    let table = std::slice::from_raw_parts(table, CELLS);
+    match (*river).follow(way as usize, (me as usize).min(1), table) {
+        Ok(index) => index as i32,
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// The first bets of player `me`, one for each action: how often it makes it, how often with
+/// a hand that would lose to most of the others, and how much it is, in pots.
+///
+/// # Safety
+/// `river` is live, `ways` and `solutions` have one for each player and `output` holds three
+/// values for each action.
+#[no_mangle]
+pub unsafe extern "C" fn river_bets(
+    river: *const River,
+    me: u32,
+    ways: *const u32,
+    solutions: *const i32,
+    output: *mut f64,
+) -> i32 {
+    let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
+    match (*river).bets(sides, (me as usize).min(1)) {
+        Ok(bets) => {
+            let output = std::slice::from_raw_parts_mut(output, bets.len() * 3);
+            for (output, bet) in output.chunks_exact_mut(3).zip(&bets) {
+                output.copy_from_slice(&[bet.often, bet.bluffs, bet.size]);
+            }
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
 /// How many pairs of cards there are on a river.
 #[no_mangle]
 pub extern "C" fn river_pairs() -> u32 {
     PAIRS as u32
+}
+
+/// How many cells a table has: a tenth of the hands after another for each kind of decision.
+#[no_mangle]
+pub extern "C" fn river_table() -> u32 {
+    CELLS as u32
 }

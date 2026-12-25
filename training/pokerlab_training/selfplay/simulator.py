@@ -217,6 +217,16 @@ def _load(path: Path) -> ctypes.CDLL:
             [pointer, ctypes.c_uint32, ctypes.c_uint32, f64],
         ),
         "river_pairs": (ctypes.c_uint32, []),
+        "river_cells": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32, f64],
+        ),
+        "river_follow": (ctypes.c_int32, [pointer, ctypes.c_uint32, ctypes.c_uint32, i8]),
+        "river_bets": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32, f64],
+        ),
+        "river_table": (ctypes.c_uint32, []),
     }
 
     def bind(name: str) -> None:
@@ -610,6 +620,33 @@ class River:
         output = np.zeros(self._library.river_pairs())
         target = _pointer(output, ctypes.c_double)
         self._check(self._library.river_range(self._handle, me, way, target))
+        return output
+
+    def cells(self, me: int, *sides: tuple[int, int | None]) -> np.ndarray:
+        """For each cell of a table, which are the kinds of decision with ten grades of hand
+        each, what each action would add if one of the two did it there and then played in the
+        best way."""
+        output = np.zeros((self._library.river_table(), self._library.sim_dimension(2)))
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_cells(self._handle, me, *_sides(sides), target))
+        return output
+
+    def follow(self, me: int, table: np.ndarray, way: int = 0) -> int:
+        """One of the two plays as its network, but for the cells of a table that have an
+        action. The answer is a number like that of ``solve``. The network has to answer for
+        every hand before: ask it with a negative ``least``."""
+        table = np.ascontiguousarray(table, dtype=np.int8)
+        if table.shape != (self._library.river_table(),):
+            raise ValueError("a table has an action for each cell")
+        cells = _pointer(table, ctypes.c_int8)
+        return self._check(self._library.river_follow(self._handle, me, way, cells))
+
+    def bets(self, me: int, *sides: tuple[int, int | None]) -> np.ndarray:
+        """The first bets of one of the two. For each action: how often it makes it, how often
+        with a hand that would lose to most of those of the other one, and its size in pots."""
+        output = np.zeros((self._library.sim_dimension(2), 3))
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_bets(self._handle, me, *_sides(sides), target))
         return output
 
     def _check(self, answer: int) -> int:

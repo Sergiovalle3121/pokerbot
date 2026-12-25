@@ -6,7 +6,7 @@ el bot que juega está en `models/`. Cómo se usa: `docs/continuar.md`.
 | Carpeta | Qué es | Decisiones | Resultado medido |
 |---|---|---:|---|
 | `bot/` | El bot de la aplicación, con 23 versiones anteriores de sí mismo | 503.1 M | +163.6 % en el protocolo congelado |
-| `promedio/` | Una red que juega como el promedio de esas 23 versiones. Aún no está en la app | 60 M para aprenderlas | Empata con el bot (−1.8 % ±4.2) y es más difícil de explotar: 11.4 en la medida principal, frente a 19.2 |
+| `promedio/` | Una red que juega como el promedio de esas 23 versiones. Aún no está en la app | 60 M para aprenderlas | Pierde un 4.0 % (±1.5) entre cinco copias del bot, en 40,000 torneos, pero es más difícil de explotar: 11.4 en la medida principal, frente a 19.2 |
 | `rival-promedio/` | Copia de `promedio` que entrenó solo contra él | +37.8 M | Gana 11.4 ciegas por cada 100 manos |
 | `promedio-regla/` | `promedio` después de aprender la regla de la última ronda (`distill --river-rule --rule-weight 10 --river-bets 0.25`). No quedó mejor, así que no se usa | 60 M para aprenderla | La fuga baja pero no se cierra: `rival-1` le sacaría +203 ±12 (a `promedio`, +283 ±13) y aún tira el 47 % de las manos que superan a entre el 80 y el 90 % (antes, el 80 %). 12.3 en la medida principal, frente a 11.4 |
 | `rival-promedio-regla/` | Copia de `promedio-regla` que entrenó solo contra él | +37.8 M | Gana 12.3 ciegas por cada 100 manos |

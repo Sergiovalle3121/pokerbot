@@ -18,8 +18,9 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   versiones anteriores, los rivales que le ganan y `promedio`, una versión mejorada que aún
   no está en la app. Su README tiene la tabla de resultados, que se va completando.
 - **La candidata a versión 2** es `promedio` con la regla de la última ronda en su código:
-  un rival nuevo le gana 7.3 ciegas por cada 100 manos, frente a 19.2 al bot actual. Falta
-  confirmarla, pasar la regla al código de la app y publicarla (sección 5, experimento 1).
+  un rival nuevo le gana 7.3 ciegas por cada 100 manos con una semilla y 7.8 con otra; al bot
+  actual, 19.2 y 17.2. **No está publicada:** entre cinco copias del bot actual pierde un
+  3.6 % (±1.5) y el límite era 2 % (sección 5, experimento 1).
 - **Su fuga principal** está medida. En la última ronda se retira demasiado ante apuestas
   muy grandes: tira el 82 % de las manos que superan a entre el 80 y el 90 % de todas, y
   ganaría el 84 % de las veces que pagara con ellas. `rival-1` vive de eso: le gana un 34 %
@@ -98,7 +99,8 @@ Para no volver a gastar tiempo en ello:
   gana 12.3, frente a 11.4 (`promedio-regla`). En autojuego, las apuestas de 2.5 botes o más
   en la última ronda son el 0.1 % de las decisiones: por eso hay apuestas de práctica.
 - **La regla en el código del bot sí funciona.** `promedio` jugando con ella mide 7.3,
-  frente a 11.4 sin ella, con la misma semilla (`rival-promedio-con-regla`). No es un
+  frente a 11.4 sin ella, con la misma semilla (`rival-promedio-con-regla`), y 7.8 con la
+  semilla 3, frente al 17.2 del bot (`rival-promedio-con-regla-3`). No es un
   retraso: al final la curva de su rival sube 0.24 ciegas por millón de decisiones, y la del
   rival de `promedio`, 0.66.
 - **`--schedule-rows 1000000000` no «continúa»:** sube de golpe el ritmo y el azar. Para
@@ -129,34 +131,39 @@ mejores manos ante una apuesta de un bote o más. Cuáles son depende del tamañ
 
 | Lo que gana | Al bot actual | Al promedio | Al promedio con la regla |
 |---|---:|---:|---:|
-| Un rival entrenado solo contra él, en ciegas (medida principal) | 19.2 | 11.4 | **7.3** |
-| Ese mismo rival del promedio, por torneo | | +19.5 % (±3.4) | **+1.4 % (±4.8)** |
-| `rival-1`, por torneo | +34.0 % (±1.6) | +14.7 % (±4.4) | **−12.7 % (±3.7)** |
+| Un rival entrenado solo contra él, en ciegas (medida principal; con dos semillas, si las hay) | 19.2 y 17.2 | 11.4 | **7.3 y 7.8** |
+| El rival del promedio sin la regla, por torneo | | +19.5 % (±3.4) | **+0.1 % (±2.2)** |
+| `rival-1`, por torneo | +34.0 % (±1.6) | +14.7 % (±4.4) | **−16.3 % (±2.0)** |
 
-La regla no se nota en el juego normal. Entre cinco copias del bot actual, el promedio empata
-sin ella (−1.8 % ±4.2) y con ella (−2.1 % ±3.8).
+La regla no se nota en el juego normal. En 40,000 torneos entre cinco copias del bot actual,
+el promedio pierde lo mismo sin ella (4.0 % ±1.5) que con ella (3.6 % ±1.5).
 
 1. **Enseñársela a la red: hecho, y no bastó** (sección 4). Por eso la regla va en el código
    del bot, no en la red.
 2. **Medir el promedio con la regla en el código: hecho, 7.3** (sin ella, 11.4). La
    candidata es `promedio` con la regla.
-3. **Confírmala con otra semilla.** Si la tabla de `entrenamiento/README.md` ya tiene la
-   fila `rival-promedio-con-regla-3`, está hecho. Si no:
-   ```bash
-   bash entrenamiento/rival.sh entrenamiento/promedio/checkpoint.pt ~/ejecuciones/rival-promedio-con-regla-3 3 3.78e7 --target-river-rule
-   ```
-   Compárala con el 17.2 del bot, que es con esa misma semilla.
+3. **Confirmarla con otra semilla: hecho, 7.8** (`rival-promedio-con-regla-3`), frente al
+   17.2 del bot con esa misma semilla. De qué vive ese rival nuevo y cuánto infla la regla
+   las subidas está en `docs/diagnostico-regla-2026-12.md`.
 4. **Pon la regla en el código del bot.** Hoy solo existe en Python
    (`selfplay/river_rule.py`). Tiene que jugar igual en `action_probabilities` de
    `crates/poker-server/src/policy_agent.rs` y en su copia `browser/poker-web/src/policy.rs`,
    activada por un campo nuevo del manifiesto que escriba `selfplay/export.py`, para que la
-   versión 1 no cambie. `selfplay/evaluate.py` necesita la misma opción para los partidos.
+   versión 1 no cambie. `selfplay/evaluate.py` ya tiene la misma opción, `--river-rule`.
    Una prueba debe comparar Python y Rust con las mismas decisiones. Cuidado con el orden:
    si primero se quitan las jugadas raras (`minimum_probability`) y luego la regla quita
    retirarse, puede no quedar ninguna jugada legal. Hoy no pasa porque el manifiesto usa
    0.0, pero Python no lo evita: aplica la regla antes de podar y prueba ese caso.
-5. **Publícala como versión 2 (sección 6) si** sigue al menos 4 ciegas por debajo del bot, no
-   pierde más del 2 % contra él en 40,000 torneos (sección 3) y pasa el protocolo congelado.
+5. **Publicarla como versión 2: todavía no.** Se pedían tres cosas. Cumple dos: quedar al
+   menos 4 ciegas por debajo del bot (7.3 y 7.8) y pasar el protocolo congelado (en su copia
+   de Python gana un +163.7 %; el bot, +164.1 %). **Falla la otra:** no perder más del 2 %
+   contra el bot en 40,000 torneos; pierde un 3.6 % (±1.5). No es por la regla: sin ella,
+   `promedio` pierde lo mismo.
+6. **La siguiente candidata: ampliar la regla** a apuestas de entre 0.24 y 0.95 botes, donde
+   el bot todavía se retira unos 9 puntos de más. Sin entrenar nada, el rival nuevo pasa de
+   ganarle un 11.2 % por torneo a ganarle un 2.5 %, y entre cinco copias del bot actual pierde
+   un 2.2 % (±1.5), justo en el límite (parte C de `docs/diagnostico-regla-2026-12.md`). Falta
+   medirla con un rival nuevo, y decidir antes si el límite del 2 % se mantiene.
 
 ### 2. Autojuego con freno (unas cinco horas)
 

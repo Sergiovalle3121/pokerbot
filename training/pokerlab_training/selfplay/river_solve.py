@@ -28,7 +28,17 @@ import numpy as np
 import torch
 
 from .evaluate import load_policy, play_out, shape, summarise
-from .people import CROWD, ODD_SIZES, crowd, drawn, number, person, somebody
+from .people import (
+    ALL_IN,
+    CROWD,
+    ODD_SIZES,
+    SMALLEST,
+    crowd,
+    drawn,
+    number,
+    person,
+    somebody,
+)
 from .recognise import BOT, MIXTURE, NEAREST, Company, Named, Usual, complete
 from .river import RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
@@ -502,6 +512,20 @@ def for_the_app(
     own, others, _ = plan.mixture or MIXTURE
     if others:
         raise ValueError("the app brings no hands but those of its own network")
+    # As RiverPlan::is_valid says, or the bot would not even be loaded.
+    shares = (own, plan.known, plan.any, plan.near, *plan.copied)
+    if not (
+        1 <= plan.iterations <= 2_000
+        and plan.plays
+        and all(SMALLEST <= play <= ALL_IN for play in plan.plays)
+        and all(0.0 <= share <= 1.0 for share in shares)
+        and sum((plan.known, *plan.copied)) <= 1.0
+        and (not plan.copied or plan.copied[1] > 0.0)
+        and plan.least >= 0.0
+        and (plan.exit is None or math.isfinite(plan.exit))
+        and nearest > 0
+    ):
+        raise ValueError(f"the app refuses a plan like that: {plan}")
     asked = {
         "version": APP_PLAN_THAT_COPIES if plan.copied else APP_PLAN,
         "iterations": plan.iterations,
@@ -599,7 +623,9 @@ def main() -> None:
     parser.add_argument(
         "--why", action="store_true", help="also what each change of play gives, by strength"
     )
-    parser.add_argument("--iterations", type=int, default=200, help="of plans that do not say")
+    parser.add_argument(
+        "--iterations", type=int, default=Plan.iterations, help="of plans that do not say"
+    )
     parser.add_argument("--tournaments", type=int, default=3072, help="against each one")
     parser.add_argument(
         "--rivers", type=int, default=400, help="against itself; 0, not to play against it"

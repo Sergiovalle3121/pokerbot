@@ -735,12 +735,18 @@ mod tests {
             );
             assert_eq!(refused, !known, "{field}: {value}");
         }
-        let mut unknown = manifest;
+        let mut unknown = manifest.clone();
         unknown["claims"] = json!("unbeatable");
-        assert!(matches!(
-            load(&model, &unknown),
-            Some(OnnxAgentError::ManifestJson(_))
-        ));
+        // Without that number it would be another plan, and nobody would know.
+        let mut short = manifest;
+        short["river_plan"] = serde_json::to_value(cases(1).plan).unwrap();
+        short["river_plan"].as_object_mut().unwrap().remove("exit");
+        for wrong in [unknown, short] {
+            assert!(matches!(
+                load(&model, &wrong),
+                Some(OnnxAgentError::ManifestJson(_))
+            ));
+        }
     }
 
     /// The people that a plan copies are in a file of their own, and what is played depends on

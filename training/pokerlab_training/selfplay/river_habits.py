@@ -507,7 +507,9 @@ def main() -> None:
     parser.add_argument(
         "--usual", type=Path, metavar="FILE", help="what recognise.py says of all of them"
     )
-    parser.add_argument("--iterations", type=int, default=200, help="if the plan does not say")
+    parser.add_argument(
+        "--iterations", type=int, default=Plan.iterations, help="if the plan does not say"
+    )
     parser.add_argument("--tournaments", type=int, default=3072)
     parser.add_argument("--rivers", type=int, default=3000)
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")

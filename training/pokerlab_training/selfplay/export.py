@@ -293,6 +293,8 @@ def main() -> None:
     parser.add_argument("--nearest", type=int, default=NEAREST, help="how many of them count")
     arguments = parser.parse_args()
     plan, usual = arguments.river_plan, arguments.usual
+    if plan is not None and not plan.strip():
+        parser.error("--river-plan says nothing")
     manifest_path = export(
         arguments.checkpoint,
         arguments.output_directory,

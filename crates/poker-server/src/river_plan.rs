@@ -20,6 +20,8 @@ pub(crate) struct RiverPlan {
     pub known: f64,
     pub any: f64,
     pub least: f64,
+    /// It has to be there even when it is nothing: without it, this would be another plan.
+    #[serde(deserialize_with = "Option::deserialize")]
     pub exit: Option<f64>,
     /// The second version has this, and the first one does not.
     #[serde(default)]

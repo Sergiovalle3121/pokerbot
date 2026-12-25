@@ -15,6 +15,7 @@ import hashlib
 import io
 import itertools
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -1644,8 +1645,17 @@ class RiverSolveTests(unittest.TestCase):
         fields = ("iterations", "known", "any", "least", "exit")
         self.assertEqual([told[name] for name in fields], [7, 0.35, 0.05, 0.0, 0.0])
         self.assertEqual(json.loads(json.dumps(told))["plays"], [2, 9])
-        for wrong, problem in (({"mixture": (0.6, 0.3, 0.1)}, "no hands but"), ({"near": 0.1}, "only a plan")):
-            with self.assertRaisesRegex(ValueError, problem):
+        for wrong, problem in (
+            ({"mixture": (0.6, 0.3, 0.1)}, "no hands but"),
+            ({"near": 0.1}, "only a plan"),
+            ({"iterations": 0}, "refuses"),
+            ({"known": 1.5}, "refuses"),
+            ({"plays": ()}, "refuses"),
+            ({"plays": (1, 9)}, "refuses"),
+            ({"any": -0.1}, "refuses"),
+            ({"exit": math.inf}, "refuses"),
+        ):
+            with self.subTest(wrong), self.assertRaisesRegex(ValueError, problem):
                 river_solve.for_the_app(named._replace(plan=Plan(**wrong)))
 
     def test_the_app_is_told_whom_a_plan_copies(self) -> None:
@@ -1668,6 +1678,8 @@ class RiverSolveTests(unittest.TestCase):
             (named._replace(among=("nadie",)), usual, "how often nadie"),
             (named._replace(remembers=False), usual, "believes more"),
             (named._replace(plan=dataclasses.replace(plan, recognised=False)), usual, "believes more"),
+            (named._replace(plan=dataclasses.replace(plan, copied=(0.3, 0.7))), usual, "refuses"),
+            (named._replace(plan=dataclasses.replace(plan, copied=(0.3, 0.0))), usual, "refuses"),
         ):
             with self.subTest(problem), self.assertRaisesRegex(ValueError, problem):
                 river_solve.for_the_app(wrong, numbers)

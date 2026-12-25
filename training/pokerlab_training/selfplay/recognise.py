@@ -162,6 +162,9 @@ class Named(NamedTuple):
     leans: float = 0.0
     """What it copies of the bot does things as often as the other one did, and with the worst
     hands its bets move so many times more. It is copied as it is with a zero."""
+    spares: bool = False
+    """It does not copy the bot: whoever plays like it is taken for somebody who plays the
+    river as well as it can."""
 
 
 def complete(
@@ -293,6 +296,9 @@ class Company:
             place = last + self.leans.index(named.leans) if named.leans else 0
             mixture = each(named, *(plan.mixture or MIXTURE)[:2], 0)
             copied = each(named, *plan.copied, place) if plan.copied else ()
+            if named.spares and copied:
+                plan = replace(plan, known=plan.known + copied[place])
+                copied = tuple(0.0 if way == place else share for way, share in enumerate(copied))
             output.append(replace(plan, mixture=mixture, copied=copied))
         return output
 

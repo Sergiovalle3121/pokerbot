@@ -397,6 +397,7 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
         "network": network,
         "plans": {},
     }
+    first: np.ndarray | None = None
     for name, rows in found.plans.items():
         columns = {
             field: np.array([getattr(line, field) for line in rows])
@@ -432,6 +433,10 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
             "part_of_what_there_is": result["gain"]["bb_per_100"]
             / max(network["to_win"]["bb_per_100"], 1e-9),
         }
+        if first is None:
+            first = columns["gain"]
+        else:
+            result["gain_over_the_first"] = number(columns["gain"] - first)
         output["plans"][name] = result
         worst, likely, high = (
             " / ".join(f"{100 * value:+.2f}" for value in values)
@@ -455,6 +460,12 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
             f"peor {worst}; de las probables {likely}; la del percentil 95 {high}",
             f"    segundos en un hilo (mediana / 95 % / máximo): {seconds}",
         ]
+        if "gain_over_the_first" in result:
+            text.insert(
+                -3,
+                f"    más que el primer plan: {shown(result['gain_over_the_first'])} "
+                f"({money(result['gain_over_the_first'])})",
+            )
         if itself:
             players = "  ".join(
                 f"{group} {value:+.2f}" for group, value in result["both"]["by_players"].items()
@@ -476,7 +487,7 @@ def read_plan(text: str, default: Plan) -> Named:
     name, _, rest = text.partition(":")
     changes: dict[str, Any] = {}
     among: tuple[str, ...] = ()
-    after, remembers, leans = "", False, 0.0
+    after, remembers, leans, spares = "", False, 0.0, False
     for part in rest.split():
         key, _, value = part.partition("=")
         if key == "among":
@@ -487,6 +498,8 @@ def read_plan(text: str, default: Plan) -> Named:
             remembers = value == "1"
         elif key == "leans":
             leans = float(value)
+        elif key == "spares":
+            spares = value == "1"
         elif key == "plays":
             changes[key] = tuple(int(play) for play in value.split("-"))
         elif key in ("mixture", "copied"):
@@ -501,7 +514,7 @@ def read_plan(text: str, default: Plan) -> Named:
         raise ValueError("two shares are copied, and with the known one they are at most 100")
     if "back" in changes and not after:
         raise ValueError("only a plan that comes after another one can give a part back")
-    return Named(name.strip(), plan, among, after, remembers, leans)
+    return Named(name.strip(), plan, among, after, remembers, leans, spares)
 
 
 def for_the_app(plan: Plan) -> dict[str, Any]:

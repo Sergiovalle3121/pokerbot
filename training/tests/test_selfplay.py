@@ -1901,7 +1901,7 @@ class PeopleTests(unittest.TestCase):
 
     def test_everybody_plays_whole_tournaments(self) -> None:
         played = {}
-        for name in (*people.PEOPLE, *people.crowd(3)):
+        for name in (*people.PEOPLE, *people.crowd(4)):
             chances = []
 
             def watched(features: torch.Tensor, player=people.person(name)) -> torch.Tensor:
@@ -1917,7 +1917,7 @@ class PeopleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "is nobody"):
             people.person("nadie")
         # Those drawn at random have little to do with each other.
-        entered = [played[name]["entered"] for name in people.crowd(3)]
+        entered = [played[name]["entered"] for name in people.crowd(4)]
         self.assertGreater(max(entered) - min(entered), 0.2)
         # What each one is known for.
         normal = played["normal"]

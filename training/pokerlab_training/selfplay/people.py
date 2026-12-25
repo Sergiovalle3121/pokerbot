@@ -435,10 +435,11 @@ def traps(rules: Rules) -> None:
 
 def anyone(seed: int) -> Person:
     """Somebody drawn at random among the many ways that there are to play without knowing how:
-    more or less careful before the flop and after it, with bluffs or without them... Nothing
-    in one of them says anything about the rest."""
+    more or less careful before the flop and after it, with bluffs or without them... One of
+    each three is shy in everything: hardly ever raises or bluffs, and waits with good hands."""
     dice = random.Random(seed)
     never = 9999.0
+    shy = dice.random() < 1 / 3
 
     def between(low: float, high: float, share: float = 0.0, otherwise: float = never) -> float:
         """Anything between two numbers, but for that share of the people."""
@@ -448,15 +449,17 @@ def anyone(seed: int) -> Person:
     # Before the flop, what it wants of a hand to call, to raise, to pay a raise, to raise
     # again and to go all in when it is short.
     enters = between(340, 560)
-    raises, pays = enters + between(0, 200, share=0.2), enters + between(0, 110)
-    again, pushes = pays + between(60, 220, share=0.2), between(430, 560)
+    raises, pays = enters + between(0, 200, share=0.6 if shy else 0.1), enters + between(0, 110)
+    again, pushes = pays + between(60, 220, share=0.6 if shy else 0.1), between(430, 560)
     # After it, what it bets with, how often, and how often with anything else.
-    good, often = between(0.5, 0.9), between(0.5, 1.0)
-    bluffs, waits = between(0.0, 0.6, share=0.25, otherwise=0.0), dice.random() < 0.25
+    good, often = between(0.6 if shy else 0.5, 0.9), between(0.5, 1.0)
+    bluffs = between(0.0, 0.6, share=0.7 if shy else 0.1, otherwise=0.0)
+    waits = dice.random() < (0.5 if shy else 0.15)
     size, last = dice.choices((HALF, MOST_OF_IT, POT, HALF_MORE), (2, 1, 1, 1), k=2)
     # And to a bet, what it raises with, how many times as often as the normal one it folds a
     # pair of its own, and how many it pays with nothing at all.
-    strong, doubt, with_nothing = between(0.75, 1.0, share=0.2), between(0, 2.2), between(0, 2.5)
+    strong, doubt = between(0.75, 1.0, share=0.4 if shy else 0.1), between(0, 3)
+    with_nothing = between(0, 2.5, share=0.2, otherwise=0.0)
 
     def rules_of(rules: Rules) -> None:
         look = rules.look

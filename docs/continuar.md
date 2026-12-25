@@ -147,8 +147,9 @@ Para no volver a gastar tiempo en ello:
   `promedio`. No es una fuga que tape una regla: hay que calcular la ronda.
 - **El final del autojuego empeora la última ronda.** A la versión 001000 (265 millones de
   decisiones) se le pueden ganar 18.5 (±0.6) ahí; a la 001440 (381 millones), 23.7 (±0.6); al bot,
-  24.9 (±0.6). Casi todo el cambio está en ese primer tramo, que es cuando el azar baja de 0.0065,
-  pero no está probado que la causa sea el azar.
+  24.9 (±0.6). Casi todo el cambio está en ese primer tramo, que es cuando el azar baja de 0.0065.
+  Con el azar fijo en 0.012 pasa lo contrario: 160 millones más la mejoran, de 17.2 a 13.7. Apunta a
+  que la causa era esa bajada, pero no hay una prueba con todo lo demás igual.
 - **Ampliar esa regla a las apuestas pequeñas la estropea.** Con `river_rule.v2`, que tampoco
   se retira con sus mejores manos ante apuestas de menos de 0.95 botes, `promedio` mide 15.1:
   el doble que con la de hoy (7.3) y más que sin ninguna (11.4), con la misma semilla
@@ -179,19 +180,27 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   contra gente que juega mal gana menos:** de 3.3 a 24.7 menos por cada 100 manos contra las nueve
   personas inventadas. Lo siguiente es que copie sus errores sin perder la protección. Todavía no
   está en el bot. Después, el turn.
-- **La mejor red es `promedio-temprano`:** en la última ronda se le ganarían 17.2 (±0.6), frente a
-  20.1 (±0.5) a `promedio`. No basta para la app: entre cinco copias del bot pierde un 4.5 %
-  (±1.5), y el límite es 2 %. Lo pierde sobre todo con más de 20 ciegas y con cinco o seis jugadores.
-  Si el bot juega por ella las manos que empiezan con 20 ciegas o menos, pierde un 1.8 % con una
-  semilla y un 3.8 % con otra: **2.8 % (±1.0) en 80,000 torneos, y tampoco pasa**.
+- **Las mejores redes son las dos del autojuego largo.** `promedio-temprano` jugó 160 millones de
+  decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
+  (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
+  (`entrenamiento/autojuego-promedio/`). Lo que se le gana a cada una, en ciegas por cada 100 manos:
+
+  | Red | Jugando perfecto la última ronda | El rival guardado que más le gana | Los ocho, de media | Ella, entre cinco copias del bot, por torneo |
+  |---|---:|---:|---:|---:|
+  | `promedio` | 20.1 (±0.5) | 13.8 (±1.7) | 7.7 | −4.0 % (±1.5) |
+  | `promedio-temprano` | 17.2 (±0.6) | 12.8 (±1.6) | 6.3 | −4.5 % (±1.5) |
+  | `autojuego-largo` | 13.7 (±0.5) | 8.4 (±1.7) | 3.4 | **−1.3 % (±1.5)** |
+  | `autojuego-promedio` | **13.0 (±0.5)** | **6.5 (±1.5)** | 4.0 | −3.0 % (±1.5) |
+
+  Los ocho rivales se entrenaron contra otras redes: falta uno nuevo, que es la medida de verdad, y
+  la segunda semilla contra el bot (el límite es perder un 2 % en los 80,000 torneos juntos). Están
+  en marcha.
+- **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
+  manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
 - **Si alguien se va de la mesa, el bot no le quita las ciegas siempre.** Cuando solo quedan por
   hablar jugadores ausentes, subir gana las ciegas gratis: lo hace el 70 % de las veces con un
   ausente y el 40 % con cinco (`training/tools/absent_players.py`). No hace falta entrenar para
   arreglarlo: basta una regla.
-- **El autojuego largo terminó y se está midiendo** (`entrenamiento/autojuego-largo/`): parte de
-  `promedio-temprano`, con el azar (0.012) y el ritmo (1.5e-4) fijos, 160 millones de decisiones. Se
-  destilan solo sus versiones nuevas, sin los primeros 20 millones, y se miden C, la tabla cruzada y
-  40,000 torneos contra el bot.
 
 La idea que une los tres primeros experimentos: frenar las vueltas del autojuego.
 
@@ -243,7 +252,7 @@ el promedio pierde lo mismo sin ella (4.0 % ±1.5) que con ella (3.6 % ±1.5).
 ### 2. Autojuego con freno (unas cinco horas)
 
 **Antes de lanzarlo, lee las ideas 1 a 4 y la 12 de la sección 8** y decide con el dueño si
-se cambia. El autojuego largo es casi su brazo `azar`: espera a su resultado.
+se cambia. El autojuego largo es casi su brazo `azar`, y salió bien (sección 5, «Dónde estamos»).
 Tal como está, el guion mide el último punto de cada brazo y lo compara con su punto de partida,
 que es un promedio de versiones: puede rechazar una mejora real.
 

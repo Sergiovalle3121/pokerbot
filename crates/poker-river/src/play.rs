@@ -26,8 +26,10 @@ use poker_policy::memory::TableMemory;
 use poker_policy::strength::{every_strength, Strength};
 use std::sync::Arc;
 
-/// How a manifest names the way of playing the river that is in this file.
+/// How a manifest names the way of playing the river that is in this file, and the same for
+/// one that copies people.
 pub const RIVER_PLAN_VERSION: &str = "river_plan.v1";
+pub const COPYING_PLAN_VERSION: &str = "river_plan.v2";
 
 /// How much more than from the network a pair of the other one may win, in pots.
 const LIMIT: f64 = 0.01;
@@ -35,9 +37,9 @@ const LIMIT: f64 = 0.01;
 const RARE: f64 = 1e-6;
 /// How many decisions the network is asked about at once. Between them there may be no time.
 const ROWS: usize = 256;
-/// A river where the network would have to be asked about more decisions than this is not
-/// worked out. The rest of the work has its limits already: the rounds are those of the plan,
-/// and with [`Limits::OFFICIAL`] a tree has some hundreds of decisions at most.
+/// A river where the network would have to be asked about more decisions of a player than this
+/// is not worked out. The rest of the work has its limits already: the rounds are those of the
+/// plan, and with [`Limits::OFFICIAL`] a tree has some hundreds of decisions at most.
 const MOST_ASKED: usize = 80_000;
 
 /// What a player needs from outside to work out a river.
@@ -155,6 +157,8 @@ impl Player {
     pub fn knowing(plan: Plan, company: Arc<Company>) -> Self {
         Self {
             company: Some(company),
+            // The network has to say what each of the two would do, and not just one.
+            most_asked: 2 * MOST_ASKED,
             ..Self::new(plan)
         }
     }

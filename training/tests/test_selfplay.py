@@ -1637,13 +1637,40 @@ class RiverSolveTests(unittest.TestCase):
 
     def test_the_app_is_told_a_plan_with_nobody_but_its_own_network(self) -> None:
         plan = Plan(iterations=7, known=0.35, exit=0.0, plays=(2, 9), mixture=(0.9, 0.0, 0.1))
-        told = river_solve.for_the_app(plan)
+        named = recognise.Named("la de hoy", plan)
+        told, nobody = river_solve.for_the_app(named)
+        self.assertIsNone(nobody)
         self.assertEqual((told["version"], told["own_hands"]), ("river_plan.v1", 0.9))
         fields = ("iterations", "known", "any", "least", "exit")
         self.assertEqual([told[name] for name in fields], [7, 0.35, 0.05, 0.0, 0.0])
         self.assertEqual(json.loads(json.dumps(told))["plays"], [2, 9])
-        with self.assertRaisesRegex(ValueError, "other players"):
-            river_solve.for_the_app(Plan(mixture=(0.6, 0.3, 0.1)))
+        for wrong, problem in (({"mixture": (0.6, 0.3, 0.1)}, "no hands but"), ({"near": 0.1}, "only a plan")):
+            with self.assertRaisesRegex(ValueError, problem):
+                river_solve.for_the_app(named._replace(plan=Plan(**wrong)))
+
+    def test_the_app_is_told_whom_a_plan_copies(self) -> None:
+        plan = Plan(known=0.1, copied=(0.05, 0.2), near=0.02, recognised=True)
+        named = recognise.Named("copia", plan, ("se rinde", people.CROWD, "normal"), remembers=True)
+        names = (recognise.BOT, "normal", "alguien 3", "se rinde", "alguien 1", "tramposo")
+        usual = {name: [0.1 + 0.1 * place] * 7 for place, name in enumerate(names)}
+        told, there = river_solve.for_the_app(named, usual, nearest=5)
+        self.assertEqual((told["version"], told["known"]), ("river_plan.v2", 0.1))
+        self.assertEqual(told["copies"], {"own": 0.05, "others": 0.2, "nearest": 5, "near": 0.02})
+        self.assertEqual(there["bot"], usual[recognise.BOT])
+        self.assertEqual(there["known"], [{"name": name, "usual": usual[name]} for name in ("se rinde", "normal")])
+        self.assertEqual([one["usual"] for one in there["crowd"]], [usual["alguien 3"], usual["alguien 1"]])
+        self.assertEqual(there["crowd"][1]["numbers"], [float(value) for value in people.drawn(1)])
+        nobody, only = river_solve.for_the_app(named._replace(among=("normal",)), usual)
+        self.assertEqual((nobody["copies"]["nearest"], only["crowd"]), (recognise.NEAREST, []))
+        for wrong, numbers, problem in (
+            (named, None, "has to know"),
+            (named, {name: usual[name] for name in names[:3]}, "how often se rinde"),
+            (named._replace(among=("nadie",)), usual, "how often nadie"),
+            (named._replace(remembers=False), usual, "believes more"),
+            (named._replace(plan=dataclasses.replace(plan, recognised=False)), usual, "believes more"),
+        ):
+            with self.subTest(problem), self.assertRaisesRegex(ValueError, problem):
+                river_solve.for_the_app(wrong, numbers)
 
     def test_the_rivers_for_the_app_say_what_the_two_would_do(self) -> None:
         """The app is what compares them with its own: here nothing but their shape is looked at."""
@@ -1658,24 +1685,37 @@ class RiverSolveTests(unittest.TestCase):
             }
             Path(name, "bot.manifest.json").write_text(json.dumps(manifest))
             command = [checkpoint, Path(name, "bot"), output, "--tournaments", 8, "--threads", 1]
-            call(river_cases, *command, "--plan", "known=0.3 exit=0 plays=4-9 iterations=20")
+            text = "known=0.3 exit=0 plays=4-9 iterations=20"
+            call(river_cases, *command, "--plan", text)
             cases = json.loads(output.read_text(encoding="utf-8"))
+            usual = {name: [0.4] * 7 for name in (recognise.BOT, "normal", *people.crowd(3))}
+            Path(name, "usual.json").write_text(json.dumps(usual), encoding="utf-8")
+            call(
+                river_cases, *command, "--usual", Path(name, "usual.json"), "--nearest", 2,
+                "--person", "solo paga", "--person", "alguien 9",
+                "--plan", f"{text} copied=5/15 recognised=1 remembers=1 among=normal+{people.CROWD}",
+            )  # fmt: skip
+            copied = json.loads(output.read_text(encoding="utf-8"))
             manifest["training"]["checkpoint_sha256"] = "cd"
             Path(name, "bot.manifest.json").write_text(json.dumps(manifest))
             with self.assertRaisesRegex(SystemExit, "did not come from"):
                 call(river_cases, *command)
-        self.assertEqual((cases["model_sha256"], cases["plan"]["plays"]), ("ab", [4, 9]))
-        self.assertEqual(len({case["seed"] for case in cases["tournaments"]}), 8)
-        rivers = [river for case in cases["tournaments"] for river in case["rivers"]]
-        self.assertGreater(len(rivers), 4)
-        played = [found for _, _, found in rivers if found]
-        self.assertTrue(played)
-        for found in played:
-            self.assertAlmostEqual(sum(found), 1.0, places=4)
-            # Besides to fold, check or call, only what the plan lets it do.
-            self.assertTrue(all(chance == 0.0 for chance in found[2:4] + found[5:9]))
-        # The first to speak has nothing to fold to.
-        self.assertTrue(all(not found or found[0] == 0.0 for _, me, found in rivers if me == 0))
+        self.assertNotIn("people", cases)
+        self.assertEqual([one["name"] for one in copied["people"]["known"]], ["normal"])
+        self.assertEqual((len(copied["people"]["crowd"]), copied["plan"]["copies"]["nearest"]), (3, 2))
+        for cases in (cases, copied):
+            self.assertEqual((cases["model_sha256"], cases["plan"]["plays"]), ("ab", [4, 9]))
+            self.assertEqual(len({case["seed"] for case in cases["tournaments"]}), 8)
+            rivers = [river for case in cases["tournaments"] for river in case["rivers"]]
+            self.assertGreater(len(rivers), 4)
+            played = [found for _, _, found in rivers if found]
+            self.assertTrue(played)
+            for found in played:
+                self.assertAlmostEqual(sum(found), 1.0, places=4)
+                # Besides to fold, check or call, only what the plan lets it do.
+                self.assertTrue(all(chance == 0.0 for chance in found[2:4] + found[5:9]))
+            # The first to speak has nothing to fold to.
+            self.assertTrue(all(not found or found[0] == 0.0 for _, me, found in rivers if me == 0))
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -2998,7 +3038,10 @@ class ExportTests(unittest.TestCase):
             "progress": {"iteration": 1, "rows": 1, "seconds": 1.0},
             "config": {"seed": 1},
         }
-        manifests, plan = {}, Plan()
+        manifests, plan = {}, recognise.Named("app", Plan())
+        copies = Plan(copied=(0.05, 0.2), recognised=True)
+        copies = recognise.Named("app", copies, ("normal", people.CROWD), remembers=True)
+        usual = {name: [0.4] * 7 for name in (recognise.BOT, "normal", *people.crowd(2))}
         with (
             tempfile.TemporaryDirectory() as folder,
             mock.patch.object(module, "real_positions", first_decisions),
@@ -3009,6 +3052,7 @@ class ExportTests(unittest.TestCase):
                 "river": {"river_rule": RULES[0]},
                 "both": {"river_rule": RULES[0], "absent_rule": absent_rule.RULE},
                 "plan": {"river_plan": plan},
+                "copies": {"river_plan": copies, "usual": usual},
             }.items():
                 path = module.export(
                     Path(folder) / "checkpoint.pt",
@@ -3021,8 +3065,15 @@ class ExportTests(unittest.TestCase):
                 manifests[name] = json.loads(path.read_text(encoding="utf-8"))
                 # The network is the same, and what nobody asks for is not even named.
                 if "river_plan" in rules:
-                    rules = {"river_plan": river_solve.for_the_app(plan)}
+                    asked, known = river_solve.for_the_app(rules["river_plan"], rules.get("usual"))
+                    rules = {"river_plan": asked}
+                    if known:
+                        content = path.with_name("tiny.people.json").read_bytes()
+                        self.assertEqual(json.loads(content), known)
+                        asked["copies"]["people_file"] = "tiny.people.json"
+                        asked["copies"]["people_sha256"] = hashlib.sha256(content).hexdigest()
                 self.assertEqual(manifests[name], manifests["none"] | rules)
+                self.assertEqual(path.with_name("tiny.people.json").exists(), name == "copies")
             # The next bot is exported beside this one and takes its place.
             for name, lost in {
                 "river": "--river-rule",

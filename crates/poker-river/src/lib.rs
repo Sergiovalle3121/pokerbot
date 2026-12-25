@@ -28,7 +28,7 @@ mod table;
 pub use changes::{Changes, DEEDS};
 pub use company::{habits, Company, Done, Usual, HABITS};
 pub use people::{Drawn, Look, Person};
-pub use play::{Help, Player, Rivers, Why, RIVER_PLAN_VERSION};
+pub use play::{Help, Player, Rivers, Why, COPYING_PLAN_VERSION, RIVER_PLAN_VERSION};
 pub use solve::{Plan, Solution};
 pub use spot::{duel, Decision, Spot};
 pub use table::{Bet, CELLS, GRADES};

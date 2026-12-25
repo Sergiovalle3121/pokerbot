@@ -28,8 +28,8 @@ import numpy as np
 import torch
 
 from .evaluate import load_policy, play_out, shape, summarise
-from .people import CROWD, ODD_SIZES, crowd, person, somebody
-from .recognise import MIXTURE, NEAREST, Company, Named, Usual, complete
+from .people import CROWD, ODD_SIZES, crowd, drawn, number, person, somebody
+from .recognise import BOT, MIXTURE, NEAREST, Company, Named, Usual, complete
 from .river import RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
 from .simulator import DEEDS, LEARNER, Lineup, Plan, River, Simulator
@@ -47,7 +47,7 @@ PLANS = (
     "20 % con salida: known=0.2 exit=0",
     "solo la mezcla: known=1",
 )
-APP_PLAN = "river_plan.v1"
+APP_PLAN, APP_PLAN_THAT_COPIES = "river_plan.v1", "river_plan.v2"
 """How the app names what it does with a plan: see ``crates/poker-river/src/play.rs``."""
 DONE = ("se retira", "pasa", "paga", "apuesta hasta medio bote", "apuesta más", "sube")
 """What can be done on the river, as ``River.changes`` tells it apart."""
@@ -492,13 +492,18 @@ def read_plan(text: str, default: Plan) -> Named:
     return Named(name.strip(), plan, among, remembers)
 
 
-def for_the_app(plan: Plan) -> dict[str, Any]:
-    """A plan as the manifest of a bot asks for it. The app knows nobody but its network."""
+def for_the_app(
+    named: Named, usual: Usual | None = None, *, nearest: int = NEAREST
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """A plan as the manifest of a bot asks for it, and the people that it copies, if it does,
+    for a file that goes with the bot. ``usual`` is what ``recognise.py`` says of all of them:
+    those of whom it speaks that were drawn at random are the crowd."""
+    plan = named.plan
     own, others, _ = plan.mixture or MIXTURE
-    if others or plan.copied:
-        raise ValueError("the app does not know the other players of that plan")
-    return {
-        "version": APP_PLAN,
+    if others:
+        raise ValueError("the app brings no hands but those of its own network")
+    asked = {
+        "version": APP_PLAN_THAT_COPIES if plan.copied else APP_PLAN,
         "iterations": plan.iterations,
         "plays": list(plan.plays),
         "own_hands": own,
@@ -507,6 +512,28 @@ def for_the_app(plan: Plan) -> dict[str, Any]:
         "least": plan.least,
         "exit": plan.exit,
     }
+    if not plan.copied:
+        if plan.near:
+            raise ValueError("in the app only a plan that copies pays for leaving its network")
+        return asked, None
+    if not (usual and named.remembers and plan.recognised):
+        raise ValueError(
+            "whoever copies in the app believes more in those who have done the same as the other "
+            "one, in the tournament and in the hand, so it has to know what everybody usually does"
+        )
+    several = [name for name in usual if number(name) is not None]
+    (named,) = complete([named], {*named.among} - {CROWD}, several, usual)
+    own, others = plan.copied
+    asked["copies"] = {"own": own, "others": others, "nearest": nearest, "near": plan.near}
+    people = {
+        "bot": usual[BOT],
+        "known": [{"name": name, "usual": usual[name]} for name in named.among if name != CROWD],
+        "crowd": [
+            {"numbers": [float(value) for value in drawn(number(name))], "usual": usual[name]}
+            for name in (several if CROWD in named.among else ())
+        ],
+    }
+    return asked, people
 
 
 def named(text: str) -> tuple[str, Path]:

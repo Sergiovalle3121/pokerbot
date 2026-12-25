@@ -13,6 +13,7 @@ mod model;
 mod model_evaluation;
 mod model_status;
 mod policy_agent;
+mod river_plan;
 mod state;
 mod table;
 

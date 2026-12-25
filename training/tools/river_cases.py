@@ -8,6 +8,9 @@ the two players of each river would do in their first turn, with the cards that 
 
     python training/tools/river_cases.py entrenamiento/bot/checkpoint.pt \\
         models/sng6_selfplay_v1 crates/poker-river/golden/river_plan.v1.json
+
+If the plan copies people, somebody has to say what they usually do, and some of them may sit
+at the table, so that the bot has them in front.
 """
 
 from __future__ import annotations
@@ -17,7 +20,6 @@ import hashlib
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +29,8 @@ from torch import Tensor
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pokerlab_training.selfplay.evaluate import load_policy, play_out  # noqa: E402
 from pokerlab_training.selfplay.network import half_precision  # noqa: E402
+from pokerlab_training.selfplay.people import CROWD, number, person, somebody  # noqa: E402
+from pokerlab_training.selfplay.recognise import NEAREST, Company  # noqa: E402
 from pokerlab_training.selfplay.river import RARE, ask, in_parts  # noqa: E402
 from pokerlab_training.selfplay.river_rule import Player  # noqa: E402
 from pokerlab_training.selfplay.river_solve import (  # noqa: E402
@@ -77,6 +81,9 @@ def main() -> None:
     parser.add_argument("model", type=Path, help="path of the model without its extension")
     parser.add_argument("output", type=Path)
     parser.add_argument("--plan", default=PLAN, help="as in river_solve.py")
+    parser.add_argument("--usual", type=Path, help="and so are these three")
+    parser.add_argument("--nearest", type=int, default=NEAREST)
+    parser.add_argument("--person", action="append", type=somebody, default=[], metavar="NAME")
     parser.add_argument("--tournaments", type=int, default=32)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--threads", type=int, default=2)
@@ -87,18 +94,24 @@ def main() -> None:
     digest = hashlib.sha256(arguments.policy.read_bytes()).hexdigest()
     if about["training"]["checkpoint_sha256"] != digest:
         raise SystemExit(f"{arguments.model.name} did not come from {arguments.policy}")
-    plan = read_plan(f"app: {arguments.plan}", Plan(mixture=MIXTURE)).plan
-    in_manifest = for_the_app(plan)
-    # The river has no other way to play than that of the network.
-    alone = replace(plan, mixture=(in_manifest["own_hands"],))
+    named = read_plan(f"app: {arguments.plan}", Plan(mixture=MIXTURE))
+    usual = json.loads(arguments.usual.read_text("utf-8")) if arguments.usual else None
+    in_manifest, people = for_the_app(named, usual, nearest=arguments.nearest)
     policy = unrounded(load_policy(arguments.policy)[0])
+    # The ways to play of a river: the network, and then the people that the plan knows.
+    known = [name for name in named.among if name != CROWD]
+    crowd = [name for name in usual or () if number(name) is not None]
+    ways = {name: in_parts(person(name)) for name in (*known, *crowd)}
+    seated = {LEARNER: policy} | {
+        code: person(name) for code, name in enumerate(arguments.person, LEARNER + 1)
+    }
     parts = in_parts(policy)
 
     turns: list[list[Turn]] = [[] for _ in range(arguments.tournaments)]
     cases: list[list[Any]] = [[] for _ in range(arguments.tournaments)]
     with (
         Simulator(
-            [Lineup((LEARNER,) * 6)],
+            [Lineup((*(LEARNER,) * (6 - len(arguments.person)), *range(1, len(seated))))],
             tables=arguments.tournaments,
             threads=arguments.threads,
             seed=arguments.seed,
@@ -115,17 +128,30 @@ def main() -> None:
             for table in np.flatnonzero(simulator.policy != IDLE).tolist():
                 turns[table].append((int(hands[table]), bool(late[table]), int(actions[table])))
 
-        play_out(simulator, {LEARNER: policy}, seed=arguments.seed, change=keep)
+        play_out(simulator, seated, seed=arguments.seed, change=keep)
         seeds, rivers = simulator.seeds().tolist(), simulator.rivers()
+        company = Company(
+            rivers,
+            [named],
+            {name: place for place, name in enumerate(known, 1)},
+            1 + len(known),
+            crowd=crowd,
+            usual=usual,
+            nearest=arguments.nearest,
+        )
         for index, (table, hand, pot) in enumerate(
             zip(rivers["table"].astype(int), rivers["hand"].astype(int), rivers["pot"])
         ):
             done = [action for at, late, action in turns[table] if at == hand and late]
-            with simulator.river(index) as river:
-                ask(pool, [river], [{LEARNER: parts}], RARE)
+            there = [parts, *(ways[name] for name in (*known, *company.nearest_ones(index)))]
+            with simulator.river(index, ways=len(there)) as river:
+                # Whoever is in front may be another copy of the bot, so each way answers for all.
+                ask(pool, [river], [dict.fromkeys(seated, way) for way in there], RARE)
                 for me in range(min(2, len(done))):
-                    found = worked_out(river, me, alone, float(pot), done[:me])
-                    cases[table].append([int(hand), me, found])
+                    if rivers[f"code/{me}"][index] == LEARNER:
+                        (plan,) = company.shares(index, me)
+                        found = worked_out(river, me, plan, float(pot), done[:me])
+                        cases[table].append([int(hand), me, found])
             print(f"\r{index + 1} rivers of {len(rivers['pot'])}", end="", flush=True)
     print()
 
@@ -138,6 +164,7 @@ def main() -> None:
         for seed, played, rivers in zip(seeds, turns, cases)
     ]
     head = {"model_sha256": about["model_sha256"], "plan": in_manifest}
+    head |= {"people": people} if people else {}
     lines = ",\n".join(json.dumps(tournament, separators=(",", ":")) for tournament in tournaments)
     text = json.dumps(head)[:-1] + ',\n"tournaments": [\n' + lines + "\n]}\n"
     arguments.output.parent.mkdir(parents=True, exist_ok=True)

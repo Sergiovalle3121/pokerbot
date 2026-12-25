@@ -554,11 +554,16 @@ def crowd(size: int) -> list[str]:
     return [f"{ANYONE} {number}" for number in range(1, size + 1)]
 
 
+def number(name: str) -> int | None:
+    """Which one it is of those drawn at random, if it is one of them."""
+    before, _, last = name.rpartition(" ")
+    return int(last) if before == ANYONE and last.isdecimal() else None
+
+
 def person(name: str) -> Player:
     """One of them, to sit at a table instead of a network."""
-    before, _, number = name.rpartition(" ")
-    if before == ANYONE and number.isdecimal():
-        rules_of = anyone(int(number))
+    if (seed := number(name)) is not None:
+        rules_of = anyone(seed)
     elif name in PEOPLE:
         rules_of = PEOPLE[name]
     else:

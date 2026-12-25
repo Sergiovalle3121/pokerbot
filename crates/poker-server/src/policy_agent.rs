@@ -25,13 +25,14 @@ use poker_policy::memory::TableMemory;
 use poker_policy::river_rule::{forbids_fold, RIVER_RULE_VERSION};
 use poker_policy::strength::{every_strength, hand_strength, Strength, StrengthTable};
 use poker_policy::styles::SplitMix64;
-use poker_river::{Help, Plan, Rivers, Why, RIVER_PLAN_VERSION};
+use poker_river::{Company, Help, Player, Rivers, Why};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::model_evaluation::{ModelEvaluation, StrengthLabel};
 use crate::model_status::{ModelView, OnnxAgentError, OnnxModelStatus};
+use crate::river_plan::{Copies, People, RiverPlan};
 
 const MANIFEST_VERSION: &str = "agent_manifest.v2";
 const RULESET_ID: &str = "sng6_regular_65_35_v1";
@@ -68,53 +69,6 @@ pub(crate) struct PolicyManifest {
     pub river_plan: Option<RiverPlan>,
     pub training: Value,
     pub verification: Value,
-}
-
-/// See [`Plan`].
-#[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RiverPlan {
-    pub version: String,
-    pub iterations: usize,
-    pub plays: Vec<usize>,
-    /// How much of the mixture are the hands that the network of the bot would bring. The
-    /// rest is any pair.
-    pub own_hands: f64,
-    pub known: f64,
-    pub any: f64,
-    pub least: f64,
-    pub exit: Option<f64>,
-}
-
-impl RiverPlan {
-    fn is_valid(&self) -> bool {
-        let share = 0.0..=1.0;
-        self.version == RIVER_PLAN_VERSION
-            && (1..=2_000).contains(&self.iterations)
-            && !self.plays.is_empty()
-            && (self.plays.iter()).all(|play| (2..ACTION_COUNT).contains(play))
-            && [self.own_hands, self.known, self.any]
-                .iter()
-                .all(|part| share.contains(part))
-            && self.least >= 0.0
-            && self.exit.is_none_or(f64::is_finite)
-    }
-
-    fn plan(&self) -> Plan {
-        Plan {
-            iterations: self.iterations,
-            plays: std::array::from_fn(|action| self.plays.contains(&action)),
-            mixture: vec![self.own_hands],
-            known: self.known,
-            copied: Vec::new(),
-            recognised: false,
-            any: self.any,
-            least: self.least,
-            exit: self.exit,
-            near: 0.0,
-        }
-    }
 }
 
 impl PolicyManifest {
@@ -195,6 +149,8 @@ pub struct ModelFactory {
     manifest_sha256: String,
     evaluation: Option<Arc<ModelEvaluation>>,
     strength: Option<Arc<StrengthTable>>,
+    /// The people that it copies on the river, if the manifest asks for that.
+    company: Option<Arc<Company>>,
     river_time: Option<Duration>,
 }
 
@@ -219,6 +175,9 @@ impl ModelFactory {
         }
         let mut session = open_session(&model)?;
         infer(&mut session, &[0; 2 * FEATURE_COUNT]).map_err(OnnxAgentError::Backend)?;
+        let copies = manifest.river_plan.as_ref();
+        let copies = copies.and_then(|plan| plan.copies.as_ref());
+        let company = copies.map(|copies| company(copies, model_path));
         let manifest_sha256 = sha256(&manifest_bytes);
         let evaluation =
             ModelEvaluation::beside(model_path, &manifest.model_sha256, &manifest_sha256);
@@ -229,6 +188,7 @@ impl ModelFactory {
             manifest_sha256,
             evaluation: evaluation.map(Arc::new),
             strength: None,
+            company: company.transpose()?.map(Arc::new),
             river_time: None,
         })
     }
@@ -262,11 +222,10 @@ impl ModelFactory {
             factory: self.clone(),
             memory: TableMemory::new(),
             random: SplitMix64(seed),
-            river: self
-                .manifest
-                .river_plan
-                .as_ref()
-                .map(|plan| poker_river::Player::new(plan.plan())),
+            river: (self.manifest.river_plan.as_ref()).map(|plan| match &self.company {
+                Some(company) => Player::knowing(plan.plan(), company.clone()),
+                None => Player::new(plan.plan()),
+            }),
             known_strength: None,
             fallback: BaselineBot::new(fallback_style, seed ^ 0xa076_1d64_78bd_642f),
         }
@@ -355,6 +314,17 @@ impl ModelFactory {
             evaluation: self.evaluation.as_deref().cloned(),
         }
     }
+}
+
+/// The people of a plan, from the file that goes with the model.
+fn company(copies: &Copies, model_path: &Path) -> Result<Company, OnnxAgentError> {
+    let bytes = std::fs::read(model_path.with_file_name(&copies.people_file))?;
+    if sha256(&bytes) != copies.people_sha256 {
+        return Err(OnnxAgentError::InvalidManifest("people_sha256"));
+    }
+    let people: People = serde_json::from_slice(&bytes)?;
+    let company = people.company(copies.nearest);
+    company.ok_or(OnnxAgentError::InvalidManifest("people_file"))
 }
 
 fn open_session(model: &[u8]) -> Result<Session, OnnxAgentError> {
@@ -463,7 +433,7 @@ pub struct ModelAgent {
     memory: TableMemory,
     random: SplitMix64,
     /// If the manifest has a plan for the river.
-    river: Option<poker_river::Player>,
+    river: Option<Player>,
     /// Strength of the current cards, kept for the rest of the street.
     known_strength: Option<(u64, usize, Strength)>,
     fallback: BaselineBot,
@@ -472,7 +442,7 @@ pub struct ModelAgent {
 impl ModelAgent {
     /// What has become of the rivers of this agent, if it works them out.
     pub fn rivers(&self) -> Option<Rivers> {
-        self.river.as_ref().map(poker_river::Player::rivers)
+        self.river.as_ref().map(Player::rivers)
     }
 
     fn strength(&mut self, observation: &Observation) -> Option<Strength> {
@@ -750,7 +720,7 @@ mod tests {
             ("least", json!(-1.0), false),
         ] {
             let mut changed = manifest.clone();
-            changed["river_plan"] = serde_json::to_value(cases().plan).unwrap();
+            changed["river_plan"] = serde_json::to_value(cases(1).plan).unwrap();
             changed["river_plan"][field] = value.clone();
             let refused = matches!(
                 load(&model, &changed),
@@ -764,6 +734,77 @@ mod tests {
             load(&model, &unknown),
             Some(OnnxAgentError::ManifestJson(_))
         ));
+    }
+
+    /// The people that a plan copies are in a file of their own, and what is played depends on
+    /// each of its numbers.
+    #[test]
+    fn a_plan_that_copies_needs_its_own_people() {
+        let directory = tempfile::tempdir().unwrap();
+        let name = |suffix: &str| directory.path().join(format!("sng6_selfplay_v1.{suffix}"));
+        std::fs::copy(models().join("sng6_selfplay_v1.onnx"), name("onnx")).unwrap();
+        let text = std::fs::read(models().join("sng6_selfplay_v1.manifest.json")).unwrap();
+        let mut manifest: Value = serde_json::from_slice(&text).unwrap();
+        let cases = cases(2);
+        manifest["river_plan"] = serde_json::to_value(&cases.plan).unwrap();
+        let people = cases.people.unwrap();
+        let load = |manifest: &Value, people: &Value| {
+            let bytes = people.to_string();
+            std::fs::write(name("people.json"), &bytes).unwrap();
+            let mut manifest = manifest.clone();
+            let copies = &mut manifest["river_plan"]["copies"];
+            if copies["people_sha256"] == "" {
+                copies["people_sha256"] = json!(sha256(bytes.as_bytes()));
+            }
+            std::fs::write(name("manifest.json"), manifest.to_string()).unwrap();
+            ModelFactory::load(&name("onnx"), &name("manifest.json"))
+        };
+        let found = load(&manifest, &people).unwrap();
+        let company = found.company.unwrap();
+        assert_eq!((company.known.len(), company.crowd.len()), (5, 40));
+
+        for (pointer, value, field) in [
+            ("/copies", json!(null), "river_plan"),
+            ("/version", json!("river_plan.v1"), "river_plan"),
+            ("/copies/own", json!(-0.1), "river_plan"),
+            ("/copies/others", json!(0.0), "river_plan"),
+            ("/copies/others", json!(0.95), "river_plan"),
+            ("/copies/near", json!(-0.1), "river_plan"),
+            ("/copies/people_file", json!("../people.json"), "river_plan"),
+            ("/copies/people_file", json!(""), "river_plan"),
+            (
+                "/copies/people_sha256",
+                json!("0".repeat(64)),
+                "people_sha256",
+            ),
+        ] {
+            let mut changed = manifest.clone();
+            *changed["river_plan"].pointer_mut(pointer).unwrap() = value.clone();
+            let error = load(&changed, &people).err();
+            assert!(
+                matches!(&error, Some(OnnxAgentError::InvalidManifest(name)) if *name == field),
+                "{pointer} {value}: {error:?}"
+            );
+        }
+        for (pointer, value) in [
+            ("/bot/0", json!(0.0)),
+            ("/known/0/name", json!("nadie")),
+            ("/known/0/usual/6", json!(1.0)),
+            // There is no bet with that name, and nobody bets more often than always.
+            ("/crowd/0/numbers/9", json!(1)),
+            ("/crowd/0/numbers/6", json!(1.5)),
+        ] {
+            let mut changed = people.clone();
+            *changed.pointer_mut(pointer).unwrap() = value.clone();
+            let error = load(&manifest, &changed).err();
+            assert!(
+                matches!(&error, Some(OnnxAgentError::InvalidManifest("people_file"))),
+                "{pointer} {value}: {error:?}"
+            );
+        }
+        manifest["river_plan"]["copies"]["people_file"] = json!("otros.json");
+        let missing = load(&manifest, &people).err();
+        assert!(matches!(missing, Some(OnnxAgentError::Io(_))));
     }
 
     #[test]
@@ -987,12 +1028,16 @@ mod tests {
     struct Cases {
         model_sha256: String,
         plan: RiverPlan,
+        /// What goes in the file of a plan that copies.
+        #[serde(default)]
+        people: Option<Value>,
         tournaments: Vec<Case>,
     }
 
-    /// A tournament between six copies of the bot, with every action of its network, and
-    /// what the two players of each river do in their first turn: the hand, which of the two
-    /// it is, and how likely each action is, or nothing if the network has to play.
+    /// A tournament of the bot with copies of itself and perhaps some people, with every action
+    /// of each one, and what the bot does in its first turn of each river: the hand, which of
+    /// the two players it is, and how likely each action is, or nothing if the network has to
+    /// play.
     #[derive(Deserialize)]
     struct Case {
         seed: u64,
@@ -1000,15 +1045,50 @@ mod tests {
         rivers: Vec<(u64, usize, Option<[f32; ACTION_COUNT]>)>,
     }
 
-    fn cases() -> Cases {
-        serde_json::from_str(include_str!("../../poker-river/golden/river_plan.v1.json")).unwrap()
+    /// Those of each version of the plan.
+    fn cases(version: usize) -> Cases {
+        let text = match version {
+            1 => include_str!("../../poker-river/golden/river_plan.v1.json"),
+            _ => include_str!("../../poker-river/golden/river_plan.v2.json"),
+        };
+        let mut cases: Cases = serde_json::from_str(text).unwrap();
+        if let Some(copies) = &mut cases.plan.copies {
+            copies.people_file = "sng6_selfplay_v1.people.json".to_owned();
+        }
+        cases
     }
 
-    /// The network of the app, but its rivers are worked out.
-    fn with_plan(plan: RiverPlan) -> ModelFactory {
+    /// The bot of the app, but it works out its rivers.
+    fn with_plan(cases: &Cases) -> ModelFactory {
         let mut factory = network_alone();
-        Arc::make_mut(&mut factory.manifest).river_plan = Some(plan);
+        Arc::make_mut(&mut factory.manifest).river_plan = Some(cases.plan.clone());
+        factory.company = cases.people.as_ref().map(|people| {
+            let people: People = serde_json::from_value(people.clone()).unwrap();
+            let nearest = cases.plan.copies.as_ref().unwrap().nearest;
+            Arc::new(people.company(nearest).unwrap())
+        });
         factory
+    }
+
+    /// Deals until somebody has to act or the tournament is over: if the blinds take all that
+    /// is left of a stack, a hand may go by without a turn.
+    fn deal(game: &mut Tournament, agents: &mut [ModelAgent]) {
+        while matches!(
+            game.status,
+            TournamentStatus::Ready | TournamentStatus::BetweenHands
+        ) {
+            game.start_next_hand().unwrap();
+            show_hand(game, agents);
+        }
+    }
+
+    /// Everybody sees the betting of a hand when it is over.
+    fn show_hand(game: &Tournament, agents: &mut [ModelAgent]) {
+        if let Some(betting) = game.completed_betting() {
+            for agent in agents {
+                agent.hand_completed(&betting);
+            }
+        }
     }
 
     /// Plays a tournament again. Before each action, `show` gets what the one who acts sees,
@@ -1023,9 +1103,7 @@ mod tests {
         let mut agents: Vec<ModelAgent> = (0..6).map(|_| agent()).collect();
         let mut waiting = 0;
         for action in case.actions.bytes() {
-            if game.status != TournamentStatus::HandInProgress {
-                game.start_next_hand().unwrap();
-            }
+            deal(&mut game, &mut agents);
             let seat = game.current_actor().unwrap();
             let seen = game.observation(seat).unwrap();
             let past = seen.action_history.iter();
@@ -1037,12 +1115,9 @@ mod tests {
             waiting += usize::from(is_next);
             let chosen = action_at(&seen.legal_actions, usize::from(action - b'0'));
             game.apply_action(seat, chosen.unwrap().action).unwrap();
-            if let Some(betting) = game.completed_betting() {
-                for agent in &mut agents {
-                    agent.hand_completed(&betting);
-                }
-            }
+            show_hand(&game, &mut agents);
         }
+        deal(&mut game, &mut agents);
         assert_eq!(game.status, TournamentStatus::Complete);
         assert_eq!(waiting, case.rivers.len());
     }
@@ -1069,94 +1144,104 @@ mod tests {
     /// can also end up on the other side of that limit.
     #[test]
     fn the_rivers_are_played_as_they_were_measured() {
-        let cases = cases();
-        let alone = network_alone();
-        assert_eq!(alone.manifest.model_sha256, cases.model_sha256);
-        let worked = with_plan(cases.plan);
-        let next = AtomicUsize::new(0);
-        let found = Mutex::new(Vec::new());
-        std::thread::scope(|scope| {
-            for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
-                scope.spawn(|| {
-                    let [alone, worked] =
-                        [&alone, &worked].map(|factory| factory.for_worker().unwrap());
-                    let agent = || worked.create_agent(0, BaselineStyle::Tag);
-                    while let Some(case) = cases.tournaments.get(next.fetch_add(1, Relaxed)) {
-                        replay(case, agent, |seen, agent, turn| {
-                            if seen.street == Street::River && turn.is_none() {
-                                return;
-                            }
-                            let network = network_of(agent, &alone, seen);
-                            let now = agent.distribution(seen).unwrap();
-                            let Some(turn) = turn else {
-                                return assert_eq!(now, network);
-                            };
-                            let expected = case.rivers[turn].2;
-                            let same = (now == network) == expected.is_none();
-                            let far = expected.map_or(0.0, |expected| far(&now, &expected));
-                            found.lock().unwrap().push((same, far));
-                        });
-                    }
-                });
-            }
-        });
-        let found = found.into_inner().unwrap();
-        let (same, others): (Vec<_>, Vec<_>) = found.iter().partition(|(same, _)| *same);
-        let mut far: Vec<f32> = same.iter().map(|(_, far)| *far).collect();
-        far.sort_by(f32::total_cmp);
-        let (mean, half) = (
-            far.iter().sum::<f32>() / far.len() as f32,
-            far[far.len() / 2],
-        );
-        println!(
-            "{} turns: {mean} on average, {half} half of them, and {} more",
-            far.len(),
-            others.len()
-        );
-        assert!(far.len() > 400 && others.len() < 5);
-        assert!(mean < 0.02 && half < 0.003);
+        for (version, turns) in [(1, 400), (2, 100)] {
+            let cases = cases(version);
+            let alone = network_alone();
+            assert_eq!(alone.manifest.model_sha256, cases.model_sha256);
+            let worked = with_plan(&cases);
+            let next = AtomicUsize::new(0);
+            let found = Mutex::new(Vec::new());
+            std::thread::scope(|scope| {
+                for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
+                    scope.spawn(|| {
+                        let [alone, worked] =
+                            [&alone, &worked].map(|factory| factory.for_worker().unwrap());
+                        let agent = || worked.create_agent(0, BaselineStyle::Tag);
+                        while let Some(case) = cases.tournaments.get(next.fetch_add(1, Relaxed)) {
+                            replay(case, agent, |seen, agent, turn| {
+                                if seen.street == Street::River && turn.is_none() {
+                                    return;
+                                }
+                                let network = network_of(agent, &alone, seen);
+                                let now = agent.distribution(seen).unwrap();
+                                let Some(turn) = turn else {
+                                    return assert_eq!(now, network);
+                                };
+                                let expected = case.rivers[turn].2;
+                                let same = (now == network) == expected.is_none();
+                                let far = expected.map_or(0.0, |expected| far(&now, &expected));
+                                found.lock().unwrap().push((same, far));
+                            });
+                        }
+                    });
+                }
+            });
+            let found = found.into_inner().unwrap();
+            let (same, others): (Vec<_>, Vec<_>) = found.iter().partition(|(same, _)| *same);
+            let mut far: Vec<f32> = same.iter().map(|(_, far)| *far).collect();
+            far.sort_by(f32::total_cmp);
+            let (mean, half) = (
+                far.iter().sum::<f32>() / far.len() as f32,
+                far[far.len() / 2],
+            );
+            println!(
+                "version {version}, {} turns: {mean} on average, {half} half of them, and {} more",
+                far.len(),
+                others.len()
+            );
+            assert!(far.len() > turns && others.len() < 5);
+            assert!(mean < 0.02 && half < 0.003);
+        }
     }
 
     #[test]
     fn without_time_the_bot_plays_as_its_network() {
-        let cases = cases();
-        let alone = network_alone();
-        let worked = with_plan(cases.plan).with_river_time(Duration::ZERO);
-        let mut rivers = 0;
-        let agent = || worked.create_agent(0, BaselineStyle::Tag);
-        replay(&cases.tournaments[0], agent, |seen, agent, turn| {
-            rivers += usize::from(turn.is_some());
-            let network = network_of(agent, &alone, seen);
-            assert_eq!(agent.distribution(seen).unwrap(), network);
-        });
-        assert!(rivers > 10, "{rivers}");
+        for version in [1, 2] {
+            let cases = cases(version);
+            let alone = network_alone();
+            let worked = with_plan(&cases).with_river_time(Duration::ZERO);
+            let mut rivers = 0;
+            let agent = || worked.create_agent(0, BaselineStyle::Tag);
+            for case in &cases.tournaments[..version] {
+                replay(case, agent, |seen, agent, turn| {
+                    rivers += usize::from(turn.is_some());
+                    let network = network_of(agent, &alone, seen);
+                    assert_eq!(agent.distribution(seen).unwrap(), network);
+                });
+            }
+            assert!(rivers > 10, "{rivers}");
+        }
     }
 
     /// The same hand, but all the cards that the bot does not see are others.
     #[test]
     fn the_cards_that_nobody_shows_change_nothing_on_the_river() {
-        let cases = cases();
-        let (alone, worked) = (network_alone(), with_plan(cases.plan));
-        let mut rivers = 0;
-        let agent = || worked.create_agent(0, BaselineStyle::Tag);
-        replay(&cases.tournaments[0], agent, |seen, agent, turn| {
-            if turn.is_none() || rivers == 6 {
-                return;
+        for version in [1, 2] {
+            let cases = cases(version);
+            let (alone, worked) = (network_alone(), with_plan(&cases));
+            let mut rivers = 0;
+            let agent = || worked.create_agent(0, BaselineStyle::Tag);
+            for case in &cases.tournaments[..version] {
+                replay(case, agent, |seen, agent, turn| {
+                    if turn.is_none() || rivers == 6 {
+                        return;
+                    }
+                    let mut game = Tournament::beginning_of(seen).unwrap();
+                    for past in &seen.action_history {
+                        game.apply_action(past.seat, past.action).unwrap();
+                    }
+                    let mut again = game.observation(seen.acting_seat).unwrap();
+                    assert_ne!(again.hero_hole_cards, seen.hero_hole_cards);
+                    again.hero_hole_cards = seen.hero_hole_cards;
+                    let mut other = worked.create_agent(1, BaselineStyle::Tag);
+                    other.memory = agent.memory.clone();
+                    let now = agent.distribution(seen).unwrap();
+                    assert_eq!(other.distribution(&again).unwrap(), now);
+                    rivers += usize::from(now != network_of(agent, &alone, seen));
+                });
             }
-            let mut game = Tournament::beginning_of(seen).unwrap();
-            for past in &seen.action_history {
-                game.apply_action(past.seat, past.action).unwrap();
-            }
-            let mut again = game.observation(seen.acting_seat).unwrap();
-            assert_ne!(again.hero_hole_cards, seen.hero_hole_cards);
-            again.hero_hole_cards = seen.hero_hole_cards;
-            let mut other = worked.create_agent(1, BaselineStyle::Tag);
-            other.memory = agent.memory.clone();
-            let now = agent.distribution(seen).unwrap();
-            assert_eq!(other.distribution(&again).unwrap(), now);
-            rivers += usize::from(now != network_of(agent, &alone, seen));
-        });
-        assert_eq!(rivers, 6);
+            assert_eq!(rivers, 6);
+        }
     }
 
     /// What somebody who knew everything would win from sizes that are not in the tree, after
@@ -1166,8 +1251,8 @@ mod tests {
     #[ignore = "it only measures: --ignored --nocapture"]
     fn what_there_is_to_win_with_odd_sizes() {
         const SIZES: [f64; 7] = [0.15, 0.42, 0.62, 0.87, 1.25, 1.75, 3.0];
-        let cases = cases();
-        let worked = with_plan(cases.plan);
+        let cases = cases(1);
+        let worked = with_plan(&cases);
         let next = AtomicUsize::new(0);
         // For each river, what all the pairs win on average, in pots: with each size, and with
         // the best one for each pair.

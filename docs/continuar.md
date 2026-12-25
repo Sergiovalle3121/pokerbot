@@ -180,7 +180,7 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   contra gente que juega mal gana menos:** de 3.3 a 24.7 menos por cada 100 manos contra las nueve
   personas inventadas. Lo siguiente es que copie sus errores sin perder la protección. Todavía no
   está en el bot. Después, el turn.
-- **Las mejores redes son las dos del autojuego largo.** `promedio-temprano` jugó 160 millones de
+- **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
   (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
   (`entrenamiento/autojuego-promedio/`). Lo que se le gana a cada una, en ciegas por cada 100 manos:
@@ -195,11 +195,22 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   **Ninguna pasa todavía el límite para la app,** que es no perder más del 2 % contra el bot en
   80,000 torneos: la última versión se queda a dos décimas (−1.3 % y −3.0 % con dos semillas) y el
   promedio pierde un 3.2 %.
-- **También aguanta mejor a un rival entrenado solo contra ella,** que es la medida de verdad. El de
-  `autojuego-promedio` le gana 8.3 ciegas por cada 100 manos (10.4 al final del entrenamiento). Con
-  la misma semilla y el mismo tiempo, el de `promedio` le gana 11.4 (14.7 al final) y el del bot,
-  19.2 (22.9). Casi todo lo saca con más de 25 ciegas: 14.6 con más de 50 y nada con menos de 25. Con
-  otra semilla la medida cambia unas 2 ciegas. El de `autojuego-largo` está en marcha.
+- **Pero solo el promedio aguanta a un rival entrenado contra él,** que es la medida de verdad.
+  Con la misma semilla y el mismo tiempo, en ciegas por cada 100 manos (al final, entre paréntesis):
+
+  | Red | Lo que le gana su rival nuevo | Con más de 50 ciegas | De 25 a 50 | Con 25 o menos |
+  |---|---:|---:|---:|---:|
+  | `bot` | 19.2 (22.9) | — | — | — |
+  | `promedio` | 11.4 (14.7) | — | — | — |
+  | `autojuego-promedio` | **8.3 (10.4)** | +14.6 (±1.4) | +6.0 (±0.9) | 0 |
+  | `autojuego-largo`, la última versión | **24.1 (32.6)** | +40.0 (±1.7) | +16.0 (±1.2) | +4 |
+
+  La última versión parecía tan buena como el promedio en todas las demás medidas, y su rival le
+  gana casi el triple y seguía subiendo. Es el autojuego dando vueltas otra vez: cada versión tiene
+  su agujero, distinto del de las otras, y el promedio de 13 versiones no tiene ninguno tan grande.
+  **La red que hay que seguir es `autojuego-promedio`, y ninguna red se da por buena sin su rival
+  nuevo:** ni la última ronda exacta ni los rivales guardados ven este agujero. Con otra semilla la
+  medida cambia unas 2 ciegas.
 - **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
   manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
 - **Si alguien se va de la mesa, el bot no le quita las ciegas siempre.** Cuando solo quedan por

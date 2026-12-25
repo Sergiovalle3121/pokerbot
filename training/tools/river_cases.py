@@ -4,7 +4,7 @@
 The app works out its rivers with its own network runtime and from what one player sees. This
 plays some tournaments with the network of a model and works out their rivers as
 ``river_solve.py`` does. It writes the seed and all the actions of each tournament, and what
-the two players of each river would do in their first turn, with the cards that they had:
+the two players of each river would do in their turns, with the cards that they had:
 
     python training/tools/river_cases.py entrenamiento/bot/checkpoint.pt \\
         models/sng6_selfplay_v1 crates/poker-river/golden/river_plan.v1.json
@@ -29,7 +29,14 @@ from torch import Tensor
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pokerlab_training.selfplay.evaluate import load_policy, play_out  # noqa: E402
 from pokerlab_training.selfplay.network import half_precision  # noqa: E402
-from pokerlab_training.selfplay.people import CROWD, number, person, somebody  # noqa: E402
+from pokerlab_training.selfplay.people import (  # noqa: E402
+    ALL_IN,
+    CALL,
+    CROWD,
+    number,
+    person,
+    somebody,
+)
 from pokerlab_training.selfplay.recognise import NEAREST, Company  # noqa: E402
 from pokerlab_training.selfplay.river import RARE, ask, in_parts  # noqa: E402
 from pokerlab_training.selfplay.river_rule import Player  # noqa: E402
@@ -63,16 +70,35 @@ def unrounded(policy: Player) -> Player:
     return answer
 
 
+def allowed(raises: int, action: int) -> bool:
+    """What the tree of a river has: see ``Limits::OFFICIAL``."""
+    return action <= CALL or raises < 2 or raises == 2 and action == ALL_IN
+
+
 def worked_out(
-    river: River, me: int, plan: Plan, pot: float, path: list[int]
-) -> list[float] | None:
-    """What one of the two does after ``path``, or nothing if its network has to play."""
+    river: River, me: int, plan: Plan, pot: float, done: list[int]
+) -> list[list[float] | None]:
+    """What one of the two does in each of its turns when ``done`` is all that was done in the
+    river, or nothing where its network has to play. The network took those decisions, so it
+    may have done what this plan never does, and then nobody has worked out what comes next.
+    It ends before something of the other one that is not in the tree, which the app puts
+    there and this does not."""
     before, met = river.by_pair(1 - me)
     solution = river.solve(me, plan)
     after, _ = river.by_pair(1 - me, 0, solution)
-    if ((after - before) / pot)[met > 0].max() > LIMIT:
-        return None
-    return [round(chance, 5) for chance in river.choices(me, solution, path).tolist()]
+    plays = ((after - before) / pot)[met > 0].max() <= LIMIT
+    found: list[list[float] | None] = []
+    raises = 0
+    for turn, action in enumerate(done):
+        there = allowed(raises, action)
+        if turn % 2 == me:
+            chances = river.choices(me, solution, done[:turn]).tolist() if plays else None
+            found.append(chances and [round(chance, 5) for chance in chances])
+            plays &= there and (action <= CALL or action in plan.plays)
+        elif not there:
+            break
+        raises += action > CALL
+    return found
 
 
 def main() -> None:
@@ -150,8 +176,8 @@ def main() -> None:
                 for me in range(min(2, len(done))):
                     if rivers[f"code/{me}"][index] == LEARNER:
                         (plan,) = company.shares(index, me)
-                        found = worked_out(river, me, plan, float(pot), done[:me])
-                        cases[table].append([int(hand), me, found])
+                        for turn, found in enumerate(worked_out(river, me, plan, float(pot), done)):
+                            cases[table].append([int(hand), 2 * turn + me, found])
             print(f"\r{index + 1} rivers of {len(rivers['pot'])}", end="", flush=True)
     print()
 

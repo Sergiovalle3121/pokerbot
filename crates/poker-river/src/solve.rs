@@ -930,7 +930,7 @@ pub(super) struct Rival {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::tests::{cards, heads_up, legal, only, play, rivers, whims, whole};
     use super::super::*;
     use super::*;
@@ -957,7 +957,7 @@ mod tests {
     }
 
     /// The same weight for each of these pairs, `share` in all.
-    fn hands(river: &River, texts: &[&str], share: f64) -> Vec<f64> {
+    pub fn hands(river: &River, texts: &[&str], share: f64) -> Vec<f64> {
         let mut weights = vec![0.0; PAIRS];
         for text in texts {
             let pair = cards_mask(&cards::<2>(text));
@@ -970,7 +970,7 @@ mod tests {
         weights
     }
 
-    fn met(river: &River, own: &[f64]) -> Vec<f64> {
+    pub fn met(river: &River, own: &[f64]) -> Vec<f64> {
         let mut met = vec![0.0; PAIRS];
         river.order.fold(1.0, own, &mut met);
         met

@@ -598,8 +598,9 @@ mod tests {
         factory
     }
 
-    /// Plays `hands` hands with six agents and returns every decision.
-    fn play(factory: &ModelFactory, hands: u64) -> Vec<Decision> {
+    /// Plays `hands` hands with six agents and returns every decision, and what has become of
+    /// the rivers of each of them.
+    fn play(factory: &ModelFactory, hands: u64) -> (Vec<Decision>, Vec<Rivers>) {
         let names = (0..6).map(|seat| format!("P{seat}")).collect();
         let mut game = Tournament::new(TournamentConfig::default(), names, 9).unwrap();
         let mut agents: Vec<ModelAgent> = (0..6)
@@ -622,18 +623,21 @@ mod tests {
                 }
             }
         }
-        decisions
+        let rivers = agents
+            .iter()
+            .map(|agent| agent.rivers().unwrap_or_default());
+        (decisions, rivers.collect())
     }
 
     #[test]
     fn six_agents_play_legally_and_reproducibly() {
         let factory = factory();
-        let first = play(&factory, 60);
+        let (first, _) = play(&factory, 60);
         assert!(first.len() > 100);
         let hash = &factory.manifest.model_sha256;
         assert!(first.iter().all(|decision| decision.model_hash == *hash));
         // Another session of the same model plays the same.
-        assert_eq!(play(&factory.for_worker().unwrap(), 60), first);
+        assert_eq!(play(&factory.for_worker().unwrap(), 60).0, first);
     }
 
     #[test]
@@ -647,7 +651,7 @@ mod tests {
             }
         }
         broken.session = Arc::new(Mutex::new(open_session(&model).unwrap()));
-        let decisions = play(&broken, 5);
+        let (decisions, _) = play(&broken, 5);
         let substitute = baseline_model_hash(BaselineStyle::Tag);
         assert!(decisions
             .iter()
@@ -1038,8 +1042,8 @@ mod tests {
     }
 
     /// A tournament of the bot with copies of itself and perhaps some people, with every action
-    /// of each one, and what the bot does in its first turn of each river: the hand, which of
-    /// the two players it is, and how likely each action is, or nothing if the network has to
+    /// of each one, and what the bot does in its turns of the rivers: the hand, how much had
+    /// been done in that river, and how likely each action is, or nothing if the network has to
     /// play.
     #[derive(Deserialize)]
     struct Case {
@@ -1153,7 +1157,10 @@ mod tests {
             assert_eq!(alone.manifest.model_sha256, cases.model_sha256);
             let worked = with_plan(&cases);
             let next = AtomicUsize::new(0);
-            let found = Mutex::new(Vec::new());
+            // Whether the one that plays is the same, whether what it does is clear, and how
+            // much that changes.
+            type Compared = (bool, bool, f32);
+            let found: Mutex<Vec<Compared>> = Mutex::new(Vec::new());
             std::thread::scope(|scope| {
                 for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
                     scope.spawn(|| {
@@ -1172,29 +1179,59 @@ mod tests {
                                 };
                                 let expected = case.rivers[turn].2;
                                 let same = (now == network) == expected.is_none();
+                                let clear = expected.is_some_and(|expected| {
+                                    expected.iter().any(|chance| *chance >= 0.95)
+                                });
                                 let far = expected.map_or(0.0, |expected| far(&now, &expected));
-                                found.lock().unwrap().push((same, far));
+                                found.lock().unwrap().push((same, clear, far));
                             });
                         }
                     });
                 }
             });
             let found = found.into_inner().unwrap();
-            let (same, others): (Vec<_>, Vec<_>) = found.iter().partition(|(same, _)| *same);
-            let mut far: Vec<f32> = same.iter().map(|(_, far)| *far).collect();
+            let (same, others): (Vec<Compared>, Vec<_>) =
+                found.into_iter().partition(|(same, ..)| *same);
+            let mut far: Vec<f32> = same.iter().map(|(.., far)| *far).collect();
             far.sort_by(f32::total_cmp);
             let (mean, half) = (
                 far.iter().sum::<f32>() / far.len() as f32,
                 far[far.len() / 2],
             );
+            // What is done nearly always has to be the same, one by one.
+            let clear = same.iter().filter(|(_, clear, _)| *clear);
+            let clear: Vec<f32> = clear.map(|(.., far)| *far).collect();
+            let worst = clear.iter().copied().fold(0.0, f32::max);
             println!(
-                "version {version}, {} turns: {mean} on average, {half} half of them, and {} more",
+                "version {version}, {} turns: {mean} on average, {half} half of them, and {} more; {} are clear and change by {worst} at most",
                 far.len(),
-                others.len()
+                others.len(),
+                clear.len()
             );
             assert!(far.len() > turns && others.len() < 5);
             assert!(mean < 0.02 && half < 0.003);
+            assert!(clear.len() > turns / 3 && worst < 0.1);
         }
+    }
+
+    /// As the app plays it, with what each one chooses.
+    #[test]
+    fn a_whole_tournament_is_played_with_the_rivers_worked_out() {
+        std::thread::scope(|scope| {
+            for version in [1, 2] {
+                scope.spawn(move || {
+                    let worked = with_plan(&cases(version));
+                    let (first, rivers) = play(&worked, u64::MAX);
+                    let hash = &worked.manifest.model_sha256;
+                    assert!(first.iter().all(|decision| decision.model_hash == *hash));
+                    let all = |of: fn(&Rivers) -> u32| rivers.iter().map(of).sum::<u32>();
+                    assert!(all(|rivers| rivers.worked_out) > 10, "{rivers:?}");
+                    assert_eq!(all(|rivers| rivers.failed + rivers.no_time), 0);
+                    let (again, _) = play(&worked.for_worker().unwrap(), 30);
+                    assert!(first.starts_with(&again) && again.len() > 50);
+                });
+            }
+        });
     }
 
     #[test]
@@ -1247,90 +1284,81 @@ mod tests {
         }
     }
 
-    /// What somebody who knew everything would win from sizes that are not in the tree, after
-    /// the bot has already done something in the river. If it has not, that size is in the tree
-    /// from the start, and the usual limit holds.
+    /// What somebody who knew everything about the bot would win with sizes that are not in the
+    /// tree, once the bot has done something in the river. Before that such a size is in the
+    /// tree from the start, and the usual limit holds.
     #[test]
     #[ignore = "it only measures: --ignored --nocapture"]
     fn what_there_is_to_win_with_odd_sizes() {
         const SIZES: [f64; 7] = [0.15, 0.42, 0.62, 0.87, 1.25, 1.75, 3.0];
-        let cases = cases(1);
-        let worked = with_plan(&cases);
-        let next = AtomicUsize::new(0);
-        // For each river, what all the pairs win on average, in pots: with each size, and with
-        // the best one for each pair.
-        let found: Mutex<Vec<[f64; 8]>> = Mutex::new(Vec::new());
-        std::thread::scope(|scope| {
-            for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
-                scope.spawn(|| {
-                    let worked = worked.for_worker().unwrap();
-                    let agent = || worked.create_agent(0, BaselineStyle::Tag);
-                    while let Some(case) = cases.tournaments.get(next.fetch_add(1, Relaxed)) {
-                        let mut random = SplitMix64(case.seed);
-                        replay(case, agent, |seen, agent, turn| {
-                            let Some((_, 0, Some(chances))) = turn.map(|turn| case.rivers[turn])
-                            else {
-                                return;
-                            };
-                            let mut left = random.unit();
-                            let played = chances.iter().position(|chance| {
-                                left -= chance;
-                                left < 0.0
+        for version in [1, 2] {
+            let cases = cases(version);
+            let worked = with_plan(&cases);
+            let next = AtomicUsize::new(0);
+            // For each river: which of the two is the bot, and what all the pairs of the other
+            // one win on average and the one that wins the most, in hundredths of the pot. First
+            // from the third bet or raise on, where the tree only has to go all in, and then
+            // anywhere.
+            let found: Mutex<Vec<(usize, [[f64; 2]; 2])>> = Mutex::new(Vec::new());
+            std::thread::scope(|scope| {
+                for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
+                    scope.spawn(|| {
+                        let worked = worked.for_worker().unwrap();
+                        let agent = || worked.create_agent(0, BaselineStyle::Tag);
+                        while let Some(case) = cases.tournaments.get(next.fetch_add(1, Relaxed)) {
+                            replay(case, agent, |seen, agent, turn| {
+                                let turn = turn.map(|turn| case.rivers[turn]);
+                                let Some((_, me @ 0..=1, Some(_))) = turn else {
+                                    return;
+                                };
+                                let started = Instant::now();
+                                let mut help = Backing {
+                                    factory: &worked,
+                                    until: None,
+                                };
+                                let river = agent.river.as_ref().unwrap();
+                                let more =
+                                    river.more_with_sizes(seen, &agent.memory, &SIZES, &mut help);
+                                let more = more.unwrap();
+                                let often: f64 = more.iter().map(|more| more[0]).sum();
+                                let won = [1, 2].map(|part| {
+                                    let mean = more.iter().map(|more| more[0] * more[part]);
+                                    let mean = mean.sum::<f64>() / often;
+                                    let most = more.iter().map(|more| more[part]);
+                                    [mean, most.fold(0.0, f64::max)].map(|won| 100.0 * won)
+                                });
+                                println!(
+                                    "version {version}, {me}: {won:.3?} {:.1?} seed {} hand {}",
+                                    started.elapsed(),
+                                    case.seed,
+                                    seen.hand_number
+                                );
+                                found.lock().unwrap().push((me, won));
                             });
-                            let played = action_at(&seen.legal_actions, played.unwrap_or(1));
-                            let mut game = Tournament::beginning_of(seen).unwrap();
-                            for past in &seen.action_history {
-                                game.apply_action(past.seat, past.action).unwrap();
-                            }
-                            game.apply_action(seen.acting_seat, played.unwrap().action)
-                                .unwrap();
-                            let Some(rival) = game.current_actor() else {
-                                return;
-                            };
-                            let there = game.observation(rival).unwrap();
-                            let pot = there.pot as f64 / there.big_blind as f64;
-                            let Some(least) = there.minimum_raise_to else {
-                                return;
-                            };
-                            let mut won = [0.0; 8];
-                            let mut best: Vec<f64> = Vec::new();
-                            for (size, won) in SIZES.iter().zip(&mut won) {
-                                let more = size * (there.pot + there.to_call) as f64;
-                                let raise = there.current_bet + more.round() as u64;
-                                if !(least..there.maximum_raise_to).contains(&raise) {
-                                    continue;
-                                }
-                                let mut game = game.clone();
-                                game.apply_action(rival, PlayerAction::RaiseTo(raise))
-                                    .unwrap();
-                                let mut seen_now = game.observation(seen.acting_seat).unwrap();
-                                seen_now.hero_hole_cards = seen.hero_hole_cards;
-                                agent.distribution(&seen_now).unwrap();
-                                let given = agent.river.as_ref().unwrap().given().unwrap();
-                                let often: f64 = given.iter().map(|[often, _]| often).sum();
-                                best.resize(given.len(), 0.0);
-                                for (best, [share, more]) in best.iter_mut().zip(given) {
-                                    let more = share * more.max(0.0) / often / pot;
-                                    *won += more;
-                                    *best = best.max(more);
-                                }
-                            }
-                            won[7] = best.iter().sum();
-                            found.lock().unwrap().push(won);
-                        });
-                    }
-                });
+                        }
+                    });
+                }
+            });
+            let found = found.into_inner().unwrap();
+            for (me, speaks) in ["first", "second"].into_iter().enumerate() {
+                let each = found.iter().filter(|(place, _)| *place == me);
+                let each: Vec<_> = each.map(|(_, won)| won).collect();
+                for (part, from) in ["from the third raise on", "anywhere"].iter().enumerate() {
+                    let count = each.len() as f64;
+                    let mean = each.iter().map(|won| won[part][0]).sum::<f64>() / count;
+                    let spread = each.iter().map(|won| (won[part][0] - mean).powi(2));
+                    let error = 1.96 * spread.sum::<f64>().sqrt() / count;
+                    let [river, pair] = [0, 1].map(|column| {
+                        let each = each.iter().map(|won| won[part][column]);
+                        each.fold(0.0, f64::max)
+                    });
+                    println!(
+                        "version {version}, the bot speaks {speaks}, {from}: {mean:.3} ±{error:.3} % \
+                         of the pot in {count} rivers, {river:.2} % in the worst one, and {pair:.2} % \
+                         the pair that wins the most"
+                    );
+                }
             }
-        });
-        let found = found.into_inner().unwrap();
-        let columns = SIZES.iter().map(|size| format!("{size} pots"));
-        for (column, name) in columns.chain(["the best one".to_owned()]).enumerate() {
-            let each: Vec<f64> = found.iter().map(|won| 100.0 * won[column]).collect();
-            let mean = each.iter().sum::<f64>() / each.len() as f64;
-            let spread = each.iter().map(|won| (won - mean).powi(2)).sum::<f64>();
-            let error = 1.96 * spread.sqrt() / each.len() as f64;
-            let most = each.iter().copied().fold(0.0, f64::max);
-            println!("{name}: {mean:.3} ±{error:.3} % of the pot, and {most:.2} % in the worst of {} rivers", each.len());
         }
     }
 

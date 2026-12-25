@@ -15,6 +15,8 @@
 //! takes too much work, or if some pair would win more than it wins from the network. All that
 //! is the same on every computer: only where somebody waits there is a clock as well.
 
+mod sizes;
+
 use super::{
     scale, Company, Limits, Next, Plan, Plays, River, Solution, Spot, ACTION_COUNT, FEATURE_COUNT,
     PAIRS,
@@ -125,18 +127,21 @@ struct Worked {
     solutions: [Solution; 2],
     /// The pairs that the other one may choose when it is nobody that we know.
     allowed: Vec<bool>,
-    /// The decision that comes now, and how likely each of the two is to be there with each
-    /// pair of cards.
+    /// How much of what was done in the river goes before this tree.
+    from: usize,
+    now: Place,
+}
+
+/// A decision of a river that has been worked out, and who may get there.
+#[derive(Clone)]
+struct Place {
     node: usize,
+    /// How likely each of the two is to be there with each pair of cards.
     reach: [Vec<f64>; 2],
     /// The same for each of those that it copies, if they are the other one.
     copied: Vec<(usize, Vec<f64>)>,
-    /// How much of what was done in the river goes before this tree, and how much has been
-    /// followed.
-    from: usize,
+    /// How much of what was done in the river goes before it.
     done: usize,
-    /// See [`Player::given`].
-    given: Vec<[f64; 2]>,
 }
 
 impl Player {
@@ -230,15 +235,6 @@ impl Player {
         chances
     }
 
-    /// What the last thing that was worked out gives to each pair of the other one, if its best
-    /// answer is played: how likely it is to have it, and how many big blinds more than before
-    /// it wins. At first, before is what it wins from the network. If it did something that was
-    /// not in the tree, before is what it won there without that.
-    pub fn given(&self) -> Option<&[[f64; 2]]> {
-        let worked = self.last.as_ref()?.worked.as_ref().ok()?;
-        Some(&worked.given)
-    }
-
     /// Works out the river of the one who has to act now for the first time in it.
     fn begin(
         &self,
@@ -271,8 +267,12 @@ impl Player {
         consult(&mut river, me, &plan, self.most_asked, help)?;
         let limit = LIMIT * river.spot.pot();
         let (own, rival) = river.meeting(me, &plan)?;
-        let worked = Worked::new(river, me, own, rival, 0, plan, help)?;
-        if worked.given.iter().any(|[_, more]| *more > limit) {
+        let today = rival.today.clone();
+        let worked = Worked::new(river, me, own.clone(), rival, 0, plan, help)?;
+        let plays = both(&worked.solutions);
+        let [now, met] = worked.river.by_pair_from(0, plays, own, 1 - me);
+        let mut there = (0..PAIRS).filter(|pair| met[*pair] > 0.0);
+        if there.any(|pair| now[pair] - today[pair] > limit) {
             return Err(Why::TooMuch);
         }
         Ok(worked)
@@ -351,14 +351,6 @@ impl Worked {
         let solver = solver.ok_or(Why::NoTime)?;
         let nodes = river.nodes.len();
         let solutions = [0, 1].map(|player| solver.average(&river.order, player, nodes));
-        let [now, _] = river.by_pair_from(0, both(&solutions), own.clone(), 1 - me);
-        let there = (0..PAIRS).filter(|pair| rival.met[*pair] > 0.0);
-        let given = there
-            .map(|pair| {
-                let often = rival.mixture[pair] * rival.met[pair];
-                [often, now[pair] - rival.today[pair]]
-            })
-            .collect();
         if rival.copied.is_empty() {
             // What the network does has already been used, and it takes a lot of room.
             river.policies.clear();
@@ -371,12 +363,13 @@ impl Worked {
             plan,
             solutions,
             allowed: rival.allowed,
-            node: 0,
-            reach,
-            copied: rival.copied,
             from,
-            done: from,
-            given,
+            now: Place {
+                node: 0,
+                reach,
+                copied: rival.copied,
+                done: from,
+            },
         })
     }
 
@@ -387,86 +380,98 @@ impl Worked {
         most_asked: usize,
         help: &mut impl Help,
     ) -> Result<Self, Why> {
-        while let Some(action) = done.get(self.done) {
-            let node = &self.river.nodes[self.node];
+        while let Some(action) = done.get(self.now.done) {
+            let node = &self.river.nodes[self.now.node];
             if node.player != self.me && !node.plays.contains(&Some(*action)) {
-                self = self.again(done, most_asked, help)?;
+                let before = &done[self.from..self.now.done];
+                self = self.again(&self.now, before, *action, most_asked, help)?;
             }
-            let node = &self.river.nodes[self.node];
-            let player = node.player;
-            let place = node.plays.iter().position(|play| *play == Some(*action));
-            let place = place.ok_or_else(|| "it did something that it never does".to_owned())?;
-            let chances = self.solutions[player].chances(self.node, place);
-            let chances = chances.ok_or_else(|| "that was not worked out".to_owned())?;
-            for (reach, chance) in self.reach[player].iter_mut().zip(chances) {
-                *reach *= f64::from(*chance);
-            }
-            if player != self.me {
-                for (way, hands) in &mut self.copied {
-                    let chances = self.river.does(*way, self.node, place)?;
-                    for (hand, chance) in hands.iter_mut().zip(&chances) {
-                        *hand *= chance;
-                    }
-                }
-            }
-            self.node = match node.next[place] {
-                Some(Next::Node(next)) => next,
-                _ => return Err("the hand had already ended".to_owned().into()),
-            };
-            self.done += 1;
+            self.now = self.after(&self.now, *action)?;
         }
         Ok(self)
     }
 
-    /// Works out what is left of the river, now that the other one is about to do something
-    /// that was not in the tree. If some pair wins more with that than it could before, there
-    /// is no way back: the hands that the bot has here are those of what it worked out first.
+    /// The decision that comes when this is done in another one.
+    fn after(&self, at: &Place, action: PlayerAction) -> Result<Place, String> {
+        let node = &self.river.nodes[at.node];
+        let player = node.player;
+        let place = node.plays.iter().position(|play| *play == Some(action));
+        let place = place.ok_or("it did something that it never does")?;
+        let Some(Next::Node(next)) = node.next[place] else {
+            return Err("the hand had already ended".to_owned());
+        };
+        let chances = self.solutions[player].chances(at.node, place);
+        let chances = chances.ok_or("that was not worked out")?;
+        let mut after = at.clone();
+        for (reach, chance) in after.reach[player].iter_mut().zip(chances) {
+            *reach *= f64::from(*chance);
+        }
+        if player != self.me {
+            for (way, hands) in &mut after.copied {
+                let chances = self.river.does(*way, at.node, place)?;
+                for (hand, chance) in hands.iter_mut().zip(&chances) {
+                    *hand *= chance;
+                }
+            }
+        }
+        after.node = next;
+        after.done += 1;
+        Ok(after)
+    }
+
+    /// Works out what is left of the river when the other one is about to do something there
+    /// that was not in the tree, after all that was done `before` in this tree. If some pair
+    /// wins more with that than it could, there is no way back: the hands that the bot has
+    /// there are those of what it worked out first.
     fn again(
-        self,
-        done: &[PlayerAction],
+        &self,
+        at: &Place,
+        before: &[PlayerAction],
+        action: PlayerAction,
         most_asked: usize,
         help: &mut impl Help,
     ) -> Result<Self, Why> {
         let (me, other) = (self.me, 1 - self.me);
-        let mut reach = self.reach;
+        let mut reach = at.reach.clone();
         if reach.iter_mut().any(|reach| scale(reach) <= 0.0) {
             return Err("one of the two did what it never does".to_owned().into());
         }
         let [own, mixture] = [me, other].map(|player| std::mem::take(&mut reach[player]));
         let (river, plays) = (&self.river, both(&self.solutions));
-        let [today, met] = river.by_pair_from(self.node, plays, own.clone(), other);
-        let spot = river.spot.after(&done[self.from..self.done]);
+        let [today, met] = river.by_pair_from(at.node, plays, own.clone(), other);
+        let spot = river.spot.after(before);
         let spot = spot.ok_or_else(|| "the river cannot be played again".to_owned())?;
-        let next = &done[self.done..=self.done];
-        let ways = usize::from(!self.copied.is_empty());
-        let mut again = River::new(spot, next, river.limits, river.roles, ways, every_strength)?;
-        if let Some((_, network)) = self.copied.first() {
+        let ways = usize::from(!at.copied.is_empty());
+        let (limits, roles) = (river.limits, river.roles);
+        let mut again = River::new(spot, &[action], limits, roles, ways, every_strength)?;
+        if let Some((_, network)) = at.copied.first() {
             let mut began = [own.clone(), network.clone()];
             began.swap(0, me);
             again.began = Some(began);
-            again.people = self.river.people;
+            again.people = river.people.clone();
             consult(&mut again, me, &self.plan, most_asked, help)?;
         }
         let rival = Rival {
             mixture,
-            allowed: self.allowed,
+            allowed: self.allowed.clone(),
             today,
             met,
-            copied: self.copied,
+            copied: at.copied.clone(),
         };
-        Self::new(again, me, own, rival, self.done, self.plan, help)
+        Self::new(again, me, own, rival, at.done, self.plan.clone(), help)
     }
 
     fn chances(&self, hole: [Card; 2]) -> Result<[f32; ACTION_COUNT], Why> {
         let (solution, hole) = (&self.solutions[self.me], cards_mask(&hole));
-        Ok(self.river.with_cards(solution, self.node, hole)?)
+        Ok(self.river.with_cards(solution, self.now.node, hole)?)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::people::tests::somebody;
-    use super::super::tests::{calm, play, played, quick, whims, Played, BOTH};
+    use super::super::solve::tests::{hands, met};
+    use super::super::tests::{calm, cards, heads_up, play, played, quick, whims, Played, BOTH};
     use super::super::{Person, Side};
     use super::*;
     use poker_engine::{Tournament, TournamentConfig};
@@ -755,6 +760,50 @@ mod tests {
         for copies in 0..2 {
             let found = [turns[copies], later[copies], again[copies]];
             assert!(found[0] > 20 && found[1] > 5 && found[2] > 5, "{found:?}");
+        }
+    }
+
+    /// Three strong hands and nine bluffs against aces. A bluff of four pots wins nothing if
+    /// it is called once in five times, and nobody in the tree bets that: of what there is,
+    /// the nearest is to go all in, five pots, which is called once in six times.
+    #[test]
+    fn a_size_that_was_not_in_the_tree_is_called_as_often_as_it_should() {
+        let mut spot = heads_up(0, 40, 200);
+        spot.board = cards("Ks Qd 7h 4c 2s");
+        let river = || River::new(spot.clone(), &[], Limits::OFFICIAL, only(1), 1, quick).unwrap();
+        let there = river();
+        let aces = hands(&there, &["Ah Ad", "Ah Ac", "Ad Ac"], 1.0);
+        let mut bets = hands(&there, &["Kh Kd", "Kh Kc", "Kd Kc"], 0.25);
+        let bluffs = [
+            "6s 5s", "6s 5h", "6s 5d", "6h 5s", "6h 5h", "6h 5d", "6d 5s", "6d 5h", "6d 5d",
+        ];
+        for (weight, more) in bets.iter_mut().zip(hands(&there, &bluffs, 0.75)) {
+            *weight += more;
+        }
+        let plan = Plan {
+            iterations: 2_000,
+            known: 1.0,
+            any: 0.0,
+            exit: None,
+            ..plan()
+        };
+        for (bet, expected) in [(160, 1.0 / 5.0), (200, 1.0 / 6.0)] {
+            let rival = Rival {
+                mixture: bets.clone(),
+                allowed: vec![true; PAIRS],
+                today: vec![0.0; PAIRS],
+                met: met(&there, &aces),
+                copied: Vec::new(),
+            };
+            let mut help = Whims::new();
+            let (river, own, plan) = (river(), aces.clone(), plan.clone());
+            let worked = Worked::new(river, 0, own, rival, 0, plan, &mut help).unwrap();
+            let done = [PlayerAction::Check, PlayerAction::RaiseTo(bet)];
+            let worked = worked.follow(&done, MOST_ASKED, &mut help).unwrap();
+            assert_eq!(worked.from, usize::from(bet < 200));
+            let chances = worked.chances(cards("Ah Ad")).unwrap();
+            let called = f64::from(chances[CHECK_OR_CALL]);
+            assert!((called - expected).abs() < 0.01, "{bet}: {chances:?}");
         }
     }
 

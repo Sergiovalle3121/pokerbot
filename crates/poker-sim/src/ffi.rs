@@ -4,8 +4,10 @@
 //! valid, at the same address, until `sim_destroy`; their contents change on
 //! every `sim_step`.
 
+use crate::river::{Answer, Limits, River, Spot};
 use crate::sim::{
-    Lineup, Options, Simulator, CODE_COUNT, GROUP_COUNT, PRIVILEGED_COUNT, TALLY_FIELDS,
+    code_index, is_known_code, Lineup, Options, Simulator, Watch, CODE_COUNT, GROUP_COUNT,
+    PRIVILEGED_COUNT, TALLY_FIELDS,
 };
 use poker_policy::features::{feature_names, layout_sha256, ACTION_COUNT, FEATURE_COUNT};
 use poker_policy::icm::MAX_SEATS;
@@ -34,7 +36,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 1;
+const INTERFACE_VERSION: usize = 2;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -304,5 +306,207 @@ pub unsafe extern "C" fn sim_tallies(simulator: *mut Simulator, output: *mut f64
     }
     if reset != 0 {
         simulator.reset_tallies();
+    }
+}
+
+/// From now on, sets aside with this probability each river that two networks begin alone,
+/// one of them with this code. See [`Simulator::watch`].
+///
+/// # Safety
+/// `simulator` is live.
+#[no_mangle]
+pub unsafe extern "C" fn sim_watch(
+    simulator: *mut Simulator,
+    probability: f32,
+    seed: u64,
+    code: i8,
+) -> i32 {
+    if code < 0 || !is_known_code(code) {
+        return fail("only the rivers of a network can be watched", -1);
+    }
+    (*simulator).watch(Watch {
+        probability,
+        seed,
+        code,
+    });
+    0
+}
+
+/// How many rivers are set aside.
+///
+/// # Safety
+/// `simulator` is live.
+#[no_mangle]
+pub unsafe extern "C" fn sim_spots(simulator: *const Simulator) -> u64 {
+    (*simulator).spots().count() as u64
+}
+
+/// Writes for each table the hands of the players with this code, how many times one of
+/// them began a river against a single network, and the rivers of more players that came
+/// down to two.
+///
+/// # Safety
+/// `simulator` is live and `output` holds three values per table.
+#[no_mangle]
+pub unsafe extern "C" fn sim_watched(simulator: *const Simulator, code: i8, output: *mut u32) {
+    let simulator = &*simulator;
+    let output = std::slice::from_raw_parts_mut(output, 3 * simulator.tables());
+    let code = code_index(code);
+    for (seen, output) in simulator.watched().zip(output.chunks_exact_mut(3)) {
+        output.copy_from_slice(&[seen.hands[code], seen.duels[code], seen.reduced]);
+    }
+}
+
+/// Writes what is known of each of them. See [`Spot::about`].
+///
+/// # Safety
+/// `simulator` is live and `output` holds, for each river, a value for each of the first
+/// names of `river_layout`.
+#[no_mangle]
+pub unsafe extern "C" fn sim_about(simulator: *const Simulator, output: *mut f64) {
+    let simulator = &*simulator;
+    let width = Spot::ABOUT.len();
+    let output = std::slice::from_raw_parts_mut(output, simulator.spots().count() * width);
+    for (spot, output) in simulator.spots().zip(output.chunks_exact_mut(width)) {
+        output.copy_from_slice(&spot.about());
+    }
+}
+
+/// Names of what `sim_about` writes and, after an empty line, of what `river_answer` does.
+#[no_mangle]
+pub extern "C" fn river_layout() -> *const c_char {
+    static LAYOUT: OnceLock<CString> = OnceLock::new();
+    LAYOUT
+        .get_or_init(|| {
+            let names = [Spot::ABOUT.join("\n"), Answer::names().join("\n")];
+            CString::new(names.join("\n\n")).expect("names contain no NUL")
+        })
+        .as_ptr()
+}
+
+/// Everything that may happen in one of the rivers set aside, for networks that play in so
+/// many ways. It is null on failure. With `only` the best answer is that of the players with
+/// that code, unless it is negative. Several threads may call it at once.
+///
+/// # Safety
+/// `simulator` is live and is not used otherwise meanwhile.
+#[no_mangle]
+pub unsafe extern "C" fn river_open(
+    simulator: *const Simulator,
+    index: u64,
+    sizes: u32,
+    all_in: u32,
+    only: i8,
+    ways: u32,
+) -> *mut River {
+    let simulator = &*simulator;
+    let Some(spot) = simulator.spots().nth(index as usize) else {
+        return fail("there are not so many rivers", std::ptr::null_mut());
+    };
+    let limits = Limits {
+        sizes: sizes as usize,
+        all_in: all_in as usize,
+    };
+    let table = simulator.strength_table();
+    let river = River::new(
+        spot.clone(),
+        limits,
+        (only >= 0).then_some(only),
+        ways as usize,
+        |hole, board| table.hand_strength(hole, board),
+    );
+    match river {
+        Ok(river) => Box::into_raw(Box::new(river)),
+        Err(message) => fail(message, std::ptr::null_mut()),
+    }
+}
+
+/// # Safety
+/// `river` came from [`river_open`] and is not used afterwards.
+#[no_mangle]
+pub unsafe extern "C" fn river_close(river: *mut River) {
+    if !river.is_null() {
+        drop(Box::from_raw(river));
+    }
+}
+
+/// Writes how many decisions there are with all the hands, how many without them and in how
+/// many ways the river may end.
+///
+/// # Safety
+/// `river` is live and `output` holds three values.
+#[no_mangle]
+pub unsafe extern "C" fn river_size(river: *const River, output: *mut u64) {
+    let river = &*river;
+    let [nodes, ends] = river.size();
+    std::slice::from_raw_parts_mut(output, 3).copy_from_slice(&[
+        river.rows() as u64,
+        nodes as u64,
+        ends as u64,
+    ]);
+}
+
+/// How many decisions the networks have to answer now: see [`River::ask`]. It is negative
+/// on failure.
+///
+/// # Safety
+/// `river` is live, and nobody else uses it.
+#[no_mangle]
+pub unsafe extern "C" fn river_ask(river: *mut River, least: f64) -> i64 {
+    match (*river).ask(least) {
+        Ok(count) => count as i64,
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// # Safety
+/// `river` is live and the arrays hold one encoded decision and one code for each of the
+/// `count` that `river_ask` said.
+#[no_mangle]
+pub unsafe extern "C" fn river_write(
+    river: *const River,
+    count: u64,
+    features: *mut u8,
+    codes: *mut i8,
+) {
+    let count = count as usize;
+    (*river).write_wanted(
+        std::slice::from_raw_parts_mut(features, count * FEATURE_COUNT),
+        std::slice::from_raw_parts_mut(codes, count),
+    );
+}
+
+/// Takes the probabilities of the ten actions in those decisions, way after way.
+///
+/// # Safety
+/// `river` is live, nobody else uses it, and `answers` holds `count` values.
+#[no_mangle]
+pub unsafe extern "C" fn river_put(river: *mut River, answers: *const f32, count: u64) -> i32 {
+    match (*river).put(std::slice::from_raw_parts(answers, count as usize)) {
+        Ok(()) => 0,
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// The best answer of one of the two players, 0 for the first to speak, to networks that
+/// play in one of the ways.
+///
+/// # Safety
+/// `river` is live and `output` holds one value for each of the last names of
+/// `river_layout`.
+#[no_mangle]
+pub unsafe extern "C" fn river_answer(
+    river: *const River,
+    way: u32,
+    me: u32,
+    output: *mut f64,
+) -> i32 {
+    match (*river).answer(way as usize, (me as usize).min(1)) {
+        Ok(answer) => {
+            std::slice::from_raw_parts_mut(output, Answer::FIELDS)
+                .copy_from_slice(&answer.as_array());
+            0
+        }
+        Err(message) => fail(message, -1),
     }
 }

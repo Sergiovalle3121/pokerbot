@@ -551,6 +551,12 @@ impl BoardSweep {
     }
 }
 
+/// Features of all 1,326 holdings on a complete board, by [`combo_index`]; those that share
+/// a card with it stay at zero. Much faster than asking for each one.
+pub fn river_strengths(board: [Card; 5]) -> Vec<Strength> {
+    BoardSweep::new().board_strengths(&board.map(Card::index))
+}
+
 /// The 24 suit relabelings, as card maps.
 fn suit_permutations() -> &'static [[u8; 52]; 24] {
     static TABLE: OnceLock<[[u8; 52]; 24]> = OnceLock::new();
@@ -1149,6 +1155,25 @@ mod tests {
                     let direct = hand_strength([pair[0], pair[1]], &deck[..board_len]).unwrap();
                     let swept = all[combo_index(pair[0].index(), pair[1].index())];
                     assert_eq!(direct, swept, "{pair:?} on {:?}", &deck[..board_len]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn all_the_strengths_of_a_river_are_those_of_each_hand() {
+        for board in ["Ks Qd 7h 4c 2s", "9h 8h 7h 6h 2c", "Ts Td 5c 5h 5d"] {
+            let board: Vec<Card> = cards(board);
+            let all = river_strengths(board[..].try_into().unwrap());
+            for high in 1..52 {
+                for low in 0..high {
+                    let hole = [Card(low), Card(high)];
+                    let expected = if board.iter().any(|card| hole.contains(card)) {
+                        [0; STRENGTH_LEN]
+                    } else {
+                        hand_strength(hole, &board).unwrap()
+                    };
+                    assert_eq!(all[combo_index(low, high)], expected);
                 }
             }
         }

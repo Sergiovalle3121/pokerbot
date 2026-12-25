@@ -89,7 +89,16 @@ class Policy(nn.Module):
     def forward(self, features: Tensor, no_fold: Tensor | None = None) -> Tensor:
         """``no_fold`` is that of ``legal_mask``. Those folds go before the rare actions do:
         after them, a fold that was almost certain can be all that is left."""
-        logits = self.tower(_inputs(features)).float()
+        return self.permitted(self.wishes(features), features, no_fold)
+
+    def wishes(self, features: Tensor) -> Tensor:
+        """What the network alone answers, with the plays that it cannot choose among them."""
+        return self.tower(_inputs(features)).float()
+
+    def permitted(
+        self, logits: Tensor, features: Tensor, no_fold: Tensor | None = None
+    ) -> Tensor:
+        """Those answers without the plays that are illegal, forbidden or too rare."""
         logits = logits.masked_fill(~legal_mask(features, no_fold), ILLEGAL_LOGIT)
         if self.minimum_probability > 0.0:
             rare = logits.softmax(dim=-1) < self.minimum_probability

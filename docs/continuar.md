@@ -381,7 +381,7 @@ Con `X` como su carpeta y `R` como la de su rival:
 ```bash
 N=sng6_selfplay_v2; M=~/ejecuciones/medidas-v2; mkdir -p $M
 python -m pokerlab_training.selfplay.export X/checkpoint.pt --agent-id $N \
-  --description "..." --output-directory models   # y --river-rule river_rule.v1, si juega con ella
+  --description "..." --output-directory models   # y --river-rule o --absent-rule, si juega con ellas
 
 # Protocolo congelado, unos 35 minutos. plan-onnx imprime el hash que pide run.
 cargo build --release -p poker-batch-eval
@@ -405,9 +405,10 @@ python -m pokerlab_training.selfplay.publish models/$N --protocol $M/protocolo \
   --styles $M/estilos.json --never-bets $M/nunca.json --earlier $M/v1.json --specialist $M/rival.json
 ```
 
-Si el bot nuevo juega con una regla de la última ronda, añade `--river-rule` y su nombre también
-a los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`): `publish` rechaza lo medido sin
-ella. La app solo conoce `river_rule.v1`: para otra, falta su tabla en `crates/poker-policy`.
+Si el bot nuevo juega con una regla (`--river-rule river_rule.v1` o `--absent-rule
+absent_rule.v1`), añádela también a los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`):
+`publish` rechaza lo medido sin ella. La app no conoce ninguna otra: el código de las dos está en
+`crates/poker-policy`.
 
 La fila «Muy cauto (nit)» de esa pestaña es optativa. Para conservarla, juega el mismo
 protocolo con `plan --plan-id sng6-nit --candidate-id nit_reference --candidate-baseline nit`

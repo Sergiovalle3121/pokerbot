@@ -272,6 +272,7 @@ def main() -> None:
         False,
         about["minimum_probability"],
         about.get("river_rule"),
+        absent_rule=about.get("absent_rule"),
     )
     protocol = Protocol(arguments.protocol)
     frozen = json.dumps(protocol.plan["candidate"])

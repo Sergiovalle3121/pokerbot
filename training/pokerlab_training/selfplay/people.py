@@ -14,6 +14,7 @@ by the share of all the others that it beats.
 from __future__ import annotations
 
 import argparse
+import math
 import random
 from collections.abc import Callable, Mapping
 from functools import cached_property, lru_cache
@@ -99,6 +100,11 @@ class Look:
     def stack(self) -> Tensor:
         """In big blinds."""
         return self._amount("stack", STACK_KNOTS)
+
+    @cached_property
+    def put(self) -> Tensor:
+        """What it has put in the pot in this hand, in big blinds."""
+        return torch.expm1(self.seen("total_contribution_log") / 255 * math.log(451.0))
 
     @cached_property
     def behind(self) -> Tensor:
@@ -224,11 +230,23 @@ ENTERS, RAISES, AGAIN = 410, 480, 610
 """What a normal player wants of a hand to call, to raise and to raise again."""
 FOLDS = (0.0, 0.10, 0.25, 0.35)
 """How often it folds a pair of its own to a bet, by street, and twice as often to a big one."""
-GIVES_UP = 0.70
-"""How often it folds everything else."""
+GIVES_UP, TO_BIG_ONES = (0.0, 0.62, 0.78, 0.90), (0.0, 0.80, 0.92, 0.98)
+"""How often it folds everything else, by street, and when it is a bet of about the pot or
+more, or one that costs half of its chips."""
 LESS_AND_LESS, HARDLY = (0.0, 0.55, 0.70, 0.88), 0.05
-"""The same for one that pays to see more cards and hardly ever in the end: how often it
-folds by street, and how often it still calls a big bet on the river. In all it folds as much."""
+"""The same for one that pays more to see more cards, whatever they cost, and how often it
+still calls a big bet on the river."""
+CHEAP, INVESTED = 0.12, 0.25
+"""The share of the pot that anybody pays before the flop with any hand, and the same for
+whoever has raised already."""
+
+
+def _folds_before_the_flop(rules: Rules, where: Tensor) -> None:
+    """Nobody folds what costs next to nothing."""
+    look = rules.look
+    price = look.seen("pot_odds") / 255
+    rules.when(where & ((price <= CHEAP) | (look.raised & (price <= INVESTED))), CALL)
+    rules.when(where, FOLD)
 
 
 def _bets_before_the_flop(rules: Rules) -> None:
@@ -238,15 +256,15 @@ def _bets_before_the_flop(rules: Rules) -> None:
     start, unraised = look.street == 0, look.raises == 0
     short, dear = look.stack <= 10, look.seen("call_share_of_stack") >= 0.35 * 255
     rules.when(start & short & unraised & (look.worth >= 496), ALL_IN)
-    rules.when(start & short & unraised, FOLD)
+    _folds_before_the_flop(rules, start & short & unraised)
     rules.when(start & ~unraised & dear & (look.worth >= 543), ALL_IN)
-    rules.when(start & ~unraised & dear, FOLD)
+    _folds_before_the_flop(rules, start & ~unraised & dear)
     rules.when(start & unraised & (look.worth >= RAISES), MOST_OF_IT)
     rules.when(start & unraised & (look.worth >= ENTERS), CALL)
     rules.when(start & (look.raises == 1) & (look.worth >= AGAIN), POT)
     rules.when(start & (look.raises == 1) & (look.worth >= ENTERS + 20), CALL)
     rules.when(start & (look.worth >= AGAIN), CALL)
-    rules.when(start, FOLD)
+    _folds_before_the_flop(rules, start)
 
 
 def _bets_first(rules: Rules) -> None:
@@ -259,9 +277,20 @@ def _bets_first(rules: Rules) -> None:
     rules.when(free, CALL)
 
 
-def _answers_bets(rules: Rules, folds: float = 1.0, gives_up: float | Tensor = GIVES_UP) -> None:
-    """``folds`` makes it fold more or less often than a normal player."""
+def _gives_up_with_nothing(look: Look, folds: float = 1.0) -> Tensor:
+    """How often a normal player folds it to a bet, and somebody who folds so many times as
+    often: but big bets are the same for both."""
+    big = (look.bet >= 0.9) | (look.seen("call_share_of_stack") >= 0.5 * 255)
+    usual, to_big_ones = torch.tensor((GIVES_UP, TO_BIG_ONES))[:, look.street]
+    return torch.where(big, to_big_ones, usual * folds)
+
+
+def _answers_bets(rules: Rules, folds: float = 1.0, nothing: Tensor | None = None) -> None:
+    """``folds`` makes it fold more or less often than a normal player. ``nothing`` is how
+    often it folds with nothing, if it has nothing to do with that."""
     look = rules.look
+    if nothing is None:
+        nothing = _gives_up_with_nothing(look, folds)
     faced = (look.street >= FLOP) & ~look.free
     rules.when(faced & (look.beats >= 0.85) & ~look.raised & (look.raises == 1), POT)
     rules.when(faced & (look.beats >= 0.85), CALL)
@@ -269,7 +298,7 @@ def _answers_bets(rules: Rules, folds: float = 1.0, gives_up: float | Tensor = G
     rules.when(faced & look.own, CALL, 1 - doubt)
     rules.when(faced & look.own, FOLD)
     rules.when(faced & look.draw & (look.street < RIVER), CALL)
-    rules.when(faced, CALL, 1 - gives_up * folds)
+    rules.when(faced, CALL, 1 - nothing)
 
 
 def normal(rules: Rules) -> None:
@@ -279,13 +308,13 @@ def normal(rules: Rules) -> None:
 
 
 def gives_up_later(rules: Rules) -> None:
-    """The normal one, but with nothing it pays more on the flop and less in the end."""
+    """The normal one, but with nothing it pays more on the flop and on the turn."""
     look = rules.look
     by_street = torch.tensor(LESS_AND_LESS)[look.street]
     big = (look.street == RIVER) & (look.bet >= 0.9)
     _bets_before_the_flop(rules)
     _bets_first(rules)
-    _answers_bets(rules, gives_up=torch.where(big, 1 - HARDLY, by_street))
+    _answers_bets(rules, nothing=torch.where(big, 1 - HARDLY, by_street))
 
 
 def gives_up(rules: Rules) -> None:
@@ -299,12 +328,13 @@ def gives_up(rules: Rules) -> None:
 
 
 def only_calls(rules: Rules) -> None:
+    """A normal player that enters the same hands and never raises before the flop."""
     look = rules.look
     start = (look.street == 0) & (look.stack > 12)
-    for raises, enough in ((0, 450), (1, 496)):
+    for raises, enough in ((0, ENTERS), (1, ENTERS + 20)):
         rules.when(start & (look.raises == raises) & (look.worth >= enough), CALL)
-    rules.when(start & (look.raises >= 2) & (look.worth >= 610), CALL)
-    rules.when(start, FOLD)
+    rules.when(start & (look.raises >= 2) & (look.worth >= AGAIN), CALL)
+    _folds_before_the_flop(rules, start)
     normal(rules)
 
 
@@ -333,11 +363,14 @@ def changes(rules: Rules) -> None:
     look = rules.look
     wild = look.seen("rival_read", 7) >= 159
     start = wild & (look.street == 0)
+    rules.when(start & (look.stack <= 10) & (look.worth >= 394), ALL_IN)
     rules.when(start & (look.raises == 0) & (look.worth >= 394), POT)
     rules.when(start & (look.raises == 1) & (look.worth >= 496), POT)
     rules.when(start & (look.raises == 1) & (look.worth >= 425), CALL)
     rules.when(start & (look.raises >= 2) & (look.worth >= 543), ALL_IN)
-    rules.when(start, FOLD)
+    # It does not leave a third of its chips there.
+    rules.when(start & (look.raises >= 2) & (2 * look.put >= look.stack), CALL)
+    _folds_before_the_flop(rules, start)
     free = wild & (look.street >= FLOP) & look.free
     rules.when(free & (look.beats >= 0.50), POT)
     rules.when(free, POT, 0.60)
@@ -385,11 +418,11 @@ def traps(rules: Rules) -> None:
     look = rules.look
     start = look.street == 0
     rules.when(start & (look.stack <= 8) & (look.rank >= 142), ALL_IN)
-    rules.when(start & (look.stack <= 8), FOLD)
+    _folds_before_the_flop(rules, start & (look.stack <= 8))
     for raises, enough in ((0, 131), (1, 142)):
         rules.when(start & (look.raises == raises) & (look.rank >= enough), CALL)
     rules.when(start & (look.raises >= 2) & (look.rank >= 155), CALL)
-    rules.when(start, FOLD)
+    _folds_before_the_flop(rules, start)
     flop, later = look.street == FLOP, look.street > FLOP
     rules.when(flop & (look.beats >= 0.70), CALL)
     rules.when(later & (look.beats >= 0.80) & (look.raises < 2), POT)
@@ -421,22 +454,22 @@ def anyone(seed: int) -> Person:
     good, often = between(0.5, 0.9), between(0.5, 1.0)
     bluffs, waits = between(0.0, 0.6, share=0.25, otherwise=0.0), dice.random() < 0.25
     size, last = dice.choices((HALF, MOST_OF_IT, POT, HALF_MORE), (2, 1, 1, 1), k=2)
-    # And to a bet, what it raises with, how much more than the normal one it folds a pair of
-    # its own, and how often it folds nothing at all.
-    strong, doubt, nothing = between(0.75, 1.0, share=0.2), between(0, 2.2), between(0.3, 1.0)
+    # And to a bet, what it raises with, how many times as often as the normal one it folds a
+    # pair of its own, and how many it pays with nothing at all.
+    strong, doubt, with_nothing = between(0.75, 1.0, share=0.2), between(0, 2.2), between(0, 2.5)
 
     def rules_of(rules: Rules) -> None:
         look = rules.look
         start, unraised = look.street == 0, look.raises == 0
         short, dear = look.stack <= 10, look.seen("call_share_of_stack") >= 0.35 * 255
         rules.when(start & (short | (dear & ~unraised)) & (look.worth >= pushes), ALL_IN)
-        rules.when(start & (short | (dear & ~unraised)), FOLD)
+        _folds_before_the_flop(rules, start & (short | (dear & ~unraised)))
         rules.when(start & unraised & (look.worth >= raises), MOST_OF_IT)
         rules.when(start & unraised & (look.worth >= enters), CALL)
         rules.when(start & (look.raises == 1) & (look.worth >= again), POT)
         rules.when(start & (look.raises == 1) & (look.worth >= pays), CALL)
         rules.when(start & (look.worth >= pays + 90), CALL)
-        rules.when(start, FOLD)
+        _folds_before_the_flop(rules, start)
         for street, bet in ((look.street < RIVER, size), (look.street == RIVER, last)):
             free = street & look.free & ~(waits & (look.street == FLOP))
             rules.when(free & (look.beats >= good), bet, often)
@@ -449,7 +482,8 @@ def anyone(seed: int) -> Person:
         rules.when(look.own, CALL, 1 - folds)
         rules.when(look.own, FOLD)
         rules.when(look.draw & (look.street < RIVER), CALL)
-        rules.when(look.street >= FLOP, CALL, 1 - nothing)
+        pays_nothing = with_nothing * (1 - _gives_up_with_nothing(look))
+        rules.when(look.street >= FLOP, CALL, pays_nothing.clamp(max=1))
 
     return rules_of
 

@@ -1861,6 +1861,44 @@ class PeopleTests(unittest.TestCase):
         self.assertEqual(size([0, 1, 5, 9], 4), 5)
         self.assertEqual(size([0, 1], 9), 1)
 
+    def test_nothing_does_not_pay_what_is_dear_and_anything_pays_what_is_cheap(self) -> None:
+        def answers(name: str, bet: float, street: int, calls: bool = False, **inputs) -> float:
+            """How often it does not fold, or how often it only calls."""
+            legal = list(range(ACTION_COUNT))
+            row = self.decision(**{
+                "street": street, "raises_this_street": 1, "legal": legal, "stack": 8,
+                "to_call_log": (0, 60), "pot_odds": (0, round(255 * bet / (1 + 2 * bet))),
+            } | inputs)  # fmt: skip
+            chances = people.person(name)(row).exp()[0]
+            return float(chances[people.CALL] if calls else 1 - chances[0])
+
+        wild = {"rival_read": (7, 200)}
+        for street, small, big in ((1, 0.38, 0.20), (2, 0.22, 0.08), (3, 0.10, 0.02)):
+            self.assertAlmostEqual(answers("normal", 0.5, street), small, places=5)
+            self.assertAlmostEqual(answers("normal", 1.0, street), big, places=5)
+            dear = {"call_share_of_stack": (0, 130)}
+            self.assertAlmostEqual(answers("normal", 0.5, street, **dear), big, places=5)
+            # The wild one folds half as often, but not to those.
+            self.assertAlmostEqual(answers("cambia", 0.5, street, **wild), (1 + small) / 2, places=5)
+            self.assertAlmostEqual(answers("cambia", 1.0, street, **wild), big, places=5)
+        for name in people.crowd(20):
+            self.assertLess(answers(name, 1.0, 3), 0.051)
+        # The worst hand before the flop, to a price of 10 % of the pot and to one of 20 %.
+        for name in ("normal", "solo paga", "tramposo", "cambia", "alguien 1"):
+            for more in ({}, {"stack": 1}):
+                self.assertEqual(answers(name, 0.125, 0, calls=True, **wild, **more), 1.0)
+                self.assertEqual(answers(name, 1 / 3, 0, calls=True, **wild, **more), 0.0)
+                raised = {"hero_raised": 0, **wild, **more}
+                self.assertEqual(answers(name, 1 / 3, 0, calls=True, **raised), 1.0)
+        # Later that one goes all in with few chips, and does not leave a third of them there.
+        fair = wild | {"preflop_strength": ([0, 5, 8], 100)}
+        self.assertAlmostEqual(answers("cambia", 1.0, 0, stack=3, **fair), 1.0)
+        self.assertEqual(answers("cambia", 1.0, 0, stack=3, calls=True, **fair), 0.0)
+        many = wild | {"raises_this_street": 2}
+        for put, calls in ((20.0, 1.0), (10.0, 0.0)):
+            put = (0, round(255 * np.log1p(put) / np.log(451.0)))
+            self.assertEqual(answers("cambia", 1.0, 0, True, total_contribution_log=put, **many), calls)
+
     def test_everybody_plays_whole_tournaments(self) -> None:
         played = {}
         for name in (*people.PEOPLE, *people.crowd(3)):
@@ -1891,6 +1929,7 @@ class PeopleTests(unittest.TestCase):
         self.assertLess(played["no suelta una pareja"]["fold_to_bet"], normal["fold_to_bet"] - 0.03)
         for name in ("solo paga", "tramposo"):
             self.assertLess(played[name]["raised"], 0.08)
+        self.assertAlmostEqual(played["solo paga"]["entered"], normal["entered"], delta=0.06)
         self.assertGreater(played["cambia"]["raised"], normal["raised"] + 0.03)
         self.assertGreater(played["líder que aprieta"]["raised"], normal["raised"] + 0.02)
 

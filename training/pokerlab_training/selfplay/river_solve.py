@@ -81,9 +81,12 @@ class Line:
     """What this one gains while the other one plays as always."""
     both: float
     """What this one gains if the other one works out the river too, when it is the bot."""
-    guarded: tuple[float, float, float]
-    """``exposed``, ``gain`` and ``both`` if the network plays wherever some pair wins more
-    than it should."""
+    lost: float
+    """What the other one loses while it plays as always. In prizes it is not what this one
+    gains."""
+    guarded: tuple[float, float, float, float]
+    """``exposed``, ``gain``, ``both`` and ``lost`` if the network plays wherever some pair
+    wins more than it should."""
     more: np.ndarray
     """For each pair that the other one may have, how many pots more it can win."""
     likely: np.ndarray
@@ -119,7 +122,7 @@ def solve_all(
         values = river.values(*sides)
         worth, met = river.by_pair(1 - me)
         brought = np.max([river.range(1 - me, way) for way in range(ways)], axis=0)
-        before[me] = best, values[me], worth, met > 0, brought
+        before[me] = best, values, worth, met > 0, brought
         results[me] = Today(exposed=best - usual, missing=float(values[3 - me])), []
     for plan in plans:
         seconds, more, mine, safe = {}, {}, {}, {}
@@ -131,20 +134,21 @@ def solve_all(
             more[me] = ((river.by_pair(1 - me, *mine[me])[0] - worth) / pot)[there]
             safe[me] = network if more[me].max() > LIMIT else mine[me]
 
-        def play(me: int, sides: Mapping[int, Any]) -> tuple[float, float, float]:
-            """What the best answer of the other one adds and what this one gains from it as
-            it is, and if it works out the river too."""
+        def play(me: int, sides: Mapping[int, Any]) -> tuple[float, float, float, float]:
+            """What the best answer of the other one adds, what this one gains from it as it
+            is, and if it works out the river too, and what the other one loses as it is."""
             _, now, *_ = before[me]
-            gain = both = river.values(*seated(me, sides[me], other))[me] - now
+            change = river.values(*seated(me, sides[me], other)) - now
+            both = change[me]
             pair = seated(me, sides[me], sides.get(1 - me, other))
             best, usual = river.compare(1 - me, *pair)[:2]
             if 1 - me in sides:
-                both = river.values(*pair)[me] - now
-            return best - usual, gain, both
+                both = river.values(*pair)[me] - now[me]
+            return best - usual, change[me], both, -change[1 - me]
 
         for me in players:
             best, _, _, there, brought = before[me]
-            exposed, gain, both = play(me, mine)
+            exposed, gain, both, lost = play(me, mine)
             results[me][1].append(
                 Line(
                     seconds=seconds[me],
@@ -152,7 +156,8 @@ def solve_all(
                     best=river.compare(1 - me, *seated(me, mine[me], other))[0] - best,
                     gain=gain,
                     both=both,
-                    guarded=(exposed, gain, both) if safe == mine else play(me, safe),
+                    lost=lost,
+                    guarded=(exposed, gain, both, lost) if safe == mine else play(me, safe),
                     more=more[me].astype(np.float32),
                     likely=(brought * len(brought) >= LIKELY)[there],
                 )
@@ -187,10 +192,11 @@ def work_out(
     all_in: int = 3,
     rare: float = RARE,
     helpers: int = 3,
+    code: int = LEARNER,
 ) -> Solved:
     """Works out ``count`` rivers of a simulator that has finished, for the player with code
     zero. ``known`` are those whose hands are in the mixture. The mixture of each plan has
-    three shares here: see ``MIXTURE``."""
+    three shares here: see ``MIXTURE``. The totals are for the hands of whoever has ``code``."""
     rivers = simulator.rivers()
     weight, draws = draw(rivers, count, seed)
     left = list(dict.fromkeys(draws.tolist()))
@@ -249,7 +255,7 @@ def work_out(
         for future in finishing:
             future.result()
     asked = {index: list(found) for index, found in results.items()}
-    drawn, each = lines(simulator, rivers, weight, draws, asked)
+    drawn, each = lines(simulator, rivers, weight, draws, asked, code)
     return Solved(
         **vars(drawn),
         today=[results[index][me][0] for index, me in each],
@@ -304,7 +310,7 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
     for name, rows in found.plans.items():
         columns = {
             field: np.array([getattr(line, field) for line in rows])
-            for field in ("seconds", "exposed", "best", "gain", "both", "guarded", "over")
+            for field in ("seconds", "exposed", "best", "gain", "both", "lost", "guarded", "over")
         }
         over = columns["over"].astype(float)
         pairs = {
@@ -316,12 +322,12 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
         }
         # The first two are what the other one wins, and the others what the bot does.
         result = {
-            field: number(columns[field], theirs=field in ("exposed", "best"))
-            for field in ("exposed", "best", "gain", "both")
+            field: number(columns[field], theirs=field in ("exposed", "best", "lost"))
+            for field in ("exposed", "best", "gain", "both", "lost")
         }
-        for place, field in enumerate(("exposed", "gain", "both")):
+        for place, field in enumerate(("exposed", "gain", "both", "lost")):
             guarded = columns["guarded"][:, place]
-            result[f"{field}_guarded"] = number(guarded, theirs=field == "exposed")
+            result[f"{field}_guarded"] = number(guarded, theirs=field in ("exposed", "lost"))
         result |= {
             "over": found.mean(over),
             "over_by_players": {
@@ -347,7 +353,8 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
         text += [
             f"  {name}: la mejor respuesta le gana {shown(result['exposed'], '')} "
             f"({money(result['exposed'], '')}) y cambia {shown(result['best'])}",
-            f"    gana más que la red: {shown(result['gain'])} ({money(result['gain'])})",
+            f"    gana más que la red: {shown(result['gain'])} ({money(result['gain'])}), y el otro "
+            f"pierde {shown(result['lost'], '')} ({money(result['lost'], '')})",
             "    con la red donde una pareja pasa del límite: "
             f"{shown(result['exposed_guarded'], '')} y {shown(result['gain_guarded'])}; pasa el "
             f"{100 * result['over']:.1f} % de las veces ({flagged})",
@@ -429,6 +436,12 @@ def main() -> None:
         "--rivers", type=int, default=400, help="against itself; 0, not to play against it"
     )
     parser.add_argument("--rival-rivers", type=int, default=400, help="against each rival")
+    parser.add_argument(
+        "--alone",
+        action="store_true",
+        help="each rival plays alone against five copies of the bot, as when it was trained: "
+        "how much less it wins. Then everything is for 100 hands of the rival",
+    )
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")
     parser.add_argument("--all-in", type=int, default=3)
     parser.add_argument("--rare", type=float, default=RARE)
@@ -465,7 +478,9 @@ def main() -> None:
         if count == 0:
             continue
         players = {LEARNER: bot} if rival is None else {LEARNER: bot, RIVAL: rival}
-        lineup = Lineup((LEARNER,) * 6 if rival is None else (LEARNER, *(RIVAL,) * 5))
+        alone = arguments.alone and rival is not None
+        who, others = (RIVAL, LEARNER) if alone else (LEARNER, RIVAL)
+        lineup = Lineup((LEARNER,) * 6 if rival is None else (who, *(others,) * 5))
         with Simulator(
             [lineup],
             tables=tables,
@@ -475,9 +490,9 @@ def main() -> None:
             odd_sizes=ODD_SIZES if name in arguments.person else 0.0,
             quota=each,
         ) as simulator:
-            simulator.watch_rivers(1.0, seed=arguments.seed)
+            simulator.watch_rivers(1.0, seed=arguments.seed, code=who)
             play_out(simulator, players, seed=arguments.seed)
-            match = summarise(simulator.tally(simulator.tallies(), 0, LEARNER))
+            match = summarise(simulator.tally(simulator.tallies(), 0, who))
             with torch.inference_mode():
                 found = work_out(
                     simulator,
@@ -490,11 +505,13 @@ def main() -> None:
                     all_in=arguments.all_in,
                     rare=arguments.rare,
                     helpers=arguments.threads,
+                    code=who,
                 )
         text, output = report(found, itself=rival is None)
         print(
             f"contra {name}: {output['drawn']} finales sorteados de {tables * each} "
-            f"torneos, en los que el bot gana {match['bb_per_100']:+.1f} "
+            f"torneos, en los que {'él, solo contra cinco bots,' if alone else 'el bot'} gana "
+            f"{match['bb_per_100']:+.1f} "
             f"±{match['bb_per_100_ci95']:.1f} por cada 100 manos y {100 * match['roi']:+.1f} "
             f"±{100 * match['roi_ci95']:.1f} % de una entrada",
         )

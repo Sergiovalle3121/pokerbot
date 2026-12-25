@@ -50,6 +50,24 @@ juntos si jugaran perfecto la última ronda. Los números son sin la vigilancia.
   siguen ganando 1.4.
 - Si calculan los dos, cada uno gana +0.19 (±0.07), y con ningún número de jugadores vivos pierden.
 
+## Contra el rival que más gana ahí
+
+`rival-autojuego-largo` se entrenó contra la última versión del autojuego largo y vive de esa ronda:
+llega con manos raras y lo cobra yendo con todo. Aquí juega él solo contra cinco bots, como se
+entrenó, y todo va por cada 100 manos suyas. La primera columna es de 10,000 torneos; la segunda, de
+800 finales sorteados de otros 3,072.
+
+| Red | Le gana hoy | Deja de ganar si el bot calcula | Le queda |
+|---|---:|---:|---:|
+| `autojuego-largo`, la última versión | 30.6 ±2.1 | **27.6 ±3.4** | 3 ±4 |
+| `autojuego-promedio` | 16.3 ±2.2 | **13.2 ±3.1** | 3 ±4 |
+
+- **Desaparece casi todo,** sin que el cálculo sepa quién es. Añadirle los otros ocho rivales
+  guardados a las manos conocidas (60/30/10) da lo mismo: deja de ganar 27.0 (±3.5) y 13.4 (±3.1).
+- En % de una entrada por torneo, deja de ganar 30.9 (±4.0) y 15.9 (±3.3).
+- Es un rival que aprendió contra bots que no calculan. Uno nuevo, entrenado contra el que calcula,
+  buscará otro hueco, y solo entonces se sabrá cuánto queda.
+
 ## Contra gente inventada
 
 Las personas de `people.py`, que juegan peor que el bot: cinco iguales a la vez, 1,536 torneos y 400
@@ -133,7 +151,8 @@ python -m pokerlab_training.selfplay.river_solve entrenamiento/promedio/checkpoi
   --person "solo paga" --json calculada.json
 ```
 
-Unos siete minutos por rival con dos hilos. `river_solve.py --help` explica los planes, y
+Unos siete minutos por rival con dos hilos. Con `--alone`, cada `--rival` juega solo contra cinco
+bots y se dice cuánto deja de ganar. `river_solve.py --help` explica los planes, y
 `crates/poker-sim/src/river/solve.rs`, el cálculo.
 
 ## Qué cubre y qué no

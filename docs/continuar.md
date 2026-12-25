@@ -230,7 +230,8 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   **Desde ahora lo más que le gana un rival guardado a `autojuego-promedio` es 16.3, no 6.5.** Ese
   rival paga antes con manos raras y lo cobra en la última ronda, muchas veces yendo con todo.
   Ninguna red se da por buena con un solo rival nuevo: ni la última ronda exacta ni los ocho rivales
-  guardados veían este agujero.
+  guardados veían este agujero. **Si el bot calcula la última ronda, casi todo desaparece:** de 30.6
+  y 16.3 le quedan unas 3 (±4) en las dos (`docs/ultima-ronda-calculada.md`).
 - **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
   manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
 - **Si alguien se va de la mesa, una regla le quita siempre las ciegas.** Cuando solo quedan por

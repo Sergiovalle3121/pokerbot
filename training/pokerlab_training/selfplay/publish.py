@@ -267,7 +267,11 @@ def main() -> None:
     about = json.loads(manifest.read_text(encoding="utf-8"))
     training = about["training"]
     bot = describe(
-        training["checkpoint_sha256"], training["weights"], False, about["minimum_probability"]
+        training["checkpoint_sha256"],
+        training["weights"],
+        False,
+        about["minimum_probability"],
+        about.get("river_rule"),
     )
     protocol = Protocol(arguments.protocol)
     frozen = json.dumps(protocol.plan["candidate"])

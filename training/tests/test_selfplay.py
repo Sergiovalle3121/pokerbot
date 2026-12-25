@@ -314,6 +314,11 @@ class PublishTests(unittest.TestCase):
         self.assertAlmostEqual(result["first_rate"], (luck == FIRST_PRIZE).mean())
 
     def test_the_published_file_holds_the_results_of_this_model(self) -> None:
+        for rule in (None, RULE_VERSION):
+            with self.subTest(rule):
+                self.publish_and_refuse_others(rule)
+
+    def publish_and_refuse_others(self, rule: str | None) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
             model = directory / "bot"
@@ -322,6 +327,8 @@ class PublishTests(unittest.TestCase):
                 "training": {"checkpoint_sha256": "ab", "weights": "average"},
                 "minimum_probability": 0.03,
             }
+            if rule:
+                about["river_rule"] = rule
             manifest = directory / "bot.manifest.json"
             manifest.write_text(json.dumps(about))
             digests = [
@@ -332,7 +339,7 @@ class PublishTests(unittest.TestCase):
             lag = {"policy_id": "lag"}
             self.write_protocol(directory / "lag-run", lag, [210, 0, 0, 0, 0, 0])
 
-            bot = evaluate.describe("ab", "average", False, 0.03)
+            bot = evaluate.describe("ab", "average", False, 0.03, rule)
             waiting = {"name": evaluate.NEVER_BETS}
             row = {"tournaments": 10.0, "roi_ci95": 0.1, "wins": 0.2, "cashes": 0.4}
             groups = {
@@ -364,12 +371,11 @@ class PublishTests(unittest.TestCase):
 
             others = [
                 waiting,
-                evaluate.describe("cd", "average", False, 0.03),
-                evaluate.describe("ab", "policy", False, 0.03),
-                evaluate.describe("ab", "average", True, 0.03),
-                evaluate.describe("ab", "average", False, 0.0),
-                # The model does not play with the river rule until its manifest says so.
-                evaluate.describe("ab", "average", False, 0.03, True),
+                evaluate.describe("cd", "average", False, 0.03, rule),
+                evaluate.describe("ab", "policy", False, 0.03, rule),
+                evaluate.describe("ab", "average", True, 0.03, rule),
+                evaluate.describe("ab", "average", False, 0.0, rule),
+                evaluate.describe("ab", "average", False, 0.03, None if rule else RULE_VERSION),
             ]
             for player in others:
                 content = {"player": player, "results": groups}
@@ -474,10 +480,10 @@ class EvaluateTests(unittest.TestCase):
                         )  # fmt: skip
                         results = json.loads(output.read_text())
                         self.assertEqual(folds.pop(), can_fold)
-                        self.assertEqual(results["player"]["river_rule"], not can_fold[0])
+                        ours, theirs = (None if can else RULE_VERSION for can in can_fold)
+                        self.assertEqual(results["player"]["river_rule"], ours)
                         self.assertEqual(
-                            results["rivals"],
-                            {"minimum_probability": 0.0, "river_rule": not can_fold[1]},
+                            results["rivals"], {"minimum_probability": 0.0, "river_rule": theirs}
                         )
                         self.assertEqual(printed.count("regla"), len(options))
 
@@ -1187,6 +1193,42 @@ class ExportTests(unittest.TestCase):
         (logits,) = session.run(["logits"], {"features": positions})
         illegal = positions[:, -ACTION_COUNT:] == 0
         self.assertTrue(np.all(logits[illegal] == np.float32(ILLEGAL_LOGIT)))
+
+    def test_the_manifest_asks_for_the_river_rule_only_if_told(self) -> None:
+        from pokerlab_training.selfplay import export as module
+
+        def first_decisions(_: Policy, simulator: Simulator, count: int) -> np.ndarray:
+            return simulator.features[:count].copy()
+
+        torch.manual_seed(5)
+        spec = dataclasses.replace(SPEC, feature_count=len(feature_names()))
+        state = {
+            "spec": spec.to_json(),
+            "average": Policy(spec).state_dict(),
+            "layout_sha256": layout_sha256(),
+            "progress": {"iteration": 1, "rows": 1, "seconds": 1.0},
+            "config": {"seed": 1},
+        }
+        manifests = {}
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(module, "real_positions", first_decisions),
+        ):
+            torch.save(state, Path(folder) / "checkpoint.pt")
+            for rule in (False, True):
+                path = module.export(
+                    Path(folder) / "checkpoint.pt",
+                    Path(folder) / str(rule),
+                    agent_id="tiny",
+                    description="untrained",
+                    river_rule=rule,
+                    positions=64,
+                )
+                manifests[rule] = json.loads(path.read_text(encoding="utf-8"))
+        # The network is the same. Without the rule the manifest does not even name it, so
+        # exporting version 1 again would give its same bytes.
+        self.assertEqual(manifests[True], manifests[False] | {"river_rule": RULE_VERSION})
+        self.assertNotIn("river_rule", manifests[False])
 
 
 if __name__ == "__main__":

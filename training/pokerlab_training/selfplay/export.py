@@ -30,6 +30,7 @@ from .network import (
     checked_minimum,
     parameter_count,
 )
+from .river_rule import RULE_VERSION
 from .simulator import OTHER_INPUTS, Simulator
 
 MANIFEST_VERSION = "agent_manifest.v2"
@@ -148,9 +149,14 @@ def export(
     description: str,
     weights: str = "average",
     minimum_probability: float = 0.0,
+    river_rule: bool = False,
     positions: int = 4096,
 ) -> Path:
-    """Writes ``<agent_id>.onnx`` and its manifest; returns the manifest path."""
+    """Writes ``<agent_id>.onnx`` and its manifest; returns the manifest path.
+
+    With ``river_rule`` the app plays this network with the rule of ``river_rule.py``. The
+    network is the same: the rule is in the code of the app, and the manifest asks for it.
+    """
     checked_minimum(minimum_probability)
     checkpoint_bytes = checkpoint_path.read_bytes()
     state = torch.load(io.BytesIO(checkpoint_bytes), map_location="cpu", weights_only=True)
@@ -214,6 +220,8 @@ def export(
             "pytorch_version": torch.__version__.split("+")[0],
         },
     }
+    if river_rule:
+        manifest["river_rule"] = RULE_VERSION
     output_directory.mkdir(parents=True, exist_ok=True)
     (output_directory / manifest["model_file"]).write_bytes(model)
     manifest_path = output_directory / f"{agent_id}.manifest.json"
@@ -231,6 +239,9 @@ def main() -> None:
     parser.add_argument("--output-directory", type=Path, default=Path("models"))
     parser.add_argument("--weights", choices=("average", "policy"), default="average")
     parser.add_argument("--minimum-probability", type=float, default=0.0)
+    parser.add_argument(
+        "--river-rule", action="store_true", help="the app plays it with the rule of river_rule.py"
+    )
     arguments = parser.parse_args()
     manifest_path = export(
         arguments.checkpoint,
@@ -239,6 +250,7 @@ def main() -> None:
         description=arguments.description,
         weights=arguments.weights,
         minimum_probability=arguments.minimum_probability,
+        river_rule=arguments.river_rule,
     )
     print(manifest_path.read_text(encoding="utf-8"), end="")
 

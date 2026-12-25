@@ -27,7 +27,7 @@ from .network import (
     half_precision,
     legal_mask,
 )
-from .river_rule import with_rule
+from .river_rule import RULE_VERSION, with_rule
 from .simulator import (
     BASELINES,
     IDLE,
@@ -177,7 +177,7 @@ def describe(
     weights: str,
     greedy: bool,
     minimum_probability: float,
-    river_rule: bool = False,
+    river_rule: str | None = None,
 ) -> dict[str, Any]:
     """Says exactly who was measured; ``publish`` compares it with the model."""
     return {
@@ -261,7 +261,7 @@ def main() -> None:
     player: dict[str, Any] = {"name": NEVER_BETS}
     if arguments.policy != Path(NEVER_BETS):
         minimum = arguments.minimum_probability
-        rule = arguments.river_rule
+        rule = RULE_VERSION if arguments.river_rule else None
         policy, digest = load_policy(
             arguments.policy, weights=arguments.weights, minimum_probability=minimum
         )
@@ -269,7 +269,7 @@ def main() -> None:
         if rule:
             policy = with_rule(policy, feature_names())
     minimum = arguments.rival_minimum_probability
-    rule = arguments.rival_river_rule
+    rule = RULE_VERSION if arguments.rival_river_rule else None
     opponents: dict[str, Player] = {
         name: load_policy(path, minimum_probability=minimum)[0] for name, path in rivals.items()
     }

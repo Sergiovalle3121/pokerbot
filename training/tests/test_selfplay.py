@@ -762,6 +762,16 @@ class ToolTablesTests(unittest.TestCase):
             self.assertEqual(feature_names(), simulator.feature_names)
             self.assertEqual(len(self.names), simulator.feature_count)
 
+    def test_whoever_can_still_raise_does_not_call_with_everything(self) -> None:
+        # Two players call 774 chips, one of his 774 and the other of his 775. The byte
+        # that says how much of the stack that is cannot tell them apart.
+        decisions = np.zeros((2, len(self.names)), dtype=np.uint8)
+        decisions[:, self.names.index("call_share_of_stack[0]")] = round(255 * 774 / 775)
+        decisions[:, self.names.index("legal[1]")] = 1
+        decisions[1, self.names.index("legal[9]")] = 1
+        shown = bot_habits.View(self.names)(decisions)
+        self.assertEqual(shown["calls_all_in"], [True, False])
+
     def test_the_table_of_answers_is_of_those_who_play_with_the_rule(self) -> None:
         folds = {}
         for rule in (False, True):

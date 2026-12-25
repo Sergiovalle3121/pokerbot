@@ -91,7 +91,10 @@ class View:
             "raises": self._columns(features, "raises_this_street", 4).argmax(axis=1),
             "callers": self._columns(features, "callers_since_raise", 4).argmax(axis=1),
             "stack": self._columns(features, "stack", 12) @ np.array(STACK_KNOTS) / 255,
-            "calls_all_in": self._columns(features, "call_share_of_stack", 1)[:, 0] == 255,
+            # Calling 774 of 775 chips looks like calling with all of them, but whoever has
+            # any left can still raise.
+            "calls_all_in": (self._columns(features, "call_share_of_stack", 1)[:, 0] == 255)
+            & (self._columns(features, "legal", ALL_IN + 1)[:, ALL_IN] == 0),
             "pot": self._amount(features, "pot_log")[:, 0],
             "to_call": self._amount(features, "to_call_log")[:, 0],
             "others": self._amount(features, "rival_stack_log"),
@@ -153,7 +156,7 @@ class Table:
         if (hand.street, seat, min(hand.raises, 3), min(hand.callers, 3)) != there:
             raise RuntimeError("the simulator is at another point of the hand")
         # Until now this stack was known to about 1 %, and from here on to a few chips.
-        # That must not decide who is all in, and the inputs say so without rounding.
+        # That must not decide who is all in, and the inputs say so.
         price = hand.bet - hand.put[seat]
         stack = round(shown["stack"][row] * BIG_BLIND)
         all_in = shown["calls_all_in"][row]

@@ -262,6 +262,8 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   | `bot` | 1.6 (±2.2) | 4.7 (±1.6) |
 
   El agujero es solo de las dos redes nuevas, más pequeño en el promedio, y el 8.3 era optimista.
+  Con los diez rivales guardados, lo más que le ganan a cada red y la media: al bot, 22.2 y 8.1; a
+  `promedio`, 13.8 y 7.1, y a `autojuego-promedio`, 16.3 y 5.8.
   **Desde ahora lo más que le gana un rival guardado a `autojuego-promedio` es 16.3, no 6.5.** Ese
   rival paga antes con manos raras y lo cobra en la última ronda, muchas veces yendo con todo.
   Ninguna red se da por buena con un solo rival nuevo: ni la última ronda exacta ni los ocho rivales

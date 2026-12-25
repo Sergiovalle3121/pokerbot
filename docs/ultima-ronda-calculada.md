@@ -49,6 +49,9 @@ juntos si jugaran perfecto la última ronda. Los números son sin la vigilancia.
   Calcular solo la última ronda vale el doble.
 - La vigilancia casi no cambia nada: contra `rival-1` gana +7.4 en vez de +7.8, y a sí mismo le
   siguen ganando 1.4.
+- La fila de `rival-1`, repetida con otra semilla y otros 400 finales, da +8.0 (±1.6); las dos
+  juntas, +7.9 (±1.2). Otro programa, hecho aparte, midió +4.6 (±1.9) con 303 finales, y no se sabe
+  por qué.
 - Si calculan los dos, cada uno gana +0.19 (±0.07), y con ningún número de jugadores vivos pierden.
 
 ## Contra el rival que más gana ahí

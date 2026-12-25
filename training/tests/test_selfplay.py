@@ -54,6 +54,7 @@ except ImportError:
 from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
 from pokerlab_training.selfplay import train as train_module  # noqa: E402
 from pokerlab_training.selfplay.distill import distil  # noqa: E402
+from pokerlab_training.selfplay.hands import by_stack  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
     ILLEGAL_LOGIT,
@@ -830,10 +831,11 @@ class ToolTests(unittest.TestCase):
     def test_a_table_goes_on_with_the_matches_that_it_has(self) -> None:
         network = Policy(SPEC)
         about = {"spec": SPEC.to_json(), "layout_sha256": "layout"}
-        played = []
+        played, asked = [], []
 
         def play(networks, lineups, **options):
             played.append((*lineups, options["seed"]))
+            asked.append(options)
             won = 10.0 + len(played)
             return {name: dict.fromkeys(("bb_per_100", "bb_per_100_ci95", "roi", "roi_ci95"), won) for name in lineups}
 
@@ -868,6 +870,7 @@ class ToolTests(unittest.TestCase):
                     with self.subTest(changed=changed), self.assertRaises(SystemExit):
                         call(cross_table, "--bot", changed, *rivals[:2], "--json", output, "--seed", 4)
                 self.assertEqual(len(played), 5)
+                self.assertFalse(any(options["rows"] for options in asked))
                 with self.assertRaisesRegex(ValueError, "is not a place"):
                     call(cross_table, "--bot", f"mix={paths[0]}@{paths[1]}", *rivals)
                 torch.save({**about, "average": Policy(SPEC).state_dict()}, paths[2])
@@ -1369,6 +1372,7 @@ class RiverSolveTests(unittest.TestCase):
             torch.save({**about, "average": network.state_dict()}, checkpoint)
             printed = call(
                 river_solve, checkpoint, "--rival", f"otro={checkpoint}", "--known", f"otro={checkpoint}",
+                "--person", "solo paga",
                 "--plan", "corta: known=0.3 exit=0 least=0 iterations=20 plays=4-9 mixture=80/0/20",
                 "--tournaments", 12, "--rivers", 4, "--rival-rivers", 3, "--sizes", 1, "--all-in", 2,
                 "--threads", 1, "--json", output,
@@ -1376,7 +1380,7 @@ class RiverSolveTests(unittest.TestCase):
             results = json.loads(output.read_text())
         self.assertIn("contra otro: 3 finales sorteados de 12 torneos", printed)
         self.assertEqual(results["plans"]["corta"]["plays"], [4, 9])
-        self.assertEqual(set(results["against"]), {"él mismo", "otro"})
+        self.assertEqual(set(results["against"]), {"él mismo", "otro", "solo paga"})
         for against in results["against"].values():
             result = against["plans"]["corta"]
             for number in (against["network"]["best_answer"], result["exposed"], result["gain"]):
@@ -1596,13 +1600,16 @@ class AgainstPeopleTests(unittest.TestCase):
         # All the money comes from some hand; what is left are those that nobody disputed.
         won = float((hands.gain * hands.blind).sum()) / 64
         self.assertAlmostEqual(won, self.match["roi"], delta=0.35)
+        # It begins with 75 big blinds, and the table has 450 of them.
+        np.testing.assert_allclose(hands.stack[first], 75, rtol=0.03)
+        self.assertLess(hands.stack.max(), 460)
 
     def test_the_parts_add_up(self) -> None:
         text, output = against_people.report("cambia", self.match, self.hands, self.found)
         self.assertIn("cambia: gana", text)
         self.assertIn("sin memoria, deja sin ganar", text)
         whole = 100 * float((self.hands.gain * self.hands.blind).sum()) / 64
-        for parts in (output["by_players"], output["by_hand"]):
+        for parts in (output["by_players"], output["by_hand"], by_stack(self.hands, 64)):
             self.assertAlmostEqual(sum(part["percent_of_entry"] for part in parts.values()), whole)
             self.assertEqual(sum(part["hands"] for part in parts.values()), len(self.hands.gain))
         self.assertAlmostEqual(whole + output["without_deciding"], 100 * self.match["roi"])

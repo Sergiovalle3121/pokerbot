@@ -37,6 +37,7 @@ import torch
 from torch import Tensor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pokerlab_training.selfplay import hands  # noqa: E402
 from pokerlab_training.selfplay.evaluate import load_policy, play  # noqa: E402
 from pokerlab_training.selfplay.river_rule import (  # noqa: E402
     RULES,
@@ -137,6 +138,12 @@ def main() -> None:
     parser.add_argument("--tournaments", type=int, default=10_000, help="per match")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument(
+        "--parts",
+        action="store_true",
+        help="also how much of what the rival wins, in %% of an entry and in big blinds per 100 "
+        "hands, comes from the hands with each number of players and of big blinds",
+    )
     parser.add_argument("--json", type=Path, help="keeps the matches, and goes on with them")
     options = parser.parse_args()
     bots, rivals = dict(options.bot), dict(options.rival)
@@ -164,15 +171,32 @@ def main() -> None:
                 continue
             began = time.monotonic()
             lineup = Lineup((RIVAL, *(BOT,) * 5))
+            seen: list[hands.Hands] = []
             played = play(
-                {RIVAL: alone, BOT: five}, {rival: lineup}, **about, threads=options.threads
+                {RIVAL: alone, BOT: five},
+                {rival: lineup},
+                **about,
+                threads=options.threads,
+                rows=(lambda rows, seen=seen: seen.append(hands.note(rows)))
+                if options.parts
+                else None,
             )
             row[rival] = {**played[rival], "players": [rival_text, bot_text], "files": files}
+            where = {}
+            if options.parts:
+                whole, entries = hands.joined(seen), row[rival]["tournaments"]
+                where = {
+                    "players": hands.by_players(whole, entries),
+                    "big blinds": hands.by_stack(whole, entries),
+                }
+                row[rival]["parts"] = where
             print(
                 f"{rival} against {bot}: {row[rival]['bb_per_100']:+.1f} "
                 f"±{row[rival]['bb_per_100_ci95']:.1f} bb/100, {100 * row[rival]['roi']:+.1f} % "
                 f"±{100 * row[rival]['roi_ci95']:.1f} per tournament, "
                 f"{time.monotonic() - began:.0f} s",
+                *(f"  by {name}: {hands.shown(parts)}" for name, parts in where.items()),
+                sep="\n",
                 flush=True,
             )
             if options.json:

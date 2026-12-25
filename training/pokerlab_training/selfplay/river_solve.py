@@ -6,7 +6,8 @@ Then it asks four things. How much the best answer would win from it. What it wi
 with its network, from the player that it has in front. What each pair of cards of that
 player can win now, compared with what it could win from the network. And how long it takes.
 
-First the bot plays against itself, and then alone against five copies of each rival.
+First the bot plays against itself, and then alone against five copies of each rival, or
+against five times the same person of ``people.py``.
 ``crates/poker-sim/src/river/solve.rs`` explains the plans.
 """
 
@@ -26,6 +27,7 @@ import numpy as np
 import torch
 
 from .evaluate import load_policy, play_out, shape, summarise
+from .people import ODD_SIZES, PEOPLE, person
 from .river import GROUP, RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
 from .simulator import LEARNER, Lineup, Plan, River, Simulator
@@ -185,6 +187,7 @@ def work_out(
     bot = players[LEARNER]
     playing = list(dict.fromkeys(players.values()))
     ways = list(dict.fromkeys([bot, *playing, *known.values()]))
+    parts = {way: in_parts(way) for way in ways}
 
     def shares(plan: Plan) -> tuple[float, ...]:
         own, others, _ = plan.mixture or MIXTURE
@@ -217,9 +220,12 @@ def work_out(
             group = left[start : start + GROUP]
             whole: list[River] = []
             for way in ways:
-                # Each one answers only what it needs with the hands that it brings.
+                # Each one answers only what it needs with the hands that it brings. What it
+                # would do in the place of the bot only matters if the bot is its own rival.
                 opened = list(pool.map(open_river, group))
-                answers = dict.fromkeys(players, in_parts(way))
+                answers = dict.fromkeys(players, parts[way])
+                if len(players) > 1:
+                    answers[LEARNER] = parts[bot]
                 ask(pool, opened, [answers], rare, whole=way in playing)
                 if way is bot:
                     whole = opened
@@ -384,6 +390,14 @@ def main() -> None:
         "--rival", **several, help="the bot also plays alone against five copies of it"
     )
     parser.add_argument(
+        "--person",
+        action="append",
+        choices=tuple(PEOPLE),
+        default=[],
+        help="a rival that is made up. It bets any amount until the river, but there only the "
+        "sizes of the bot",
+    )
+    parser.add_argument(
         "--known", **several, help="its hands are in the mixture. It may be a rival too"
     )
     parser.add_argument(
@@ -420,6 +434,7 @@ def main() -> None:
 
     bot = load(arguments.policy)
     rivals = {name: load(path) for name, path in arguments.rival}
+    rivals |= {name: person(name) for name in arguments.person}
     known = {name: load(path) for name, path in arguments.known}
     options = json.loads(json.dumps(vars(arguments), default=str))
     measured: dict[str, Any] = {
@@ -441,6 +456,7 @@ def main() -> None:
             threads=arguments.threads,
             seed=arguments.seed,
             collect=False,
+            odd_sizes=ODD_SIZES if name in arguments.person else 0.0,
             quota=each,
         ) as simulator:
             simulator.watch_rivers(1.0, seed=arguments.seed)

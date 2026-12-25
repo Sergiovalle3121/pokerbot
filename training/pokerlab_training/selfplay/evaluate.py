@@ -142,11 +142,13 @@ def play(
     seed: int = 1,
     odd_sizes: float = 0.0,
     greedy: bool = False,
+    rows: Callable[[Rows], None] | None = None,
 ) -> dict[str, dict[str, float]]:
     """Results of seat code 0 in about ``tournaments`` per lineup.
 
     Every table plays the same number of tournaments to the end, so long ones
-    are not left out.
+    are not left out. ``rows`` gets the decisions of seat code 0. With it, only the
+    first tournament of each table is the same as without it.
     """
     names = list(lineups)
     tables, each = shape(tournaments * len(names), tables)
@@ -155,11 +157,11 @@ def play(
         tables=tables,
         threads=threads,
         seed=seed,
-        collect=False,
+        collect=rows is not None,
         odd_sizes=odd_sizes,
         quota=each,
     ) as simulator:
-        play_out(simulator, networks, seed=seed, greedy=greedy)
+        play_out(simulator, networks, seed=seed, greedy=greedy, rows=rows)
         tallies = simulator.tallies()
         return {
             name: summarise(simulator.tally(tallies, index, LEARNER))

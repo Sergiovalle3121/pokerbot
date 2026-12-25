@@ -14,109 +14,24 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import torch
 
 from .evaluate import load_policy, never_bets, play_out, shape, summarise
-from .people import PEOPLE, Look, forgetful, person
+from .hands import Hands, by_players, in_part, joined, note, shown
+from .people import ODD_SIZES, PEOPLE, forgetful, person
 from .river import Found, work_out
 from .river_rule import Player
-from .simulator import LEARNER, Lineup, Rows, Simulator
+from .simulator import LEARNER, Lineup, Simulator
 
 MIXED = ("normal", "se rinde", "solo paga", "farolero", "cambia")
 """One of each around the bot: the nearest to a real table."""
 MIXED_TABLE = "mesa mezclada"
-ODD_SIZES = 0.5
-"""How often a person bets a little more or less than one of the sizes of the bot."""
-PRIZES = (3.9, 2.1)
-"""In entries, for the first two."""
-RIVER = 3
 SEEN = 25
 """Hands after which somebody of ``people.py`` changes."""
-
-
-@dataclass(frozen=True)
-class Hands:
-    """The hands in which the bot decided something, one line for each."""
-
-    dealt: np.ndarray
-    seen: np.ndarray
-    """Hands of this tournament that it had seen before."""
-    gain: np.ndarray
-    """In big blinds of its prizes."""
-    blind: np.ndarray
-    """What a big blind is worth for it, in entries."""
-    opponents: np.ndarray
-    """How many it had left when it first spoke on the river, or none if it did not."""
-    pot: np.ndarray
-    """At the beginning of that river, in big blinds."""
-
-
-def note(rows: Rows) -> Hands:
-    """What the bot saw in some hands, from its decisions in them."""
-    last = np.flatnonzero(rows.last)
-    first = np.concatenate(([0], last[:-1] + 1))
-    look = Look(torch.from_numpy(rows.features))
-    dealt = look.count("dealt_in", 5).numpy() + 2
-    memory = np.stack([look.seen("rival_read", 7, slot).numpy() for slot in range(5)]).max(axis=0)
-    share = memory / 255.0
-    stack = look.stack + torch.expm1(
-        look.seen("total_contribution_log").float() / 255 * math.log(451.0)
-    )
-    floor = np.where(dealt == 2, PRIZES[1], 0.0)
-    prize = look.seen("icm_equity").numpy() / 255.0 * sum(PRIZES)
-    # The first decision of each hand on the river, if there is one.
-    river = (look.street == RIVER).numpy()
-    hand = np.cumsum(np.concatenate(([0], rows.last[:-1] != 0)))
-    begins = river & np.concatenate(([True], ~river[:-1] | (hand[1:] != hand[:-1])))
-    there = np.flatnonzero(begins)
-    opponents, pot = np.zeros(len(first)), np.zeros(len(first))
-    opponents[hand[there]] = look.count("live_opponents", 5).numpy()[there] + 1
-
-    def blinds(name: str, which: int = 0) -> np.ndarray:
-        return np.expm1(look.seen(name, 0, which).numpy()[there] / 255.0 * math.log(451.0))
-
-    bets = sum(blinds("rival_street_contribution", slot) for slot in range(5))
-    pot[hand[there]] = np.maximum(blinds("pot_log") - bets, 1.0)
-    return Hands(
-        dealt=dealt[first],
-        seen=np.rint(15.0 * share / np.maximum(1.0 - share, 1e-3))[first],
-        gain=rows.result[first].astype(float),
-        blind=(np.maximum(prize - floor, 0.0) / stack.numpy())[first],
-        opponents=opponents,
-        pot=pot,
-    )
-
-
-def joined(parts: Sequence[Hands]) -> Hands:
-    return Hands(
-        **{
-            name: np.concatenate([getattr(part, name) for part in parts])
-            for name in Hands.__dataclass_fields__
-        }
-    )
-
-
-def in_part(hands: Hands, where: np.ndarray, tournaments: float) -> dict[str, float]:
-    """What the bot wins in some of its hands: big blinds per 100 of them, and in entries for
-    each tournament, also of those that did not get there."""
-    gain, money = hands.gain[where], hands.gain[where] * hands.blind[where]
-    count = max(int(where.sum()), 1)
-    return {
-        "hands": int(where.sum()),
-        "bb_per_100": 100.0 * float(gain.mean()) if where.any() else 0.0,
-        "ci95": 196.0 * float(gain.std()) / math.sqrt(count) if where.any() else 0.0,
-        "percent_of_entry": 100.0 * float(money.sum()) / tournaments,
-        "percent_of_entry_ci95": 196.0 * float(money.std()) * math.sqrt(count) / tournaments
-        if where.any()
-        else 0.0,
-    }
 
 
 def rivers(hands: Hands) -> dict[str, float]:
@@ -179,7 +94,7 @@ def report(
 ) -> tuple[str, dict[str, Any]]:
     """What a person reads, and the same for a file."""
     tournaments = match["tournaments"]
-    alive = {f"{count}": in_part(hands, hands.dealt == count, tournaments) for count in range(2, 7)}
+    alive = by_players(hands, tournaments)
     phases = {
         f"manos 1 a {SEEN}": in_part(hands, hands.seen < SEEN, tournaments),
         f"desde la {SEEN + 1}": in_part(hands, hands.seen >= SEEN, tournaments),
@@ -192,13 +107,6 @@ def report(
         "without_deciding": rest,
         "rivers": rivers(hands),
     }
-
-    def shown(parts: Mapping[str, Mapping[str, float]]) -> str:
-        return "; ".join(
-            f"{name} {part['percent_of_entry']:+.1f} ±{part['percent_of_entry_ci95']:.1f} % "
-            f"({part['bb_per_100']:+.0f})"
-            for name, part in parts.items()
-        )
 
     text = [
         f"{title}: gana {100 * match['roi']:+.1f} ±{100 * match['roi_ci95']:.1f} % por entrada en "

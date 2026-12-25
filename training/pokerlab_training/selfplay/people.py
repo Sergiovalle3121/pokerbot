@@ -30,6 +30,8 @@ RATIO_KNOTS = (0.0, 0.33, 0.7, 1.2, 2.0, 3.5, 6.0, 12.0)
 OPPONENTS = 5
 UNKNOWN = (77, 51, 38, 153, 89, 115, 20, 0)
 """What a network remembers of somebody that it has not seen play yet."""
+ODD_SIZES = 0.5
+"""How often a person bets a little more or less than one of the sizes of the bot."""
 
 
 @lru_cache(maxsize=1)

@@ -36,6 +36,7 @@ except ImportError as error:
 
 # Before ONNX Runtime, because the package turns its telemetry off.
 from pokerlab_training.selfplay import (  # noqa: E402
+    against_people,
     evaluate,
     people,
     publish,
@@ -1019,8 +1020,9 @@ class SimulatorTests(unittest.TestCase):
         tables, quota = 60, 3
         random = np.random.default_rng(4)
         lineups = [Lineup((0,) * 6), Lineup((0, 1, 1, 1, 1, 1))]
+        # A training begins its tables at any point of a tournament, but not a measure.
         with Simulator(
-            lineups, tables=tables, threads=2, seed=9, collect=False, quota=quota
+            lineups, tables=tables, threads=2, seed=9, collect=True, quota=quota
         ) as simulator:
             ignored = np.zeros(tables, dtype=np.float32)
             while np.any(simulator.policy != IDLE):
@@ -1548,6 +1550,63 @@ class PeopleTests(unittest.TestCase):
         self.assertEqual(seen["inputs"][0, memory[:8]].tolist(), list(people.UNKNOWN))
         self.assertEqual(seen["inputs"][0, memory[16:24]].tolist(), [0] * 8)
         self.assertEqual(int(features[0, memory[0]]), 200)
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class AgainstPeopleTests(unittest.TestCase):
+    """The bot alone with people that are made up."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        torch.manual_seed(7)
+        cls.network, cls.spec = RiverTests.network()
+        cls.match, cls.hands, cls.found = against_people.play_people(
+            cls.network, ("cambia",), tournaments=64, count=6, threads=1, seed=2
+        )
+
+    def test_the_hands_say_where_they_come_from(self) -> None:
+        hands = self.hands
+        self.assertEqual(self.match["tournaments"], 64)
+        first = hands.seen == 0
+        self.assertEqual(set(hands.dealt[first]), {6})
+        # 1,500 chips are one entry, and 75 big blinds of the first level.
+        np.testing.assert_allclose(hands.blind[first], 1 / 75, rtol=0.03)
+        # From the second level on it is worth more.
+        self.assertGreater(hands.blind[hands.seen >= 12].mean(), 1.3 / 75)
+        self.assertTrue(np.all(hands.blind >= 0))
+        self.assertTrue(np.all((hands.opponents < hands.dealt) & (hands.pot >= 0)))
+        self.assertTrue(np.all((hands.opponents > 0) == (hands.pot > 0)))
+        self.assertGreater((hands.seen >= 25).sum(), 5)
+        # All the money comes from some hand; what is left are those that nobody disputed.
+        won = float((hands.gain * hands.blind).sum()) / 64
+        self.assertAlmostEqual(won, self.match["roi"], delta=0.35)
+
+    def test_the_parts_add_up(self) -> None:
+        text, output = against_people.report("cambia", self.match, self.hands, self.found)
+        self.assertIn("cambia: gana", text)
+        self.assertIn("sin memoria, deja sin ganar", text)
+        whole = 100 * float((self.hands.gain * self.hands.blind).sum()) / 64
+        for parts in (output["by_players"], output["by_hand"]):
+            self.assertAlmostEqual(sum(part["percent_of_entry"] for part in parts.values()), whole)
+            self.assertEqual(sum(part["hands"] for part in parts.values()), len(self.hands.gain))
+        self.assertAlmostEqual(whole + output["without_deciding"], 100 * self.match["roi"])
+        self.assertTrue(0 < output["rivers"]["with_three_or_more"] < 1)
+        self.assertEqual(set(output["river"]), {"con su memoria", "sin memoria"})
+
+    def test_the_command_seats_one_of_each_and_whoever_never_bets(self) -> None:
+        about = {"spec": self.spec.to_json(), "layout_sha256": layout_sha256()}
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "new", "people.json")
+            torch.save({**about, "average": self.network.state_dict()}, checkpoint)
+            printed = call(
+                against_people, checkpoint, "--floor", "--person", against_people.MIXED_TABLE,
+                "--tournaments", 32, "--threads", 1, "--json", output,
+            )  # fmt: skip
+            results = json.loads(output.read_text())["against"][against_people.MIXED_TABLE]
+        self.assertIn("mesa mezclada: gana", printed)
+        self.assertEqual(results["match"]["tournaments"], 32)
+        self.assertEqual(results["match"]["raised"], 0.0)
+        self.assertNotIn("river", results)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")

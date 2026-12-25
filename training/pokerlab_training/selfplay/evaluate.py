@@ -11,7 +11,7 @@ import hashlib
 import io
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,7 @@ from .simulator import (
     OTHER_INPUTS,
     STYLES,
     Lineup,
+    Rows,
     Simulator,
     feature_names,
     layout_sha256,
@@ -96,9 +97,15 @@ def style_lineups() -> dict[str, Lineup]:
 
 @torch.inference_mode()
 def play_out(
-    simulator: Simulator, networks: Mapping[int, Player], *, seed: int = 1, greedy: bool = False
+    simulator: Simulator,
+    networks: Mapping[int, Player],
+    *,
+    seed: int = 1,
+    greedy: bool = False,
+    rows: Callable[[Rows], None] | None = None,
 ) -> None:
-    """Plays all the tournaments of a simulator with a quota, to the last one."""
+    """Plays all the tournaments of a simulator with a quota, to the last one. If it collects
+    the decisions of its learner, ``rows`` gets those of the hands that end."""
     noise = torch.Generator().manual_seed(seed)
     features = torch.from_numpy(simulator.features)
     actions = np.empty(simulator.tables, dtype=np.uint8)
@@ -113,7 +120,8 @@ def play_out(
             if not greedy:
                 logits = logits - torch.empty_like(logits).exponential_(generator=noise).log_()
             actions[selected] = logits.argmax(dim=-1).numpy()
-        simulator.step(actions, ignored)
+        if simulator.step(actions, ignored) and rows is not None:
+            rows(simulator.take_rows())
     if simulator.illegal_actions:
         raise RuntimeError("the policy chose an illegal action")
 

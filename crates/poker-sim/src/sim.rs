@@ -1022,9 +1022,10 @@ impl Simulator {
         let mut seeds = SplitMix64(seed);
         // Starting every table at hand one would show the learner nothing but
         // deep stacks for a while, so training begins spread over the clock.
+        // With a quota somebody is measured, and those would not count.
         let first = Shared {
             options: Options {
-                random_start: if shared.options.collect {
+                random_start: if shared.options.collect && shared.options.quota == 0 {
                     shared.options.random_start.max(0.85)
                 } else {
                     shared.options.random_start

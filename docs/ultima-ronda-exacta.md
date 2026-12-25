@@ -18,6 +18,7 @@ Torneos entre seis copias iguales; de 2,000 a 4,000 finales sorteados en cada fi
 | Versión 001440, cuando el azar baja de 0.0065 | 23.7 ±0.6 | | |
 | El bot de la app | 24.9 ±0.6 | +0.3 ±0.2 | +2.7 ±0.3 |
 | `promedio` | **20.1 ±0.5** | +0.7 ±0.2 | +2.8 ±0.3 |
+| `promedio-temprano` | **17.2 ±0.6** | | |
 | El bot de la app hasta el river y `promedio` en él | 22.2 ±0.6 | +0.8 ±0.2 | |
 | La media de los pesos de las 23 versiones | 22.0 ±0.7 | +0.2 ±0.2 | |
 | La media de los pesos de las 12 últimas | 25.9 ±0.7 | +0.6 ±0.2 | |

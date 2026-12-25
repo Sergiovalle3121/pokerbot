@@ -8,6 +8,7 @@ use poker_engine::{
     SCHEMA_VERSION,
 };
 use poker_eval::AgentManifest;
+use poker_policy::absent_rule::{takes_the_blinds, ABSENT_RULE_VERSION};
 use poker_policy::features::{
     action_index, encode_with_strength, layout_sha256, legal_mask, ACTION_COUNT,
     ACTION_SCHEMA_VERSION, FEATURE_COUNT, FEATURE_SCHEMA_VERSION, FOLD,
@@ -134,7 +135,8 @@ impl ModelFactory {
     pub fn load() -> Option<Self> {
         let network = Network::read(bot::WEIGHTS, bot::LAYER_SIZES)?;
         let known = bot::LAYOUT_SHA256 == layout_sha256()
-            && matches!(bot::RIVER_RULE, None | Some(RIVER_RULE_VERSION));
+            && matches!(bot::RIVER_RULE, None | Some(RIVER_RULE_VERSION))
+            && matches!(bot::ABSENT_RULE, None | Some(ABSENT_RULE_VERSION));
         known.then(|| Self(Rc::new(network)))
     }
 
@@ -196,6 +198,13 @@ impl ModelAgent {
     }
 
     fn distribution(&mut self, observation: &Observation) -> Option<[f32; ACTION_COUNT]> {
+        if bot::ABSENT_RULE.is_some() {
+            if let Some(raise) = takes_the_blinds(observation, &self.memory) {
+                let mut only = [0.0; ACTION_COUNT];
+                only[raise] = 1.0;
+                return Some(only);
+            }
+        }
         let strength = self.strength(observation)?;
         let mut features = [0u8; FEATURE_COUNT];
         encode_with_strength(observation, &self.memory, &strength, &mut features).ok()?;

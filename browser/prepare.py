@@ -14,6 +14,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 GENERATED = HERE / "generated"
+RULES = ("river_rule", "absent_rule")
+"""Those that a manifest may ask for; policy.rs knows the first version of each one."""
 
 
 def require(passed, problem):
@@ -138,8 +140,9 @@ def write_bot(model_name):
         manifest["manifest_version"] == "agent_manifest.v2",
         f"la versión del navegador no juega con modelos {manifest['manifest_version']}",
     )
-    rule = manifest.get("river_rule")
-    require(rule in (None, "river_rule.v1"), f"policy.rs no sabe jugar con la regla {rule}")
+    rules = {name: manifest.get(name) for name in RULES}
+    for name, rule in rules.items():
+        require(rule in (None, f"{name}.v1"), f"policy.rs no sabe jugar con la regla {rule}")
     model = (folder / f"{model_name}.onnx").read_bytes()
     require(
         manifest["model_sha256"] == sha256(model).hexdigest(),
@@ -179,6 +182,11 @@ def write_bot(model_name):
 
     sizes, scale, weights = network(model)
     (GENERATED / "bot.bin").write_bytes(weights.tobytes())
+    asked = "\n".join(
+        f"pub const {name.upper()}: Option<&str> = "
+        + (f'Some("{rule}");' if rule else "None;")
+        for name, rule in rules.items()
+    )
     (GENERATED / "bot.rs").write_text(
         f"""\
 // Written by browser/prepare.py from models/{model_name}.*
@@ -189,7 +197,7 @@ pub const MODEL_SHA256: &str = "{manifest["model_sha256"]}";
 pub const MANIFEST_SHA256: &str = "{manifest_sha256}";
 pub const LAYOUT_SHA256: &str = "{manifest["layout_sha256"]}";
 pub const MINIMUM_PROBABILITY: f32 = {float(manifest["minimum_probability"])};
-pub const RIVER_RULE: Option<&str> = {f'Some("{rule}")' if rule else None};
+{asked}
 pub const INPUT_SCALE: f32 = {scale};
 pub const LAYER_SIZES: &[usize] = &{sizes};
 pub const WEIGHTS: &[u8] = include_bytes!("bot.bin");
@@ -225,7 +233,7 @@ def write_shared_code():
 def write_version(manifest):
     """The page saves a game as its seed and its moves. Played again they lead to the
     same place only with the same bot and the same rules, whatever the page says."""
-    bot = [manifest.get(name) for name in ("model_sha256", "minimum_probability", "river_rule")]
+    bot = [manifest.get(name) for name in ("model_sha256", "minimum_probability", *RULES)]
     digest = sha256(json.dumps(bot).encode())
     for source in [
         *sorted((ROOT / "crates/poker-engine/src").rglob("*.rs")),

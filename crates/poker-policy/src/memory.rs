@@ -22,6 +22,9 @@ pub struct SeatTally {
     pub folded_to_bet: u16,
     /// Hands in which the seat itself bet or raised all of its chips.
     pub jammed: u16,
+    /// Hands in a row, up to the last one, in which all that it did was to check or to fold.
+    /// The network does not see it: it is for [`crate::absent_rule`].
+    pub idle: u16,
 }
 
 /// Opponent model shared by every policy at a table.
@@ -62,6 +65,7 @@ impl TableMemory {
             remaining[seat] = remaining[seat].saturating_sub(blind);
         }
 
+        let mut played = [false; MAX_SEATS];
         let mut entered = [false; MAX_SEATS];
         let mut raised = [false; MAX_SEATS];
         let mut jammed = [false; MAX_SEATS];
@@ -75,8 +79,10 @@ impl TableMemory {
             let seat = record.seat;
             let tally = &mut self.seats[seat];
             let is_raise = matches!(record.action, PlayerAction::RaiseTo(_));
+            let plays = !matches!(record.action, PlayerAction::Fold | PlayerAction::Check);
+            played[seat] |= plays;
             if street == Street::Preflop {
-                entered[seat] |= !matches!(record.action, PlayerAction::Fold | PlayerAction::Check);
+                entered[seat] |= plays;
                 raised[seat] |= is_raise;
                 if raises > 0 {
                     tally.faced_raise += 1;
@@ -95,10 +101,19 @@ impl TableMemory {
             remaining[seat] = remaining[seat].saturating_sub(record.paid);
             jammed[seat] |= is_raise && remaining[seat] == 0;
         }
-        for seat in 0..MAX_SEATS {
-            self.seats[seat].entered += u16::from(entered[seat]);
-            self.seats[seat].raised += u16::from(raised[seat]);
-            self.seats[seat].jammed += u16::from(jammed[seat]);
+        for (seat, tally) in self.seats.iter_mut().enumerate() {
+            tally.entered += u16::from(entered[seat]);
+            tally.raised += u16::from(raised[seat]);
+            tally.jammed += u16::from(jammed[seat]);
+            if played[seat] {
+                tally.idle = 0;
+            } else if hand
+                .starting_stacks
+                .get(seat)
+                .is_some_and(|stack| *stack > 0)
+            {
+                tally.idle += 1;
+            }
         }
     }
 
@@ -179,6 +194,45 @@ mod tests {
         assert_eq!((defender.reraised, defender.jammed), (1, 0));
         assert_eq!((defender.faced_bet, defender.folded_to_bet), (1, 1));
         assert_eq!(memory.seat(3).hands, 0);
+        assert_eq!(
+            [0, 1, 2, 3].map(|seat| memory.seat(seat).idle),
+            [0, 1, 0, 0]
+        );
+    }
+
+    #[test]
+    fn whoever_only_checks_and_folds_is_idle_until_they_play_again() {
+        let mut memory = TableMemory::new();
+        let mut idle = |hand_number, actions: &[ActionRecord], stacks: [u64; 3]| {
+            memory.record(&CompletedBetting {
+                hand_number,
+                small_blind_seat: 1,
+                big_blind_seat: 2,
+                small_blind: 10,
+                big_blind: 20,
+                starting_stacks: stacks.to_vec(),
+                actions,
+            });
+            [0, 1, 2].map(|seat| memory.seat(seat).idle)
+        };
+        let folds = |seat| record(Street::Preflop, seat, PlayerAction::Fold, 0);
+        let checks = |street, seat| record(street, seat, PlayerAction::Check, 0);
+        // The big blind has nothing to do when the others fold, and it was dealt in.
+        assert_eq!(idle(1, &[folds(0), folds(1)], [900; 3]), [1, 1, 1]);
+        // To check on the way to the river is not to play either.
+        let calls = record(Street::Preflop, 1, PlayerAction::Call, 10);
+        let all = [
+            folds(0),
+            calls,
+            checks(Street::Preflop, 2),
+            checks(Street::Flop, 1),
+        ];
+        assert_eq!(idle(2, &all, [900; 3]), [2, 0, 2]);
+        // To bet in a hand that was seen for nothing is.
+        let bets = record(Street::Turn, 2, PlayerAction::RaiseTo(40), 40);
+        assert_eq!(idle(3, &[folds(0), bets], [900; 3]), [3, 1, 0]);
+        // Who has no chips left is not dealt in.
+        assert_eq!(idle(4, &[folds(0)], [900, 0, 900]), [4, 1, 1]);
     }
 
     #[test]

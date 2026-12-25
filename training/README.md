@@ -103,8 +103,10 @@ powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1 -Model my_bot_v
 ```
 
 With `--river-rule river_rule.v1` the manifest asks the app to play the network with that rule
-of `selfplay/river_rule.py`; measure it with the same option of `evaluate`, or `publish` refuses
-the results. The app does not know the second rule yet. The export plays thousands of positions with both networks and writes nothing if
+of `selfplay/river_rule.py`, and with `--absent-rule absent_rule.v1`, with that of
+`selfplay/absent_rule.py`; measure it with the same options of `evaluate`, or `publish` refuses
+the results. The app does not know the second rule for the river yet. The export plays thousands
+of positions with both networks and writes nothing if
 they disagree. `crates/poker-batch-eval/README.md` explains the frozen protocol,
 which alone can label a model `strong`. `python -m pokerlab_training.selfplay.publish`
 writes the results the app shows; `--help` lists the files it needs.

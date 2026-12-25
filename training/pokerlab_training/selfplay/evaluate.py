@@ -19,6 +19,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
+from .absent_rule import RULE, takes_the_blinds
 from .network import (
     ILLEGAL_LOGIT,
     NetworkSpec,
@@ -103,9 +104,11 @@ def play_out(
     seed: int = 1,
     greedy: bool = False,
     rows: Callable[[Rows], None] | None = None,
+    change: Callable[[Simulator, np.ndarray], None] | None = None,
 ) -> None:
     """Plays all the tournaments of a simulator with a quota, to the last one. If it collects
-    the decisions of its learner, ``rows`` gets those of the hands that end."""
+    the decisions of its learner, ``rows`` gets those of the hands that end. ``change`` may
+    change the actions of every step before they are played."""
     noise = torch.Generator().manual_seed(seed)
     features = torch.from_numpy(simulator.features)
     actions = np.empty(simulator.tables, dtype=np.uint8)
@@ -120,6 +123,8 @@ def play_out(
             if not greedy:
                 logits = logits - torch.empty_like(logits).exponential_(generator=noise).log_()
             actions[selected] = logits.argmax(dim=-1).numpy()
+        if change is not None:
+            change(simulator, actions)
         if simulator.step(actions, ignored) and rows is not None:
             rows(simulator.take_rows())
     if simulator.illegal_actions:
@@ -143,12 +148,13 @@ def play(
     odd_sizes: float = 0.0,
     greedy: bool = False,
     rows: Callable[[Rows], None] | None = None,
+    change: Callable[[Simulator, np.ndarray], None] | None = None,
 ) -> dict[str, dict[str, float]]:
     """Results of seat code 0 in about ``tournaments`` per lineup.
 
     Every table plays the same number of tournaments to the end, so long ones
     are not left out. ``rows`` gets the decisions of seat code 0. With it, only the
-    first tournament of each table is the same as without it.
+    first tournament of each table is the same as without it. For ``change`` see ``play_out``.
     """
     names = list(lineups)
     tables, each = shape(tournaments * len(names), tables)
@@ -161,7 +167,7 @@ def play(
         odd_sizes=odd_sizes,
         quota=each,
     ) as simulator:
-        play_out(simulator, networks, seed=seed, greedy=greedy, rows=rows)
+        play_out(simulator, networks, seed=seed, greedy=greedy, rows=rows, change=change)
         tallies = simulator.tallies()
         return {
             name: summarise(simulator.tally(tallies, index, LEARNER))
@@ -199,6 +205,7 @@ def describe(
     minimum_probability: float,
     river_rule: str | None = None,
     river_sha256: str | None = None,
+    absent_rule: str | None = None,
 ) -> dict[str, Any]:
     """Says exactly who was measured; ``publish`` compares it with the model, which has one
     network, so it never takes the results of a player with another one for the river."""
@@ -209,7 +216,8 @@ def describe(
         "minimum_probability": minimum_probability,
         "river_rule": river_rule,
     }
-    return player | ({"river_checkpoint_sha256": river_sha256} if river_sha256 else {})
+    others = {"river_checkpoint_sha256": river_sha256, "absent_rule": absent_rule}
+    return player | {name: value for name, value in others.items() if value}
 
 
 def named_path(text: str) -> tuple[str, Path]:
@@ -266,6 +274,11 @@ def main() -> None:
     )
     parser.add_argument("--rival-river-rule", choices=RULES, help="the same for every --rival")
     parser.add_argument(
+        "--absent-rule",
+        choices=(RULE,),
+        help="the policy plays with this rule of absent_rule.py, as if its code had it",
+    )
+    parser.add_argument(
         "--river-policy",
         type=Path,
         metavar="PATH",
@@ -278,8 +291,9 @@ def main() -> None:
         parser.error("two rivals have the same name; write them as NAME=PATH")
     if arguments.json and arguments.json.is_dir():
         parser.error(f"{arguments.json} is a directory; --json needs the name of a file")
-    if arguments.policy == Path(NEVER_BETS) and (arguments.river_rule or arguments.river_policy):
-        parser.error(f"the options for the river need a policy, and {NEVER_BETS} is not one")
+    rules = arguments.river_rule or arguments.river_policy or arguments.absent_rule
+    if arguments.policy == Path(NEVER_BETS) and rules:
+        parser.error(f"the rules and --river-policy need a policy, and {NEVER_BETS} is not one")
     if arguments.rival_river_rule and not rivals:
         parser.error("--rival-river-rule needs a --rival")
 
@@ -299,7 +313,13 @@ def main() -> None:
             print(f"la última ronda contra uno solo la juega {arguments.river_policy}", flush=True)
         policy = seated(network, names, rule, river)
         player = describe(
-            digest, arguments.weights, arguments.greedy, minimum, rule, river_digest
+            digest,
+            arguments.weights,
+            arguments.greedy,
+            minimum,
+            rule,
+            river_digest,
+            arguments.absent_rule,
         )
     minimum, rule = arguments.rival_minimum_probability, arguments.rival_river_rule
     opponents = {
@@ -307,7 +327,11 @@ def main() -> None:
         for name, path in rivals.items()
     }
     faced = {"minimum_probability": minimum, "river_rule": rule}
-    for who, plays in (("el jugador medido", arguments.river_rule), ("cada rival", rule)):
+    for who, plays in (
+        ("el jugador medido", arguments.river_rule),
+        ("el jugador medido", arguments.absent_rule),
+        ("cada rival", rule),
+    ):
         if plays:
             print(f"{who} juega con la regla {plays}", flush=True)
     if arguments.json:
@@ -317,6 +341,7 @@ def main() -> None:
         "tournaments": arguments.tournaments,
         "seed": arguments.seed,
         "greedy": arguments.greedy,
+        "change": takes_the_blinds if arguments.absent_rule else None,
     }
     if arguments.groups in ("all", "protocol"):
         output["protocolo"] = play({0: policy}, frozen_protocol_lineups(), **options)

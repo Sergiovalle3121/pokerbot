@@ -20,6 +20,7 @@ import onnxruntime
 import torch
 from onnx import TensorProto, helper, numpy_helper
 
+from .absent_rule import RULE
 from .evaluate import frozen_protocol_lineups, style_lineups
 from .network import (
     ACTION_COUNT,
@@ -150,12 +151,14 @@ def export(
     weights: str = "average",
     minimum_probability: float = 0.0,
     river_rule: str | None = None,
+    absent_rule: str | None = None,
     positions: int = 4096,
 ) -> Path:
     """Writes ``<agent_id>.onnx`` and its manifest; returns the manifest path.
 
-    With ``river_rule`` the app plays this network with that rule of ``river_rule.py``. The
-    network is the same: the rule is in the code of the app, and the manifest asks for it.
+    With ``river_rule`` the app plays this network with that rule of ``river_rule.py``, and
+    with ``absent_rule``, with that of ``absent_rule.py``. The network is the same: the rules
+    are in the code of the app, and the manifest asks for them.
     """
     checked_minimum(minimum_probability)
     checkpoint_bytes = checkpoint_path.read_bytes()
@@ -220,8 +223,8 @@ def export(
             "pytorch_version": torch.__version__.split("+")[0],
         },
     }
-    if river_rule:
-        manifest["river_rule"] = river_rule
+    rules = {"river_rule": river_rule, "absent_rule": absent_rule}
+    manifest.update({name: rule for name, rule in rules.items() if rule})
     output_directory.mkdir(parents=True, exist_ok=True)
     (output_directory / manifest["model_file"]).write_bytes(model)
     manifest_path = output_directory / f"{agent_id}.manifest.json"
@@ -242,6 +245,7 @@ def main() -> None:
     parser.add_argument(
         "--river-rule", choices=RULES, help="the app plays it with this rule of river_rule.py"
     )
+    parser.add_argument("--absent-rule", choices=(RULE,), help="and with this one of absent_rule.py")
     arguments = parser.parse_args()
     manifest_path = export(
         arguments.checkpoint,
@@ -251,6 +255,7 @@ def main() -> None:
         weights=arguments.weights,
         minimum_probability=arguments.minimum_probability,
         river_rule=arguments.river_rule,
+        absent_rule=arguments.absent_rule,
     )
     print(manifest_path.read_text(encoding="utf-8"), end="")
 

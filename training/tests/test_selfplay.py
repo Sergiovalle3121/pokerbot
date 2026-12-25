@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import dataclasses
+import functools
 import hashlib
 import io
 import itertools
@@ -36,6 +37,7 @@ except ImportError as error:
 
 # Before ONNX Runtime, because the package turns its telemetry off.
 from pokerlab_training.selfplay import (  # noqa: E402
+    absent_rule,
     against_people,
     distill,
     evaluate,
@@ -483,11 +485,11 @@ class PublishTests(unittest.TestCase):
         self.assertAlmostEqual(result["first_rate"], (luck == FIRST_PRIZE).mean())
 
     def test_the_published_file_holds_the_results_of_this_model(self) -> None:
-        for rule in (None, RULES[0]):
-            with self.subTest(rule):
-                self.publish_and_refuse_others(rule)
+        for rules in ((None, None), (RULES[0], None), (RULES[0], absent_rule.RULE)):
+            with self.subTest(rules):
+                self.publish_and_refuse_others(*rules)
 
-    def publish_and_refuse_others(self, rule: str | None) -> None:
+    def publish_and_refuse_others(self, rule: str | None, absent: str | None) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
             model = directory / "bot"
@@ -498,6 +500,8 @@ class PublishTests(unittest.TestCase):
             }
             if rule:
                 about["river_rule"] = rule
+            if absent:
+                about["absent_rule"] = absent
             manifest = directory / "bot.manifest.json"
             manifest.write_text(json.dumps(about))
             digests = [
@@ -508,7 +512,8 @@ class PublishTests(unittest.TestCase):
             lag = {"policy_id": "lag"}
             self.write_protocol(directory / "lag-run", lag, [210, 0, 0, 0, 0, 0])
 
-            bot = evaluate.describe("ab", "average", False, 0.03, rule)
+            describe = functools.partial(evaluate.describe, absent_rule=absent)
+            bot = describe("ab", "average", False, 0.03, rule)
             waiting = {"name": evaluate.NEVER_BETS}
             row = {"tournaments": 10.0, "roi_ci95": 0.1, "wins": 0.2, "cashes": 0.4}
             groups = {
@@ -540,12 +545,13 @@ class PublishTests(unittest.TestCase):
 
             others = [
                 waiting,
-                evaluate.describe("cd", "average", False, 0.03, rule),
-                evaluate.describe("ab", "policy", False, 0.03, rule),
-                evaluate.describe("ab", "average", True, 0.03, rule),
-                evaluate.describe("ab", "average", False, 0.0, rule),
-                evaluate.describe("ab", "average", False, 0.03, None if rule else RULES[0]),
-                evaluate.describe("ab", "average", False, 0.03, rule and RULES[1], "ef"),
+                describe("cd", "average", False, 0.03, rule),
+                describe("ab", "policy", False, 0.03, rule),
+                describe("ab", "average", True, 0.03, rule),
+                describe("ab", "average", False, 0.0, rule),
+                describe("ab", "average", False, 0.03, None if rule else RULES[0]),
+                describe("ab", "average", False, 0.03, rule and RULES[1], "ef"),
+                bot | {"absent_rule": None if absent else absent_rule.RULE},
             ]
             for player in others:
                 content = {"player": player, "results": groups}
@@ -661,6 +667,31 @@ class EvaluateTests(unittest.TestCase):
                             self.assertEqual(printed.count(rule), [ours, theirs].count(rule))
                         self.assertEqual(printed.count("regla"), len(options) // 2)
 
+    def test_only_the_one_that_is_measured_plays_with_the_rule_of_the_absent(self) -> None:
+        state = {"spec": SPEC.to_json(), "layout_sha256": "layout"}
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "results.json")
+            torch.save({**state, "average": Policy(SPEC).state_dict()}, checkpoint)
+            changes, players = [], []
+
+            def play(networks, lineups, **options):
+                changes.append(options["change"])
+                return dict.fromkeys(lineups, self.ROW)
+
+            with (
+                mock.patch.object(evaluate, "layout_sha256", return_value="layout"),
+                mock.patch.object(evaluate, "play", side_effect=play),
+            ):
+                for options in ((), ("--absent-rule", absent_rule.RULE)):
+                    printed = call(
+                        evaluate, checkpoint, "--groups", "all", *options, "--json", output
+                    )
+                    self.assertEqual(printed.count(absent_rule.RULE), len(options) // 2)
+                    players.append(json.loads(output.read_text(encoding="utf-8"))["player"])
+        self.assertEqual(changes, [None] * 2 + [absent_rule.takes_the_blinds] * 2)
+        self.assertNotIn("absent_rule", players[0])
+        self.assertEqual(players[1], players[0] | {"absent_rule": absent_rule.RULE})
+
     def test_the_river_can_be_played_by_another_checkpoint(self) -> None:
         names = RiverRuleTests.WIDE_NAMES
         turn = _river_bet(names)
@@ -723,9 +754,11 @@ class EvaluateTests(unittest.TestCase):
                 for policy, *option in (
                     (evaluate.NEVER_BETS, "--river-rule", RULES[0]),
                     (evaluate.NEVER_BETS, "--river-policy", checkpoint),
+                    (evaluate.NEVER_BETS, "--absent-rule", absent_rule.RULE),
                     (checkpoint, "--rival-river-rule", RULES[0]),
                     (checkpoint, "--river-rule"),
                     (checkpoint, "--river-rule", "river_rule.v3"),
+                    (checkpoint, "--absent-rule", "absent_rule.v2"),
                 ):
                     with self.assertRaises(SystemExit):
                         call(evaluate, policy, *option)
@@ -1729,17 +1762,51 @@ class AbsentPlayersTests(unittest.TestCase):
         logits[legal[:, FOLD], FOLD] = 0.0
         return logits
 
-    def test_only_those_who_never_enter_are_absent(self) -> None:
-        found = absent_players.count(self.raises, tournaments=96, threads=2, seed=1)
-        alone, mixed = found.values()
-        self.assertGreater(len(alone), 500)
+    def test_whoever_leaves_is_absent_a_dozen_hands_later(self) -> None:
+        options = {"tournaments": 96, "threads": 2, "seed": 1, "absent": (5, 1)}
+        found = absent_players.count(self.raises, self.raises, after=25, **options)
+        alone, mixed = (rows for rows, _ in found.values())
+        self.assertGreater(len(alone), 300)
         self.assertAlmostEqual((alone[:, 0] > 1).mean(), 0.5, delta=0.1)
         self.assertGreater(len(np.unique(alone[:, 1])), 3)
-        # The copies enter half of their hands, so the only one that is left is the absent one.
-        self.assertGreater(len(mixed), 20)
+        # The copies enter half of their hands, so the only one that is left is who has gone.
+        self.assertGreater(len(mixed), 5)
         self.assertEqual(set(mixed[:, 1]), {1.0})
         text = absent_players.report(found)
-        self.assertIn("con cinco ausentes, en total: sube el", text)
+        self.assertIn("en total: sube el", text)
+        self.assertIn("se van 1: gana", text)
+        # Whoever was never there is absent for more hands, and copies never are.
+        options["absent"] = (5, 0)
+        never, nobody = absent_players.count(self.raises, self.raises, after=0, **options).values()
+        self.assertGreater(len(never[0]), len(alone))
+        self.assertEqual(len(nobody[0]), 0)
+
+    def test_the_rule_takes_their_blinds_and_changes_nothing_else(self) -> None:
+        changed = []
+
+        def change(simulator: Simulator, actions: np.ndarray) -> None:
+            before = actions.copy()
+            absent_rule.takes_the_blinds(simulator, actions)
+            there = simulator.blinds != absent_rule.NO_RAISE
+            mine = simulator.policy == LEARNER
+            np.testing.assert_array_equal(actions[~(there & mine)], before[~(there & mine)])
+            # The smallest raise that it can make, or all that it has.
+            look = people.Look(torch.from_numpy(simulator.features[there]))
+            smallest = look.size(2).numpy()
+            np.testing.assert_array_equal(simulator.blinds[there], smallest)
+            self.assertLessEqual(set(smallest), {2, 9})
+            self.assertTrue(bool((look.street == 0).all()))
+            np.testing.assert_array_equal(actions[there & mine], simulator.blinds[there & mine])
+            changed.append(before[there & mine] != actions[there & mine])
+
+        table = {"": Lineup(absent_players.codes(5))}
+        gone = absent_players.leaves(self.raises, 0)
+        networks = {LEARNER: self.raises, absent_players.LEAVES: gone}
+        options = {"tournaments": 48, "threads": 1, "seed": 1}
+        before = evaluate.play(networks, table, **options)[""]
+        after = evaluate.play(networks, table, change=change, **options)[""]
+        self.assertGreater(after["bb_per_100"], before["bb_per_100"])
+        self.assertAlmostEqual(np.concatenate(changed).mean(), 0.5, delta=0.1)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -1787,6 +1854,21 @@ class CoinTricksTests(unittest.TestCase):
             self.assertIn(f"{name}: ", printed)
             self.assertLess(result["coins"], results["hands"])
         self.assertGreater(results["tricks"][self.NAMES[0]]["coins"], 0)
+
+    def test_the_blinds_of_those_who_are_not_there_are_for_whoever_raises(self) -> None:
+        def folds(features: torch.Tensor) -> torch.Tensor:
+            return evaluate.never_bets(features)
+
+        trick, sizes = coin_tricks.OF_THE_ABSENT, {"tables": 64, "threads": 1, "seed": 3}
+        for options in ({}, {"other": people.person("se rinde"), "after": 25}):
+            with self.subTest(options):
+                rows, _ = coin_tricks.play(
+                    folds, trick, tournaments=64, absent=5, **sizes, **options
+                )
+                gain, margin = coin_tricks.difference(rows, "gain")
+                # The blinds and the antes, and what it had put in of them itself.
+                self.assertGreater(gain, 1.0)
+                self.assertLess(margin, 0.4)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -2546,7 +2628,7 @@ class ExportTests(unittest.TestCase):
         illegal = positions[:, -ACTION_COUNT:] == 0
         self.assertTrue(np.all(logits[illegal] == np.float32(ILLEGAL_LOGIT)))
 
-    def test_the_manifest_asks_for_the_river_rule_only_if_told(self) -> None:
+    def test_the_manifest_asks_for_the_rules_only_if_told(self) -> None:
         from pokerlab_training.selfplay import export as module
 
         def first_decisions(_: Policy, simulator: Simulator, count: int) -> np.ndarray:
@@ -2567,20 +2649,24 @@ class ExportTests(unittest.TestCase):
             mock.patch.object(module, "real_positions", first_decisions),
         ):
             torch.save(state, Path(folder) / "checkpoint.pt")
-            for rule in (None, RULES[0]):
+            for name, rules in {
+                "none": {},
+                "river": {"river_rule": RULES[0]},
+                "both": {"river_rule": RULES[0], "absent_rule": absent_rule.RULE},
+            }.items():
                 path = module.export(
                     Path(folder) / "checkpoint.pt",
-                    Path(folder) / str(rule),
+                    Path(folder) / name,
                     agent_id="tiny",
                     description="untrained",
-                    river_rule=rule,
                     positions=64,
+                    **rules,
                 )
-                manifests[rule] = json.loads(path.read_text(encoding="utf-8"))
-        # The network is the same. Without the rule the manifest does not even name it, so
-        # exporting version 1 again would give its same bytes.
-        self.assertEqual(manifests[RULES[0]], manifests[None] | {"river_rule": RULES[0]})
-        self.assertNotIn("river_rule", manifests[None])
+                manifests[name] = json.loads(path.read_text(encoding="utf-8"))
+                # The network is the same. Without a rule the manifest does not even name it,
+                # so exporting version 1 again would give its same bytes.
+                self.assertEqual(manifests[name], manifests["none"] | rules)
+        self.assertFalse({"river_rule", "absent_rule"} & set(manifests["none"]))
 
 
 if __name__ == "__main__":

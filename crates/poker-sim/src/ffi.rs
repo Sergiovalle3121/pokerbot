@@ -36,7 +36,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 5;
+const INTERFACE_VERSION: usize = 6;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -194,6 +194,16 @@ pub unsafe extern "C" fn sim_privileged(simulator: *const Simulator) -> *const u
 #[no_mangle]
 pub unsafe extern "C" fn sim_policy(simulator: *const Simulator) -> *const i8 {
     (*simulator).policy.as_ptr()
+}
+
+/// For each table, the raise that takes the blinds of the players who are not there, or 255
+/// if that rule is not about its decision; see [`Simulator::blinds`].
+///
+/// # Safety
+/// `simulator` is live.
+#[no_mangle]
+pub unsafe extern "C" fn sim_blinds(simulator: *const Simulator) -> *const u8 {
+    (*simulator).blinds.as_ptr()
 }
 
 /// # Safety

@@ -233,10 +233,29 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   guardados veían este agujero.
 - **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
   manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
-- **Si alguien se va de la mesa, el bot no le quita las ciegas siempre.** Cuando solo quedan por
-  hablar jugadores ausentes, subir gana las ciegas gratis: lo hace el 70 % de las veces con un
-  ausente y el 40 % con cinco (`training/tools/absent_players.py`). No hace falta entrenar para
-  arreglarlo: basta una regla.
+- **Si alguien se va de la mesa, una regla le quita siempre las ciegas.** Cuando solo quedan por
+  hablar jugadores ausentes, subir las gana gratis, y la red solo lo hace el 74 % de las veces si se
+  ha ido uno y el 44 % si se han ido los cinco. No hizo falta entrenar. La regla
+  (`crates/poker-policy/src/absent_rule.rs`): si nadie ha entrado y todos los que faltan por hablar
+  llevan 12 manos seguidas o más sin hacer nada, sube al mínimo. El bot de la app contra copias
+  suyas que se van tras la mano 25, en % de una entrada:
+
+  | Se van | Gana más cada vez que la usa | Por torneo, sin la regla | Con la regla |
+  |---:|---:|---:|---:|
+  | 1 | +2.27 (±0.15) | +26.9 (±4.1) | +26.7 (±4.1) |
+  | 2 | +3.96 (±0.09) | +48.0 (±4.3) | **+65.8 (±4.3)** |
+  | 3 | +4.87 (±0.07) | +82.9 (±4.5) | **+116.0 (±4.3)** |
+  | 4 | +5.45 (±0.05) | +124.5 (±4.6) | **+175.3 (±4.1)** |
+  | 5 | +5.56 (±0.03) | +259.8 (±2.6) | +258.0 (±2.7) |
+
+  Con uno la usa dos veces por torneo: unos 4 puntos más, que no se notan en 6,000 torneos. Con
+  cinco ya les ganaba a todos; solo acaba antes. Quien lo finja engaña una sola vez: en cuanto
+  juega, su cuenta vuelve a cero. **Si no se va nadie, no cambia nada:** contra cinco copias
+  normales la usa 0.15 veces por cada 100 manos y el torneo cambia un +0.1 % (±0.1); contra gente
+  inventada (normal, se rinde y tramposo), menos todavía. En el protocolo congelado, +163.7 % en vez
+  de +163.6 %: solo le gana algo más a los muy cautos (+104.9 % en vez de +104.0 %), que a veces
+  pasan 12 manos sin entrar. Está en la app, apagada: la enciende una línea del manifiesto del bot.
+  Se mide con `training/tools/absent_players.py --rule` y `coin_tricks.py --absent`.
 
 La idea que une los tres primeros experimentos: frenar las vueltas del autojuego.
 
@@ -381,7 +400,7 @@ Con `X` como su carpeta y `R` como la de su rival:
 ```bash
 N=sng6_selfplay_v2; M=~/ejecuciones/medidas-v2; mkdir -p $M
 python -m pokerlab_training.selfplay.export X/checkpoint.pt --agent-id $N \
-  --description "..." --output-directory models   # y --river-rule river_rule.v1, si juega con ella
+  --description "..." --output-directory models   # y --river-rule o --absent-rule, si juega con ellas
 
 # Protocolo congelado, unos 35 minutos. plan-onnx imprime el hash que pide run.
 cargo build --release -p poker-batch-eval
@@ -405,9 +424,10 @@ python -m pokerlab_training.selfplay.publish models/$N --protocol $M/protocolo \
   --styles $M/estilos.json --never-bets $M/nunca.json --earlier $M/v1.json --specialist $M/rival.json
 ```
 
-Si el bot nuevo juega con una regla de la última ronda, añade `--river-rule` y su nombre también
-a los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`): `publish` rechaza lo medido sin
-ella. La app solo conoce `river_rule.v1`: para otra, falta su tabla en `crates/poker-policy`.
+Si el bot nuevo juega con una regla (`--river-rule river_rule.v1` o `--absent-rule
+absent_rule.v1`), añádela también a los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`):
+`publish` rechaza lo medido sin ella. La app no conoce ninguna otra: el código de las dos está en
+`crates/poker-policy`.
 
 La fila «Muy cauto (nit)» de esa pestaña es optativa. Para conservarla, juega el mismo
 protocolo con `plan --plan-id sng6-nit --candidate-id nit_reference --candidate-baseline nit`

@@ -8,6 +8,7 @@
 //! encoder accepts a [`poker_engine::Observation`], which has no field for an
 //! opponent's hole cards, plus a table memory built from public betting only.
 
+pub mod absent_rule;
 pub mod eval;
 pub mod features;
 pub mod icm;

@@ -611,6 +611,17 @@ mod tests {
         .unwrap()
     }
 
+    /// The same network without anything that its manifest may ask for: what the rules are
+    /// compared with has to stay the same when the bot of the app begins to use them.
+    fn network_alone() -> ModelFactory {
+        let mut factory = factory();
+        let manifest = Arc::make_mut(&mut factory.manifest);
+        manifest.river_rule = None;
+        manifest.absent_rule = None;
+        manifest.river_plan = None;
+        factory
+    }
+
     /// Plays `hands` hands with six agents and returns every decision.
     fn play(factory: &ModelFactory, hands: u64) -> Vec<Decision> {
         let names = (0..6).map(|seat| format!("P{seat}")).collect();
@@ -884,8 +895,8 @@ mod tests {
 
     #[test]
     fn a_good_hand_is_not_folded_if_the_manifest_asks_for_the_rule() {
-        let alone = factory();
-        let mut ruled = factory();
+        let alone = network_alone();
+        let mut ruled = network_alone();
         Arc::make_mut(&mut ruled.manifest).river_rule = Some(RIVER_RULE_VERSION.to_owned());
         let (mut good_hands, mut folded) = (0, 0.0);
         for seed in 0..100 {
@@ -914,8 +925,8 @@ mod tests {
     /// The first of six players is the bot, and the others only check and fold.
     #[test]
     fn the_blinds_of_whoever_is_not_there_are_taken_if_the_manifest_asks_for_the_rule() {
-        let alone = factory();
-        let mut ruled = factory();
+        let alone = network_alone();
+        let mut ruled = network_alone();
         Arc::make_mut(&mut ruled.manifest).absent_rule = Some(ABSENT_RULE_VERSION.to_owned());
         let names = (0..6).map(|seat| format!("P{seat}")).collect();
         let mut game = Tournament::new(TournamentConfig::default(), names, 5).unwrap();
@@ -990,9 +1001,9 @@ mod tests {
         serde_json::from_str(include_str!("../../poker-river/golden/river_plan.v1.json")).unwrap()
     }
 
-    /// The bot of the app, but it works out its rivers.
+    /// The network of the app, but its rivers are worked out.
     fn with_plan(plan: RiverPlan) -> ModelFactory {
-        let mut factory = factory();
+        let mut factory = network_alone();
         Arc::make_mut(&mut factory.manifest).river_plan = Some(plan);
         factory
     }
@@ -1056,7 +1067,7 @@ mod tests {
     #[test]
     fn the_rivers_are_played_as_they_were_measured() {
         let cases = cases();
-        let alone = factory();
+        let alone = network_alone();
         assert_eq!(alone.manifest.model_sha256, cases.model_sha256);
         let worked = with_plan(cases.plan);
         let next = AtomicUsize::new(0);
@@ -1106,7 +1117,7 @@ mod tests {
     #[test]
     fn without_time_the_bot_plays_as_its_network() {
         let cases = cases();
-        let alone = factory();
+        let alone = network_alone();
         let worked = with_plan(cases.plan).with_river_time(Duration::ZERO);
         let mut rivers = 0;
         let agent = || worked.create_agent(0, BaselineStyle::Tag);
@@ -1122,7 +1133,7 @@ mod tests {
     #[test]
     fn the_cards_that_nobody_shows_change_nothing_on_the_river() {
         let cases = cases();
-        let (alone, worked) = (factory(), with_plan(cases.plan));
+        let (alone, worked) = (network_alone(), with_plan(cases.plan));
         let mut rivers = 0;
         let agent = || worked.create_agent(0, BaselineStyle::Tag);
         replay(&cases.tournaments[0], agent, |seen, agent, turn| {

@@ -282,7 +282,7 @@ def main() -> None:
         minimum_probability=arguments.minimum_probability,
         river_rule=arguments.river_rule,
         absent_rule=arguments.absent_rule,
-        river_plan=read_plan(f"app: {plan}", Plan(mixture=MIXTURE))[1] if plan else None,
+        river_plan=read_plan(f"app: {plan}", Plan(mixture=MIXTURE)).plan if plan else None,
     )
     print(manifest_path.read_text(encoding="utf-8"), end="")
 

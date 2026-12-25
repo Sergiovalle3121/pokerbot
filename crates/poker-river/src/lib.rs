@@ -17,11 +17,15 @@
 //! A [`Solution`] is another way to play the river, worked out for one of the two instead of
 //! answered by a network. It is measured just like a network.
 
+mod changes;
+mod lean;
 mod play;
 mod solve;
 mod spot;
 mod table;
 
+pub use changes::{Changes, DEEDS};
+pub use lean::{Leaning, KINDS};
 pub use play::{Help, Player, Rivers, Why, RIVER_PLAN_VERSION};
 pub use solve::{Plan, Solution};
 pub use spot::{duel, Decision, Spot};
@@ -460,7 +464,7 @@ impl River {
         let (past, width) = (self.past(), self.hands(5).inputs.len());
         let mut wanted = vec![false; self.nodes.len() * width];
         for policy in &self.policies {
-            let ranges = self.ranges(policy)?.map(|range| {
+            let ranges = self.reaches(policy).0.map(|range| {
                 let mut weights = vec![0.0; width];
                 for (weight, hand) in range.iter().zip(&self.hands(5).of_pair) {
                     weights[usize::from(*hand)] += weight;
@@ -545,17 +549,13 @@ impl River {
     }
 
     /// How likely each player is to have each pair of cards: as likely as it was to do
-    /// with them what it did. They add up to one.
-    fn ranges(&self, policy: &[f32]) -> Result<[Vec<f64>; 2], String> {
-        Ok(self.reaches(policy)?.0)
-    }
-
-    /// The same, and how likely each one was to do all that before it saw its cards.
-    fn reaches(&self, policy: &[f32]) -> Result<([Vec<f64>; 2], [f64; 2]), String> {
+    /// with them what it did. They add up to one. And how likely it was to do all that before
+    /// it saw its cards. Everything is zero for one that never does it.
+    fn reaches(&self, policy: &[f32]) -> ([Vec<f64>; 2], [f64; 2]) {
         let mut ranges = [vec![1.0; PAIRS], vec![1.0; PAIRS]];
         let mut often = [1.0; 2];
         for (range, often) in ranges.iter_mut().zip(&mut often) {
-            *often = scale(range)? / PAIRS as f64;
+            *often = scale(range) / PAIRS as f64;
         }
         let mut first = 0;
         for past in &self.spot.decisions {
@@ -565,10 +565,10 @@ impl River {
                 let row = first + usize::from(*hand);
                 *weight *= f64::from(policy[row * ACTION_COUNT + usize::from(past.action)]);
             }
-            often[player] *= scale(&mut ranges[player])?;
+            often[player] *= scale(&mut ranges[player]);
             first += hands.inputs.len();
         }
-        Ok((ranges, often))
+        (ranges, often)
     }
 
     /// The best answer of player `me` when the networks play in one of the ways.
@@ -588,18 +588,15 @@ impl River {
             return Err("that best answer was not asked for".to_owned());
         }
         let plays = [self.plays(sides[0])?, self.plays(sides[1])?];
-        let [one, other] = [0, 1].map(|player| {
-            let ranges = self.ranges(&self.policies[sides[player].way])?;
-            Ok::<_, String>(ranges.into_iter().nth(player).expect("two players"))
-        });
+        let [one, other] = [0, 1].map(|player| self.range(sides[player].way, player));
         self.best_answer(&[one?, other?], plays, me, cells)
     }
 
     /// What each of the two gets when both play as their side says.
     pub fn values(&self, sides: [Side; 2]) -> Result<Values, String> {
         let plays = [self.plays(sides[0])?, self.plays(sides[1])?];
-        let ([one, _], [often, _]) = self.reaches(&self.policies[sides[0].way])?;
-        let ([_, other], [_, other_often]) = self.reaches(&self.policies[sides[1].way])?;
+        let ([one, _], [often, _]) = self.reaches(&self.policies[sides[0].way]);
+        let ([_, other], [_, other_often]) = self.reaches(&self.policies[sides[1].way]);
         let reach = [self.possible(&one), self.possible(&other)];
         let total = self.order.met(&reach[0], &reach[1]);
         if total <= 0.0 {
@@ -771,14 +768,13 @@ struct Plays<'a> {
     solution: Option<&'a Solution>,
 }
 
-/// Makes some weights add up to one, and says how much they were.
-fn scale(weights: &mut [f64]) -> Result<f64, String> {
+/// Makes some weights add up to one, unless they are all zero, and says how much they were.
+fn scale(weights: &mut [f64]) -> f64 {
     let total: f64 = weights.iter().sum();
-    if total <= 0.0 {
-        return Err("a player did what it never does".to_owned());
+    if total > 0.0 {
+        weights.iter_mut().for_each(|weight| *weight /= total);
     }
-    weights.iter_mut().for_each(|weight| *weight /= total);
-    Ok(total)
+    total
 }
 
 /// What two players get when nobody looks for the best answer.
@@ -1283,7 +1279,7 @@ mod tests {
         }
     }
 
-    fn legal(row: &[u8], action: usize) -> bool {
+    pub(super) fn legal(row: &[u8], action: usize) -> bool {
         row[FEATURE_COUNT - ACTION_COUNT + action] != 0
     }
 
@@ -1711,9 +1707,9 @@ mod tests {
         };
         let mut value = range(11, 11, 3);
         add(&mut value, &range(4, 3, 9));
-        scale(&mut value).unwrap();
+        scale(&mut value);
         let mut aces = range(12, 12, 6);
-        scale(&mut aces).unwrap();
+        scale(&mut aces);
         // The aces check, fold 60 % to a pot, and to less so much less that it wins less.
         let odds = feature("pot_odds[0]");
         play(&mut river, 0.0, |row| {

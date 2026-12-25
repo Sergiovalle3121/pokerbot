@@ -128,7 +128,7 @@ struct Worked {
 
 impl Player {
     /// Of the mixture of the plan there is only one way to play that brings hands: that of its
-    /// own network.
+    /// own network. So it copies nobody.
     pub fn new(plan: Plan) -> Self {
         Self {
             plan,
@@ -347,8 +347,8 @@ impl Worked {
     fn again(self, done: &[PlayerAction], plan: &Plan, help: &mut impl Help) -> Result<Self, Why> {
         let (me, other) = (self.me, 1 - self.me);
         let mut reach = self.reach;
-        for (player, reach) in reach.iter_mut().enumerate() {
-            scale(reach).map_err(|error| format!("{player}: {error}"))?;
+        if reach.iter_mut().any(|reach| scale(reach) <= 0.0) {
+            return Err("one of the two did what it never does".to_owned().into());
         }
         let [own, mixture] = [me, other].map(|player| std::mem::take(&mut reach[player]));
         let (river, plays) = (&self.river, both(&self.solutions));
@@ -362,6 +362,7 @@ impl Worked {
             allowed: self.allowed,
             today,
             met,
+            copied: Vec::new(),
         };
         Self::new(river, me, own, rival, self.done, plan, help)
     }
@@ -426,9 +427,12 @@ mod tests {
             plays: std::array::from_fn(|action| [3, 5, 7, 9].contains(&action)),
             mixture: vec![0.95],
             known: 0.35,
+            copied: Vec::new(),
+            recognised: false,
             any: 0.05,
             least: 0.0,
             exit: Some(0.0),
+            after: None,
         }
     }
 

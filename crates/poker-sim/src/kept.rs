@@ -7,6 +7,18 @@ use poker_policy::icm::MAX_SEATS;
 use poker_policy::memory::TableMemory;
 use poker_river::{Decision, Spot};
 
+/// What everybody at the table remembers of a player: how often it did each of these things
+/// in the hands before this one, and how often it could.
+const HABITS: [&str; 7] = [
+    "entered",
+    "raised",
+    "raised again",
+    "folded to a raise",
+    "bet later",
+    "folded to a bet",
+    "all in",
+];
+
 /// The start of a river between two networks, and what only the simulator knows of it.
 #[derive(Clone)]
 pub struct Kept {
@@ -58,8 +70,7 @@ impl Kept {
         })
     }
 
-    /// Names of the values of [`Self::about`].
-    pub const ABOUT: [&'static str; 16] = [
+    const ABOUT: [&'static str; 16] = [
         "table",
         "hand",
         "dealt in",
@@ -78,11 +89,37 @@ impl Kept {
         "blind/1",
     ];
 
+    /// Names of the values of [`Self::about`].
+    pub fn names() -> Vec<String> {
+        let habits = (0..2).flat_map(|player| {
+            HABITS.iter().flat_map(move |habit| {
+                ["did", "could"].map(|part| format!("{part}/{player}/{habit}"))
+            })
+        });
+        let names = Self::ABOUT.iter().map(|name| (*name).to_owned());
+        names.chain(habits).collect()
+    }
+
+    /// See [`HABITS`].
+    fn habits(&self, seat: usize) -> [[u16; 2]; HABITS.len()] {
+        let seen = self.spot.memory.seat(seat);
+        [
+            [seen.entered, seen.hands],
+            [seen.raised, seen.hands],
+            [seen.reraised, seen.faced_raise],
+            [seen.folded_to_raise, seen.faced_raise],
+            [seen.later_bets, seen.later_actions],
+            [seen.folded_to_bet, seen.faced_bet],
+            [seen.jammed, seen.hands],
+        ]
+    }
+
     /// Where this river comes from. Stacks are those of the beginning of the hand and what
     /// is left of them now, for the first to speak and for the other, in big blinds. The
     /// real share is what the first one would get of the pot with the cards that both have.
-    /// Last comes what a big blind is worth to each of them, in prizes.
-    pub fn about(&self) -> [f64; Self::ABOUT.len()] {
+    /// Then comes what a big blind is worth to each of them, in prizes, and last what each of
+    /// them did in this tournament before.
+    pub fn about(&self) -> Vec<f64> {
         let Spot {
             start, seats, unit, ..
         } = &self.spot;
@@ -93,7 +130,7 @@ impl Kept {
         let dealt = dealt.filter(|player| player.stack + player.total_contribution > 0);
         let board = cards_mask(&self.spot.board);
         let [mine, theirs] = self.holes.map(|hole| evaluate(board | hole));
-        [
+        let mut about = vec![
             self.table as f64,
             start.hand_number as f64,
             dealt.count() as f64,
@@ -110,6 +147,9 @@ impl Kept {
             self.gains[1],
             unit[seats[0]],
             unit[seats[1]],
-        ]
+        ];
+        let habits = seats.iter().flat_map(|seat| self.habits(*seat));
+        about.extend(habits.flatten().map(f64::from));
+        about
     }
 }

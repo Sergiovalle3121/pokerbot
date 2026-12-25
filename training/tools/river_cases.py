@@ -87,7 +87,7 @@ def main() -> None:
     digest = hashlib.sha256(arguments.policy.read_bytes()).hexdigest()
     if about["training"]["checkpoint_sha256"] != digest:
         raise SystemExit(f"{arguments.model.name} did not come from {arguments.policy}")
-    _, plan = read_plan(f"app: {arguments.plan}", Plan(mixture=MIXTURE))
+    plan = read_plan(f"app: {arguments.plan}", Plan(mixture=MIXTURE)).plan
     in_manifest = for_the_app(plan)
     # The river has no other way to play than that of the network.
     alone = replace(plan, mixture=(in_manifest["own_hands"],))

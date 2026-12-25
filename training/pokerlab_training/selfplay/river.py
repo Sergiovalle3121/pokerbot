@@ -203,16 +203,22 @@ def weigh(rivers: Mapping[str, np.ndarray]) -> np.ndarray:
 
 
 @torch.inference_mode()
-def chances(players: Mapping[int, Player], features: Tensor, codes: np.ndarray) -> np.ndarray:
-    """Probability of each action in each decision, that every player answers for itself."""
-    output = torch.zeros(len(features), ACTION_COUNT)
+def chances(
+    ways: Sequence[Mapping[int, Player]], features: Tensor, codes: np.ndarray
+) -> np.ndarray:
+    """For each way to play, the probability of each action in each decision, that every player
+    answers for itself. Whoever has the same place in several of them answers once."""
+    output = torch.zeros(len(ways), len(features), ACTION_COUNT)
     with half_precision():
-        for code, player in players.items():
-            mine = codes == code
-            if mine.all():
-                return player(features).float().softmax(dim=-1).numpy()
-            mine = torch.from_numpy(mine)
-            output[mine] = player(features[mine]).float().softmax(dim=-1)
+        for code in np.unique(codes).tolist():
+            mine = torch.from_numpy(codes == code)
+            asked = features if mine.all() else features[mine]
+            answers = {
+                player: player(asked).float().softmax(dim=-1)
+                for player in dict.fromkeys(players[code] for players in ways)
+            }
+            for way, players in zip(output, ways):
+                way[mine] = answers[players[code]]
     return output.numpy()
 
 
@@ -232,7 +238,7 @@ def ask(
         if len(codes) == 0:
             break
         rows = torch.from_numpy(np.concatenate([features for features, _ in asked]))
-        answers = np.stack([chances(players, rows, codes) for players in ways])
+        answers = chances(ways, rows, codes)
         ends = np.cumsum([len(codes) for _, codes in asked])
         for _ in pool.map(River.put, rivers, np.split(answers, ends[:-1], axis=1)):
             pass

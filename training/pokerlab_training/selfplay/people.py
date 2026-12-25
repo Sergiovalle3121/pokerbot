@@ -13,6 +13,8 @@ by the share of all the others that it beats.
 
 from __future__ import annotations
 
+import argparse
+import random
 from collections.abc import Callable, Mapping
 from functools import cached_property, lru_cache
 
@@ -224,6 +226,9 @@ FOLDS = (0.0, 0.10, 0.25, 0.35)
 """How often it folds a pair of its own to a bet, by street, and twice as often to a big one."""
 GIVES_UP = 0.70
 """How often it folds everything else."""
+LESS_AND_LESS, HARDLY = (0.0, 0.55, 0.70, 0.88), 0.05
+"""The same for one that pays to see more cards and hardly ever in the end: how often it
+folds by street, and how often it still calls a big bet on the river. In all it folds as much."""
 
 
 def _bets_before_the_flop(rules: Rules) -> None:
@@ -254,7 +259,7 @@ def _bets_first(rules: Rules) -> None:
     rules.when(free, CALL)
 
 
-def _answers_bets(rules: Rules, folds: float = 1.0) -> None:
+def _answers_bets(rules: Rules, folds: float = 1.0, gives_up: float | Tensor = GIVES_UP) -> None:
     """``folds`` makes it fold more or less often than a normal player."""
     look = rules.look
     faced = (look.street >= FLOP) & ~look.free
@@ -264,13 +269,23 @@ def _answers_bets(rules: Rules, folds: float = 1.0) -> None:
     rules.when(faced & look.own, CALL, 1 - doubt)
     rules.when(faced & look.own, FOLD)
     rules.when(faced & look.draw & (look.street < RIVER), CALL)
-    rules.when(faced, CALL, 1 - GIVES_UP * folds)
+    rules.when(faced, CALL, 1 - gives_up * folds)
 
 
 def normal(rules: Rules) -> None:
     _bets_before_the_flop(rules)
     _bets_first(rules)
     _answers_bets(rules)
+
+
+def gives_up_later(rules: Rules) -> None:
+    """The normal one, but with nothing it pays more on the flop and less in the end."""
+    look = rules.look
+    by_street = torch.tensor(LESS_AND_LESS)[look.street]
+    big = (look.street == RIVER) & (look.bet >= 0.9)
+    _bets_before_the_flop(rules)
+    _bets_first(rules)
+    _answers_bets(rules, gives_up=torch.where(big, 1 - HARDLY, by_street))
 
 
 def gives_up(rules: Rules) -> None:
@@ -385,8 +400,63 @@ def traps(rules: Rules) -> None:
     rules.when(look.street >= FLOP, FOLD)
 
 
+def anyone(seed: int) -> Person:
+    """Somebody drawn at random among the many ways that there are to play without knowing how:
+    more or less careful before the flop and after it, with bluffs or without them... Nothing
+    in one of them says anything about the rest."""
+    dice = random.Random(seed)
+    never = 9999.0
+
+    def between(low: float, high: float, share: float = 0.0, otherwise: float = never) -> float:
+        """Anything between two numbers, but for that share of the people."""
+        value = dice.uniform(low, high)
+        return otherwise if dice.random() < share else value
+
+    # Before the flop, what it wants of a hand to call, to raise, to pay a raise, to raise
+    # again and to go all in when it is short.
+    enters = between(340, 560)
+    raises, pays = enters + between(0, 200, share=0.2), enters + between(0, 110)
+    again, pushes = pays + between(60, 220, share=0.2), between(430, 560)
+    # After it, what it bets with, how often, and how often with anything else.
+    good, often = between(0.5, 0.9), between(0.5, 1.0)
+    bluffs, waits = between(0.0, 0.6, share=0.25, otherwise=0.0), dice.random() < 0.25
+    size, last = dice.choices((HALF, MOST_OF_IT, POT, HALF_MORE), (2, 1, 1, 1), k=2)
+    # And to a bet, what it raises with, how much more than the normal one it folds a pair of
+    # its own, and how often it folds nothing at all.
+    strong, doubt, nothing = between(0.75, 1.0, share=0.2), between(0, 2.2), between(0.3, 1.0)
+
+    def rules_of(rules: Rules) -> None:
+        look = rules.look
+        start, unraised = look.street == 0, look.raises == 0
+        short, dear = look.stack <= 10, look.seen("call_share_of_stack") >= 0.35 * 255
+        rules.when(start & (short | (dear & ~unraised)) & (look.worth >= pushes), ALL_IN)
+        rules.when(start & (short | (dear & ~unraised)), FOLD)
+        rules.when(start & unraised & (look.worth >= raises), MOST_OF_IT)
+        rules.when(start & unraised & (look.worth >= enters), CALL)
+        rules.when(start & (look.raises == 1) & (look.worth >= again), POT)
+        rules.when(start & (look.raises == 1) & (look.worth >= pays), CALL)
+        rules.when(start & (look.worth >= pays + 90), CALL)
+        rules.when(start, FOLD)
+        for street, bet in ((look.street < RIVER, size), (look.street == RIVER, last)):
+            free = street & look.free & ~(waits & (look.street == FLOP))
+            rules.when(free & (look.beats >= good), bet, often)
+            rules.when(free & (look.beats < good), bet, bluffs)
+        rules.when(look.free, CALL)
+        rules.when((look.beats >= strong) & ~look.raised & (look.raises == 1), POT)
+        rules.when(look.beats >= 0.9, CALL)
+        big = 1 + (look.bet >= 0.9).float()
+        folds = (torch.tensor(FOLDS)[look.street] * big * doubt).clamp(max=1)
+        rules.when(look.own, CALL, 1 - folds)
+        rules.when(look.own, FOLD)
+        rules.when(look.draw & (look.street < RIVER), CALL)
+        rules.when(look.street >= FLOP, CALL, 1 - nothing)
+
+    return rules_of
+
+
 PEOPLE: Mapping[str, Person] = {
     "normal": normal,
+    "normal 2": gives_up_later,
     "se rinde": gives_up,
     "solo paga": only_calls,
     "farolero": bluffs,
@@ -396,14 +466,24 @@ PEOPLE: Mapping[str, Person] = {
     "líder que aprieta": leads_and_pushes,
     "tramposo": traps,
 }
+ANYONE, CROWD = "alguien", "cualquiera"
+"""«alguien 7» is number seven of those drawn at random, and «cualquiera» is all of them."""
+
+
+def crowd(size: int) -> list[str]:
+    """The names of the first ones of those drawn at random."""
+    return [f"{ANYONE} {number}" for number in range(1, size + 1)]
 
 
 def person(name: str) -> Player:
     """One of them, to sit at a table instead of a network."""
-    try:
+    before, _, number = name.rpartition(" ")
+    if before == ANYONE and number.isdecimal():
+        rules_of = anyone(int(number))
+    elif name in PEOPLE:
         rules_of = PEOPLE[name]
-    except KeyError:
-        raise ValueError(f"{name!r} is nobody; there are {', '.join(PEOPLE)}") from None
+    else:
+        raise ValueError(f"{name!r} is nobody; there are {', '.join(PEOPLE)} and {ANYONE} 1, 2...")
 
     def play(features: Tensor) -> Tensor:
         rules = Rules(Look(features))
@@ -411,6 +491,15 @@ def person(name: str) -> Player:
         return rules.logits()
 
     return play
+
+
+def somebody(name: str) -> str:
+    """A name that somebody has, for a command."""
+    try:
+        person(name)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+    return name
 
 
 def forgetful(player: Player, since: int = 0) -> Player:

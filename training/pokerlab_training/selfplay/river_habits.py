@@ -26,10 +26,23 @@ from torch import Tensor
 
 from .evaluate import load_policy, play_out, shape
 from .network import ACTION_COUNT, FOLD, ILLEGAL_LOGIT
-from .people import ALL_IN, CALL, HALF_MORE, MOST_OF_IT, POT, SMALLEST, TWICE, Look
+from .people import (
+    ALL_IN,
+    CALL,
+    HALF_MORE,
+    MOST_OF_IT,
+    POT,
+    SMALLEST,
+    TWICE,
+    Look,
+    crowd,
+    person,
+    somebody,
+)
+from .recognise import IN_FRONT, NEAREST, Company, Named, Usual, complete
 from .river import LINES, PLAYS, RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
-from .river_solve import named, read_plan, shares
+from .river_solve import named, read_plan
 from .simulator import LEARNER, Lineup, Plan, River, Simulator
 
 GRADES = 10
@@ -210,12 +223,12 @@ class Line:
 
 
 def try_all(
-    river: River, players: Sequence[int], plan: Plan | None, tables: Sequence[np.ndarray]
+    river: River, plans: Sequence[Plan | None], tables: Sequence[np.ndarray]
 ) -> dict[int, Line]:
-    """Everything that one of the two players of a river can try, for those of them that are
-    asked for. The first way to play is the bot, and then come the habits."""
+    """Everything that each of the two players of a river can try against the other one, which
+    may have a plan. The first way to play is the bot, and then come the habits."""
     results = {}
-    for me in players:
+    for me, plan in enumerate(reversed(plans)):
         bot = 0, None if plan is None else river.solve(1 - me, plan)
 
         def sides(mine: tuple[int, int | None]) -> list[tuple[int, int | None]]:
@@ -243,8 +256,11 @@ def work_out(
     bot: Player,
     *,
     count: int,
-    plan: Plan | None = None,
-    known: Sequence[Player] = (),
+    plan: Named | None = None,
+    known: Mapping[str, Player] | None = None,
+    crowd: Mapping[str, Player] | None = None,
+    usual: Usual | None = None,
+    nearest: int = NEAREST,
     deep: float = 1.0,
     seed: int = 1,
     sizes: int = 2,
@@ -252,20 +268,30 @@ def work_out(
     helpers: int = 3,
 ) -> Tried:
     """Works out ``count`` rivers of a simulator that has finished, in which everybody is the
-    bot. ``known`` are the players whose hands are in the mixture of the plan."""
+    bot. The plan may know the ``known`` players and the ``nearest`` of the ``crowd``, of whom
+    ``usual`` says what ``recognise.py`` does, as in ``river_solve.py``."""
     rivers = simulator.rivers()
     weight, draws = draw(rivers, count, seed)
     drawn = list(dict.fromkeys(draws.tolist()))
     asked, look = remembered(in_parts(bot)), remembered(Look)
     ways = [asked, *(with_habit(asked, habit, look) for habit in HABITS.values())]
-    if plan is not None:
-        own, others = shares(plan, len(known))
-        plan = replace(plan, mixture=(own, *(0.0 for _ in HABITS), *(others for _ in known)))
+    known, crowd = known or {}, crowd or {}
+    company = Company(
+        rivers,
+        [plan] if plan else [],
+        {name: place for place, name in enumerate(known, len(ways))} | {IN_FRONT: 0},
+        len(ways) + len(known),
+        crowd=list(crowd),
+        usual=usual,
+        nearest=nearest,
+    )
     results: dict[int, dict[int, Line]] = {}
 
     def finish(index: int, river: River, tables: Sequence[np.ndarray]) -> None:
         with river:
-            results[index] = try_all(river, (0, 1), plan, tables)
+            company.lean(river, index)
+            plans = [company.shares(index, me)[0] if plan else None for me in range(2)]
+            results[index] = try_all(river, plans, tables)
 
     def go_through(indexes: Sequence[int], tables: Sequence[np.ndarray] = ()) -> None:
         with ThreadPoolExecutor(helpers) as pool:
@@ -279,11 +305,12 @@ def work_out(
                 # the bot never does with some of them, and then it has to go on.
                 river = opened(len(ways))
                 ask(pool, [river], [{LEARNER: way} for way in ways], -1.0)
-                for player in known if plan else ():
-                    other = opened(1)
-                    ask(pool, [other], [{LEARNER: in_parts(player)}], RARE, whole=False)
-                    river.take(other)
-                    other.close()
+                more = [*known.values(), *(crowd[name] for name in company.nearest_ones(index))]
+                if plan and more:
+                    with opened(len(more)) as other:
+                        answers = [{LEARNER: in_parts(player)} for player in more]
+                        ask(pool, [other], answers, RARE, whole=bool(plan.plan.copied))
+                        river.take(other)
                 if before is not None:
                     before.result()
                 before = pool.submit(finish, index, river, tables)
@@ -461,7 +488,25 @@ def main() -> None:
         action="append",
         default=[],
         metavar="NAME=PATH",
-        help="its hands are in the mixture of the plan",
+        help="the plan may bring its hands and copy it",
+    )
+    parser.add_argument(
+        "--known-person",
+        action="append",
+        type=somebody,
+        default=[],
+        metavar="NAME",
+        help="the same for one that is made up",
+    )
+    parser.add_argument(
+        "--crowd",
+        type=int,
+        default=0,
+        help="and for those of so many drawn at random that are the most like the one in front",
+    )
+    parser.add_argument("--nearest", type=int, default=NEAREST, help="how many of them")
+    parser.add_argument(
+        "--usual", type=Path, metavar="FILE", help="what recognise.py says of all of them"
     )
     parser.add_argument("--iterations", type=int, default=200, help="if the plan does not say")
     parser.add_argument("--tournaments", type=int, default=3072)
@@ -472,15 +517,24 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args()
-    name, plan = None, None
+    drawn = crowd(arguments.crowd)
+    names = [*(name for name, _ in arguments.known), *arguments.known_person]
+    plan, usual = None, Usual.read(arguments.usual) if arguments.usual else None
     if arguments.plan:
-        name, plan = read_plan(arguments.plan, Plan(iterations=arguments.iterations))
-    elif arguments.known:
-        parser.error("--known is for the mixture of a --plan")
+        try:
+            plan = read_plan(arguments.plan, Plan(iterations=arguments.iterations))
+            (plan,) = complete([plan], names, drawn, usual)
+        except ValueError as error:
+            parser.error(str(error))
+    elif names or drawn:
+        parser.error("whoever is known, is for a --plan")
 
     torch.set_num_threads(arguments.threads)
     bot, digest = load_policy(arguments.policy)
-    known = [load_policy(path) for _, path in arguments.known]
+    loaded = {name: load_policy(path) for name, path in arguments.known}
+    people = {name: person(name) for name in (*arguments.known_person, *drawn)}
+    known = {name: player for name, (player, _) in loaded.items()}
+    known |= {name: people[name] for name in arguments.known_person}
     tables, each = shape(arguments.tournaments)
     with Simulator(
         [Lineup((LEARNER,) * 6)],
@@ -499,7 +553,10 @@ def main() -> None:
                 bot,
                 count=arguments.rivers,
                 plan=plan,
-                known=[player for player, _ in known],
+                known=known,
+                crowd={name: people[name] for name in drawn},
+                usual=usual,
+                nearest=arguments.nearest,
                 deep=counted.deep / max(counted.hands, 1),
                 seed=arguments.seed,
                 sizes=arguments.sizes,
@@ -507,7 +564,7 @@ def main() -> None:
                 helpers=arguments.threads,
             )
     text, output = report(found)
-    against = f"cuando calcula la última ronda ({name})" if plan else "con su red"
+    against = f"cuando calcula la última ronda ({plan.name})" if plan else "con su red"
     print(
         f"{output['drawn']} finales sorteados de {tables * each} torneos. Lo que gana "
         f"alguien al bot {against}:"
@@ -517,10 +574,17 @@ def main() -> None:
         arguments.json.parent.mkdir(parents=True, exist_ok=True)
         measured = {
             "options": json.loads(json.dumps(vars(arguments), default=str)),
-            "plan": asdict(plan) if plan else None,
+            "plan": {
+                **asdict(plan.plan),
+                "among": list(plan.among),
+                "remembers": plan.remembers,
+                "leans": plan.leans,
+            }
+            if plan
+            else None,
             "sha256": {
                 str(arguments.policy): digest,
-                **{str(path): seen for (_, path), (_, seen) in zip(arguments.known, known)},
+                **{str(path): loaded[name][1] for name, path in arguments.known},
             },
             **output,
         }

@@ -12,8 +12,10 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 7
+INTERFACE_VERSION = 8
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
+DEEDS = 6
+"""What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
 OTHER_INPUTS = (
     "was trained on other inputs than this simulator library computes. If the code is "
     "newer than the library, build it again with `cargo build --release -p poker-sim`"
@@ -193,14 +195,17 @@ def _load(path: Path) -> ctypes.CDLL:
         "river_put": (ctypes.c_int32, [pointer, f32, ctypes.c_uint64]),
         "river_answer": (ctypes.c_int32, [pointer, *(ctypes.c_uint32,) * 2, f64]),
         "river_take": (ctypes.c_int32, [pointer, pointer]),
+        "river_lean": (ctypes.c_int32, [pointer, ctypes.c_uint32, f64]),
         "river_solve": (
             ctypes.c_int32,
             [
                 pointer,
                 *(ctypes.c_uint32,) * 3,
-                f64,
-                ctypes.c_uint32,
+                *(f64,) * 2,
+                *(ctypes.c_uint32,) * 2,
                 *(ctypes.c_double,) * 4,
+                ctypes.c_int32,
+                ctypes.c_double,
             ],
         ),
         "river_choices": (
@@ -234,6 +239,18 @@ def _load(path: Path) -> ctypes.CDLL:
             [pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32, f64],
         ),
         "river_table": (ctypes.c_uint32, []),
+        "river_changes": (
+            ctypes.c_int32,
+            [
+                pointer,
+                ctypes.c_uint32,
+                ctypes.POINTER(ctypes.c_uint32),
+                i32,
+                ctypes.c_int32,
+                f64,
+            ],
+        ),
+        "river_deeds": (ctypes.c_uint32, []),
     }
 
     def bind(name: str) -> None:
@@ -525,8 +542,14 @@ class Plan:
     """How often each way to play brings the hands of the other player to the mixture of
     those that are known. What is missing up to one brings all the pairs alike."""
     known: float = 0.2
-    """How often the other player has the hands of that mixture. The rest of the time it
-    chooses the pair with which it wins the most compared with today."""
+    """How often the other player has the hands of that mixture and plays them as well as it
+    can."""
+    copied: tuple[float, ...] = ()
+    """How often it is each of the ways to play and does as that one does, mistakes and all.
+    The rest of the time it chooses the pair with which it wins the most compared with today."""
+    recognised: bool = False
+    """Those shares, and the ones of the mixture, are from before the hand, so whoever would
+    hardly have played it like this counts less."""
     any: float = 0.05
     """Of that time, how often it gets any pair instead of the one that it chooses."""
     least: float = 0.0
@@ -536,6 +559,9 @@ class Plan:
     exit: float | None = None
     """It may also stay out, and take what a pair wins today and so many pots more. Then only
     the pairs that win more than that count, besides the mixture."""
+    back: float = 1.0
+    """If ``River.solve`` begins with another solution, how much of what that one takes from
+    each pair this one may give back. All of it is what each pair wins today."""
 
 
 class River:
@@ -594,10 +620,27 @@ class River:
         self._check(self._library.river_take(self._handle, other._handle))
         self._ways, other._ways = self._ways + other._ways, 0
 
-    def solve(self, me: int, plan: Plan) -> int:
+    def lean(self, way: int, leanings: np.ndarray) -> int:
+        """Adds one of the ways to play, but leaning, and says which one it is. For each of the
+        two players and each kind of decision, how many times likelier than there it is to fold
+        and to bet or raise, compared with checking or calling, and how much more the bets move
+        with the worst hands. The kinds are, before the flop, until somebody raises and after
+        that; and after the flop, with nothing to call and with something."""
+        leanings = np.ascontiguousarray(leanings, dtype=np.float64)
+        if leanings.shape != (2, 4, 3):
+            raise ValueError("there are two players, four kinds of decision and three values")
+        target = _pointer(leanings, ctypes.c_double)
+        self._ways = self._check(self._library.river_lean(self._handle, way, target)) + 1
+        return self._ways - 1
+
+    def solve(self, me: int, plan: Plan, after: int | None = None) -> int:
         """Works out how one of the two should play with the hands of the first way to play.
-        The answer is the number of that solution."""
-        mixture = np.array(plan.mixture, dtype=np.float64)
+        The answer is the number of that solution. ``after`` is another one of the same player,
+        for the plans that only give back a part of what it takes."""
+        ways = max(len(plan.mixture), len(plan.copied))
+        mixture, copied = np.zeros((2, ways))
+        mixture[: len(plan.mixture)] = plan.mixture
+        copied[: len(plan.copied)] = plan.copied
         return self._check(
             self._library.river_solve(
                 self._handle,
@@ -605,11 +648,15 @@ class River:
                 plan.iterations,
                 sum(1 << action for action in {0, 1, *plan.plays}),
                 _pointer(mixture, ctypes.c_double),
-                len(mixture),
+                _pointer(copied, ctypes.c_double),
+                ways,
+                int(plan.recognised),
                 plan.known,
                 plan.any,
                 plan.least,
                 float("nan") if plan.exit is None else plan.exit,
+                -1 if after is None else after,
+                plan.back,
             )
         )
 
@@ -653,7 +700,8 @@ class River:
         return output
 
     def range(self, me: int, way: int = 0) -> np.ndarray:
-        """How likely one of the two is to have each pair of cards if it plays in that way."""
+        """How likely one of the two is to have each pair of cards if it plays in that way.
+        They are all zero if it would never have played the hand like this."""
         output = np.zeros(self._library.river_pairs())
         target = _pointer(output, ctypes.c_double)
         self._check(self._library.river_range(self._handle, me, way, target))
@@ -687,6 +735,18 @@ class River:
         target = _pointer(output, ctypes.c_double)
         self._check(self._library.river_bets(self._handle, me, *_sides(sides), target))
         return output
+
+    def changes(
+        self, me: int, *sides: tuple[int, int | None], before: int | None = None
+    ) -> np.ndarray:
+        """Why one of the two gains by playing as its side says, instead of as the solution
+        ``before`` or as its network. How often each of six deeds becomes another one with each
+        tenth of the hands, and what that adds: see ``crates/poker-sim/src/river/changes.rs``."""
+        output = np.zeros((2, self._library.river_deeds()))
+        target = _pointer(output, ctypes.c_double)
+        number = -1 if before is None else before
+        self._check(self._library.river_changes(self._handle, me, *_sides(sides), number, target))
+        return output.reshape(2, DEEDS, DEEDS, -1)
 
     def _check(self, answer: int) -> int:
         if answer < 0:

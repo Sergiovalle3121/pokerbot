@@ -107,9 +107,12 @@ impl RiverPlan {
             plays: std::array::from_fn(|action| self.plays.contains(&action)),
             mixture: vec![self.own_hands],
             known: self.known,
+            copied: Vec::new(),
+            recognised: false,
             any: self.any,
             least: self.least,
             exit: self.exit,
+            after: None,
         }
     }
 }

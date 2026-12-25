@@ -8,16 +8,20 @@
 //!
 //! What hands the other player has is only known for the players that we know. A play that
 //! is perfect against those hands can be a gift to somebody who brings others, so the other
-//! player is two in one. Some of the time it has the hands of a mixture of known players.
-//! The rest of the time it chooses the pair that it brings, and what counts is how much more
-//! that pair wins than its best answer wins from the network today. The first part looks for
-//! what there is to win; the second one keeps every pair from winning more than it does now.
+//! player is three in one. Some of the time it has the hands of a mixture of known players
+//! and plays them as well as it can. Some of the time it is one of those players, mistakes
+//! and all: only this part wins from them. The rest of the time it chooses the pair that it
+//! brings, and what counts is how much more that pair wins than its best answer wins from the
+//! network today. The first two parts look for what there is to win; the last one keeps every
+//! pair from winning more than it does now, so that being wrong about them is not dear.
 //!
 //! With three or more players left in the tournament the two do not play for the same prizes,
 //! so nothing of this is certain there. What each pair can win is always worked out again
 //! against the finished play: see [`River::by_pair`].
 
-use super::{Next, Order, Plays, Reach, River, Side, Walk, ACTION_COUNT, CHECK_OR_CALL, PAIRS};
+use super::{
+    add, Next, Order, Plays, Reach, River, Side, Walk, ACTION_COUNT, CHECK_OR_CALL, PAIRS,
+};
 use std::ops::Range;
 
 /// Ends that are added up at the same time.
@@ -48,9 +52,15 @@ pub struct Plan {
     /// How often each way to play brings its hands to the mixture. What is missing up to one
     /// brings all the pairs alike.
     pub mixture: Vec<f64>,
-    /// How often the other player has the hands of the mixture. The rest of the time it
-    /// chooses its pair.
+    /// How often the other player has the hands of the mixture and plays them as well as it
+    /// can.
     pub known: f64,
+    /// How often it is each of the ways to play and does as that one does. The rest of the
+    /// time it chooses its pair.
+    pub copied: Vec<f64>,
+    /// Those shares, and the ones of the mixture, are from before the hand began, so whoever
+    /// would hardly have played it like this counts less now.
+    pub recognised: bool,
     /// Of that time, how often it gets any pair instead of the one that it chooses.
     pub any: f64,
     /// It only chooses among the pairs that some player of the mixture brings at least so
@@ -60,6 +70,10 @@ pub struct Plan {
     /// a pair does not count while it wins less than that, and what is left to look for is
     /// all in the mixture.
     pub exit: Option<f64>,
+    /// Another solution of the same player, and how much of what it takes from each pair may
+    /// be given back. No pair should win more than that, instead of what it wins today, so
+    /// the best answer to this one wins little more than the best answer to that one.
+    pub after: Option<(usize, f64)>,
 }
 
 /// What one of the two does in its decisions of the river, for each pair of cards.
@@ -178,6 +192,9 @@ pub(super) struct Solver {
     ends: [Vec<Ends>; 2],
     /// How often each player gets to its first decision and through each of its plays.
     reach: Vec<Line>,
+    /// What to add to that for the times when a player only does as somebody that is known.
+    /// Nothing, if there are none.
+    copied: [Vec<Line>; 2],
     chances: Vec<Line>,
     regrets: Vec<Line>,
     totals: Vec<Line>,
@@ -195,6 +212,7 @@ impl Solver {
             plays: Vec::new(),
             ends: Default::default(),
             reach: Vec::new(),
+            copied: Default::default(),
             chances: Vec::new(),
             regrets: Vec::new(),
             totals: Vec::new(),
@@ -321,6 +339,43 @@ impl Solver {
         }
     }
 
+    /// Adds the times when `player` has these hands and does as somebody that is known.
+    fn copy(&mut self, river: &River, player: usize, hands: &[f64], plays: &Plays<'_>) {
+        let mut reach = vec![Line::ZERO; self.reach.len()];
+        reach[player] = Line::read(&river.order, hands);
+        for moment in self.moments.iter().filter(|moment| moment.player == player) {
+            let of_play = |play: usize| self.plays[play].action;
+            // As everywhere else, what is not in the tree becomes a call.
+            let mut missing = vec![0.0; PAIRS];
+            for action in 0..ACTION_COUNT {
+                if moment.plays.clone().all(|play| of_play(play) != action) {
+                    add(&mut missing, &river.chances(plays, moment.node, action));
+                }
+            }
+            for play in moment.plays.clone() {
+                let mut chances = river.chances(plays, moment.node, of_play(play));
+                if of_play(play) == CHECK_OR_CALL {
+                    add(&mut chances, &missing);
+                }
+                let chances = Line::read(&river.order, &chances);
+                let (before, after) = reach.split_at_mut(2 + play);
+                let from = before[moment.above[player]].0.iter().zip(&chances.0);
+                for (to, (from, chance)) in after[0].0.iter_mut().zip(from) {
+                    *to = from * chance;
+                }
+            }
+        }
+        if self.copied[player].is_empty() {
+            self.copied[player] = reach;
+            return;
+        }
+        for (total, reach) in self.copied[player].iter_mut().zip(&reach) {
+            for (total, weight) in total.0.iter_mut().zip(&reach.0) {
+                *total += weight;
+            }
+        }
+    }
+
     /// What `learner` gets where the hand ends, times how often the other one is there.
     fn finish(&mut self, learner: usize) {
         let ends = &self.ends[learner];
@@ -333,7 +388,7 @@ impl Solver {
             .enumerate()
         {
             let show = index * LANES < shown;
-            load(&mut wide, &self.reach, together);
+            load(&mut wide, &self.reach, &self.copied[1 - learner], together);
             let mut all = Sums::new();
             for (cards, weights) in self.cards.iter().zip(wide.iter()) {
                 all.add(*cards, weights);
@@ -470,12 +525,18 @@ fn lanes(together: &[Ends], value: impl Fn(&Ends) -> Option<f32>) -> [f32; LANES
 }
 
 /// Puts the hands that the other player brings to each end side by side.
-fn load(wide: &mut Wide, reach: &[Line], together: &[Ends]) {
+fn load(wide: &mut Wide, reach: &[Line], copied: &[Line], together: &[Ends]) {
     for (block, rows) in wide.chunks_exact_mut(LANES).enumerate() {
         for (lane, ends) in together.iter().enumerate() {
             let from = &reach[ends.reach].0[block * LANES..][..LANES];
             for (row, weight) in rows.iter_mut().zip(from) {
                 row[lane] = *weight;
+            }
+            if let Some(more) = copied.get(ends.reach) {
+                let from = &more.0[block * LANES..][..LANES];
+                for (row, weight) in rows.iter_mut().zip(from) {
+                    row[lane] += *weight;
+                }
             }
         }
         for lane in together.len()..LANES {
@@ -585,11 +646,21 @@ impl River {
         [each.collect(), met]
     }
 
-    /// How likely a player is to have each pair of cards when it plays in one of the ways.
-    pub fn range(&self, way: usize, player: usize) -> Result<Vec<f64>, String> {
+    /// How likely a player is to have each pair of cards when it plays in one of the ways, and
+    /// how likely it was to do all that it did, before it saw them. Both are zero if that way
+    /// to play never does it.
+    pub fn brings(&self, way: usize, player: usize) -> Result<(Vec<f64>, f64), String> {
         let policy = self.policies.get(way).ok_or("there is no such way")?;
-        let [one, other] = self.ranges(policy)?;
-        Ok(if player == 0 { one } else { other })
+        let ([one, other], often) = self.reaches(policy);
+        Ok((if player == 0 { one } else { other }, often[player]))
+    }
+
+    /// Those pairs, for a player that must have done it.
+    pub fn range(&self, way: usize, player: usize) -> Result<Vec<f64>, String> {
+        match self.brings(way, player)? {
+            (_, 0.0) => Err("a player did what it never does".to_owned()),
+            (range, _) => Ok(range),
+        }
     }
 
     /// Adds what the networks of another river that began in the same way do.
@@ -625,13 +696,46 @@ impl River {
     /// The hands that player `me` brings, and what is known of the other one.
     pub(super) fn meeting(&self, me: usize, plan: &Plan) -> Result<(Vec<f64>, Rival), String> {
         let other = 1 - me;
-        let [today, met] = self.by_pair(Side::of(0), other)?;
+        let [mut today, met] = self.by_pair(Side::of(0), other)?;
+        if let Some((solution, back)) = plan.after {
+            let first = Side {
+                way: 0,
+                solution: Some(solution),
+            };
+            for (today, first) in today.iter_mut().zip(&self.by_pair(first, other)?[0]) {
+                *today = first + back * (*today - first).max(0.0);
+            }
+        }
+        let brought = (0..plan.mixture.len().max(plan.copied.len()))
+            .map(|way| self.brings(way, other))
+            .collect::<Result<Vec<_>, _>>()?;
+        // Who never plays the hand like this is not here, and who hardly does it is less so.
+        let now = |shares: &[f64]| -> Vec<f64> {
+            let whole: f64 = shares.iter().sum();
+            let here = shares.iter().zip(&brought).map(|(share, (_, often))| {
+                share
+                    * if plan.recognised {
+                        *often
+                    } else {
+                        f64::from(*often > 0.0)
+                    }
+            });
+            let mut here: Vec<f64> = here.collect();
+            let left: f64 = here.iter().sum();
+            if left > 0.0 {
+                here.iter_mut().for_each(|share| *share *= whole / left);
+            } else if let Some(network) = here.first_mut() {
+                // Nobody does it, so all that is known is what the network would bring.
+                *network = whole;
+            }
+            here
+        };
         let mut rest = 1.0;
         let mut mixture = vec![0.0; PAIRS];
         let mut allowed = vec![false; PAIRS];
-        for (way, share) in plan.mixture.iter().enumerate() {
+        for (share, (hands, _)) in now(&plan.mixture).iter().zip(&brought) {
             rest -= share;
-            for (pair, chance) in self.range(way, other)?.into_iter().enumerate() {
+            for (pair, chance) in hands.iter().enumerate() {
                 mixture[pair] += share * chance;
                 allowed[pair] |= *share > 0.0 && chance * PAIRS as f64 >= plan.least;
             }
@@ -642,11 +746,19 @@ impl River {
         for weight in &mut mixture {
             *weight += rest.max(0.0) / PAIRS as f64;
         }
+        let mut copied = Vec::new();
+        for (way, share) in now(&plan.copied).into_iter().enumerate() {
+            if share > 0.0 {
+                let hands = brought[way].0.iter().map(|chance| share * chance);
+                copied.push((way, hands.collect()));
+            }
+        }
         let rival = Rival {
             mixture,
             allowed,
             today,
             met,
+            copied,
         };
         Ok((self.range(0, me)?, rival))
     }
@@ -667,32 +779,39 @@ impl River {
             allowed,
             today,
             met,
+            copied,
         } = rival;
-        if [plan.known, plan.any]
-            .iter()
-            .any(|share| !(0.0..=1.0).contains(share))
-        {
+        let copies: f64 = plan.copied.iter().sum();
+        let alone = 1.0 - plan.known - copies;
+        let shares = [plan.known, copies, plan.any];
+        if alone < -1e-9 || shares.iter().any(|share| !(0.0..=1.0).contains(share)) {
             return Err("those shares do not make a whole".to_owned());
         }
-        // The mixture, as often as each of its pairs is dealt together with a hand of ours.
-        let deals: f64 = mixture.iter().zip(met).map(|(a, b)| a * b).sum();
-        if deals <= 0.0 {
+        // How often some hands are dealt together with one of ours.
+        let deals = |hands: &[f64]| hands.iter().zip(met).map(|(a, b)| a * b).sum::<f64>();
+        let mixed = deals(mixture);
+        let copying: f64 = copied.iter().map(|(_, hands)| deals(hands)).sum();
+        if mixed <= 0.0 || copies > 0.0 && copying <= 0.0 {
             return Err("the two players cannot have reached this river".to_owned());
         }
         let there = allowed.iter().zip(met);
         let allowed = there.map(|(allowed, met)| *allowed && *met > 0.0).collect();
         let any = plan.any / met.iter().filter(|met| **met > 0.0).count() as f64;
         let bring = |choice: &Choice| -> Vec<f64> {
-            let alone = |pair: usize| match met[pair] > 0.0 {
+            let chosen = |pair: usize| match met[pair] > 0.0 {
                 true => ((1.0 - plan.any) * choice.chances[pair] + any) / met[pair],
                 false => 0.0,
             };
             (0..PAIRS)
-                .map(|pair| plan.known * mixture[pair] / deals + (1.0 - plan.known) * alone(pair))
+                .map(|pair| plan.known * mixture[pair] / mixed + alone.max(0.0) * chosen(pair))
                 .collect()
         };
 
         let mut solver = Solver::new(self, self.allowed(me, plan));
+        for (way, hands) in copied {
+            let hands: Vec<f64> = hands.iter().map(|hand| copies * hand / copying).collect();
+            solver.copy(self, other, &hands, &self.plays(Side::of(*way))?);
+        }
         let own = Line::read(&self.order, own);
         let mut choice = Choice::new(allowed, plan.exit.is_some());
         let exit = plan.exit.unwrap_or(0.0) * self.spot.pot();
@@ -709,7 +828,7 @@ impl River {
             solver.spread(me, &own, 0.0, counted(round));
             solver.finish(other);
             solver.learn(other, round);
-            if plan.known < 1.0 {
+            if alone > 0.0 {
                 let worth = solver.values[0].write(&self.order);
                 let margin = |pair: usize| match met[pair] > 0.0 {
                     true => worth[pair] / met[pair] - today[pair],
@@ -733,11 +852,14 @@ pub(super) struct Rival {
     /// of ours.
     pub today: Vec<f64>,
     pub met: Vec<f64>,
+    /// Those to copy: which of the ways to play each one is, and how likely it is to have each
+    /// pair.
+    pub copied: Vec<(usize, Vec<f64>)>,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{cards, heads_up, only, play, rivers, whims, whole};
+    use super::super::tests::{cards, heads_up, legal, only, play, rivers, whims, whole};
     use super::super::*;
     use super::*;
     use poker_engine::TournamentConfig;
@@ -753,9 +875,12 @@ mod tests {
             plays: EVERY_PLAY,
             mixture: Vec::new(),
             known: 1.0,
+            copied: Vec::new(),
+            recognised: false,
             any: 0.0,
             least: 0.0,
             exit: None,
+            after: None,
         }
     }
 
@@ -786,6 +911,7 @@ mod tests {
             allowed: vec![true; PAIRS],
             today: vec![0.0; PAIRS],
             met: met(river, own),
+            copied: Vec::new(),
         };
         let plan = against(iterations);
         let solver = river.work_out(me, &plan, own, &rival, || true).unwrap();
@@ -975,6 +1101,7 @@ mod tests {
             allowed: vec![true; PAIRS],
             today: vec![0.0; PAIRS],
             met: met(&river, own),
+            copied: Vec::new(),
         };
         let solver = river.work_out(0, &plan, &bets, &rival(&bets, &aces), || true);
         let bettor = solver.unwrap().unwrap();
@@ -1014,9 +1141,16 @@ mod tests {
                 let [today, met] = river.by_pair(Side::of(0), 1 - me).unwrap();
                 // How much more the pairs win, in pots: the luckiest one and all of them.
                 let mut found = Vec::new();
-                for (known, exit) in [(0.0, None), (0.2, Some(0.0))] {
+                // Whoever is copied does not look for its best answer. To win from it, the pairs
+                // are left closer to what they win today, so on average they lose less.
+                for (known, copied, exit, less) in [
+                    (0.0, 0.0, None, 0.05),
+                    (0.2, 0.0, Some(0.0), 0.05),
+                    (0.0, 0.2, Some(0.0), 0.03),
+                ] {
                     let plan = Plan {
                         known,
+                        copied: vec![copied],
                         exit,
                         mixture: vec![1.0],
                         ..against(400)
@@ -1029,13 +1163,183 @@ mod tests {
                         .collect();
                     let most = more.iter().copied().fold(f64::MIN, f64::max);
                     let average = more.iter().sum::<f64>() / more.len() as f64;
-                    assert!(most < 0.015 && average < -0.05, "{most} {average}");
+                    assert!(most < 0.015 && average < -less, "{most} {average}");
                     found.push(most);
                 }
                 // The first way only looks after the pair that wins the most.
-                assert!(found[0] < found[1] + 0.01, "{found:?}");
+                assert!(found[0] < found[1].min(found[2]) + 0.01, "{found:?}");
             }
         }
+    }
+
+    #[test]
+    fn little_of_what_was_taken_is_given_back() {
+        // The other one leaves the hand too often, so there is something to win from it.
+        let weak = |row: &[u8]| {
+            let mut chances = whims(row);
+            if legal(row, 0) {
+                chances.iter_mut().for_each(|chance| *chance *= 0.8);
+                chances[0] += 0.2;
+            }
+            chances
+        };
+        for spot in rivers(&[400; 2], 60, 2) {
+            let mut other = whole(spot.clone());
+            play(&mut other, 0.0, weak);
+            let mut river = whole(spot);
+            play(&mut river, 0.0, whims);
+            river.take(&mut other).unwrap();
+            let pot = river.spot().pot();
+            for me in 0..2 {
+                let safe = Plan {
+                    known: 0.2,
+                    mixture: vec![1.0],
+                    exit: Some(0.0),
+                    ..against(400)
+                };
+                let first = river.solve(me, &safe).unwrap();
+                let pairs = |river: &River, solution| {
+                    let side = Side { way: 0, solution };
+                    river.by_pair(side, 1 - me).unwrap()
+                };
+                let [today, met] = pairs(&river, None);
+                let [now, _] = pairs(&river, Some(first));
+                let mut gains = Vec::new();
+                for back in [0.2, 0.5, 1.0] {
+                    let plan = Plan {
+                        known: 0.0,
+                        copied: vec![0.0, 0.2],
+                        after: Some((first, back)),
+                        ..safe.clone()
+                    };
+                    let index = river.solve(me, &plan).unwrap();
+                    let [then, _] = pairs(&river, Some(index));
+                    let most = (0..PAIRS)
+                        .filter(|pair| met[*pair] > 0.0)
+                        .map(|pair| {
+                            let limit = now[pair] + back * (today[pair] - now[pair]).max(0.0);
+                            (then[pair] - limit) / pot
+                        })
+                        .fold(f64::MIN, f64::max);
+                    assert!(most < 0.03, "{back}: {most}");
+                    let mut sides = [Side::of(1); 2];
+                    sides[me] = Side {
+                        way: 0,
+                        solution: Some(index),
+                    };
+                    gains.push(river.values(sides).unwrap().worth[me] / pot);
+                }
+                // The more is given back, the more that one loses.
+                assert!(gains[0] < gains[1] && gains[1] < gains[2], "{gains:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn who_is_copied_pays_for_its_mistakes() {
+        // It leaves the hand whenever it can, and never bets.
+        let quits = |row: &[u8]| only(if legal(row, 0) { 0 } else { CHECK_OR_CALL });
+        let mut spot = heads_up(0, 40, 40);
+        spot.board = cards("Ks Qd 7h 4c 2s");
+        let mut river = whole(spot);
+        play(&mut river, 0.0, quits);
+        let own = river.range(0, 0).unwrap();
+        let mut wins = Vec::new();
+        for (known, copied) in [(1.0, 0.0), (0.0, 1.0), (0.5, 0.5)] {
+            let plan = Plan {
+                known,
+                copied: vec![copied],
+                mixture: vec![1.0],
+                ..against(400)
+            };
+            let index = river.solve(0, &plan).unwrap();
+            let bets = 1.0 - share(&river.solutions[index], 0, CHECK_OR_CALL, &own);
+            let sides = [
+                Side {
+                    way: 0,
+                    solution: Some(index),
+                },
+                Side::of(0),
+            ];
+            wins.push((bets, river.values(sides).unwrap().worth[0]));
+        }
+        // Against somebody who plays well it checks many hands. The other one gives up the
+        // whole pot of two blinds, one of them ours, as soon as it is bet.
+        let [(cautious, some), (always, all), (half, most)] = wins[..] else {
+            unreachable!()
+        };
+        assert!(cautious < 0.7 && always > 0.99, "{wins:?}");
+        assert!((all - 1.0).abs() < 0.01 && some < all - 0.1, "{wins:?}");
+        assert!(cautious < half && some < most, "{wins:?}");
+    }
+
+    #[test]
+    fn who_would_not_have_come_is_not_here() {
+        // One of the two has bet or raised before the river, and the other one never did.
+        let raised = |spot: &Spot, player: usize| {
+            let mut past = spot.decisions.iter();
+            past.any(|past| past.seat == spot.seats[player] && past.action > 1)
+        };
+        let mut found = rivers(&[1_500; 2], 70, 40).into_iter();
+        let spot = found
+            .find(|spot| raised(spot, 0) != raised(spot, 1))
+            .unwrap();
+        let me = usize::from(raised(&spot, 0));
+        let mut river = whole(spot.clone());
+        play(&mut river, 0.0, whims);
+        // One of these never raises and the other one does it half of the time.
+        let calm: fn(&[u8]) -> [f32; ACTION_COUNT] = |_| only(CHECK_OR_CALL);
+        let wild: fn(&[u8]) -> [f32; ACTION_COUNT] = |row| {
+            let sizes = || (2..ACTION_COUNT).filter(|action| legal(row, *action));
+            let count = sizes().count();
+            let mut chances = [0.0; ACTION_COUNT];
+            for action in sizes() {
+                chances[action] = 0.5 / count as f32;
+            }
+            chances[CHECK_OR_CALL] = if count == 0 { 1.0 } else { 0.5 };
+            chances
+        };
+        for plays in [calm, wild] {
+            let mut other = whole(spot.clone());
+            play(&mut other, 0.0, plays);
+            river.take(&mut other).unwrap();
+        }
+        let often = [0, 1, 2].map(|way| river.brings(way, 1 - me).unwrap().1);
+        assert!(
+            often[1] == 0.0 && often[0] > 0.0 && often[2] > 0.0,
+            "{often:?}"
+        );
+        assert!(river.range(1, 1 - me).is_err() && river.range(1, me).is_ok());
+
+        let mut chances = |copied: &[f64], recognised| {
+            let plan = Plan {
+                known: 0.3,
+                mixture: vec![1.0],
+                copied: copied.to_vec(),
+                recognised,
+                exit: Some(0.0),
+                ..against(100)
+            };
+            let index = river.solve(me, &plan).unwrap();
+            river.solutions[index].chances.clone()
+        };
+        let apart = |one: &[f32], other: &[f32]| {
+            let pairs = one.iter().zip(other);
+            pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
+        };
+        let alone = chances(&[0.4], false);
+        assert!(apart(&alone, &chances(&[0.1, 0.3], false)) < 0.05);
+        assert!(apart(&alone, &chances(&[0.0, 0.4], false)) < 0.05);
+        // What it did says which of the other two it is likely to be.
+        let whole = 0.2 * often[0] + 0.2 * often[2];
+        let shares = [
+            0.4 * 0.2 * often[0] / whole,
+            0.0,
+            0.4 * 0.2 * often[2] / whole,
+        ];
+        let two = chances(&[0.2, 0.0, 0.2], true);
+        assert!(apart(&two, &chances(&shares, false)) < 0.05);
+        assert!(apart(&two, &chances(&[0.2, 0.0, 0.2], false)) > 0.1);
     }
 
     #[test]

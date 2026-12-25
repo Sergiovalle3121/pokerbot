@@ -14,7 +14,13 @@ With ``--against`` the other five seats belong to one finished policy instead.
 What the learner then wins shows how much a rival who studied that policy, and
 nothing else, can take from it. It starts as a copy of that policy, so it does
 not go through the early exploration of an ordinary run again. The run keeps the
-target as ``target.pt``, whatever happens to the original file afterwards.
+target as ``target.pt``, whatever happens to the original file afterwards. With
+``--target-river-policy`` another policy plays the river against one opponent for
+the target, and the run keeps it as ``target-river.pt``.
+
+With ``--river-rule`` every copy of the network plays with that rule for the river, also
+the one that learns: a fold that the bot's code would not let through is not there to be
+chosen, nor to be learned from.
 
 Run it with ``python -m pokerlab_training.selfplay.train --help``.
 """
@@ -28,7 +34,7 @@ import math
 import os
 import shutil
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, TextIO
@@ -46,7 +52,7 @@ from .network import (
     legal_mask,
     parameter_count,
 )
-from .river_rule import with_rule
+from .river_rule import RULES, Player, forbidden_folds, seated
 from .simulator import (
     BASELINES,
     LEARNER,
@@ -58,6 +64,56 @@ from .simulator import (
 )
 
 SNAPSHOT_SLOTS = (1, 2, 3)
+STACKS = {"up to 10": 10.0, "10 to 25": 25.0, "25 to 50": 50.0, "over 50": math.inf}
+"""Groups of the big blinds that a player starts a hand with, and the most in each."""
+LOG_STEP = math.log(451.0) / 255
+"""Between two values of the inputs that end in ``_log``; see ``log_bb`` in Rust."""
+
+
+class HandsByGroup:
+    """What the learner wins per hand, by how many players are dealt in and by how many
+    big blinds it starts the hand with.
+
+    It only knows the hands in which the learner decided something, not those that the
+    others gave it or in which the blind was its last chip.
+    """
+
+    def __init__(self, names: Sequence[str]) -> None:
+        at = list(names).index
+        self.players = ("2", "3", "4", "5", "6")
+        self.dealt_in = [at(f"dealt_in[{index}]") for index in range(len(self.players))]
+        self.chips = [at("stack_log[0]"), at("total_contribution_log[0]")]
+        self.sums = {
+            title: np.zeros((len(groups), 3))
+            for title, groups in (("by_players", self.players), ("by_stack", STACKS))
+        }
+
+    def add(self, rows: Rows) -> None:
+        ends = np.flatnonzero(rows.last)
+        result = rows.result[ends].astype(float)
+        dealt_in = rows.features[np.ix_(ends, self.dealt_in)].argmax(axis=1)
+        chips = np.expm1(rows.features[np.ix_(ends, self.chips)] * LOG_STEP).sum(axis=1)
+        stack = np.searchsorted(list(STACKS.values()), chips)
+        for title, group in (("by_players", dealt_in), ("by_stack", stack)):
+            sums = self.sums[title]
+            for column, amount in enumerate((None, result, result**2)):
+                sums[:, column] += np.bincount(group, amount, minlength=len(sums))
+
+    def take(self) -> dict[str, dict[str, dict[str, float]]]:
+        """Hands, big blinds won per hand and its 95 % half-width, since the last time."""
+        output: dict[str, dict[str, dict[str, float]]] = {}
+        for title, groups in (("by_players", self.players), ("by_stack", STACKS)):
+            output[title] = {}
+            for name, (hands, total, squares) in zip(groups, self.sums[title].tolist()):
+                gain = total / max(hands, 1.0)
+                variance = max(squares / max(hands, 1.0) - gain**2, 0.0)
+                output[title][name] = {
+                    "hands": int(hands),
+                    "gain": round(gain, 4),
+                    "ci95": round(1.96 * math.sqrt(variance / max(hands, 1.0)), 4),
+                }
+            self.sums[title][:] = 0.0
+        return output
 
 
 def hand_advantages(
@@ -118,14 +174,22 @@ class TrainConfig:
     critic_width: int = 512
     critic_depth: int = 3
     autocast: bool = True
+    river_rule: str = ""
+    """In self-play, all copies of the network play with this rule of ``river_rule``."""
     against: str = ""
     """Checkpoint whose averaged policy takes the other five seats."""
     target_minimum_probability: float = 0.0
     """What the manifest of the target says, if it was exported."""
-    target_river_rule: bool = False
-    """The target plays with the rule of ``river_rule``, as if its code had it."""
+    target_river_rule: str = ""
+    """The target plays with this rule of ``river_rule``, as if its code had it."""
+    target_river_policy: str = ""
+    """Checkpoint whose averaged policy plays the river against one opponent for the target."""
 
     def __post_init__(self) -> None:
+        if isinstance(self.target_river_rule, bool):
+            # Runs from when there was one rule only said whether the target had it.
+            rule = RULES[0] if self.target_river_rule else ""
+            object.__setattr__(self, "target_river_rule", rule)
         if self.against:
             # The target has to bet exactly the sizes it chooses, and a rival that
             # knows as much must not explore as if it knew nothing.
@@ -214,23 +278,41 @@ class Trainer:
         )
         self.progress = Progress(group_rms=[0.0] * self.simulator.group_count)
         self.pool: list[Path] = sorted(self.snapshots.glob("*.pt"))
+        names, rule = self.simulator.feature_names, config.river_rule
+        self.forbidden = forbidden_folds(names, rule) if rule else None
+        self.players: dict[int, Player] = {
+            slot: seated(network, names, rule)
+            for slot, network in {LEARNER: self.policy, **self.rivals}.items()
+        }
+        self.hands_by_group = HandsByGroup(names)
         if config.against:
-            if not resume:
-                shutil.copyfile(config.against, self.target_path)
-            target = self._read(self.target_path)
-            self._check(target)
-            self.critic.load_state_dict(target["critic"])
-            for network in (self.policy, self.average, *self.rivals.values()):
-                network.load_state_dict(target["average"])
-            for network in self.rivals.values():
-                network.minimum_probability = checked_minimum(config.target_minimum_probability)
-        self.players: dict[int, Callable[[Tensor], Tensor]] = {LEARNER: self.policy, **self.rivals}
-        if config.target_river_rule:
-            names = self.simulator.feature_names
-            self.players |= {slot: with_rule(rival, names) for slot, rival in self.rivals.items()}
+            self._seat_target(new=not resume)
         if state:
             self._restore(state)
         self._refresh_rivals()
+
+    def _seat_target(self, *, new: bool) -> None:
+        """Gives the target the other seats, and its weights to the learner to start from."""
+        config, names = self.config, self.simulator.feature_names
+        if new:
+            shutil.copyfile(config.against, self.target_path)
+            if config.target_river_policy:
+                shutil.copyfile(config.target_river_policy, self.target_river_path)
+        target = self._read(self.target_path)
+        self._check(target)
+        self.critic.load_state_dict(target["critic"])
+        for network in (self.policy, self.average, *self.rivals.values()):
+            network.load_state_dict(target["average"])
+        river = None
+        if config.target_river_policy:
+            state = self._read(self.target_river_path)
+            self._check(state)
+            river = Policy(self.spec)
+            river.load_state_dict(state["average"])
+        for network in (*self.rivals.values(), *([river] if river else [])):
+            network.minimum_probability = checked_minimum(config.target_minimum_probability)
+        for slot, rival in self.rivals.items():
+            self.players[slot] = seated(rival, names, config.target_river_rule, river)
 
     # -- Persistence -------------------------------------------------------
 
@@ -241,6 +323,10 @@ class Trainer:
     @property
     def target_path(self) -> Path:
         return self.run_directory / "target.pt"
+
+    @property
+    def target_river_path(self) -> Path:
+        return self.run_directory / "target-river.pt"
 
     @staticmethod
     def _read(path: Path) -> dict[str, Any]:
@@ -386,10 +472,17 @@ class Trainer:
         metrics |= self._improve_critic(rows, targets)
         return metrics
 
+    def _no_fold(self, features: Tensor) -> Tensor | None:
+        """The folds that the rule took away when these decisions were played, if there is one."""
+        return self.forbidden(features)[1] if self.forbidden else None
+
     def _log_average(self, features: Tensor) -> Tensor:
         """What the running average would play; it stays fixed for the iteration."""
         with torch.inference_mode(), self._autocast():
-            parts = [self.average(part).log_softmax(dim=-1) for part in features.split(32_768)]
+            parts = [
+                self.average(part, self._no_fold(part)).log_softmax(dim=-1)
+                for part in features.split(32_768)
+            ]
         return torch.cat(parts).clone()
 
     def _improve_policy(self, rows: Rows, weights: np.ndarray) -> dict[str, float]:
@@ -413,8 +506,10 @@ class Trainer:
             self._minibatches(len(rows), config.minibatch) for _ in range(config.epochs)
         ):
             batch = features[index]
+            no_fold = self._no_fold(batch)
+            illegal = ~legal_mask(batch, no_fold)
             with self._autocast():
-                logits = self.policy(batch)
+                logits = self.policy(batch, no_fold)
             log_policy = logits.log_softmax(dim=-1)
             chosen = log_policy.gather(1, action[index][:, None])[:, 0]
             log_ratio = chosen - old_log_probability[index]
@@ -423,13 +518,11 @@ class Trainer:
             surrogate = torch.minimum(
                 ratio * weight, ratio.clamp(1.0 - config.clip, 1.0 + config.clip) * weight
             ).mean()
-            entropy = (
-                -(log_policy.exp() * log_policy).masked_fill(~legal_mask(batch), 0.0).sum(-1).mean()
-            )
+            entropy = -(log_policy.exp() * log_policy).masked_fill(illegal, 0.0).sum(-1).mean()
             loss = -surrogate - entropy_weight * entropy
             if anchor is not None:
                 distance = log_policy.exp() * (log_policy - anchor[index])
-                distance = distance.masked_fill(~legal_mask(batch), 0.0).sum(-1).mean()
+                distance = distance.masked_fill(illegal, 0.0).sum(-1).mean()
                 loss = loss + config.magnet * distance
             self.policy_optimizer.zero_grad(set_to_none=True)
             loss.backward()
@@ -532,6 +625,8 @@ class Trainer:
     def _iterate(self, log: TextIO) -> None:
         begun = time.monotonic()
         rows = self.collect()
+        if self.config.against:
+            self.hands_by_group.add(rows)
         played = time.monotonic()
         metrics = self.learn(rows)
         finished = time.monotonic()
@@ -554,6 +649,8 @@ class Trainer:
         }
         if progress.iteration % 5 == 0:
             entry |= {name: round(value, 4) for name, value in self._results().items()}
+            if self.config.against:
+                entry |= self.hands_by_group.take()
         log.write(json.dumps(entry) + "\n")
         print(json.dumps(entry), flush=True)
         if progress.iteration % self.config.snapshot_every == 0:
@@ -562,6 +659,9 @@ class Trainer:
             self._refresh_rivals()
         if progress.iteration % 20 == 0:
             self.save_checkpoint()
+
+
+ABOUT_TARGET = ("target_minimum_probability", "target_river_rule", "target_river_policy")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -595,7 +695,7 @@ def main() -> None:
     if resume:
         if not started:
             raise SystemExit(f"there is no run to continue in {run_directory}")
-        if given.keys() & {"against", "target_minimum_probability", "target_river_rule"}:
+        if given.keys() & {"against", *ABOUT_TARGET}:
             raise SystemExit("a run keeps its target; start another one with --against")
         config = json.loads((run_directory / "run.json").read_text())["config"]
     elif started:
@@ -604,8 +704,10 @@ def main() -> None:
     if config.get("against"):
         if given.keys() & {"entropy", "odd_sizes"}:
             raise SystemExit("--against settles --entropy and --odd-sizes by itself")
+        if config.get("river_rule"):
+            raise SystemExit("--river-rule is for self-play; --target-river-rule, for a target")
     else:
-        for name in ("target_minimum_probability", "target_river_rule"):
+        for name in ABOUT_TARGET:
             if name in given:
                 raise SystemExit(f"--{name.replace('_', '-')} needs --against")
     trainer = Trainer(TrainConfig(**config), run_directory, resume=resume)

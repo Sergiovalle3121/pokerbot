@@ -6,8 +6,8 @@ of whoever is deciding. The positions come from that very play, so a version cou
 where it really arrives. That is what averaging strategies means; averaging weights
 is something else.
 
-``--river-rule`` teaches the network what the versions never learned: they play with the
-rule of ``river_rule.py``, which does not fold good hands to a big bet on the river. Among
+``--river-rule`` teaches the network what the versions never learned: they play with a
+rule of ``river_rule.py``, which does not fold good hands to a bet on the river. Among
 themselves they hardly ever bet several pots there, as a rival does, so ``--river-bets``
 makes them: that bet is not learned, only the answer to it.
 """
@@ -24,7 +24,7 @@ import numpy as np
 import torch
 
 from .network import ACTION_COUNT, ILLEGAL_LOGIT, NetworkSpec, Policy, half_precision, legal_mask
-from .river_rule import FOLD, big_river_bets, river_duels
+from .river_rule import FOLD, RULES, forbidden_folds, river_duels
 from .simulator import OTHER_INPUTS, Lineup, Simulator
 
 SEATS = 6
@@ -44,7 +44,7 @@ def distil(
     *,
     decisions: float = 6e7,
     width: int | None = None,
-    river_rule: bool = False,
+    river_rule: str = "",
     rule_weight: float = 1.0,
     river_bets: float = 0.0,
     learning_rate: float = 5e-4,
@@ -87,7 +87,7 @@ def distil(
         if state["layout_sha256"] != simulator.layout_sha256:
             raise SystemExit(f"{start} {OTHER_INPUTS}")
         shown = torch.from_numpy(simulator.features)
-        rule = big_river_bets(simulator.feature_names) if river_rule else None
+        rule = forbidden_folds(simulator.feature_names, river_rule) if river_rule else None
         duels = river_duels(simulator.feature_names)
         sizes = torch.tensor(BIG_BETS)
         actions = np.empty(tables, np.uint8)
@@ -179,8 +179,9 @@ def main() -> None:
     parser.add_argument("--width", type=int, help="of the new network; the old one by default")
     parser.add_argument(
         "--river-rule",
-        action="store_true",
-        help="the versions do not fold good hands to a big bet on the river",
+        choices=RULES,
+        default="",
+        help="the versions do not fold good hands to a bet on the river",
     )
     parser.add_argument(
         "--rule-weight",

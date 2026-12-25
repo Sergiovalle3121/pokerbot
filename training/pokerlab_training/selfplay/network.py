@@ -62,9 +62,13 @@ def checked_minimum(probability: float) -> float:
     return probability
 
 
-def legal_mask(features: Tensor) -> Tensor:
-    """The encoder ends every row with the ten legality flags."""
-    return features[..., -ACTION_COUNT:] != 0
+def legal_mask(features: Tensor, no_fold: Tensor | None = None) -> Tensor:
+    """The encoder ends every row with the ten legality flags. ``no_fold`` marks decisions
+    whose fold a rule of the bot's code takes away, as if it was illegal."""
+    legal = features[..., -ACTION_COUNT:] != 0
+    if no_fold is not None:
+        legal[no_fold, FOLD] = False
+    return legal
 
 
 class Policy(nn.Module):
@@ -83,14 +87,10 @@ class Policy(nn.Module):
         )
 
     def forward(self, features: Tensor, no_fold: Tensor | None = None) -> Tensor:
-        """``no_fold`` marks decisions whose fold a rule of the bot's code takes away, as if
-        it was illegal. That comes before the rare actions go: after them, a fold that was
-        almost certain can be all that is left."""
+        """``no_fold`` is that of ``legal_mask``. Those folds go before the rare actions do:
+        after them, a fold that was almost certain can be all that is left."""
         logits = self.tower(_inputs(features)).float()
-        legal = legal_mask(features)
-        if no_fold is not None:
-            legal[no_fold, FOLD] = False
-        logits = logits.masked_fill(~legal, ILLEGAL_LOGIT)
+        logits = logits.masked_fill(~legal_mask(features, no_fold), ILLEGAL_LOGIT)
         if self.minimum_probability > 0.0:
             rare = logits.softmax(dim=-1) < self.minimum_probability
             logits = logits.masked_fill(rare, ILLEGAL_LOGIT)

@@ -8,7 +8,8 @@ folds too much. Here both hands are known, so the answer has a price:
     python training/tools/river_answers.py rival=<rival> --others bot=<checkpoint>
     python training/tools/river_answers.py bot=<checkpoint>
     python training/tools/river_answers.py rival=<rival> --others bot=<checkpoint> --rule 60
-    python training/tools/river_answers.py rival=<rival> --others bot=<bot> --others-river-rule
+    python training/tools/river_answers.py rival=<rival> --others bot=<bot> \\
+        --others-river-rule river_rule.v2
 
 The first command prints how five copies of the bot answer the first policy, and the
 second how six copies answer each other. ``--rule 60`` plays whole tournaments twice, the
@@ -17,9 +18,9 @@ than 125 % of the pot on the river, they never fold a hand that beats 60 % of al
 If the first policy stops winning, that fold was what it lived on. ``--rule size`` is the
 one to learn from: what a hand has to beat grows with the bet, so they do not call too much.
 
-That is the rule of ``river_rule.py``. With ``--others-river-rule`` the five bots play the
-counted hands with it, as if their code had it, and the tables show what is left to win
-from them; ``--river-rule`` does the same for the first policy.
+That is the first rule of ``river_rule.py``. With ``--others-river-rule`` the five bots play
+the counted hands with one of them, as if their code had it, and the tables show what is left
+to win from them; ``--river-rule`` does the same for the first policy.
 
 The hands are those of ``bot_habits.py``: first blind level, nobody out, 50 to 100 big
 blinds. Amounts are chips, in big blinds, not prizes.
@@ -39,7 +40,7 @@ from bot_habits import BIG_BLIND, CALL, FOLD, HANDS_PER_LEVEL, Table, first_leve
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pokerlab_training.selfplay.evaluate import named_path, play  # noqa: E402
-from pokerlab_training.selfplay.river_rule import RIVER, with_rule  # noqa: E402
+from pokerlab_training.selfplay.river_rule import RIVER, RULES, with_rule  # noqa: E402
 from pokerlab_training.selfplay.simulator import Lineup, feature_names  # noqa: E402
 
 SIZES = (0.0, 0.45, 0.9, 1.3, 2.5, 5.0, 10.0, np.inf)
@@ -187,9 +188,9 @@ def main() -> None:
     parser.add_argument("--others", **which, help="policy for the other five seats, who answer")
     parser.add_argument("--rule", metavar="PERCENT|size", help="see above; needs --others")
     parser.add_argument(
-        "--river-rule", action="store_true", help="the policy plays with the rule of river_rule.py"
+        "--river-rule", choices=RULES, help="the policy plays with this rule of river_rule.py"
     )
-    parser.add_argument("--others-river-rule", action="store_true", help="the same for --others")
+    parser.add_argument("--others-river-rule", choices=RULES, help="the same for --others")
     parser.add_argument("--tournaments", type=int, default=12_000)
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--seed", type=int, default=1)
@@ -205,19 +206,19 @@ def main() -> None:
     rules = [arguments.river_rule, arguments.others_river_rule][: len(named)]
     players = load_players(named, rules)
     titles = [
-        f"{name} with the river rule" if rule else name for (name, _), rule in zip(named, rules)
+        f"{name} with {rule}" if rule else name for (name, _), rule in zip(named, rules)
     ]
     name, others_name = titles[0], titles[-1]
     policy, others = players[0], players[-1]
 
     if arguments.rule is not None:
-        beats = None if arguments.rule == "size" else float(arguments.rule) / 100
+        rule = RULES[0] if arguments.rule == "size" else float(arguments.rule) / 100
         seats = {
             f"among five {others_name}": Lineup((0, 1, 1, 1, 1, 1)),
             f"among five {others_name} with the rule": Lineup((0, 2, 2, 2, 2, 2)),
         }
         results = play(
-            {0: policy, 1: others, 2: with_rule(others, feature_names(), beats)},
+            {0: policy, 1: others, 2: with_rule(others, feature_names(), rule)},
             seats,
             tournaments=arguments.tournaments,
             threads=arguments.threads,

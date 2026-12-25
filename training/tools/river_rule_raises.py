@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""How much more a policy raises on the river because of the rule of ``river_rule.py``.
+"""How much more a policy raises on the river because of a rule of ``river_rule.py``.
 
 The rule only takes the fold away. What the policy would have folded goes to its other
 actions in the proportion in which it already chose them, so a decision that folded with
@@ -10,9 +10,10 @@ The rest of f becomes calls. Here that is counted where it happens:
     python training/tools/river_rule_raises.py bot=<checkpoint>
 
 The first command seats five copies of the bot and the rival, and the second six copies of
-the bot. The bot plays whole tournaments with the rule, as if its code had it. Every
-decision in which the rule forbids the fold is noted with what the policy wanted before.
-A bet is measured in pots as the rule does, and a hand by the share of all hands it beats.
+the bot. The bot plays whole tournaments with the rule, as if its code had it: the first
+one, or the one that ``--river-rule`` names. Every decision in which the rule forbids the
+fold is noted with what the policy wanted before. A bet is measured in pots as the rule
+does, and a hand by the share of all hands it beats.
 """
 
 from __future__ import annotations
@@ -35,14 +36,20 @@ from pokerlab_training.selfplay.network import (  # noqa: E402
     half_precision,
     legal_mask,
 )
-from pokerlab_training.selfplay.river_rule import FOLD, RIVER, big_river_bets  # noqa: E402
+from pokerlab_training.selfplay.river_rule import (  # noqa: E402
+    FOLD,
+    RIVER,
+    RULES,
+    forbidden_folds,
+)
 from pokerlab_training.selfplay.simulator import IDLE, Lineup, Simulator  # noqa: E402
 
 CALL, ALL_IN = 1, 9
 BOT, RIVAL = 0, 1
-HANDS = (0.73, 0.8, 0.9, 1.01)
-BETS = (0.95, 1.2, 1.75, 2.5, 5.0, 10.0, math.inf)
-"""The bot bets 1, 1.5 or 2 pots, or all its chips; a raise can cost anything."""
+HANDS = (0.0, 0.5, 0.73, 0.8, 0.9, 1.01)
+BETS = (0.0, 0.24, 0.45, 0.7, 0.95, 1.2, 1.75, 2.5, 5.0, 10.0, math.inf)
+"""The bot bets 1/3, 1/2, 3/4, 1, 1.5 or 2 pots, or all its chips; a raise can cost anything.
+The first rule is only about the last six, and about the last three groups of hands."""
 FOLDS = (0.0, 0.5, 0.9, 0.99, 1.01)
 """How sure the fold was. Of an almost certain one, little is known about what comes next."""
 COLUMNS = (
@@ -71,6 +78,7 @@ def note(
     bot: Player,
     rival: Player | None,
     *,
+    rule: str = RULES[0],
     tournaments: int,
     tables: int = 3072,
     threads: int = 4,
@@ -89,7 +97,7 @@ def note(
         [lineup], tables=tables, threads=threads, seed=seed, collect=False, quota=each
     ) as simulator:
         at = list(simulator.feature_names).index
-        masks = big_river_bets(simulator.feature_names)
+        masks = forbidden_folds(simulator.feature_names, rule)
         river, to_call = at("street[0]") + RIVER, at("to_call_log[0]")
         strength, pot_odds = at("strength[0]"), at("pot_odds[0]")
         features = torch.from_numpy(simulator.features)
@@ -177,12 +185,13 @@ def groups(rows: np.ndarray) -> dict[tuple[str, ...], np.ndarray]:
     return {name: rows[mask] for name, mask in chosen.items()}
 
 
-def report(rows: np.ndarray, played: Mapping[str, float]) -> str:
+def report(rows: np.ndarray, played: Mapping[str, float], rule: str = RULES[0]) -> str:
     hands = played["hands"]
+    bets = "a bet of 0.95 pots or more" if rule == RULES[0] else "a bet of any size"
     asked, fires = len(rows), int((rows[:, 2] > 0).sum())
     lines = [
         f"{played['tournaments']:,.0f} tournaments, {hands:,.0f} hands of the bot",
-        "The river, one opponent, and a bet of 0.95 pots or more to answer:"
+        f"The river, one opponent, and {bets} to answer:"
         f" {asked:,d} decisions, {100 * asked / hands:.3f} per 100 hands",
         f"The rule forbids the fold in {fires:,d} of them, {100 * fires / hands:.3f} per 100 hands",
         "",
@@ -217,6 +226,7 @@ def main() -> None:
     which = {"type": named_path, "metavar": "[NAME=]PATH"}
     parser.add_argument("policy", **which, help="checkpoint or snapshot of the bot")
     parser.add_argument("--rival", **which, help="policy for one seat; without it, six bots")
+    parser.add_argument("--river-rule", choices=RULES, default=RULES[0])
     parser.add_argument("--tournaments", type=int, default=20_000)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--seed", type=int, default=1)
@@ -231,17 +241,19 @@ def main() -> None:
     rows, played = note(
         load_policy(path)[0],
         rival,
+        rule=options.river_rule,
         tournaments=options.tournaments,
         threads=options.threads,
         seed=options.seed,
     )
     seats = f"five copies and {rival_name}" if rival_name else "six copies"
-    print(f"{name} with the river rule, {seats}")
-    print(report(rows, played))
+    print(f"{name} with {options.river_rule}, {seats}")
+    print(report(rows, played, options.river_rule))
     if options.json:
         saved = {
             "bot": name,
             "rival": rival_name,
+            "river_rule": options.river_rule,
             "seed": options.seed,
             "played": played | {"asked": len(rows)},
             "groups": {

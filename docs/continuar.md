@@ -195,7 +195,7 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   **Ninguna pasa todavía el límite para la app,** que es no perder más del 2 % contra el bot en
   80,000 torneos: la última versión se queda a dos décimas (−1.3 % y −3.0 % con dos semillas) y el
   promedio pierde un 3.2 %.
-- **Pero solo el promedio aguanta a un rival entrenado contra él,** que es la medida de verdad.
+- **Pero las dos tienen un agujero nuevo, y lo encontró un rival entrenado contra la última versión.**
   Con la misma semilla y el mismo tiempo, en ciegas por cada 100 manos (al final, entre paréntesis):
 
   | Red | Lo que le gana su rival nuevo | Con más de 50 ciegas | De 25 a 50 | Con 25 o menos |
@@ -206,11 +206,12 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   | `autojuego-largo`, la última versión | **24.1 (32.6)** | +40.0 (±1.7) | +16.0 (±1.2) | +4 |
 
   La última versión parecía tan buena como el promedio en todas las demás medidas, y su rival le
-  gana casi el triple y seguía subiendo. Es el autojuego dando vueltas otra vez: cada versión tiene
-  su agujero, distinto del de las otras, y el promedio de 13 versiones no tiene ninguno tan grande.
-  **La red que hay que seguir es `autojuego-promedio`, y ninguna red se da por buena sin su rival
-  nuevo:** ni la última ronda exacta ni los rivales guardados ven este agujero. Con otra semilla la
-  medida cambia unas 2 ciegas.
+  gana casi el triple y seguía subiendo. Al promedio de las 13 versiones ese mismo rival, ya
+  entrenado, le gana 16.3 (±2.2) en 10,000 torneos, casi el doble que el suyo propio (9.6 ±1.5): el
+  agujero lo tienen los dos, más pequeño en el promedio, y el 8.3 era optimista. **Desde ahora lo más
+  que le gana un rival guardado a `autojuego-promedio` es 16.3, no 6.5.** Ninguna red se da por buena
+  con un solo rival nuevo: ni la última ronda exacta ni los ocho rivales guardados veían este
+  agujero. Queda medir a este rival contra `promedio` y contra el bot.
 - **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
   manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
 - **Si alguien se va de la mesa, el bot no le quita las ciegas siempre.** Cuando solo quedan por

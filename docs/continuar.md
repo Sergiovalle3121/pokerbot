@@ -167,6 +167,12 @@ Para no volver a gastar tiempo en ello:
 - **`--schedule-rows 1000000000` no «continúa»:** sube de golpe el ritmo y el azar. Para
   mantener un valor, dale el mismo número a la opción inicial y a la final.
 - **La memoria de rivales no es la fuga.** Sin ella, `rival-1` gana todavía más (+40.0 %).
+- **Los trucos sencillos de antes de la última ronda no le ganan al bot de la app.** Un sexto
+  jugador igual que él los usa o no en cada mano según una moneda (`training/tools/coin_tricks.py`,
+  20,000 torneos). Cada vez que usa uno, en % de una entrada: subir al mínimo desde el botón con
+  tres vivos, en vez de retirarse, **−1.9 (±0.9)**; seguir apostando el 75 % del bote en cada ronda
+  después de haber subido, **−1.8 (±1.2)**; subir a medio bote la primera apuesta del flop, **−1.2
+  (±0.9)**. El control, que es la propia red otra vez, −0.8 (±2.2).
 - **Un crítico que valora cada jugada** da medidas con menos ruido, pero ni un rival aprende
   más rápido con él ni basta un paso de mejora sobre el bot para ganarle.
 - **El reparto de fichas al entrenar está bien:** el 64 % de las decisiones son con 25

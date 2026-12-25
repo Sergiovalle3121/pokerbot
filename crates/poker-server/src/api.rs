@@ -1791,7 +1791,7 @@ mod tests {
         let identity = |hash: &str| managed.agent_id_for_decision(0, Some(hash));
         assert_eq!(
             identity(&factory.storage_manifest().model_hash).unwrap(),
-            Some("sng6_selfplay_v1@147b1aaadb13".to_owned())
+            Some("sng6_selfplay_v1@81e2c6889c5a".to_owned())
         );
         assert_eq!(
             identity(&baseline_model_hash(BaselineStyle::Tag)).unwrap(),
@@ -1981,7 +1981,7 @@ mod tests {
             "backend": "onnxruntime-cpu",
             "agentId": "sng6_selfplay_v1",
             "modelSha256": "7543e438f6fafd001f4569408480d905bd574137f22899e867bc4bc4fe820dee",
-            "manifestSha256": "147b1aaadb13c3028a8ad2c91a1a5c0cf8f4756dededfd7daf2f19ad10d472bb",
+            "manifestSha256": "81e2c6889c5a337129631efa776760c13e06a1636b48b31d8e2da53dfbba811d",
             "artifactStatus": "trained_candidate",
             "trained": true,
             // The published results are about these very weights and support the label.

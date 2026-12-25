@@ -194,8 +194,12 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
 
   **Ninguna pasa todavía el límite para la app,** que es no perder más del 2 % contra el bot en
   80,000 torneos: la última versión se queda a dos décimas (−1.3 % y −3.0 % con dos semillas) y el
-  promedio pierde un 3.2 %. Los ocho rivales se entrenaron contra otras redes: falta uno nuevo, que es
-  la medida de verdad, y está en marcha.
+  promedio pierde un 3.2 %.
+- **También aguanta mejor a un rival entrenado solo contra ella,** que es la medida de verdad. El de
+  `autojuego-promedio` le gana 8.3 ciegas por cada 100 manos (10.4 al final del entrenamiento). Con
+  la misma semilla y el mismo tiempo, el de `promedio` le gana 11.4 (14.7 al final) y el del bot,
+  19.2 (22.9). Casi todo lo saca con más de 25 ciegas: 14.6 con más de 50 y nada con menos de 25. Con
+  otra semilla la medida cambia unas 2 ciegas. El de `autojuego-largo` está en marcha.
 - **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
   manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
 - **Si alguien se va de la mesa, el bot no le quita las ciegas siempre.** Cuando solo quedan por

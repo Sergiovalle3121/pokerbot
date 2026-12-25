@@ -1,10 +1,11 @@
 """People that the bot could meet at a table, as a few rules about what a network sees.
 
 Nobody has the hands of the acquaintances that it will play with, so these are made up. The
-normal one is set to public averages of people who play for fun, and each of the others has
-one habit of its own: it gives up, only calls, bluffs a lot, changes after a while... They
-answer like a network, so whatever measures networks measures them too, and each one plays
-the same way for ever: none of them learns anything about the bot.
+normal one is set to public averages of people who play for fun, though it raises about twice
+as often as they do. Nothing else is set to anybody: each of the others has one habit of its
+own, like to give up, to call only, to bluff a lot or to change after a while. They answer like
+a network, so whatever measures networks measures them too, and each one plays the same way
+for ever: none of them learns anything about the bot.
 
 How good a starting hand is goes by ``Look.worth``, from 0 to 1,020, and a hand after the flop
 by the share of all the others that it beats.
@@ -364,7 +365,8 @@ def leads_and_pushes(rules: Rules) -> None:
 
 
 def traps(rules: Rules) -> None:
-    """Never raises before the flop, waits on it with a good hand and raises later."""
+    """Never raises before the flop, unless it is short and goes all in, waits on it with a
+    good hand and raises later."""
     look = rules.look
     start = look.street == 0
     rules.when(start & (look.stack <= 8) & (look.rank >= 142), ALL_IN)
@@ -411,8 +413,8 @@ def person(name: str) -> Player:
     return play
 
 
-def forgetful(player: Player) -> Player:
-    """The same player if it had never seen the others before."""
+def forgetful(player: Player, since: int = 0) -> Player:
+    """The same player if, from that street on, it had never seen the others before."""
     places = [
         [_places()[f"rival_read[{index}]"][slot] for index in range(len(UNKNOWN))]
         for slot in range(OPPONENTS)
@@ -420,10 +422,12 @@ def forgetful(player: Player) -> Player:
     dealt = [_places()["rival_dealt[0]"][slot] for slot in range(OPPONENTS)]
 
     def play(features: Tensor) -> Tensor:
+        forgets = (Look(features).street >= since)[:, None]
         features = features.clone()
         unknown = torch.tensor(UNKNOWN, dtype=features.dtype)
         for where, here in zip(places, dealt):
-            features[:, where] = (features[:, here] > 0)[:, None] * unknown
+            fresh = (features[:, here] > 0)[:, None] * unknown
+            features[:, where] = torch.where(forgets, fresh, features[:, where])
         return player(features)
 
     return play

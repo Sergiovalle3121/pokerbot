@@ -3,8 +3,8 @@
 It sits alone with five of the same person, or with one of each kind, and plays whole
 tournaments. Then it says what it wins, how much of it at each point of the tournament, how
 much more it could win on the river if it knew them, and how much of that its memory of them
-is already worth. It also says how many rivers begin with three players or more, because
-nothing that works out the river with two can help there.
+is already worth. It also says how often there are three players or more when it speaks on the
+river, because nothing that works out the river with two can help there.
 
 They are people that nobody has seen: what this says about real ones is only as good as the
 public averages behind them.
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,7 @@ import torch
 
 from .evaluate import load_policy, never_bets, play_out, shape, summarise
 from .hands import Hands, by_players, in_part, joined, note, shown
-from .people import ODD_SIZES, PEOPLE, forgetful, person
+from .people import ODD_SIZES, PEOPLE, RIVER, forgetful, person
 from .river import Found, work_out
 from .river_rule import Player
 from .simulator import LEARNER, Lineup, Simulator
@@ -32,10 +33,14 @@ MIXED = ("normal", "se rinde", "solo paga", "farolero", "cambia")
 MIXED_TABLE = "mesa mezclada"
 SEEN = 25
 """Hands after which somebody of ``people.py`` changes."""
+LUCK = 88.0
+"""How much the hands in which the bot had nothing to decide change what it wins from one
+tournament to another, in % of an entry: a deviation, measured apart."""
 
 
 def rivers(hands: Hands) -> dict[str, float]:
-    """The share of the rivers that begin with three or more, and of the money in them."""
+    """Of the rivers in which the bot speaks, the share of those where three or more are left
+    when it does so for the first time, and of the money in them."""
     there, many = hands.opponents > 0, hands.opponents > 1
     money = hands.pot * hands.blind
     return {
@@ -71,13 +76,13 @@ def play_people(
         quota=each,
     ) as simulator:
         if count:
-            # Those that it leaves out would not be worked out anyway.
-            simulator.watch_rivers(min(1.0, 8.0 * count / tournaments), seed=seed)
+            simulator.watch_rivers(1.0, seed=seed)
         play_out(simulator, players, seed=seed, rows=lambda rows: parts.append(note(rows)))
         match = summarise(simulator.tally(simulator.tallies(), 0, LEARNER))
         found = None
         if count:
-            forgets = players | {LEARNER: forgetful(bot)}
+            # Only on the river: the hands that it brings are the same with memory or not.
+            forgets = players | {LEARNER: forgetful(bot, RIVER)}
             found = work_out(
                 simulator,
                 {"con su memoria": players, "sin memoria": forgets},
@@ -100,11 +105,13 @@ def report(
         f"desde la {SEEN + 1}": in_part(hands, hands.seen >= SEEN, tournaments),
     }
     rest = 100 * match["roi"] - sum(part["percent_of_entry"] for part in alive.values())
+    luck = 1.96 * LUCK / math.sqrt(tournaments)
     output: dict[str, Any] = {
         "match": dict(match),
         "by_players": alive,
         "by_hand": phases,
         "without_deciding": rest,
+        "without_deciding_ci95": luck,
         "rivers": rivers(hands),
     }
 
@@ -113,10 +120,10 @@ def report(
         f"{tournaments:.0f} torneos ({match['bb_per_100']:+.1f} ±{match['bb_per_100_ci95']:.1f} "
         "ciegas por cada 100 manos)",
         f"    por jugadores vivos, en % de una entrada (y por 100 manos): {shown(alive)}",
-        f"    por momento del torneo: {shown(phases)}; y {rest:+.1f} % en manos que le dejan sin que "
-        "decida nada",
-        f"    de las últimas rondas, el {100 * output['rivers']['with_three_or_more']:.0f} % empieza "
-        "con tres o más, y en ellas está el "
+        f"    por momento del torneo: {shown(phases)}; y {rest:+.1f} ±{luck:.1f} % en manos en las "
+        "que no decide nada",
+        "    en la última ronda, cuando le toca hablar al bot, quedan tres o más el "
+        f"{100 * output['rivers']['with_three_or_more']:.0f} % de las veces, y ahí está el "
         f"{100 * output['rivers']['money_with_three_or_more']:.0f} % del dinero",
     ]
     if found is not None:

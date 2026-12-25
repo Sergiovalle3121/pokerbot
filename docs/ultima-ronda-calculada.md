@@ -4,7 +4,7 @@ El bot juega con su red hasta la última ronda y ahí, contra un solo rival, cal
 en la app: aquí se mide si vale la pena, con las cuentas de `docs/ultima-ronda-exacta.md`.
 
 **Cierra el hueco, pero contra gente que juega mal gana menos.** A `promedio` se le pueden ganar en
-la última ronda 19.9 ciegas por cada 100 manos (±1.1), un 28.8 % de una entrada por torneo. Si
+la última ronda 19.9 ciegas por cada 100 manos (±1.1), un 28.7 % de una entrada por torneo. Si
 calcula, **1.4 (±0.3), un 1.9 %**, y gana más que su red contra los cuatro rivales guardados. Contra
 las nueve personas inventadas gana **menos que su red: de 3.3 a 24.7 por cada 100 manos**. El
 límite era 0.5: no se pone en el bot sin arreglar eso.
@@ -16,22 +16,25 @@ límite era 0.5: no se pone en el bot sin arreglar eso.
 - **No regala nada a quien no conoce.** Jugar perfecto contra unas manos deja un hueco para quien
   traiga otras: así se hundió la regla ampliada (v2). Por eso el rival del cálculo es doble. El 35 %
   de las veces trae las manos que traería el bot (el 95 %) o cualquiera (el 5 %). El resto elige la
-  pareja con la que más saca de más, y si ninguna mejora lo que hoy le gana a la red, no juega.
-- **Con vigilancia.** Después se calcula lo que puede ganar cada pareja del rival. Si alguna gana más
-  que hoy, y la diferencia pasa del 1 % del bote, esa ronda la juega la red. Pasa menos del 1 % de
-  las veces contra los rivales entrenados, y hasta el 1.4 % contra gente inventada.
+  pareja con la que más saca de más, y si ninguna mejora lo que hoy le gana a la red, no juega. De
+  ese resto, un 5 % trae siempre una pareja al azar.
+- **Con vigilancia.** Después se calcula lo que puede ganar cada pareja del rival. Si alguna gana
+  más que hoy, y la diferencia pasa del 1 % del bote, esa ronda la juega la red. Pasa menos del 1 %
+  de las veces contra los rivales entrenados, y hasta el 1.4 % contra gente inventada.
 - **Tarda medio segundo en un hilo** (1.1 en el 5 % más lento), con la máquina ocupada: 0.16 en
   preguntarle a la red por todas las manos y 0.37 en calcular. Ocupa unos 20 MB, 55 como mucho.
 
-El rival del cálculo puede apostar los ocho tamaños; el bot, 33, 75, 150 % del bote y todo. Si
-alguien hace algo que no está en el árbol, contesta la red: como mucho, el 0.2 % de las veces.
+El rival del cálculo tiene los ocho tamaños en las dos primeras apuestas de la ronda; después, solo
+ir con todo. El bot, 33, 75, 150 % del bote y todo. Lo que alguien haga fuera de ese árbol vale aquí
+como pasar o pagar: como mucho, el 0.2 % de las veces.
 
 ## Contra quién
 
 `promedio` contra cinco copias de cada uno: 1,536 torneos y 400 finales sorteados en cada fila.
-Ciegas por cada 100 manos.
+Ciegas por cada 100 manos del bot. La primera columna es lo que sacarían de más los cinco rivales
+juntos si jugaran perfecto la última ronda. Los números son sin la vigilancia.
 
-| Rival | Jugando perfecto la última ronda, ganaría de más | Si el bot calcula, eso baja | El bot gana más que con su red | En % de una entrada |
+| Rival | Se le puede ganar de más al bot | Si el bot calcula, eso baja | El bot gana más que con su red | En % de una entrada |
 |---|---:|---:|---:|---:|
 | él mismo | 19.9 ±1.1 | 18.3 ±1.1 | +0.8 ±0.2 | +1.1 ±0.3 |
 | el bot de la app | 19.0 ±1.7 | 18.6 ±1.8 | +1.8 ±0.8 | +2.5 ±1.1 |
@@ -52,6 +55,20 @@ Ciegas por cada 100 manos.
 Las personas de `people.py`, que juegan peor que el bot: cinco iguales a la vez, 1,536 torneos y 400
 finales por fila. **Pierde contra las nueve** más de lo permitido (0.5 por cada 100 manos).
 
+- **Normal:** entra en el 43 % de las manos, sube la mitad de ellas y casi siempre paga con una
+  pareja. Es la única ajustada a promedios públicos, y sube cerca del doble que esa gente.
+- **Se rinde:** sin pareja ni proyecto se retira, y no farolea si no subió antes.
+- **Solo paga:** antes del flop solo iguala y luego es la normal. Entra en menos manos que ella:
+  30 %.
+- **Farolero:** en la última ronda apuesta un bote y medio con lo mejor y con casi todo lo peor.
+  **Sin faroles**, solo con lo mejor.
+- **Cambia:** normal 25 manos; después apuesta casi siempre y se retira la mitad de veces.
+- **No suelta una pareja:** nunca se retira si tiene una.
+- **Líder que aprieta:** cuando tiene más fichas que nadie, apuesta y sube a todos.
+- **Tramposo:** esconde sus buenas manos y sube al final.
+
+Estas personas pagan con nada el 30 % de las veces, sea cual sea la apuesta: más que la gente real.
+
 | Persona | El bot le gana con su red | Calculando, gana de más | En % de una entrada |
 |---|---:|---:|---:|
 | normal | +59.8 ±4.8 | **−6.7 ±1.3** | −8.0 ±1.5 |
@@ -66,9 +83,9 @@ finales por fila. **Pierde contra las nueve** más de lo permitido (0.5 por cada
 
 Las sigue ganando a todas, y por mucho: lo que se pierde es una parte. Pero es algo que hoy gana.
 
-- **Por qué.** El cálculo busca que nadie le gane, no aprovechar los errores: supone que el otro trae
-  las manos del bot y que las juega lo mejor posible. La red aprendió contra jugadores que se
-  equivocan, y además recuerda lo que ha hecho cada uno en ese torneo.
+- **Por qué.** El cálculo busca que nadie le gane, no aprovechar los errores: supone que el otro
+  trae las manos del bot y que las juega lo mejor posible. La red aprendió contra jugadores que se
+  equivocan.
 - **Lo que gana en seguridad también cuenta.** Si esas mismas personas jugaran perfecto la última
   ronda, a la red le ganarían entre 26 y 80 ciegas más por cada 100 manos, y al que calcula, entre 8
   y 20.
@@ -78,21 +95,26 @@ Las sigue ganando a todas, y por mucho: lo que se pierde es una parte. Pero es a
 ## Lo que se probó
 
 120 finales de `promedio` contra sí mismo (la red: 20.7 ±2.0). «Obligadas» es la parte de las veces
-en que el rival del cálculo trae las manos conocidas; «se escapa», las veces que una pareja gana más
-que hoy y pasa del 1 % del bote.
+en que el rival del cálculo trae las manos conocidas (aquí el 60 % del bot, el 30 % de seis rivales
+guardados y el 10 % cualquiera); «se escapa», las veces que una pareja gana más que hoy y pasa del
+1 % del bote.
 
 | Obligadas | Las demás parejas | Se le gana | Gana más que la red | Se escapa | La que más, en % del bote |
 |---:|---|---:|---:|---:|---:|
-| 0 % | solo cuenta la que más gana | 6.5 ±0.9 | −1.1 ±0.5 | 6.0 % | +41 |
-| 10 % | igual | 4.8 ±0.8 | −0.5 ±0.5 | 4.0 % | +22 |
-| 20 % | igual | 4.3 ±0.8 | −0.4 ±0.5 | 4.0 % | +11 |
+| 0 % | solo cuenta la que más gana | 6.5 ±0.9 | −1.1 ±0.5 | 0.4 % | +1.8 |
+| 10 % | igual | 4.9 ±0.8 | −0.6 ±0.5 | 0 % | +0.2 |
+| 20 % | igual | 4.4 ±0.8 | −0.4 ±0.5 | 0 % | +0.3 |
 | 20 % | pueden no jugar | 2.6 ±0.6 | +0.5 ±0.5 | 0 % | +0.3 |
+| 20 % | igual, pero sin mirar las que casi nadie trae | 2.4 ±0.5 | +0.6 ±0.5 | **8.8 %** | +12 |
 | **35 %** | pueden no jugar | 2.3 ±0.5 | +0.7 ±0.5 | 0 % | +0.7 |
 | 50 % | pueden no jugar | 2.1 ±0.5 | +0.8 ±0.5 | 1.1 % | +4.6 |
 | 100 % | no cuentan | 0.7 ±0.3 | +1.7 ±0.6 | **49 %** | +245 |
 
 La última fila es el aviso: la que mejor sale contra manos conocidas deja un hueco en la mitad de
-las rondas. Con el 35 %, y 200 vueltas si no se dice otra cosa:
+las rondas. Otro aviso: hay que vigilar **todas** las parejas (`least=0`). Con `least=0.01`, que no
+mira las que casi nadie trae, se escapan: así salieron primero las filas de 0, 10 y 20 %, del 4 al
+6 % de las veces. Que puedan no jugar no protege más: sirve para perder menos. Con el 35 %, y 200
+vueltas si no se dice otra cosa:
 
 - **Vueltas:** 100 dan 2.9; 200, 2.3; 400, 2.0. El tiempo crece igual que las vueltas.
 - **Tamaños del bot:** con los ocho, 2.3; con 33, 75, 150 % y todo, o con 50, 100, 200 % y todo,
@@ -120,13 +142,18 @@ Unos siete minutos por rival con dos hilos. `river_solve.py --help` explica los 
   llegan tres, juega la red.
 - Con tres o más vivos en el torneo los dos pueden perder a favor de un tercero, y ningún método
   promete nada. Por eso cada resultado se comprueba con la mejor respuesta exacta, pareja a pareja.
-- «Las manos que traería» salen de preguntarle a la red por toda la mano. Si alguien juega antes
-  cosas que la red no haría nunca, para el cálculo casi no tiene manos: esas rondas tienen poco peso
-  aquí. La raíz segura está para eso.
-- Una persona puede apostar cualquier cantidad. En el árbol solo caben ocho: al ponerlo en el bot de
-  verdad hay que añadir la que apostó o contestar con la red.
+- «Las manos que traería» salen de preguntarle a la red por toda la mano. Si alguien jugó antes
+  cosas que la red casi nunca haría, ese reparto de manos es poco de fiar, y esas rondas cuentan
+  aquí como las demás: contra las personas inventadas son muchas. La raíz segura está para eso.
+- En el árbol solo caben ocho tamaños: al ponerlo en el bot de verdad hay que añadir la que apostó y
+  volver a calcular. Contestar con la red solo vale si el bot todavía no ha hecho nada en esa ronda,
+  y entonces sigue la red hasta el final de la mano.
+- La vigilancia no cuenta lo que dicen las manos de los que ya se retiraron. En 3 de 91 rondas
+  comprobadas aparte, la peor pareja pasaba del 1 % sin que se viera (hasta un 1.5 %).
 
-**Comprobaciones.** Las pruebas de `crates/poker-sim/src/river/solve.rs` tienen casos con la solución
-conocida: la apuesta que vale 0.375 botes, el punto en que pagar empieza a valer la pena (entre 0.16
-y 0.17 de aire) y el ejemplo con premios y tres jugadores (paga el 48 % de las veces, y el 36 % de
-las apuestas son faroles).
+**Comprobaciones.** Las pruebas de `crates/poker-sim/src/river/solve.rs` tienen casos con la
+solución conocida: la apuesta que vale 0.375 botes, el punto en que pagar empieza a valer la pena
+(cuando un tercio de las apuestas es aire; la prueba lo encuentra entre 0.328 y 0.336) y el ejemplo
+con premios y tres jugadores (paga el 48 % de las veces, y el 36 % de las apuestas son faroles). Una
+revisión aparte lo repitió con otro programa: los casos conocidos salen igual, contra la normal
+pierde 5.3, 6.5 y 6.3 (aquí, 6.7) y ninguna pareja pasa del 1 % con el plan elegido.

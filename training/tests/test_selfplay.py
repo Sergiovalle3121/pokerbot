@@ -37,6 +37,7 @@ except ImportError as error:
 # Before ONNX Runtime, because the package turns its telemetry off.
 from pokerlab_training.selfplay import (  # noqa: E402
     against_people,
+    distill,
     evaluate,
     people,
     publish,
@@ -54,7 +55,7 @@ except ImportError:
 from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
 from pokerlab_training.selfplay import train as train_module  # noqa: E402
 from pokerlab_training.selfplay.distill import distil  # noqa: E402
-from pokerlab_training.selfplay.hands import by_stack  # noqa: E402
+from pokerlab_training.selfplay.hands import began_with, by_stack  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
     ILLEGAL_LOGIT,
@@ -101,6 +102,7 @@ import absent_players  # noqa: E402
 import bot_habits  # noqa: E402
 import coin_tricks  # noqa: E402
 import cross_table  # noqa: E402
+import pluribus_habits  # noqa: E402
 import river_answers  # noqa: E402
 import river_bets_and_raises  # noqa: E402
 import river_rule_raises  # noqa: E402
@@ -177,6 +179,17 @@ def call(module: object, *arguments: object) -> str:
         with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
             module.main()
     return printed.getvalue()
+
+
+class HelpTests(unittest.TestCase):
+    def test_every_command_explains_itself(self) -> None:
+        tools = (absent_players, bot_habits, coin_tricks, cross_table, pluribus_habits)
+        tools += (river_answers, river_bets_and_raises, river_rule_raises)
+        measures = (against_people, evaluate, river_habits, river_module, river_solve)
+        for module in (*tools, *measures, distill, publish, train_module):
+            with self.subTest(module.__name__), self.assertRaises(SystemExit) as ended:
+                call(module, "--help")
+            self.assertEqual(ended.exception.code, 0)
 
 
 class NetworkTests(unittest.TestCase):
@@ -367,7 +380,7 @@ class RiverRuleTests(unittest.TestCase):
 
     def test_the_app_has_the_same_table(self) -> None:
         table = TRAINING_ROOT.parent / "crates/poker-policy/golden" / f"{RULES[0]}.json"
-        self.assertEqual(json.loads(table.read_text()), limits(RULES[0]).tolist())
+        self.assertEqual(json.loads(table.read_text(encoding="utf-8")), limits(RULES[0]).tolist())
 
     def test_the_second_rule_is_also_about_smaller_bets_but_not_raises(self) -> None:
         first, second = (limits(rule) for rule in RULES)
@@ -602,7 +615,7 @@ class EvaluateTests(unittest.TestCase):
                     "--minimum-probability", "0.03", "--rival-minimum-probability", "0.01",
                     "--json", output,
                 )  # fmt: skip
-            results = json.loads(output.read_text())
+            results = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(results["player"], evaluate.describe(played, "policy", False, 0.03))
         self.assertEqual(results["results"], {"rivales": {"Copia": self.ROW, "Otra": self.ROW}})
         self.assertEqual(limits, [[0.03, 0.01]] * 2)
@@ -637,7 +650,7 @@ class EvaluateTests(unittest.TestCase):
                             evaluate, checkpoint, "--groups", "rivals", "--rival",
                             f"Copia={checkpoint}", *options, "--json", output,
                         )  # fmt: skip
-                        results = json.loads(output.read_text())
+                        results = json.loads(output.read_text(encoding="utf-8"))
                         self.assertEqual(folds.pop(), [not ours, not theirs])
                         self.assertEqual(results["player"]["river_rule"], ours)
                         self.assertNotIn("river_checkpoint_sha256", results["player"])
@@ -675,7 +688,7 @@ class EvaluateTests(unittest.TestCase):
                     evaluate, paths[0], "--river-policy", paths[1], "--river-rule", RULES[1],
                     "--groups", "protocol", "--json", output,
                 )  # fmt: skip
-            player = json.loads(output.read_text())["player"]
+            player = json.loads(output.read_text(encoding="utf-8"))["player"]
             digests = [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
         with torch.inference_mode():
             before, river = networks[0](decisions[1:]), networks[1](decisions[:1])
@@ -822,11 +835,11 @@ class ToolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "is not a place"):
             cross_table.place("later", names)
         self.assertEqual(
-            cross_table.parts("a/b.pt+v1@duel:c=1+2.pt@short:d.pt+v2"),
+            cross_table.parts("a/b.pt+v1@duel:c=1+2.pt@short:D:d.pt+v2"),
             [
                 (None, Path("a/b.pt"), RULES[0]),
                 ("duel", Path("c=1+2.pt"), None),
-                ("short", Path("d.pt"), RULES[1]),
+                ("short", Path("D:d.pt"), RULES[1]),
             ],
         )
 
@@ -871,6 +884,8 @@ class ToolTests(unittest.TestCase):
                 for changed in (f"one={paths[0]}+v1", mixed.replace("turn", "duel")):
                     with self.subTest(changed=changed), self.assertRaises(SystemExit):
                         call(cross_table, "--bot", changed, *rivals[:2], "--json", output, "--seed", 4)
+                printed = call(cross_table, *bots, *rivals, "--json", output, "--seed", 4, "--parts")
+                self.assertEqual(printed.count("without --parts"), 4)
                 self.assertEqual(len(played), 5)
                 self.assertFalse(any(options["rows"] for options in asked))
                 with self.assertRaisesRegex(ValueError, "is not a place"):
@@ -878,7 +893,7 @@ class ToolTests(unittest.TestCase):
                 torch.save({**about, "average": Policy(SPEC).state_dict()}, paths[2])
                 with self.assertRaises(SystemExit):
                     call(cross_table, *bots, *rivals, "--json", output, "--seed", 4)
-            matches = json.loads(output.read_text())["matches"]
+            matches = json.loads(output.read_text(encoding="utf-8"))["matches"]
         self.assertEqual({bot: list(row) for bot, row in matches.items()}, {
             "one": ["first", "second"], "other": ["first", "second"], "mixed": ["first"],
         })  # fmt: skip
@@ -1292,7 +1307,7 @@ class RiverTests(unittest.TestCase):
                 river_module, checkpoint, "--rule", "none", "--rule", RULES[0], *options,
                 "--json", output,
             )  # fmt: skip
-            results = json.loads(output.read_text())
+            results = json.loads(output.read_text(encoding="utf-8"))
             with np.load(output.with_suffix(".npz")) as kept:
                 self.assertEqual(kept[f"values/{RULES[0]}"].shape, (20, len(kept["fields"])))
             alone = call(
@@ -1305,7 +1320,7 @@ class RiverTests(unittest.TestCase):
             numbers = []
             for short in (checkpoint, output.with_name("short.pt")):
                 call(river_module, checkpoint, "--short-policy", short, *options, "--json", output)
-                measured = json.loads(output.read_text())
+                measured = json.loads(output.read_text(encoding="utf-8"))
                 numbers.append(measured["results"][river_module.NO_RULE]["bb_per_100"])
         self.assertAlmostEqual(
             numbers[0], results["results"][river_module.NO_RULE]["bb_per_100"], places=4
@@ -1327,7 +1342,7 @@ class RiverSolveTests(unittest.TestCase):
     SMALL = {"sizes": 1, "all_in": 2}
     PLANS = {
         "only the mixture": Plan(iterations=150, known=1.0, mixture=(1.0, 0.0, 0.0)),
-        "safe": Plan(iterations=150, known=0.3, any=0.0, least=0.0, exit=0.0),
+        "safe": Plan(iterations=150, known=0.3, any=0.0, exit=0.0),
     }
     player, tables = staticmethod(RiverTests.player), RiverTests.tables
 
@@ -1350,6 +1365,14 @@ class RiverSolveTests(unittest.TestCase):
         gains = as_it_is.gains("way").reshape(-1, 2)[:, ::-1].reshape(-1)
         np.testing.assert_allclose(today, gains, atol=1e-6)
         total = found.total(today)
+        # And in prizes it is worth what it is worth to that other one.
+        money = as_it_is.money(as_it_is.gains("way")).reshape(-1, 2)[:, ::-1].reshape(-1)
+        np.testing.assert_allclose(found.money(today, theirs=True), money, atol=1e-6)
+        _, output = river_solve.report(found, itself=True)
+        self.assertAlmostEqual(
+            output["network"]["best_answer"]["percent_of_entry"], as_it_is.total(money), places=5
+        )
+        self.assertGreater(np.abs(found.about["blind"] - found.about["their blind"]).max(), 1e-3)
         for name, lines in found.plans.items():
             with self.subTest(name):
                 self.assertLess(found.total(self.column(lines, "exposed")), 0.35 * total)
@@ -1392,7 +1415,7 @@ class RiverSolveTests(unittest.TestCase):
                 "--tournaments", 12, "--rivers", 4, "--rival-rivers", 3, "--sizes", 1, "--all-in", 2,
                 "--threads", 1, "--json", output,
             )  # fmt: skip
-            results = json.loads(output.read_text())
+            results = json.loads(output.read_text(encoding="utf-8"))
         self.assertIn("contra otro: 3 finales sorteados de 12 torneos", printed)
         self.assertEqual(results["plans"]["corta"]["plays"], [4, 9])
         self.assertEqual(set(results["against"]), {"él mismo", "otro", "solo paga"})
@@ -1413,6 +1436,10 @@ class RiverSolveTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "three shares"):
             river_solve.read_plan("mal: mixture=60/30", Plan())
+        self.assertEqual(river_solve.shares(Plan(mixture=(0.6, 0.3, 0.1)), 3), (0.6, 0.3 / 3))
+        self.assertEqual(river_solve.shares(Plan(), 0), (0.95, 0.0))
+        with self.assertRaisesRegex(ValueError, "there is nobody"):
+            river_solve.shares(Plan(mixture=(0.6, 0.3, 0.1)), 0)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -1455,14 +1482,31 @@ class RiverTableTests(unittest.TestCase):
         with self.rivers(1) as rivers, self.assertRaisesRegex(ValueError, "for each cell"):
             rivers[0].follow(self.ME, np.zeros(9))
 
+    def test_what_is_not_there_is_an_error(self) -> None:
+        with self.rivers(1) as (river,):
+            for wrong in (
+                lambda: river.follow(self.ME, np.full(90, -1), way=1),
+                lambda: river.bets(0, (0, None), (1, None)),
+                lambda: river.cells(0, (0, 5), (0, None)),
+                lambda: river.take(river),
+            ):
+                with self.assertRaises(SimulatorError):
+                    wrong()
+            # And it is as good as before.
+            self.assertGreater(river.bets(0, *self.NETWORK)[:, 0].sum(), 0.0)
+
     def test_the_first_bets_are_told_apart_by_size(self) -> None:
         with self.rivers() as rivers:
             for river in rivers:
-                often, bluffs, sizes = river.bets(0, *self.NETWORK).T
+                often, bluffs, sizes, needed = river.bets(0, *self.NETWORK).T
                 self.assertTrue(0.0 < often.sum() < 1.0)
                 self.assertTrue(np.all((bluffs >= 0) & (bluffs <= often + 1e-9)))
                 there = sizes[sizes > 0]
                 self.assertTrue(np.all(there[1:] > there[:-1]))
+                # With prizes to win it takes more bluffs than with chips, and never fewer.
+                chips = there / (1 + 2 * there)
+                self.assertTrue(np.all(needed[sizes > 0] > chips - 1e-6))
+                self.assertTrue(np.all(needed[sizes > 0] < 1.0))
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -1585,6 +1629,13 @@ class PeopleTests(unittest.TestCase):
         self.assertEqual(seen["inputs"][0, memory[:8]].tolist(), list(people.UNKNOWN))
         self.assertEqual(seen["inputs"][0, memory[16:24]].tolist(), [0] * 8)
         self.assertEqual(int(features[0, memory[0]]), 200)
+        # Nor before the street from which it forgets.
+        people.forgetful(remembers, people.RIVER)(features)
+        torch.testing.assert_close(seen["inputs"], features)
+        features[:4, [names.index("street[0]"), names.index("street[3]")]] = torch.tensor([0, 255]).byte()
+        people.forgetful(remembers, people.RIVER)(features)
+        self.assertEqual(seen["inputs"][3, memory[:8]].tolist(), list(people.UNKNOWN))
+        torch.testing.assert_close(seen["inputs"][4:], features[4:])
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -1618,6 +1669,25 @@ class AgainstPeopleTests(unittest.TestCase):
         # It begins with 75 big blinds, and the table has 450 of them.
         np.testing.assert_allclose(hands.stack[first], 75, rtol=0.03)
         self.assertLess(hands.stack.max(), 460)
+        # The inputs with the most detail end at 200.
+        log = lambda chips: (0, round(255 * np.log1p(chips) / np.log(451.0)))  # noqa: E731
+        big = PeopleTests.decision(stack=11, stack_log=log(320), total_contribution_log=log(20))
+        self.assertAlmostEqual(began_with(people.Look(big))[0], 340, delta=5)
+
+    def test_every_river_can_be_drawn_and_memory_does_not_change_the_hands(self) -> None:
+        """There are many more tournaments than rivers to work out."""
+        players = {0: self.network, 1: people.person("cambia")}
+        with Simulator(
+            [Lineup((0, 1, 1, 1, 1, 1))], tables=64, threads=1, seed=2, odd_sizes=people.ODD_SIZES, quota=1
+        ) as simulator:
+            simulator.watch_rivers(1.0, seed=5)
+            evaluate.play_out(simulator, players, seed=2)
+            weights = river_module.weigh(simulator.rivers())
+        self.assertGreater(len(weights), 60)
+        self.assertAlmostEqual(self.found.weights.sum() / weights.sum(), 1.0)
+        at = self.found.fields.index("share")
+        with_it, without = (values[:, at] for values in self.found.values.values())
+        np.testing.assert_allclose(with_it, without, atol=1e-6)
 
     def test_the_parts_add_up(self) -> None:
         text, output = against_people.report("cambia", self.match, self.hands, self.found)
@@ -1627,7 +1697,8 @@ class AgainstPeopleTests(unittest.TestCase):
         for parts in (output["by_players"], output["by_hand"], by_stack(self.hands, 64)):
             self.assertAlmostEqual(sum(part["percent_of_entry"] for part in parts.values()), whole)
             self.assertEqual(sum(part["hands"] for part in parts.values()), len(self.hands.gain))
-        self.assertAlmostEqual(whole + output["without_deciding"], 100 * self.match["roi"])
+        # What is left are the hands without decisions, and they only bring luck.
+        self.assertAlmostEqual(whole, 100 * self.match["roi"], delta=1.5 * output["without_deciding_ci95"])
         self.assertTrue(0 < output["rivers"]["with_three_or_more"] < 1)
         self.assertEqual(set(output["river"]), {"con su memoria", "sin memoria"})
 
@@ -1640,7 +1711,7 @@ class AgainstPeopleTests(unittest.TestCase):
                 against_people, checkpoint, "--floor", "--person", against_people.MIXED_TABLE,
                 "--tournaments", 32, "--threads", 1, "--json", output,
             )  # fmt: skip
-            results = json.loads(output.read_text())["against"][against_people.MIXED_TABLE]
+            results = json.loads(output.read_text(encoding="utf-8"))["against"][against_people.MIXED_TABLE]
         self.assertIn("mesa mezclada: gana", printed)
         self.assertEqual(results["match"]["tournaments"], 32)
         self.assertEqual(results["match"]["raised"], 0.0)
@@ -1710,7 +1781,7 @@ class CoinTricksTests(unittest.TestCase):
             printed = call(
                 coin_tricks, checkpoint, "--tournaments", 48, "--threads", 1, "--json", output
             )
-            results = json.loads(output.read_text())
+            results = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(list(results["tricks"]), self.NAMES)
         for name, result in results["tricks"].items():
             self.assertIn(f"{name}: ", printed)
@@ -1767,6 +1838,10 @@ class RiverHabitsTests(unittest.TestCase):
         self.assertEqual(plays("9.", **bet), 5)
         self.assertIsNone(plays("9.", **bet | {"made_hand": 1}))
         self.assertIsNone(plays("9.", **bet | {"pot_odds": (0, round(255 * 0.75 / 2.5))}))
+        # It folds when its raise is raised, and not when its own bet is.
+        with mock.patch.object(people.Look, "raised", torch.tensor([True])):
+            self.assertIsNone(plays("9.", **bet | {"raises_this_street": 2}))
+            self.assertEqual(plays("9.", **bet | {"raises_this_street": 3}), FOLD)
         first = {"still_to_act": 1, "raises_this_street": 0, "raises_turn": 0, "made_hand": 0}
         self.assertEqual(plays("10.", **first, stack_to_pot=5), 9)
         self.assertIsNone(plays("10.", **first, stack_to_pot=7))
@@ -1779,7 +1854,7 @@ class RiverHabitsTests(unittest.TestCase):
             plain = river_module.work_out(
                 simulator, {"way": {0: bot}}, least=16, most=16, margin=0.0, rare=-1.0, **self.SMALL
             )
-            plan = Plan(iterations=60, known=0.5, least=0.0, exit=0.0)
+            plan = Plan(iterations=60, known=0.5, exit=0.0, mixture=(0.6, 0.3, 0.1))
             other = self.player(2)
             against = river_habits.work_out(
                 simulator, bot, count=16, plan=plan, known=[other], **self.SMALL
@@ -1816,9 +1891,10 @@ class RiverHabitsTests(unittest.TestCase):
             self.assertIn("con su red", printed)
             printed = call(
                 river_habits, checkpoint, *options, "--json", output,
-                "--plan", "corta: known=0.3 exit=0 least=0 iterations=20", "--known", f"otro={checkpoint}",
+                "--plan", "corta: known=0.3 exit=0 iterations=20 mixture=60/30/10",
+                "--known", f"otro={checkpoint}",
             )  # fmt: skip
-            results = json.loads(output.read_text())
+            results = json.loads(output.read_text(encoding="utf-8"))
         self.assertIn("calcula la última ronda (corta)", printed)
         self.assertEqual(results["plan"]["iterations"], 20)
         self.assertEqual(set(results["tables"]), set(river_habits.TABLES))
@@ -2367,7 +2443,7 @@ class TrainerTests(unittest.TestCase):
                         directory / "run" / "checkpoint.pt", versions, output, decisions=20_000,
                         width=width, minibatch=256, tables=64, threads=1,
                     )
-                config = TrainConfig(**json.loads((output / "run.json").read_text())["config"])
+                config = TrainConfig(**json.loads((output / "run.json").read_text(encoding="utf-8"))["config"])
                 self.assertEqual(config.policy_width, width or 16)
                 again = self.train(output, config, resume=True)
                 self.assertGreater(again.progress.iteration, trained.progress.iteration)

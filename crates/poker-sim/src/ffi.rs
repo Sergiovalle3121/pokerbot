@@ -36,7 +36,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 4;
+const INTERFACE_VERSION: usize = 5;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -536,9 +536,12 @@ pub unsafe extern "C" fn river_answer(
 /// one.
 ///
 /// # Safety
-/// Both are live, they are not the same one, and nobody else uses them.
+/// Both are live and nobody else uses them.
 #[no_mangle]
 pub unsafe extern "C" fn river_take(river: *mut River, other: *mut River) -> i32 {
+    if river == other {
+        return fail("a river cannot take its own ways to play", -1);
+    }
     match (*river).take(&mut *other) {
         Ok(()) => 0,
         Err(message) => fail(message, -1),
@@ -726,11 +729,10 @@ pub unsafe extern "C" fn river_follow(
     }
 }
 
-/// The first bets of player `me`, one for each action: how often it makes it, how often with
-/// a hand that would lose to most of the others, and how much it is, in pots.
+/// The first bets of player `me`, one for each action, with the values of [`Bet`].
 ///
 /// # Safety
-/// `river` is live, `ways` and `solutions` have one for each player and `output` holds three
+/// `river` is live, `ways` and `solutions` have one for each player and `output` holds four
 /// values for each action.
 #[no_mangle]
 pub unsafe extern "C" fn river_bets(
@@ -743,9 +745,9 @@ pub unsafe extern "C" fn river_bets(
     let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
     match (*river).bets(sides, (me as usize).min(1)) {
         Ok(bets) => {
-            let output = std::slice::from_raw_parts_mut(output, bets.len() * 3);
-            for (output, bet) in output.chunks_exact_mut(3).zip(&bets) {
-                output.copy_from_slice(&[bet.often, bet.bluffs, bet.size]);
+            let output = std::slice::from_raw_parts_mut(output, bets.len() * 4);
+            for (output, bet) in output.chunks_exact_mut(4).zip(&bets) {
+                output.copy_from_slice(&[bet.often, bet.bluffs, bet.size, bet.needed]);
             }
             0
         }

@@ -29,7 +29,7 @@ from .network import ACTION_COUNT, FOLD, ILLEGAL_LOGIT
 from .people import ALL_IN, CALL, HALF_MORE, MOST_OF_IT, POT, SMALLEST, TWICE, Look
 from .river import LINES, PLAYS, RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
-from .river_solve import MIXTURE, named, read_plan
+from .river_solve import named, read_plan, shares
 from .simulator import LEARNER, Lineup, Plan, River, Simulator
 
 GRADES = 10
@@ -54,7 +54,7 @@ def _folds_a_lot(look: Look) -> Sequence[tuple[Tensor, int]]:
     return [(~look.free & (look.bet >= 0.47) & (look.beats < 0.80), FOLD)]
 
 
-def _never_folds_a_pair(look: Look) -> Sequence[tuple[Tensor, int]]:
+def _only_calls_with_a_pair(look: Look) -> Sequence[tuple[Tensor, int]]:
     return [(~look.free & look.own, CALL)]
 
 
@@ -71,7 +71,8 @@ def _two_pots_after_a_check(look: Look) -> Sequence[tuple[Tensor, int]]:
 def _raises_small_bets(look: Look) -> Sequence[tuple[Tensor, int]]:
     last = ~look.free & (look.made == 0) & ~look.flag("hero_checked", 0, RIVER)
     small = (look.raises == 1) & (look.bet <= 0.53)
-    return [(last & small, MOST_OF_IT), (last & (look.raises > 1) & look.raised, FOLD)]
+    # A bet, its raise and another one: with two it could be its own bet that is raised.
+    return [(last & small, MOST_OF_IT), (last & (look.raises > 2) & look.raised, FOLD)]
 
 
 def _all_in_after_a_quiet_turn(look: Look) -> Sequence[tuple[Tensor, int]]:
@@ -85,7 +86,7 @@ HABITS: Mapping[str, Habit] = {
     "2. farolea dos botes": _bluff(TWICE),
     "3. farolea con todo": _bluff(ALL_IN),
     "4. ante medio bote o más se retira sin algo bueno": _folds_a_lot,
-    "5. nunca suelta una pareja": _never_folds_a_pair,
+    "5. con una pareja o más siempre paga, y nunca sube": _only_calls_with_a_pair,
     "6. sube al mínimo de farol": _raises_as_a_bluff,
     "7. apuesta 150 % con lo mejor": _bet_the_best(HALF_MORE),
     "7. apuesta 200 % con lo mejor": _bet_the_best(TWICE),
@@ -162,7 +163,7 @@ class Tried(Drawn):
     chosen: np.ndarray
     """For each cell, its best action in the first half, and what it seemed to give."""
     bets: np.ndarray
-    """The first bets of the bot in front: how often, how often as a bluff, and their size."""
+    """The first bets of the bot in front, as ``River.bets`` tells them."""
     deep: float
     """The share of all the hands that begin with chips enough for the last habits."""
 
@@ -258,9 +259,8 @@ def work_out(
     asked, look = remembered(in_parts(bot)), remembered(Look)
     ways = [asked, *(with_habit(asked, habit, look) for habit in HABITS.values())]
     if plan is not None:
-        own, others, _ = plan.mixture or MIXTURE
-        shares = [own, *(0.0 for _ in HABITS), *(others / len(known) for _ in known)]
-        plan = replace(plan, mixture=tuple(shares))
+        own, others = shares(plan, len(known))
+        plan = replace(plan, mixture=(own, *(0.0 for _ in HABITS), *(others for _ in known)))
     results: dict[int, dict[int, Line]] = {}
 
     def finish(index: int, river: River, tables: Sequence[np.ndarray]) -> None:
@@ -431,8 +431,11 @@ def report(found: Tried) -> tuple[str, dict[str, Any]]:
         often, bluffs = (found.mean(found.bets[:, action, place]) for place in (0, 1))
         if often < 1e-4:
             continue
-        size = found.mean(found.bets[:, action, 0] * found.bets[:, action, 2]) / often
-        needed = size / (1 + 2 * size)
+        # Of all its bets, each one as often as it is made.
+        size, needed = (
+            found.mean(found.bets[:, action, 0] * found.bets[:, action, place]) / often
+            for place in (2, 3)
+        )
         output["bets"][PLAYS[action]] = {
             "often": often,
             "bluffs": bluffs / often,

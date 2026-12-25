@@ -98,7 +98,8 @@ class Drawn:
 
     about: dict[str, np.ndarray]
     """Of each line: where it comes from, its weight, the share of the pot that it should win
-    if there were no more bets, the one with the real cards, and what it did win."""
+    if there were no more bets, the one with the real cards, what it did win, and what a big
+    blind is worth for it and for the other player of that river, in entries."""
     hands: np.ndarray
     weights: np.ndarray
     draws: np.ndarray
@@ -115,10 +116,12 @@ class Drawn:
         """Big blinds per 100 hands, when each line gives so many of them."""
         return self.factor() * float((gains / self.about["weight"]).sum())
 
-    def money(self, gains: np.ndarray) -> np.ndarray:
+    def money(self, gains: np.ndarray, *, theirs: bool = False) -> np.ndarray:
         """From big blinds to prizes: with this, the total is what each tournament of a player
-        gives, in % of an entry. A blind is worth much more when few players are left."""
-        return gains * self.about["blind"] * self.hands.sum() / self.entries / 100.0
+        gives, in % of an entry. A blind is worth much more when few players are left, and not
+        the same for each one. The gains may be ``theirs``, those of whoever is in front."""
+        blind = self.about["their blind" if theirs else "blind"]
+        return gains * blind * self.hands.sum() / self.entries / 100.0
 
     def totals(self, gains: np.ndarray, count: int = 2000) -> np.ndarray:
         """The same number for other tournaments like these: whole tables drawn again. They
@@ -277,6 +280,7 @@ def lines(
         "real share": np.where(me == 0, share, 1.0 - share),
         "gain": of_player("gain"),
         "blind": of_player("blind"),
+        "their blind": np.where(me == 0, rivers["blind/1"][index], rivers["blind/0"][index]),
     }
     drawn = Drawn(
         about=about,
@@ -318,7 +322,8 @@ def work_out(
             results[index] = river.nodes, answers
 
     def found(done: int) -> Found:
-        asked = {index: list(answers) for index, (_, answers) in results.items()}
+        # Other threads may be adding the next ones.
+        asked = {index: list(results[index][1]) for index in dict.fromkeys(draws[:done].tolist())}
         drawn, each = lines(simulator, rivers, weight, draws[:done], asked)
         drawn.about["nodes"] = np.array([results[index][0] for index, _ in each])
         return Found(

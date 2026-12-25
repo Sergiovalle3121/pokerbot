@@ -886,7 +886,8 @@ mod tests {
         let river = whole(spot);
         let aces = hands(&river, &["Ah Ad", "Ac As"], 1.0);
         for (more, expected) in [(0.16, 0.0), (0.17, 0.5)] {
-            // Four strong hands for each bluff, and some more bluffs.
+            // Four strong hands for each bluff, and some more bluffs: with 0.16 more they are
+            // 0.328 of all the bets, and with 0.17 they are 0.336. A third is enough.
             let mut bets = hands(&river, &["Kh Kd", "Kh Kc", "Kd Kc"], 0.8 * (1.0 - more));
             add(
                 &mut bets,
@@ -972,6 +973,9 @@ mod tests {
         let seat = river.spot.seats[0];
         let money = answer.usual * river.spot.unit[seat] + river.spot.before[seat];
         assert!((money - 129.05).abs() < 0.3, "{money}");
+        // In chips a third would do: one pot to win two.
+        let needed = river.bets([Side::of(0); 2], 0).unwrap()[ALL_IN].needed;
+        assert!((needed - 0.3580).abs() < 1e-3, "{needed}");
     }
 
     #[test]

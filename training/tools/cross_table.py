@@ -62,7 +62,7 @@ def place(name: str, names: Sequence[str]) -> Callable[[Tensor], Tensor]:
         return river_duels(names)
     if name == "short":
         return short_hands(names)
-    raise ValueError(f"{name} is not a place; there are {', '.join(STREETS)}, duel and short")
+    raise ValueError(f"{name!r} is not a place; there are {', '.join(STREETS)}, duel and short")
 
 
 def parts(text: str) -> list[tuple[str | None, Path, str | None]]:
@@ -70,7 +70,8 @@ def parts(text: str) -> list[tuple[str | None, Path, str | None]]:
     rules = {rule.rpartition(".")[2]: rule for rule in RULES}
     output = []
     for index, part in enumerate(text.split("@")):
-        where, _, part = part.rpartition(":") if index else (None, "", part)
+        # Only the first colon: in Windows there may be another one in the path.
+        where, _, part = part.partition(":") if index else (None, "", part)
         path, _, rule = part.rpartition("+")
         if rule in rules:
             output.append((where, Path(path), rules[rule]))
@@ -90,10 +91,11 @@ def seat(text: str, names: Sequence[str]) -> tuple[Player, list[str]]:
     player: Player | None = None
     digests = []
     for where, path, rule in parts(text):
+        there = None if where is None else place(where, names)
         network, digest = load_policy(path)
         digests.append(digest)
         part = with_rule(network, names, rule) if rule else network
-        player = switched(player, part, place(where, names)) if player else part
+        player = switched(player, part, there) if player else part
     assert player is not None
     return player, digests
 
@@ -149,7 +151,7 @@ def main() -> None:
     about: dict[str, Any] = {"tournaments": options.tournaments, "seed": options.seed}
     table: dict[str, Any] = {**about, "matches": {}}
     if options.json and options.json.exists():
-        table = json.loads(options.json.read_text())
+        table = json.loads(options.json.read_text(encoding="utf-8"))
         if {key: table[key] for key in about} != about:
             parser.error(f"{options.json} has matches of other tournaments")
     seated = {text: seat(text, names) for text in (*rivals.values(), *bots.values())}
@@ -163,6 +165,11 @@ def main() -> None:
                     parser.error(f"{rival} against {bot} was played with other files")
                 if not all(map(same_player, row[rival]["players"], (rival_text, bot_text))):
                     parser.error(f"{rival} against {bot} was played with other rules or places")
+                if options.parts and "parts" not in row[rival]:
+                    print(
+                        f"{rival} against {bot} was played without --parts, so there are none; "
+                        "take it out of the file to play it again"
+                    )
                 continue
             began = time.monotonic()
             lineup = Lineup((RIVAL, *(BOT,) * 5))
@@ -196,7 +203,8 @@ def main() -> None:
             )
             if options.json:
                 options.json.parent.mkdir(parents=True, exist_ok=True)
-                options.json.write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n")
+                text = json.dumps(table, indent=1, ensure_ascii=False)
+                options.json.write_text(text + "\n", encoding="utf-8")
     print(show({bot: table["matches"][bot] for bot in bots}, list(rivals)))
 
 

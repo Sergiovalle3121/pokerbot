@@ -12,7 +12,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 4
+INTERFACE_VERSION = 5
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 OTHER_INPUTS = (
     "was trained on other inputs than this simulator library computes. If the code is "
@@ -514,9 +514,10 @@ class Plan:
     chooses the pair with which it wins the most compared with today."""
     any: float = 0.05
     """Of that time, how often it gets any pair instead of the one that it chooses."""
-    least: float = 0.01
+    least: float = 0.0
     """It only chooses among pairs that somebody of the mixture brings so often, where one
-    is as often as all the others."""
+    is as often as all the others. With more than nothing, the pairs that are left out may win
+    more than today: that is what lets them get away."""
     exit: float | None = None
     """It may also stay out, and take what a pair wins today and so many pots more. Then only
     the pairs that win more than that count, besides the mixture."""
@@ -651,8 +652,10 @@ class River:
 
     def bets(self, me: int, *sides: tuple[int, int | None]) -> np.ndarray:
         """The first bets of one of the two. For each action: how often it makes it, how often
-        with a hand that would lose to most of those of the other one, and its size in pots."""
-        output = np.zeros((self._library.sim_dimension(2), 3))
+        with a hand that would lose to most of those of the other one, its size in pots, and
+        the share of bluffs with which to call it with a hand that only beats those is worth as
+        much as to fold it, counting prizes."""
+        output = np.zeros((self._library.sim_dimension(2), 4))
         target = _pointer(output, ctypes.c_double)
         self._check(self._library.river_bets(self._handle, me, *_sides(sides), target))
         return output

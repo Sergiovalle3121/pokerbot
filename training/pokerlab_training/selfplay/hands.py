@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
-from .people import RIVER, Look
+from .people import RIVER, STACK_KNOTS, Look
 from .simulator import Rows
 
 PRIZES = (3.9, 2.1)
@@ -44,8 +44,14 @@ class Hands:
 
 def began_with(look: Look) -> np.ndarray:
     """The big blinds that it had when the hand began."""
-    put = torch.expm1(look.seen("total_contribution_log").float() / 255 * math.log(451.0))
-    return (look.stack + put).numpy()
+
+    def blinds(name: str) -> torch.Tensor:
+        return torch.expm1(look.seen(name).float() / 255 * math.log(451.0))
+
+    # What is read from its knots is more exact, but they end there.
+    small = look.stack < STACK_KNOTS[-1]
+    stack = torch.where(small, look.stack, blinds("stack_log").clamp(min=STACK_KNOTS[-1]))
+    return (stack + blinds("total_contribution_log")).numpy()
 
 
 def blind_value(look: Look) -> np.ndarray:

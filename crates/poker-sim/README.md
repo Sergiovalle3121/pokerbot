@@ -29,3 +29,8 @@ usan: solo sirven para comprobar después que se gana lo calculado. Las de los q
 sí, para que cada mano valga lo que de verdad podía valer, pero quien responde elige sin verlas.
 Lo usa `pokerlab_training.selfplay.river`; los
 resultados están en `docs/ultima-ronda-exacta.md`.
+
+`src/river/solve.rs` va más allá: calcula cómo jugar esa ronda en vez de preguntarle a la red, sin
+que ninguna pareja del rival gane más que hoy. Lo usa `selfplay.river_solve`; los resultados están
+en `docs/ultima-ronda-calculada.md`. `src/river/table.rs` juega la ronda con una tabla de costumbres
+(`selfplay.river_habits`).

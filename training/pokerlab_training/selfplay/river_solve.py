@@ -35,16 +35,26 @@ from .simulator import LEARNER, Lineup, Plan, River, Simulator
 RIVAL = 1
 LIMIT = 0.01
 """If some pair of the other player wins so many pots more than today, the network plays."""
+LIKELY = 0.01
+"""A pair is likely if somebody brings it so often, where one is as often as all the others."""
 PLANS = (
     "margen máximo: known=0",
     "10 %: known=0.1",
     "20 %: known=0.2",
-    "10 % con salida: known=0.1 exit=0 least=0",
-    "20 % con salida: known=0.2 exit=0 least=0",
+    "10 % con salida: known=0.1 exit=0",
+    "20 % con salida: known=0.2 exit=0",
     "solo la mezcla: known=1",
 )
-MIXTURE = (0.6, 0.3, 0.1)
+MIXTURE = (0.95, 0.0, 0.05)
 """The bot, the known players and any pair at all, in the hands of the mixture."""
+
+
+def shares(plan: Plan, known: int) -> tuple[float, float]:
+    """What the bot brings to the mixture of a plan, and each of so many known players."""
+    own, others, _ = plan.mixture or MIXTURE
+    if others > 0 and not known:
+        raise ValueError("a part of the mixture is for known players, and there is nobody")
+    return own, others / max(known, 1)
 
 
 @dataclass(frozen=True)
@@ -77,7 +87,7 @@ class Line:
     more: np.ndarray
     """For each pair that the other one may have, how many pots more it can win."""
     likely: np.ndarray
-    """Which of those pairs some known player brings now and then."""
+    """Which of those pairs somebody brings now and then: see ``LIKELY``."""
 
     @property
     def over(self) -> bool:
@@ -144,7 +154,7 @@ def solve_all(
                     both=both,
                     guarded=(exposed, gain, both) if safe == mine else play(me, safe),
                     more=more[me].astype(np.float32),
-                    likely=(brought * len(brought) >= plan.least)[there],
+                    likely=(brought * len(brought) >= LIKELY)[there],
                 )
             )
     return results
@@ -189,12 +199,12 @@ def work_out(
     ways = list(dict.fromkeys([bot, *playing, *known.values()]))
     parts = {way: in_parts(way) for way in ways}
 
-    def shares(plan: Plan) -> tuple[float, ...]:
-        own, others, _ = plan.mixture or MIXTURE
-        each = others / len(known) if known else 0.0
-        return tuple(own * (way is bot) + each * (way in known.values()) for way in ways)
+    def mixed(plan: Plan) -> Plan:
+        own, each = shares(plan, len(known))
+        parts = (own * (way is bot) + each * (way in known.values()) for way in ways)
+        return replace(plan, mixture=tuple(parts))
 
-    ready = [replace(plan, mixture=shares(plan)) for plan in plans.values()]
+    ready = [mixed(plan) for plan in plans.values()]
     results: dict[int, dict[int, tuple[Today, list[Line]]]] = {}
 
     def open_river(index: int) -> River:
@@ -254,8 +264,8 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
     """What a person reads, and the same for a file."""
     alive, names = found.groups()["jugadores"]
 
-    def number(gains: np.ndarray) -> dict[str, Any]:
-        money = found.money(gains)
+    def number(gains: np.ndarray, *, theirs: bool = False) -> dict[str, Any]:
+        money = found.money(gains, theirs=theirs)
         return {
             "bb_per_100": found.total(gains),
             "ci95": found.error(gains),
@@ -276,7 +286,7 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
 
     today = np.array([line.exposed for line in found.today])
     network = {
-        "best_answer": number(today),
+        "best_answer": number(today, theirs=True),
         "missing_sizes": found.mean(np.array([line.missing for line in found.today])),
     }
     text = [
@@ -304,9 +314,14 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
             ],
             "95 of each 100": [np.percentile(line.more, 95) for line in rows],
         }
-        result = {field: number(columns[field]) for field in ("exposed", "best", "gain", "both")}
+        # The first two are what the other one wins, and the others what the bot does.
+        result = {
+            field: number(columns[field], theirs=field in ("exposed", "best"))
+            for field in ("exposed", "best", "gain", "both")
+        }
         for place, field in enumerate(("exposed", "gain", "both")):
-            result[f"{field}_guarded"] = number(columns["guarded"][:, place])
+            guarded = columns["guarded"][:, place]
+            result[f"{field}_guarded"] = number(guarded, theirs=field == "exposed")
         result |= {
             "over": found.mean(over),
             "over_by_players": {
@@ -405,12 +420,13 @@ def main() -> None:
         action="append",
         metavar="TEXT",
         help="«name: key=value ...» with the fields of a Plan: iterations, known, any, least, "
-        "exit, plays=2-5-9 and mixture=60/30/10. Without any, " + "; ".join(PLANS),
+        "exit, plays=2-5-9 and mixture=60/30/10. Without any, "
+        + "; ".join(PLANS).replace("%", "%%"),
     )
     parser.add_argument("--iterations", type=int, default=200, help="of plans that do not say")
     parser.add_argument("--tournaments", type=int, default=3072, help="against each one")
     parser.add_argument(
-        "--rivers", type=int, default=400, help="against itself. None, not to play against it"
+        "--rivers", type=int, default=400, help="against itself; 0, not to play against it"
     )
     parser.add_argument("--rival-rivers", type=int, default=400, help="against each rival")
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")

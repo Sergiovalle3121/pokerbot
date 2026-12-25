@@ -684,9 +684,6 @@ impl River {
 
     /// What each of the two gets when both play as their side says.
     pub fn values(&self, sides: [Side; 2]) -> Result<Values, String> {
-        if sides.iter().any(|side| side.way >= self.policies.len()) {
-            return Err("there is no such way to play".to_owned());
-        }
         let plays = [self.plays(sides[0])?, self.plays(sides[1])?];
         let ([one, _], [often, _]) = self.reaches(&self.policies[sides[0].way])?;
         let ([_, other], [_, other_often]) = self.reaches(&self.policies[sides[1].way])?;
@@ -757,12 +754,14 @@ impl River {
     }
 
     fn plays(&self, side: Side) -> Result<Plays<'_>, String> {
+        let policy = self.policies.get(side.way);
+        let policy = policy.ok_or("there is no such way to play")?;
         let solution = side.solution.map(|index| self.solutions.get(index));
         if solution == Some(None) {
             return Err("that solution was not worked out".to_owned());
         }
         Ok(Plays {
-            policy: &self.policies[side.way][self.past() * ACTION_COUNT..],
+            policy: &policy[self.past() * ACTION_COUNT..],
             solution: solution.flatten(),
         })
     }

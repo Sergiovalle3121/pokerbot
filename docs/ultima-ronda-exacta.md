@@ -36,7 +36,8 @@ Las columnas de las reglas dicen cuánto cambia, en las mismas situaciones.
   además jugara perfecto en la última ronda, sin cambiar nada antes, ganaría 31.7 (±1.1) más.
 - **La fuga no está en un sitio.** De los 20.1 de `promedio`, 9.7 se ganan apostándole, 9.3
   respondiendo a sus apuestas y 1.1 a sus subidas. La mayor parte, con seis jugadores (14.3, el
-  71 %) y con más de 50 ciegas (12.7, el 63 %). Por eso hay que calcular la ronda, no ponerle reglas.
+  71 %) y con más de 50 ciegas (12.7, el 63 %). Por eso hay que calcular la ronda, no ponerle
+  reglas: ya se calcula, y está medido en `docs/ultima-ronda-calculada.md`.
 
 ## Cómo repetirlo
 

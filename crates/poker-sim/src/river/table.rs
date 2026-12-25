@@ -7,7 +7,8 @@
 //! measured like any other way to play.
 
 use super::{
-    product, Next, Plays, River, Side, Solution, Walk, ACTION_COUNT, CHECK_OR_CALL, LINES, PAIRS,
+    product, Next, Node, Plays, River, Side, Solution, Walk, ACTION_COUNT, CHECK_OR_CALL, LINES,
+    PAIRS,
 };
 
 /// Parts of the same size that the hands are told apart in.
@@ -28,6 +29,9 @@ pub struct Bet {
     pub bluffs: f64,
     /// How much the bet is, in pots.
     pub size: f64,
+    /// The share of bluffs with which a hand that beats nothing else gets the same by calling
+    /// as by folding. It counts prizes and not chips.
+    pub needed: f64,
 }
 
 impl River {
@@ -64,6 +68,10 @@ impl River {
     ) {
         let first = self.nodes[node].line * GRADES;
         for action in 0..ACTION_COUNT {
+            // What is never there says nothing: it would only lend its name to another play.
+            if !self.limits.allow(self.nodes[node].raises, action) {
+                continue;
+            }
             let Some(meant) = self.meant(node, action) else {
                 continue;
             };
@@ -143,6 +151,7 @@ impl River {
                 continue;
             };
             bet.size = self.nodes[next].size;
+            bet.needed = self.needed(next)?;
             let chances = self.chances(&plays[me], node, action);
             for (pair, weight) in product(&reach[me], &chances).into_iter().enumerate() {
                 let often = weight * met[pair] / total;
@@ -153,6 +162,17 @@ impl River {
             }
         }
         Ok(bets)
+    }
+
+    /// See [`Bet::needed`], for the one who answers the first bet in this node.
+    fn needed(&self, node: usize) -> Result<f64, String> {
+        let Node { player, next, .. } = &self.nodes[node];
+        let end = |action: usize| match next[action] {
+            Some(Next::End(end)) => Ok(self.ends[end].0[*player]),
+            _ => Err("the hand does not end there".to_owned()),
+        };
+        let ([left, ..], [won, _, lost]) = (end(0)?, end(CHECK_OR_CALL)?);
+        Ok((left - lost) / (won - lost))
     }
 }
 
@@ -166,6 +186,7 @@ impl Walk<'_> {
 mod tests {
     use super::super::tests::{heads_up, only, play, rivers, whims, whole};
     use super::*;
+    use poker_policy::features::{feature_names, FEATURE_COUNT};
 
     const ALL_IN: usize = ACTION_COUNT - 1;
     const NETWORK: [i8; CELLS] = [-1; CELLS];
@@ -264,7 +285,7 @@ mod tests {
         let mut river = whole(heads_up(0, 200, 2_000));
         // Everybody bets the pot, and then nobody goes on.
         play(&mut river, 0.0, |row| {
-            only(if row[super::super::FEATURE_COUNT - ACTION_COUNT] == 0 {
+            only(if row[FEATURE_COUNT - ACTION_COUNT] == 0 {
                 6
             } else {
                 0
@@ -280,5 +301,56 @@ mod tests {
             .all(|(action, bet)| action == 6 || bet.often == 0.0));
         // Nobody checks, so the second one never has the chance.
         assert_eq!(river.bets([Side::of(0); 2], 1).unwrap()[6].often, 0.0);
+    }
+
+    #[test]
+    fn a_bet_with_the_worst_hands_is_a_bluff_and_with_the_best_ones_it_is_not() {
+        let names = feature_names();
+        let strength = names.iter().position(|name| name == "strength[0]").unwrap();
+        for (worst, bluffs) in [(true, 1.0), (false, 0.0)] {
+            let mut river = whole(heads_up(0, 200, 2_000));
+            // A third of the hands bet the pot, and then nobody goes on.
+            play(&mut river, 0.0, |row| {
+                let bets = if worst {
+                    row[strength] < 85
+                } else {
+                    row[strength] > 170
+                };
+                only(match row[FEATURE_COUNT - ACTION_COUNT] {
+                    0 if bets => 6,
+                    0 => CHECK_OR_CALL,
+                    _ => 0,
+                })
+            });
+            let bet = river.bets([Side::of(0); 2], 0).unwrap()[6];
+            assert!(bet.often > 0.2 && bet.often < 0.45, "{bet:?}");
+            assert!((bet.bluffs / bet.often - bluffs).abs() < 1e-6, "{bet:?}");
+            // With two players left all the chips are worth the same: one pot to win two.
+            assert!((bet.needed - 1.0 / 3.0).abs() < 1e-6, "{bet:?}");
+        }
+    }
+
+    #[test]
+    fn a_play_that_is_never_there_has_no_cell() {
+        let mut river = whole(heads_up(0, 200, 4_000));
+        play(&mut river, 0.0, whims);
+        let cells = river.cells([Side::of(0); 2], 0).unwrap();
+        // After a raise all that is left is to fold, to call or to go all in.
+        let raised = &cells[(LINES.len() - 1) * GRADES * ACTION_COUNT..];
+        let mut each = [0.0f64; ACTION_COUNT];
+        for (place, value) in raised.iter().enumerate() {
+            each[place % ACTION_COUNT] += value.abs();
+        }
+        let there: Vec<_> = (0..ACTION_COUNT).filter(|at| each[*at] > 0.0).collect();
+        assert_eq!(there, [0, CHECK_OR_CALL, ALL_IN]);
+    }
+
+    #[test]
+    fn a_way_to_play_that_is_not_there_is_an_error() {
+        let mut river = whole(heads_up(0, 200, 900));
+        play(&mut river, 0.0, whims);
+        assert!(river.follow(1, 0, &NETWORK).is_err());
+        assert!(river.bets([Side::of(0), Side::of(1)], 0).is_err());
+        assert!(river.values([Side::of(1), Side::of(0)]).is_err());
     }
 }

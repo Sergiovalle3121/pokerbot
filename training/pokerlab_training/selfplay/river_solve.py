@@ -26,7 +26,7 @@ import numpy as np
 import torch
 
 from .evaluate import load_policy, play_out, summarise
-from .river import GROUP, RARE, Drawn, ask, draw, lines
+from .river import GROUP, RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
 from .simulator import LEARNER, Lineup, Plan, River, Simulator
 
@@ -219,7 +219,8 @@ def work_out(
             for way in ways:
                 # Each one answers only what it needs with the hands that it brings.
                 opened = list(pool.map(open_river, group))
-                ask(pool, opened, [dict.fromkeys(players, way)], rare, whole=way in playing)
+                answers = dict.fromkeys(players, in_parts(way))
+                ask(pool, opened, [answers], rare, whole=way in playing)
                 if way is bot:
                     whole = opened
                     continue

@@ -82,6 +82,12 @@ class Asked:
         return self.policy.permitted(self._wishes, features, no_fold)
 
 
+def in_parts(player: Player) -> Player:
+    """The same player, but it never has to answer more than ``ROWS`` decisions at once: a
+    network keeps thousands of numbers for each of them while it answers."""
+    return lambda features: torch.cat([player(part) for part in features.split(ROWS)])
+
+
 @dataclass(frozen=True)
 class Drawn:
     """Some rivers, with a line for each of the measured players of each one.

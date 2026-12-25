@@ -108,6 +108,23 @@ Para no volver a gastar tiempo en ello:
 
 - **Más de lo mismo no sirve.** Contra su propia versión de 403 millones de decisiones, el
   bot gana +0.5 % (±3.0).
+- **Una sola versión no dice si el entrenamiento avanza.** `autojuego-largo` jugó 40 millones de
+  decisiones más con la misma receta y empeoró en la última ronda: jugándola perfecto se le ganan
+  17.6 ciegas por cada 100 manos (±0.6), y antes, 13.7 (±0.5). El promedio de varias versiones es
+  una medida más fina.
+- **Practicar contra estilos que se rinden más tampoco.** Los estilos al azar del entrenamiento se
+  retiran el 16 % de las veces ante medio bote; la gente, mucho más. Se probó a que lo hicieran el
+  44 %, en otra copia con los mismos 40 millones:
+
+  | Red | Jugando perfecto la última ronda se le ganan | A la gente le gana, por entrada |
+  |---|---:|---:|
+  | `autojuego-largo`, el punto de partida | 13.7 (±0.5) | +89.0 % |
+  | 40 millones más, como siempre | 17.6 (±0.6) | +86.5 % |
+  | 40 millones más, con esos estilos | 16.6 (±0.6) | +89.7 % |
+
+  La gente son una mesa mezclada y cinco personas inventadas, 8,192 torneos con cada una; la
+  diferencia entre dos filas tiene un margen de ±2.1. Para quedarse con ello tenía que ganarle 5
+  puntos más a la gente y empeorar menos de 1 en la última ronda. El cambio no está en el código.
 - **Unos pocos rivales entre los contrarios tampoco.** Tras 218 millones más con cuatro
   versiones de `rival-1`, le gana a ese rival pero uno nuevo le gana más: 25.3 en la medida
   principal, frente a 19.2 (`experimento-721m`, `rival-2`). Eran solo un 3 % de los asientos.

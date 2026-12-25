@@ -123,6 +123,22 @@ Para no volver a gastar tiempo en ello:
   ella y 17.2 sin ella, con la misma semilla (`rival-bot-con-regla-3`): cabe en el ruido.
 - **Un solo rival entrenado da un mínimo de lo que se puede ganar, no la medida.** Dos
   candidatas se comparan por lo que más les gana *cualquiera* de los rivales guardados.
+- **El rival más fuerte vive del turn y la última ronda juntos.** `rival-promedio-v2`, solo contra
+  cinco `promedio`, gana 10.8 (±1.0). Si en alguna ronda juega `promedio` por él (20,006 torneos
+  cada uno, las mismas cartas):
+
+  | Hasta dónde juega el rival, y luego `promedio` | Gana | Desde dónde juega el rival, y antes `promedio` | Gana |
+  |---|---:|---|---:|
+  | Antes del flop | 0.3 (±0.9) | Desde el flop | 6.6 (±0.8) |
+  | Y el flop | 0.8 (±0.9) | Desde el turn | 5.3 (±0.8) |
+  | Y el turn | 3.2 (±0.9) | Solo la última ronda | 2.3 (±0.8) |
+
+  La última ronda es la que más pesa: sin ella pierde 7.6 de sus 10.8. Pero la suya sola vale 2.3,
+  porque necesita llegar con las manos que preparó en el turn. Después de calcular la última ronda,
+  toca el turn.
+- **A un rival entrenado le queda muchísimo por ganar.** Si `rival-promedio-v2` jugara perfecto en
+  la última ronda, sin cambiar nada antes, ganaría **31.7 (±1.1) más** (cálculo exacto). Su 10.8 es
+  un mínimo muy bajo.
 - **En la última ronda se les puede ganar mucho a todos, y repartido** (cálculo exacto,
   `docs/ultima-ronda-exacta.md`): 24.9 ciegas por cada 100 manos al bot de la app y 20.1 a
   `promedio`. No es una fuga que tape una regla: hay que calcular la ronda.

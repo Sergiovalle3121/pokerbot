@@ -18,6 +18,9 @@ Torneos entre seis copias iguales; de 2,000 a 4,000 finales sorteados en cada fi
 | Versión 001440, cuando el azar baja de 0.0065 | 23.7 ±0.6 | | |
 | El bot de la app | 24.9 ±0.6 | +0.3 ±0.2 | +2.7 ±0.3 |
 | `promedio` | **20.1 ±0.5** | +0.7 ±0.2 | +2.8 ±0.3 |
+| El bot de la app hasta el river y `promedio` en él | 22.2 ±0.6 | +0.8 ±0.2 | |
+| La media de los pesos de las 23 versiones | 22.0 ±0.7 | +0.2 ±0.2 | |
+| La media de los pesos de las 12 últimas | 25.9 ±0.7 | +0.6 ±0.2 | |
 
 Las columnas de las reglas dicen cuánto cambia, en las mismas situaciones.
 
@@ -25,6 +28,8 @@ Las columnas de las reglas dicen cuánto cambia, en las mismas situaciones.
   apostándole con buenas manos (de 9.7 a 10.7) de lo que baja el resto (de 10.4 a 10.1).
 - **La última ronda empeora al final del entrenamiento**, cuando se le quita azar. La versión
   001000 es mejor ahí que el bot y que `promedio`, que junta 23 versiones.
+- **Un rival entrenado se queda muy corto.** `rival-promedio-v2` le gana 10.8 a `promedio`. Si
+  además jugara perfecto en la última ronda, sin cambiar nada antes, ganaría 31.7 (±1.1) más.
 - **La fuga no está en un sitio.** De los 20.1 de `promedio`, 9.7 se ganan apostándole, 9.3
   respondiendo a sus apuestas y 1.1 a sus subidas. Casi todo, con seis jugadores (14.3) y con más de
   50 ciegas (12.7). Por eso hay que calcular la ronda, no ponerle reglas.

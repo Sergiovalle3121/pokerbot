@@ -14,7 +14,9 @@ use poker_policy::features::{feature_names, layout_sha256, ACTION_COUNT, FEATURE
 use poker_policy::icm::MAX_SEATS;
 use poker_policy::river_rule::forbids_fold;
 use poker_policy::strength::StrengthTable;
-use poker_river::{Answer, Changes, Limits, Plan, River, Side, CELLS, DEEDS, GRADES, PAIRS};
+use poker_river::{
+    Answer, Changes, Drawn, Limits, Look, Person, Plan, River, Side, CELLS, DEEDS, GRADES, PAIRS,
+};
 use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
 use std::path::Path;
@@ -87,6 +89,45 @@ pub unsafe extern "C" fn sim_forbids_fold(features: *const u8, rows: u64, forbid
     for (decision, answer) in decisions.chunks_exact(FEATURE_COUNT).zip(forbidden) {
         *answer = u8::from(forbids_fold(decision.try_into().expect("a whole decision")));
     }
+}
+
+/// What somebody that the app may copy does in these encoded decisions, for the test that
+/// compares it with the one of Python. It has a name, or the numbers of somebody drawn, in the
+/// order of [`Drawn`]. Returns zero, or -1 if there is nobody like that.
+///
+/// # Safety
+/// `name` is a text, `numbers` is null or holds the fourteen, `features` holds `rows` encoded
+/// decisions and `output` the ten probabilities of each one.
+#[no_mangle]
+pub unsafe extern "C" fn person_answers(
+    name: *const c_char,
+    numbers: *const f64,
+    features: *const u8,
+    rows: u64,
+    output: *mut f32,
+) -> i32 {
+    let person = if numbers.is_null() {
+        let name = CStr::from_ptr(name).to_string_lossy();
+        let Some(person) = Person::named(&name) else {
+            return fail(format!("the app knows nobody called {name}"), -1);
+        };
+        person
+    } else {
+        let numbers = std::slice::from_raw_parts(numbers, Drawn::NUMBERS);
+        let Some(drawn) = Drawn::new(numbers.try_into().expect("all of them")) else {
+            return fail("nobody can play like that", -1);
+        };
+        Person::Drawn(drawn)
+    };
+    let rows = rows as usize;
+    let decisions = std::slice::from_raw_parts(features, rows * FEATURE_COUNT);
+    let output = std::slice::from_raw_parts_mut(output, rows * ACTION_COUNT);
+    let answers = output.chunks_exact_mut(ACTION_COUNT);
+    for (decision, answer) in decisions.chunks_exact(FEATURE_COUNT).zip(answers) {
+        let look = Look::new(decision.try_into().expect("a whole decision"));
+        answer.copy_from_slice(&person.answer(&look));
+    }
+    0
 }
 
 /// Simulators in one process share the 290 MB strength table.

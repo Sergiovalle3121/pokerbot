@@ -712,6 +712,9 @@ impl River {
     /// how likely it was to do all that it did, before it saw them. Both are zero if that way
     /// to play never does it.
     pub fn brings(&self, way: usize, player: usize) -> Result<(Vec<f64>, f64), String> {
+        if let Some(who) = self.people.get(way.wrapping_sub(self.policies.len())) {
+            return Ok(self.reached_by(who, player));
+        }
         let policy = self.policies.get(way).ok_or("there is no such way")?;
         let ([one, other], often) = self.reaches(policy);
         Ok((if player == 0 { one } else { other }, often[player]))
@@ -863,7 +866,12 @@ impl River {
         let mut solver = Solver::new(self, self.allowed(me, plan));
         for (way, hands) in copied {
             let hands: Vec<f64> = hands.iter().map(|hand| copies * hand / copying).collect();
-            solver.copy(self, other, &hands, &self.plays(Side::of(*way))?);
+            let policy = self.policy(*way, other)?;
+            let plays = Plays {
+                policy: &policy,
+                solution: None,
+            };
+            solver.copy(self, other, &hands, &plays);
         }
         if plan.near > 0.0 {
             let network = self.plays(Side::of(0))?;

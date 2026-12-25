@@ -18,6 +18,7 @@ import math
 import random
 from collections.abc import Callable, Mapping
 from functools import cached_property, lru_cache
+from typing import NamedTuple
 
 import torch
 from torch import Tensor
@@ -433,10 +434,35 @@ def traps(rules: Rules) -> None:
     rules.when(look.street >= FLOP, FOLD)
 
 
-def anyone(seed: int) -> Person:
-    """Somebody drawn at random among the many ways that there are to play without knowing how:
-    more or less careful before the flop and after it, with bluffs or without them... One of
-    each three is shy in everything: hardly ever raises or bluffs, and waits with good hands."""
+class Drawn(NamedTuple):
+    """What makes somebody different from the rest of those drawn at random."""
+
+    enters: float
+    raises: float
+    pays: float
+    again: float
+    pushes: float
+    """Before the flop, what it wants of a hand to call, to raise, to pay a raise, to raise again
+    and to go all in when it is short."""
+    good: float
+    often: float
+    bluffs: float
+    """After it, what it bets with, how often, and how often with anything else."""
+    waits: bool
+    size: int
+    last: int
+    """It never bets on the flop; and how much it bets there, on the turn and on the river."""
+    strong: float
+    doubt: float
+    with_nothing: float
+    """And to a bet, what it raises with, how many times as often as the normal one it folds a
+    pair of its own, and how many it pays with nothing at all."""
+
+
+def drawn(seed: int) -> Drawn:
+    """One of the many ways that there are to play without knowing how: more or less careful
+    before the flop and after it, with bluffs or without them... One of each three is shy in
+    everything: hardly ever raises or bluffs, and waits with good hands."""
     dice = random.Random(seed)
     never = 9999.0
     shy = dice.random() < 1 / 3
@@ -446,46 +472,62 @@ def anyone(seed: int) -> Person:
         value = dice.uniform(low, high)
         return otherwise if dice.random() < share else value
 
-    # Before the flop, what it wants of a hand to call, to raise, to pay a raise, to raise
-    # again and to go all in when it is short.
     enters = between(340, 560)
     raises, pays = enters + between(0, 200, share=0.6 if shy else 0.1), enters + between(0, 110)
     again, pushes = pays + between(60, 220, share=0.6 if shy else 0.1), between(430, 560)
-    # After it, what it bets with, how often, and how often with anything else.
     good, often = between(0.6 if shy else 0.5, 0.9), between(0.5, 1.0)
     bluffs = between(0.0, 0.6, share=0.7 if shy else 0.1, otherwise=0.0)
     waits = dice.random() < (0.5 if shy else 0.15)
     size, last = dice.choices((HALF, MOST_OF_IT, POT, HALF_MORE), (2, 1, 1, 1), k=2)
-    # And to a bet, what it raises with, how many times as often as the normal one it folds a
-    # pair of its own, and how many it pays with nothing at all.
     strong, doubt = between(0.75, 1.0, share=0.4 if shy else 0.1), between(0, 3)
     with_nothing = between(0, 2.5, share=0.2, otherwise=0.0)
+    return Drawn(
+        enters,
+        raises,
+        pays,
+        again,
+        pushes,
+        good,
+        often,
+        bluffs,
+        waits,
+        size,
+        last,
+        strong,
+        doubt,
+        with_nothing,
+    )
+
+
+def anyone(seed: int) -> Person:
+    """Somebody drawn at random: see ``drawn``."""
+    of = drawn(seed)
 
     def rules_of(rules: Rules) -> None:
         look = rules.look
         start, unraised = look.street == 0, look.raises == 0
         short, dear = look.stack <= 10, look.seen("call_share_of_stack") >= 0.35 * 255
-        rules.when(start & (short | (dear & ~unraised)) & (look.worth >= pushes), ALL_IN)
+        rules.when(start & (short | (dear & ~unraised)) & (look.worth >= of.pushes), ALL_IN)
         _folds_before_the_flop(rules, start & (short | (dear & ~unraised)))
-        rules.when(start & unraised & (look.worth >= raises), MOST_OF_IT)
-        rules.when(start & unraised & (look.worth >= enters), CALL)
-        rules.when(start & (look.raises == 1) & (look.worth >= again), POT)
-        rules.when(start & (look.raises == 1) & (look.worth >= pays), CALL)
-        rules.when(start & (look.worth >= pays + 90), CALL)
+        rules.when(start & unraised & (look.worth >= of.raises), MOST_OF_IT)
+        rules.when(start & unraised & (look.worth >= of.enters), CALL)
+        rules.when(start & (look.raises == 1) & (look.worth >= of.again), POT)
+        rules.when(start & (look.raises == 1) & (look.worth >= of.pays), CALL)
+        rules.when(start & (look.worth >= of.pays + 90), CALL)
         _folds_before_the_flop(rules, start)
-        for street, bet in ((look.street < RIVER, size), (look.street == RIVER, last)):
-            free = street & look.free & ~(waits & (look.street == FLOP))
-            rules.when(free & (look.beats >= good), bet, often)
-            rules.when(free & (look.beats < good), bet, bluffs)
+        for street, bet in ((look.street < RIVER, of.size), (look.street == RIVER, of.last)):
+            free = street & look.free & ~(of.waits & (look.street == FLOP))
+            rules.when(free & (look.beats >= of.good), bet, of.often)
+            rules.when(free & (look.beats < of.good), bet, of.bluffs)
         rules.when(look.free, CALL)
-        rules.when((look.beats >= strong) & ~look.raised & (look.raises == 1), POT)
+        rules.when((look.beats >= of.strong) & ~look.raised & (look.raises == 1), POT)
         rules.when(look.beats >= 0.9, CALL)
         big = 1 + (look.bet >= 0.9).float()
-        folds = (torch.tensor(FOLDS)[look.street] * big * doubt).clamp(max=1)
+        folds = (torch.tensor(FOLDS)[look.street] * big * of.doubt).clamp(max=1)
         rules.when(look.own, CALL, 1 - folds)
         rules.when(look.own, FOLD)
         rules.when(look.draw & (look.street < RIVER), CALL)
-        pays_nothing = with_nothing * (1 - _gives_up_with_nothing(look))
+        pays_nothing = of.with_nothing * (1 - _gives_up_with_nothing(look))
         rules.when(look.street >= FLOP, CALL, pays_nothing.clamp(max=1))
 
     return rules_of

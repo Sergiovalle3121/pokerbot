@@ -1887,6 +1887,40 @@ class PeopleTests(unittest.TestCase):
         self.assertGreater(played["cambia"]["raised"], normal["raised"] + 0.03)
         self.assertGreater(played["líder que aprieta"]["raised"], normal["raised"] + 0.02)
 
+    def test_the_app_copies_the_same_people(self) -> None:
+        library, answers = ctypes.CDLL(str(find_library())), {}
+
+        def by_the_app(name: str, features: np.ndarray, numbers: tuple | None = None) -> np.ndarray:
+            chances = np.zeros((len(features), ACTION_COUNT), dtype=np.float32)
+            inputs, outputs = (each.ctypes.data_as(ctypes.c_void_p) for each in (features, chances))
+            drawn = numbers and (ctypes.c_double * len(numbers))(*numbers)
+            rows = ctypes.c_uint64(len(features))
+            answers[name] = library.person_answers(name.encode(), drawn, inputs, rows, outputs)
+            return chances
+
+        seen = []
+
+        def watched(features: torch.Tensor, player=people.person("farolero")) -> torch.Tensor:
+            seen.append(features.numpy().copy())
+            return player(features)
+
+        players = {0: watched, 1: people.person("tramposo"), 2: people.person("alguien 3")}
+        evaluate.play(
+            players, {"mixed": Lineup((0, 1, 0, 2, 0, 0))}, tournaments=32, tables=32, threads=2, odd_sizes=0.5
+        )
+        features = np.concatenate(seen)
+        self.assertGreater(len(features), 3_000)
+        known = ("normal", "se rinde", "solo paga", "farolero", "cambia")
+        crowd = {f"alguien {seed}": people.drawn(seed) for seed in range(1, 25)}
+        for name in (*known, *crowd):
+            by_python = people.person(name)(torch.from_numpy(features)).softmax(dim=-1).numpy()
+            np.testing.assert_allclose(by_the_app(name, features, crowd.get(name)), by_python, atol=1e-5)
+        self.assertEqual(set(answers.values()), {0})
+        # Those that no plan may ask the app for.
+        by_the_app("tramposo", features)
+        by_the_app("imposible", features, crowd["alguien 1"]._replace(size=1))
+        self.assertEqual([answers["tramposo"], answers["imposible"]], [-1, -1])
+
     def test_who_forgets_plays_as_in_the_first_hand(self) -> None:
         seen, names = {}, list(feature_names())
         memory = [index for index, name in enumerate(names) if name.startswith("rival_read[")]

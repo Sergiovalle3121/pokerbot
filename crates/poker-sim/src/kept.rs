@@ -5,19 +5,7 @@ use poker_engine::{HandState, Observation};
 use poker_policy::eval::{cards_mask, evaluate, CardMask};
 use poker_policy::icm::MAX_SEATS;
 use poker_policy::memory::TableMemory;
-use poker_river::{Decision, Spot};
-
-/// What everybody at the table remembers of a player: how often it did each of these things
-/// in the hands before this one, and how often it could.
-const HABITS: [&str; 7] = [
-    "entered",
-    "raised",
-    "raised again",
-    "folded to a raise",
-    "bet later",
-    "folded to a bet",
-    "all in",
-];
+use poker_river::{habits, Decision, Spot, HABITS};
 
 /// The start of a river between two networks, and what only the simulator knows of it.
 #[derive(Clone)]
@@ -100,20 +88,6 @@ impl Kept {
         names.chain(habits).collect()
     }
 
-    /// See [`HABITS`].
-    fn habits(&self, seat: usize) -> [[u16; 2]; HABITS.len()] {
-        let seen = self.spot.memory.seat(seat);
-        [
-            [seen.entered, seen.hands],
-            [seen.raised, seen.hands],
-            [seen.reraised, seen.faced_raise],
-            [seen.folded_to_raise, seen.faced_raise],
-            [seen.later_bets, seen.later_actions],
-            [seen.folded_to_bet, seen.faced_bet],
-            [seen.jammed, seen.hands],
-        ]
-    }
-
     /// Where this river comes from. Stacks are those of the beginning of the hand and what
     /// is left of them now, for the first to speak and for the other, in big blinds. The
     /// real share is what the first one would get of the pot with the cards that both have.
@@ -148,7 +122,9 @@ impl Kept {
             unit[seats[0]],
             unit[seats[1]],
         ];
-        let habits = seats.iter().flat_map(|seat| self.habits(*seat));
+        let habits = seats
+            .iter()
+            .flat_map(|seat| habits(self.spot.memory.seat(*seat)));
         about.extend(habits.flatten().map(f64::from));
         about
     }

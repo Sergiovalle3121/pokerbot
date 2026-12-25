@@ -3,17 +3,59 @@
 
 Lo que gana cada rival entre cinco copias de su objetivo, en ciegas grandes por cada 100
 manos: la media entre sus 30 y 34.2 millones de decisiones, para que todos se comparen con
-la misma práctica, y el último dato.
+la misma práctica, y el último dato. Si una vuelta se repitió tras un corte, cuenta la última.
+
+Debajo, de esas mismas vueltas, lo que gana según cuántos juegan la mano y con cuántas ciegas
+grandes la empieza él, con su margen de 95 % y qué parte de las manos es. Ahí solo están las
+manos en las que decidió algo, así que no suman exactamente lo de arriba.
 """
 
 import json
 import sys
 from pathlib import Path
 
-for run in sys.argv[1:] or sys.exit(__doc__):
-    rows = map(json.loads, (Path(run) / "metrics.jsonl").read_text().splitlines())
-    gains = [(row["rows"] / 1e6, 100 * row["gain_target"]) for row in rows if "gain_target" in row]
-    window = [gain for millions, gain in gains if 30 <= millions < 34.2]
-    mean = f"{sum(window) / len(window):.1f}" if window else "todavía no se sabe"
-    last = f" (último: {gains[-1][1]:.1f} con {gains[-1][0]:.1f} M)" if gains else ""
-    print(f"{run}: {mean}{last}")
+GROUPS = {
+    "by_players": ("jugadores", {}),
+    "by_stack": (
+        "ciegas",
+        {"up to 10": "hasta 10", "10 to 25": "10 a 25", "25 to 50": "25 a 50", "over 50": "más de 50"},
+    ),
+}
+
+
+def joined(parts):
+    """Las manos, la ganancia por cada 100 y su margen, de varios trozos de la ejecución."""
+    hands = sum(part["hands"] for part in parts)
+    gain = sum(part["hands"] * part["gain"] for part in parts) / max(hands, 1)
+    margin = sum((part["hands"] * part["ci95"]) ** 2 for part in parts) ** 0.5 / max(hands, 1)
+    return hands, 100 * gain, 100 * margin
+
+
+def main(runs):
+    for run in runs:
+        lines = (Path(run) / "metrics.jsonl").read_text().splitlines()
+        rows = {row["iteration"]: row for row in map(json.loads, lines)}
+        logged = [row for _, row in sorted(rows.items()) if "gain_target" in row]
+        window = [row for row in logged if 30e6 <= row["rows"] < 34.2e6]
+        mean = "todavía no se sabe"
+        if window:
+            mean = f"{100 * sum(row['gain_target'] for row in window) / len(window):.1f}"
+        last = ""
+        if logged:
+            gain, millions = 100 * logged[-1]["gain_target"], logged[-1]["rows"] / 1e6
+            last = f" (último: {gain:.1f} con {millions:.1f} M)"
+        print(f"{run}: {mean}{last}")
+        for group, (title, names) in GROUPS.items():
+            known = [row[group] for row in window if group in row]
+            if known:
+                parts = {name: joined([row[name] for row in known]) for name in known[0]}
+                total = max(sum(hands for hands, _, _ in parts.values()), 1)
+                cells = [
+                    f"{names.get(name, name)}: {gain:+.1f} ±{margin:.1f} ({100 * hands / total:.0f} %)"
+                    for name, (hands, gain, margin) in parts.items()
+                ]
+                print(f"  {title:10s}" + " · ".join(cells))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:] or sys.exit(__doc__))

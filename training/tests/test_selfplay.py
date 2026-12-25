@@ -56,9 +56,11 @@ from pokerlab_training.selfplay.network import (  # noqa: E402
 from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E402
 from pokerlab_training.selfplay.river_rule import (  # noqa: E402
     FOLD,
-    RULE_VERSION,
-    big_river_bets,
+    RULES,
+    by_street,
+    forbidden_folds,
     limits,
+    seated,
     with_rule,
 )
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
@@ -202,12 +204,73 @@ class NetworkTests(unittest.TestCase):
         )
 
 
+class RivalLogTests(unittest.TestCase):
+    def test_what_a_rival_wins_is_told_apart_by_players_and_by_chips(self) -> None:
+        names = [f"dealt_in[{index}]" for index in range(5)]
+        names += ["stack_log[0]", "total_contribution_log[0]"]
+
+        def shown(players: int, stack: float, put: float) -> list[int]:
+            chips = [round(255 * np.log1p(amount) / np.log(451)) for amount in (stack, put)]
+            return [255 * (players - 2 == index) for index in range(5)] + chips
+
+        # The second row is an earlier decision of the hand of the third one.
+        rows = mock.Mock(
+            features=np.array(
+                [shown(2, 5, 1), shown(6, 97, 3), shown(6, 60, 40), shown(6, 30, 1), shown(6, 9, 3)],
+                dtype=np.uint8,
+            ),
+            result=np.array([1.0, 7.0, 7.0, -3.0, 0.0], dtype=np.float32),
+            last=np.array([1, 0, 1, 1, 1], dtype=np.uint8),
+        )
+        groups = train_module.HandsByGroup(names)
+        groups.add(rows)
+        groups.add(rows)
+        told = groups.take()
+        self.assertEqual(
+            {name: (row["hands"], row["gain"]) for name, row in told["by_players"].items()},
+            {"2": (2, 1.0), "3": (0, 0.0), "4": (0, 0.0), "5": (0, 0.0), "6": (6, 1.3333)},
+        )
+        self.assertEqual(
+            {name: (row["hands"], row["gain"]) for name, row in told["by_stack"].items()},
+            {"up to 10": (2, 1.0), "10 to 25": (2, 0.0), "25 to 50": (2, -3.0), "over 50": (2, 7.0)},
+        )
+        spread = float(np.std([7.0, -3.0, 0.0]))
+        self.assertAlmostEqual(told["by_players"]["6"]["ci95"], 1.96 * spread / 6**0.5, places=4)
+        self.assertEqual(told["by_players"]["2"]["ci95"], 0.0)
+        self.assertEqual(sum(row["hands"] for row in groups.take()["by_players"].values()), 0)
+
+    def test_a_repeated_iteration_counts_once(self) -> None:
+        def row(iteration: int, gain: float, hands: int = 100) -> dict[str, object]:
+            groups = {
+                "by_players": {
+                    "2": {"hands": hands, "gain": 2 * gain, "ci95": 0.3},
+                    "6": {"hands": 300, "gain": gain, "ci95": 0.1},
+                }
+            }
+            return {"iteration": iteration, "rows": iteration * 1e6, "gain_target": gain} | groups
+
+        rows = [row(25, 9.0), row(30, 0.1), {"iteration": 31, "rows": 31e6}, row(32, 5.0)]
+        # The run stopped, and went on from its last checkpoint.
+        rows += [{"iteration": 31, "rows": 31e6}, row(32, 0.2, hands=300), row(35, 0.4)]
+        script = TRAINING_ROOT.parent / "entrenamiento" / "medida.py"
+        with tempfile.TemporaryDirectory() as name:
+            Path(name, "metrics.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+            command = [sys.executable, str(script), name]
+            printed = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+        first, players = printed.splitlines()
+        self.assertEqual(first, f"{name}: 15.0 (último: 40.0 con 35.0 M)")
+        # 100 hands at 0.2 and 300 at 0.4 of two players, out of a thousand.
+        self.assertIn("2: +35.0 ±23.7 (40 %)", players)
+        self.assertIn("6: +15.0 ±7.1 (60 %)", players)
+
+
 class RiverRuleTests(unittest.TestCase):
     NAMES = [f"street[{index}]" for index in range(4)] + [
         "live_opponents[0]",
         "live_opponents[1]",
         "to_call_log[0]",
         "pot_odds[0]",
+        *(f"raises_this_street[{index}]" for index in range(4)),
         "strength[0]",
     ]
 
@@ -221,6 +284,7 @@ class RiverRuleTests(unittest.TestCase):
             "live_opponents[0]": 255,
             "to_call_log[0]": 90,
             "pot_odds[0]": round(255 * 2 / 5),
+            "raises_this_street[1]": 255,
             "strength[0]": round(255 * 0.85),
         }
         for name, value in changes.items():
@@ -242,7 +306,7 @@ class RiverRuleTests(unittest.TestCase):
             ),
         }
         features = torch.tensor(list(rows.values()), dtype=torch.uint8)
-        asked, forbidden = big_river_bets(self.NAMES)(features)
+        asked, forbidden = forbidden_folds(self.NAMES, RULES[0])(features)
         answers = dict(zip(rows, zip(asked.tolist(), forbidden.tolist())))
         self.assertEqual(
             answers,
@@ -262,7 +326,7 @@ class RiverRuleTests(unittest.TestCase):
         wide = torch.ones(len(features), SPEC.feature_count, dtype=torch.uint8)
         wide[:, : len(self.NAMES)] = features
         policy = Policy(SPEC)
-        alone, ruled = policy(wide), with_rule(policy, self.WIDE_NAMES)(wide)
+        alone, ruled = policy(wide), with_rule(policy, self.WIDE_NAMES, RULES[0])(wide)
         self.assertEqual((ruled[:, FOLD] == ILLEGAL_LOGIT).tolist(), forbidden.tolist())
         self.assertTrue(torch.equal(ruled[:, 1:], alone[:, 1:]))
         self.assertTrue(torch.equal(ruled[~forbidden], alone[~forbidden]))
@@ -278,15 +342,90 @@ class RiverRuleTests(unittest.TestCase):
         decision = _river_bet(self.WIDE_NAMES)
         for player, expected in (
             (policy, [1.0, 0.0, 0.0]),
-            (with_rule(policy, self.WIDE_NAMES), [0.0, 2 / 3, 1 / 3]),
+            (with_rule(policy, self.WIDE_NAMES, RULES[0]), [0.0, 2 / 3, 1 / 3]),
         ):
             shares = player(decision).softmax(-1)[0]
             self.assertTrue(torch.allclose(shares[:3], torch.tensor(expected)), shares)
             self.assertAlmostEqual(shares.sum().item(), 1.0, places=6)
 
     def test_the_app_has_the_same_table(self) -> None:
-        table = TRAINING_ROOT.parent / "crates/poker-policy/golden" / f"{RULE_VERSION}.json"
-        self.assertEqual(json.loads(table.read_text()), limits().tolist())
+        table = TRAINING_ROOT.parent / "crates/poker-policy/golden" / f"{RULES[0]}.json"
+        self.assertEqual(json.loads(table.read_text()), limits(RULES[0]).tolist())
+
+    def test_the_second_rule_is_also_about_smaller_bets_but_not_raises(self) -> None:
+        first, second = (limits(rule) for rule in RULES)
+        big = first < 256
+        self.assertTrue(np.array_equal(second[big], first[big]))
+        # The rule covers any bet, and how much a hand has to beat grows with it.
+        self.assertTrue(np.all(second < 256) and np.all(np.diff(second) >= 0))
+        cases = {
+            "half a pot, 63 %": ({"pot_odds_0": 64, "strength_0": round(255 * 0.63)}, True),
+            "half a pot, 60 %": ({"pot_odds_0": 64, "strength_0": round(255 * 0.60)}, False),
+            "a tenth of a pot, 26 %": ({"pot_odds_0": 21, "strength_0": round(255 * 0.26)}, True),
+            "a tenth of a pot, 20 %": ({"pot_odds_0": 21, "strength_0": round(255 * 0.20)}, False),
+            "less than any limit": ({"pot_odds_0": 1, "strength_0": round(255 * 0.22)}, True),
+            "two pots, 81 %": ({"strength_0": round(255 * 0.81)}, False),
+            "two pots, 85 %": ({}, True),
+        }
+        masks = forbidden_folds(self.NAMES, RULES[1])
+        for title, (changes, expected) in cases.items():
+            for raises in (1, 2, 3):
+                with self.subTest(title, raises=raises):
+                    row = self.decision(
+                        **{"raises_this_street_1": 0} | {f"raises_this_street_{raises}": 255} | changes
+                    )
+                    decision = torch.tensor([row], dtype=torch.uint8)
+                    about = "two pots" in title or raises == 1
+                    asked, forbidden = (mask.item() for mask in masks(decision))
+                    self.assertEqual((asked, forbidden), (about, about and expected))
+                    # To a raise it answers as the first rule, which does not tell them apart.
+                    if raises > 1:
+                        old = forbidden_folds(self.NAMES, RULES[0])(decision)
+                        self.assertEqual([mask.item() for mask in old], [asked, forbidden])
+        with self.assertRaisesRegex(ValueError, "river_rule.v3 is not a river rule"):
+            limits("river_rule.v3")
+
+    def test_another_network_can_play_the_river_against_one_opponent(self) -> None:
+        torch.manual_seed(7)
+        before, river = Policy(SPEC), Policy(SPEC)
+        features = torch.ones(5, SPEC.feature_count, dtype=torch.uint8)
+        features[:, : len(self.NAMES)] = torch.tensor(
+            [
+                self.decision(),
+                self.decision(street_3=0, street_2=255),
+                self.decision(live_opponents_0=0, live_opponents_1=255),
+                self.decision(strength_0=round(255 * 0.5)),
+                self.decision(to_call_log_0=0, pot_odds_0=0),
+            ],
+            dtype=torch.uint8,
+        )
+        duels = torch.tensor([True, False, False, True, True])
+        seen: list[int] = []
+
+        def counted(policy: Policy):
+            def play(rows: torch.Tensor) -> torch.Tensor:
+                seen.append(len(rows))
+                return policy(rows)
+
+            return play
+
+        with torch.inference_mode():
+            mixed = by_street(counted(before), counted(river), self.WIDE_NAMES)
+            logits = mixed(features)
+            self.assertEqual(sorted(seen), [2, 3])
+            self.assertTrue(torch.equal(logits[duels], river(features[duels])))
+            self.assertTrue(torch.equal(logits[~duels], before(features[~duels])))
+            # With a rule, it is the second network that has it.
+            ruled = with_rule(river, self.WIDE_NAMES, RULES[1])
+            both = seated(before, self.WIDE_NAMES, RULES[1], river)(features)
+            self.assertTrue(torch.equal(both[duels], ruled(features[duels])))
+            self.assertTrue(torch.equal(both[~duels], before(features[~duels])))
+            self.assertEqual((both[:, FOLD] == ILLEGAL_LOGIT).tolist(), [True] + [False] * 4)
+            # Decisions of only one kind, and none at all of the other.
+            for some in (features[duels], features[~duels]):
+                expected = river(some) if len(some) == 3 else before(some)
+                self.assertTrue(torch.equal(mixed(some), expected))
+        self.assertIs(seated(before, (), None), before)
 
     def test_one_limit_for_every_size_is_also_a_rule(self) -> None:
         rows = [
@@ -294,7 +433,7 @@ class RiverRuleTests(unittest.TestCase):
             self.decision(strength_0=round(255 * 0.59)),
             self.decision(strength_0=255, pot_odds_0=round(255 / 3)),
         ]
-        asked, forbidden = big_river_bets(self.NAMES, 0.6)(torch.tensor(rows, dtype=torch.uint8))
+        asked, forbidden = forbidden_folds(self.NAMES, 0.6)(torch.tensor(rows, dtype=torch.uint8))
         self.assertEqual(asked.tolist(), [True, True, False])
         self.assertEqual(forbidden.tolist(), [True, False, False])
 
@@ -314,7 +453,7 @@ class PublishTests(unittest.TestCase):
         self.assertAlmostEqual(result["first_rate"], (luck == FIRST_PRIZE).mean())
 
     def test_the_published_file_holds_the_results_of_this_model(self) -> None:
-        for rule in (None, RULE_VERSION):
+        for rule in (None, RULES[0]):
             with self.subTest(rule):
                 self.publish_and_refuse_others(rule)
 
@@ -375,7 +514,8 @@ class PublishTests(unittest.TestCase):
                 evaluate.describe("ab", "policy", False, 0.03, rule),
                 evaluate.describe("ab", "average", True, 0.03, rule),
                 evaluate.describe("ab", "average", False, 0.0, rule),
-                evaluate.describe("ab", "average", False, 0.03, None if rule else RULE_VERSION),
+                evaluate.describe("ab", "average", False, 0.03, None if rule else RULES[0]),
+                evaluate.describe("ab", "average", False, 0.03, rule and RULES[1], "ef"),
             ]
             for player in others:
                 content = {"player": player, "results": groups}
@@ -467,25 +607,62 @@ class EvaluateTests(unittest.TestCase):
                 mock.patch.object(evaluate, "feature_names", return_value=tuple(names)),
                 mock.patch.object(evaluate, "play", side_effect=play),
             ):
-                for options, can_fold in (
-                    ((), [True, True]),
-                    (("--river-rule",), [False, True]),
-                    (("--rival-river-rule",), [True, False]),
-                    (("--river-rule", "--rival-river-rule"), [False, False]),
-                ):
-                    with self.subTest(options):
+                for ours, theirs in itertools.product((None, *RULES), repeat=2):
+                    with self.subTest(ours=ours, theirs=theirs):
+                        options = ["--river-rule", ours] if ours else []
+                        options += ["--rival-river-rule", theirs] if theirs else []
                         printed = call(
                             evaluate, checkpoint, "--groups", "rivals", "--rival",
                             f"Copia={checkpoint}", *options, "--json", output,
                         )  # fmt: skip
                         results = json.loads(output.read_text())
-                        self.assertEqual(folds.pop(), can_fold)
-                        ours, theirs = (None if can else RULE_VERSION for can in can_fold)
+                        self.assertEqual(folds.pop(), [not ours, not theirs])
                         self.assertEqual(results["player"]["river_rule"], ours)
+                        self.assertNotIn("river_checkpoint_sha256", results["player"])
                         self.assertEqual(
                             results["rivals"], {"minimum_probability": 0.0, "river_rule": theirs}
                         )
-                        self.assertEqual(printed.count("regla"), len(options))
+                        for rule in RULES:
+                            self.assertEqual(printed.count(rule), [ours, theirs].count(rule))
+                        self.assertEqual(printed.count("regla"), len(options) // 2)
+
+    def test_the_river_can_be_played_by_another_checkpoint(self) -> None:
+        names = RiverRuleTests.WIDE_NAMES
+        turn = _river_bet(names)
+        turn[0, names.index("street[3]")], turn[0, names.index("street[2]")] = 0, 255
+        decisions = torch.cat((_river_bet(names), turn))
+        with tempfile.TemporaryDirectory() as name:
+            paths = [Path(name, "bot.pt"), Path(name, "river.pt")]
+            networks = [Policy(SPEC), Policy(SPEC)]
+            for path, network in zip(paths, networks):
+                about = {"spec": SPEC.to_json(), "layout_sha256": "layout"}
+                torch.save({**about, "average": network.state_dict()}, path)
+            output, answers = Path(name, "results.json"), []
+
+            def play(networks, lineups, **options):
+                with torch.inference_mode():
+                    answers.append(networks[0](decisions))
+                return dict.fromkeys(lineups, self.ROW)
+
+            with (
+                mock.patch.object(evaluate, "layout_sha256", return_value="layout"),
+                mock.patch.object(evaluate, "feature_names", return_value=tuple(names)),
+                mock.patch.object(evaluate, "play", side_effect=play),
+            ):
+                call(
+                    evaluate, paths[0], "--river-policy", paths[1], "--river-rule", RULES[1],
+                    "--groups", "protocol", "--json", output,
+                )  # fmt: skip
+            player = json.loads(output.read_text())["player"]
+            digests = [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
+        with torch.inference_mode():
+            before, river = networks[0](decisions[1:]), networks[1](decisions[:1])
+        self.assertTrue(torch.equal(answers[0][:1, 1:], river[:, 1:]))
+        self.assertEqual(answers[0][0, FOLD].item(), ILLEGAL_LOGIT)
+        self.assertTrue(torch.equal(answers[0][1:], before))
+        expected = evaluate.describe(digests[0], "average", False, 0.0, RULES[1], digests[1])
+        self.assertEqual(player, expected)
+        self.assertEqual(player["river_checkpoint_sha256"], digests[1])
 
     def test_mistakes_are_noticed_before_playing(self) -> None:
         with tempfile.TemporaryDirectory() as name:
@@ -508,12 +685,15 @@ class EvaluateTests(unittest.TestCase):
                     call(evaluate, snapshot, "--weights", "policy")
                 with self.assertRaises(SystemExit):
                     call(evaluate, checkpoint, "--json", directory)
-                for policy, option in (
-                    (evaluate.NEVER_BETS, "--river-rule"),
-                    (checkpoint, "--rival-river-rule"),
+                for policy, *option in (
+                    (evaluate.NEVER_BETS, "--river-rule", RULES[0]),
+                    (evaluate.NEVER_BETS, "--river-policy", checkpoint),
+                    (checkpoint, "--rival-river-rule", RULES[0]),
+                    (checkpoint, "--river-rule"),
+                    (checkpoint, "--river-rule", "river_rule.v3"),
                 ):
                     with self.assertRaises(SystemExit):
-                        call(evaluate, policy, option)
+                        call(evaluate, policy, *option)
                 layout.return_value = "a later one"
                 with self.assertRaisesRegex(RuntimeError, "build it again"):
                     call(evaluate, checkpoint)
@@ -544,10 +724,10 @@ class ToolTests(unittest.TestCase):
             mock.patch.object(bot_habits, "load_policy", side_effect=loaded),
             mock.patch.object(bot_habits, "feature_names", return_value=tuple(names)) as asked,
         ):
-            self.assertEqual(bot_habits.load_players(paths, [False, False]), policies)
+            self.assertEqual(bot_habits.load_players(paths, [None, None]), policies)
             asked.assert_not_called()
-            only_others = bot_habits.load_players(paths, [False, True])
-            alone = bot_habits.load_players(paths[:1], [True])
+            only_others = bot_habits.load_players(paths, [None, RULES[0]])
+            alone = bot_habits.load_players(paths[:1], [RULES[1]])
         self.assertIs(only_others[0], policies[0])
         other, ruled = policies[1], only_others[1]
         with torch.inference_mode():
@@ -560,8 +740,8 @@ class ToolTests(unittest.TestCase):
             self.assertTrue(torch.equal(ruled(weaker), other(weaker)))
         for tool in (bot_habits, river_answers):
             with self.assertRaises(SystemExit):
-                call(tool, "a=a.pt", "--others-river-rule")
-        both = ("--rule", "size", "--others-river-rule")
+                call(tool, "a=a.pt", "--others-river-rule", RULES[0])
+        both = ("--rule", "size", "--others-river-rule", RULES[0])
         with self.assertRaises(SystemExit):
             call(river_answers, "a=a.pt", "--others", "b=b.pt", *both)
 
@@ -602,11 +782,11 @@ class ToolTests(unittest.TestCase):
         with torch.no_grad():
             policy.tower[-1].weight.mul_(30.0)
             logits = policy(features)
-        forbidden = big_river_bets(names)(features)[1]
+        forbidden = forbidden_folds(names, RULES[0])(features)[1]
         self.assertTrue(forbidden.any() and not forbidden.all())
         played, wanted = river_rule_raises.rule_effect(logits, forbidden)
         with torch.inference_mode():
-            self.assertTrue(torch.equal(played, with_rule(policy, names)(features)))
+            self.assertTrue(torch.equal(played, with_rule(policy, names, RULES[0])(features)))
         before = logits.double().softmax(-1)
         fold, raises = before[:, FOLD], before[:, 2:].sum(-1)
         more = torch.where(forbidden, fold * raises / (1 - fold), 0.0)
@@ -655,7 +835,8 @@ class ToolTests(unittest.TestCase):
         self.assertAlmostEqual(everything["all_in_more_per_100_hands"], 0.005)
         played = {"hands": 1000.0, "tournaments": 5.0, "river_answers": 40.0, "river_raises": 4.0}
         printed = river_rule_raises.report(rows, played)
-        self.assertIn("4 decisions, 0.400 per 100 hands", printed)
+        self.assertIn("a bet of 0.95 pots or more to answer: 4 decisions, 0.400 per 100", printed)
+        self.assertIn("a bet of any size", river_rule_raises.report(rows, played, RULES[1]))
         self.assertIn("forbids the fold in 3 of them", printed)
         self.assertIn("raises 0.400 times per 100 hands with the rule", printed)
         self.assertIn("(10.0 % of 4.00 answers)", printed)
@@ -817,7 +998,7 @@ class ToolTablesTests(unittest.TestCase):
             return masks(torch.from_numpy(features))[1].tolist()
 
         # Every price with every hand, whatever the other inputs say.
-        masks, at = big_river_bets(self.names), self.names.index
+        masks, at = forbidden_folds(self.names, RULES[0]), self.names.index
         random = np.random.default_rng(8)
         features = random.integers(0, 256, (256 * 256, len(self.names)), dtype=np.uint8)
         features[:, at("pot_odds[0]")], features[:, at("strength[0]")] = np.divmod(
@@ -863,7 +1044,7 @@ class ToolTablesTests(unittest.TestCase):
 
         folds = {}
         for rule in (False, True):
-            others = with_rule(told, self.names) if rule else evaluate.never_bets
+            others = with_rule(told, self.names, RULES[0]) if rule else evaluate.never_bets
             answers: list[tuple] = []
             bot_habits.first_level(
                 [self.bettor, others],
@@ -988,13 +1169,16 @@ class TrainerTests(unittest.TestCase):
             self.assertFalse(self.same(again.average, target.average))
 
     def test_a_target_can_play_with_the_river_rule(self) -> None:
+        # The runs made when there was only one rule say no more than that.
+        for old, rule in ((True, RULES[0]), (False, "")):
+            self.assertEqual(TrainConfig(target_river_rule=old).target_river_rule, rule)
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
             self.train(directory / "target", self.CONFIG)
             config = dataclasses.replace(
                 self.CONFIG,
                 against=str(directory / "target" / "checkpoint.pt"),
-                target_river_rule=True,
+                target_river_rule=RULES[1],
             )
             rival = Trainer(config, directory / "rival", resume=False)
             names = list(rival.simulator.feature_names)
@@ -1018,7 +1202,67 @@ class TrainerTests(unittest.TestCase):
             trained = self.train(directory / "rival", config)
             self.assertGreater(trained.progress.iteration, 0)
             again = Trainer(config, directory / "rival", resume=True)
-            self.assertTrue(again.config.target_river_rule)
+            self.assertEqual(again.config.target_river_rule, RULES[1])
+
+    def test_a_target_can_have_another_network_for_the_river(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            bot, river = (
+                self.train(directory / title, dataclasses.replace(self.CONFIG, seed=seed))
+                for title, seed in (("bot", 1), ("river", 2))
+            )
+            config = dataclasses.replace(
+                self.CONFIG,
+                against=str(directory / "bot" / "checkpoint.pt"),
+                target_river_policy=str(directory / "river" / "checkpoint.pt"),
+                target_river_rule=RULES[1],
+            )
+            rival = Trainer(config, directory / "rival", resume=False)
+            self.assertTrue(self.same(rival.policy, bot.average))
+            features = torch.from_numpy(rival.collect().features)
+            names = list(rival.simulator.feature_names)
+            duels = features[:, names.index("street[3]")] > 0
+            duels &= features[:, names.index("live_opponents[0]")] > 0
+            self.assertTrue(duels.any() and not duels.all())
+            # It keeps facing the same two when the runs they come from go on.
+            rival.save_checkpoint()
+            for title in ("bot", "river"):
+                self.train(directory / title, self.CONFIG, resume=True)
+            again = Trainer(config, directory / "rival", resume=True)
+            with torch.inference_mode():
+                ruled = with_rule(river.average, names, RULES[1])
+                for trainer, slot in itertools.product((rival, again), rival.rivals):
+                    logits = trainer.players[slot](features)
+                    self.assertTrue(torch.equal(logits[duels], ruled(features[duels])))
+                    self.assertTrue(torch.equal(logits[~duels], bot.average(features[~duels])))
+
+    def test_a_rival_logs_every_hand_that_it_decided_something_in(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.train(directory / "target", self.CONFIG)
+            config = dataclasses.replace(
+                self.CONFIG, against=str(directory / "target" / "checkpoint.pt")
+            )
+            rival = Trainer(config, directory / "rival", resume=False)
+            hands = []
+            collect = rival.collect
+
+            def counted():
+                rows = collect()
+                hands.append((int(rows.last.sum()), float(rows.result[rows.last > 0].sum())))
+                return rows
+
+            with mock.patch.object(rival, "collect", counted):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rival.run(until_rows=5 * 2048 + 2048)
+            log = (directory / "rival" / "metrics.jsonl").read_text().splitlines()
+            told = [row for row in map(json.loads, log) if "by_players" in row]
+            self.assertEqual([row["iteration"] for row in told], [5])
+            for title in ("by_players", "by_stack"):
+                groups = told[0][title].values()
+                self.assertEqual(sum(row["hands"] for row in groups), sum(n for n, _ in hands[:5]))
+                total = sum(row["hands"] * row["gain"] for row in groups)
+                self.assertAlmostEqual(total, sum(gain for _, gain in hands[:5]), delta=1.0)
 
     @staticmethod
     def same(one: Policy, other: Policy) -> bool:
@@ -1113,7 +1357,7 @@ class TrainerTests(unittest.TestCase):
             written = io.StringIO()
             with contextlib.redirect_stdout(written):
                 distil(
-                    start, [version], directory / "rule", river_rule=True, rule_weight=5.0,
+                    start, [version], directory / "rule", river_rule=RULES[0], rule_weight=5.0,
                     river_bets=0.9, **settings,
                 )
             last = json.loads(written.getvalue().splitlines()[-1])
@@ -1132,7 +1376,9 @@ class TrainerTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "needs --against"):
                 call(*command, "--target-minimum-probability", 0.02)
             with self.assertRaisesRegex(SystemExit, "--target-river-rule needs --against"):
-                call(*command, "--target-river-rule")
+                call(*command, "--target-river-rule", RULES[0])
+            with self.assertRaisesRegex(SystemExit, "--target-river-policy needs --against"):
+                call(*command, "--target-river-policy", "x.pt")
             for option in ("--entropy", "--odd-sizes"):
                 with self.assertRaisesRegex(SystemExit, "--against settles"):
                     call(*command, "--against", "x.pt", option, 0.1)
@@ -1215,7 +1461,7 @@ class ExportTests(unittest.TestCase):
             mock.patch.object(module, "real_positions", first_decisions),
         ):
             torch.save(state, Path(folder) / "checkpoint.pt")
-            for rule in (False, True):
+            for rule in (None, RULES[0]):
                 path = module.export(
                     Path(folder) / "checkpoint.pt",
                     Path(folder) / str(rule),
@@ -1227,8 +1473,8 @@ class ExportTests(unittest.TestCase):
                 manifests[rule] = json.loads(path.read_text(encoding="utf-8"))
         # The network is the same. Without the rule the manifest does not even name it, so
         # exporting version 1 again would give its same bytes.
-        self.assertEqual(manifests[True], manifests[False] | {"river_rule": RULE_VERSION})
-        self.assertNotIn("river_rule", manifests[False])
+        self.assertEqual(manifests[RULES[0]], manifests[None] | {"river_rule": RULES[0]})
+        self.assertNotIn("river_rule", manifests[None])
 
 
 if __name__ == "__main__":

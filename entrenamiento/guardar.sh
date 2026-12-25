@@ -32,8 +32,8 @@ PY
 else
     # El entrenador cambia este archivo de una sola vez, así que nunca se copia a medias.
     cp "$run/checkpoint.pt" "$name/"
-    # Un rival no puede seguir sin la red contra la que juega.
-    [ ! -e "$run/target.pt" ] || cp "$run/target.pt" "$name/"
+    # Un rival no puede seguir sin la red, o las dos, contra las que juega.
+    for target in "$run"/target*.pt; do [ ! -e "$target" ] || cp "$target" "$name/"; done
 fi
 if [ "$option" = --versiones ]; then
     mkdir -p "$name/snapshots"

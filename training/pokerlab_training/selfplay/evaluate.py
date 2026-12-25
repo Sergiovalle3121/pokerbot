@@ -11,7 +11,7 @@ import hashlib
 import io
 import json
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +27,7 @@ from .network import (
     half_precision,
     legal_mask,
 )
-from .river_rule import RULE_VERSION, with_rule
+from .river_rule import RULES, Player, seated
 from .simulator import (
     BASELINES,
     IDLE,
@@ -42,7 +42,6 @@ from .simulator import (
 
 ENTRY_FEE = 100.0
 NEVER_BETS = "never-bets"
-Player = Callable[[Tensor], Tensor]
 
 
 def never_bets(features: Tensor) -> Tensor:
@@ -178,15 +177,18 @@ def describe(
     greedy: bool,
     minimum_probability: float,
     river_rule: str | None = None,
+    river_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Says exactly who was measured; ``publish`` compares it with the model."""
-    return {
+    """Says exactly who was measured; ``publish`` compares it with the model, which has one
+    network, so it never takes the results of a player with another one for the river."""
+    player = {
         "checkpoint_sha256": checkpoint_sha256,
         "weights": weights,
         "greedy": greedy,
         "minimum_probability": minimum_probability,
         "river_rule": river_rule,
     }
+    return player | ({"river_checkpoint_sha256": river_sha256} if river_sha256 else {})
 
 
 def named_path(text: str) -> tuple[str, Path]:
@@ -238,11 +240,15 @@ def main() -> None:
     )
     parser.add_argument(
         "--river-rule",
-        action="store_true",
-        help="the policy plays with the rule of river_rule.py, as if its code had it",
+        choices=RULES,
+        help="the policy plays with this rule of river_rule.py, as if its code had it",
     )
+    parser.add_argument("--rival-river-rule", choices=RULES, help="the same for every --rival")
     parser.add_argument(
-        "--rival-river-rule", action="store_true", help="the same for every --rival"
+        "--river-policy",
+        type=Path,
+        metavar="PATH",
+        help="checkpoint or snapshot that plays the river against one opponent for the policy",
     )
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args()
@@ -251,35 +257,38 @@ def main() -> None:
         parser.error("two rivals have the same name; write them as NAME=PATH")
     if arguments.json and arguments.json.is_dir():
         parser.error(f"{arguments.json} is a directory; --json needs the name of a file")
-    if arguments.river_rule and arguments.policy == Path(NEVER_BETS):
-        parser.error(f"--river-rule needs a policy, and {NEVER_BETS} is not one")
+    if arguments.policy == Path(NEVER_BETS) and (arguments.river_rule or arguments.river_policy):
+        parser.error(f"the options for the river need a policy, and {NEVER_BETS} is not one")
     if arguments.rival_river_rule and not rivals:
         parser.error("--rival-river-rule needs a --rival")
 
     # Whatever is missing should be noticed before playing for an hour.
+    changed = arguments.river_rule or arguments.rival_river_rule or arguments.river_policy
+    names = feature_names() if changed else ()
     policy: Player = never_bets
     player: dict[str, Any] = {"name": NEVER_BETS}
     if arguments.policy != Path(NEVER_BETS):
-        minimum = arguments.minimum_probability
-        rule = RULE_VERSION if arguments.river_rule else None
-        policy, digest = load_policy(
+        minimum, rule = arguments.minimum_probability, arguments.river_rule
+        network, digest = load_policy(
             arguments.policy, weights=arguments.weights, minimum_probability=minimum
         )
-        player = describe(digest, arguments.weights, arguments.greedy, minimum, rule)
-        if rule:
-            policy = with_rule(policy, feature_names())
-    minimum = arguments.rival_minimum_probability
-    rule = RULE_VERSION if arguments.rival_river_rule else None
-    opponents: dict[str, Player] = {
-        name: load_policy(path, minimum_probability=minimum)[0] for name, path in rivals.items()
+        river, river_digest = None, None
+        if arguments.river_policy:
+            river, river_digest = load_policy(arguments.river_policy, minimum_probability=minimum)
+            print(f"la última ronda contra uno solo la juega {arguments.river_policy}", flush=True)
+        policy = seated(network, names, rule, river)
+        player = describe(
+            digest, arguments.weights, arguments.greedy, minimum, rule, river_digest
+        )
+    minimum, rule = arguments.rival_minimum_probability, arguments.rival_river_rule
+    opponents = {
+        name: seated(load_policy(path, minimum_probability=minimum)[0], names, rule)
+        for name, path in rivals.items()
     }
-    if rule:
-        names = feature_names()
-        opponents = {name: with_rule(opponent, names) for name, opponent in opponents.items()}
     faced = {"minimum_probability": minimum, "river_rule": rule}
     for who, plays in (("el jugador medido", arguments.river_rule), ("cada rival", rule)):
         if plays:
-            print(f"{who} juega con la regla de la última ronda", flush=True)
+            print(f"{who} juega con la regla {plays}", flush=True)
     if arguments.json:
         arguments.json.parent.mkdir(parents=True, exist_ok=True)
     output: dict[str, dict[str, dict[str, float]]] = {}

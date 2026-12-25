@@ -30,7 +30,7 @@ from .network import (
     checked_minimum,
     parameter_count,
 )
-from .river_rule import RULE_VERSION
+from .river_rule import RULES
 from .simulator import OTHER_INPUTS, Simulator
 
 MANIFEST_VERSION = "agent_manifest.v2"
@@ -149,12 +149,12 @@ def export(
     description: str,
     weights: str = "average",
     minimum_probability: float = 0.0,
-    river_rule: bool = False,
+    river_rule: str | None = None,
     positions: int = 4096,
 ) -> Path:
     """Writes ``<agent_id>.onnx`` and its manifest; returns the manifest path.
 
-    With ``river_rule`` the app plays this network with the rule of ``river_rule.py``. The
+    With ``river_rule`` the app plays this network with that rule of ``river_rule.py``. The
     network is the same: the rule is in the code of the app, and the manifest asks for it.
     """
     checked_minimum(minimum_probability)
@@ -221,7 +221,7 @@ def export(
         },
     }
     if river_rule:
-        manifest["river_rule"] = RULE_VERSION
+        manifest["river_rule"] = river_rule
     output_directory.mkdir(parents=True, exist_ok=True)
     (output_directory / manifest["model_file"]).write_bytes(model)
     manifest_path = output_directory / f"{agent_id}.manifest.json"
@@ -240,7 +240,7 @@ def main() -> None:
     parser.add_argument("--weights", choices=("average", "policy"), default="average")
     parser.add_argument("--minimum-probability", type=float, default=0.0)
     parser.add_argument(
-        "--river-rule", action="store_true", help="the app plays it with the rule of river_rule.py"
+        "--river-rule", choices=RULES, help="the app plays it with this rule of river_rule.py"
     )
     arguments = parser.parse_args()
     manifest_path = export(

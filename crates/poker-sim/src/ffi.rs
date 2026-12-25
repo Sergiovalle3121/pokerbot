@@ -36,7 +36,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 3;
+const INTERFACE_VERSION: usize = 4;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -348,13 +348,21 @@ pub unsafe extern "C" fn sim_spots(simulator: *const Simulator) -> u64 {
 /// # Safety
 /// `simulator` is live and `output` holds three values per table.
 #[no_mangle]
-pub unsafe extern "C" fn sim_watched(simulator: *const Simulator, code: i8, output: *mut u32) {
+pub unsafe extern "C" fn sim_watched(
+    simulator: *const Simulator,
+    code: i8,
+    output: *mut u32,
+) -> i32 {
+    if !is_known_code(code) {
+        return fail("unknown seat code", -1);
+    }
     let simulator = &*simulator;
     let output = std::slice::from_raw_parts_mut(output, 3 * simulator.tables());
     let code = code_index(code);
     for (seen, output) in simulator.watched().zip(output.chunks_exact_mut(3)) {
         output.copy_from_slice(&[seen.hands[code], seen.duels[code], seen.reduced]);
     }
+    0
 }
 
 /// Writes what is known of each of them. See [`Spot::about`].

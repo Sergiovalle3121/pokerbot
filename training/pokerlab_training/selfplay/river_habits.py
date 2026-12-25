@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
@@ -25,7 +24,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from .evaluate import load_policy, play_out
+from .evaluate import load_policy, play_out, shape
 from .network import ACTION_COUNT, FOLD, ILLEGAL_LOGIT
 from .people import ALL_IN, CALL, HALF_MORE, MOST_OF_IT, POT, SMALLEST, TWICE, Look
 from .river import LINES, PLAYS, RARE, Drawn, ask, draw, in_parts, lines
@@ -479,14 +478,14 @@ def main() -> None:
     torch.set_num_threads(arguments.threads)
     bot, digest = load_policy(arguments.policy)
     known = [load_policy(path) for _, path in arguments.known]
-    tables = min(arguments.tournaments, 3072)
+    tables, each = shape(arguments.tournaments)
     with Simulator(
         [Lineup((LEARNER,) * 6)],
         tables=tables,
         threads=arguments.threads,
         seed=arguments.seed,
         collect=False,
-        quota=math.ceil(arguments.tournaments / tables),
+        quota=each,
     ) as simulator:
         simulator.watch_rivers(1.0, seed=arguments.seed)
         counted = Counted(bot)
@@ -507,7 +506,7 @@ def main() -> None:
     text, output = report(found)
     against = f"cuando calcula la última ronda ({name})" if plan else "con su red"
     print(
-        f"{output['drawn']} finales sorteados de {arguments.tournaments} torneos. Lo que gana "
+        f"{output['drawn']} finales sorteados de {tables * each} torneos. Lo que gana "
         f"alguien al bot {against}:"
     )
     print(text)

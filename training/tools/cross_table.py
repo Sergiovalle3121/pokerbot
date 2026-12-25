@@ -10,8 +10,9 @@ never met that bot, may win more. So a bot is as hard to beat as the best of all
         --rival "rival-1=entrenamiento/rival-1/snapshots/000144.pt" \\
         --rival "rival-2=entrenamiento/rival-2/snapshots/000131.pt"
 
-All the matches are played with the same cards. Each one is written to the file as it ends,
-and those that are already there are not played again, so a table can grow.
+All the matches have the same seed, though not the same cards: only the first tournament of each
+table begins alike, because what the players do uses up its randomness. Each match is written to
+the file as it ends, and those that are already there are not played again, so a table can grow.
 
 A player is a checkpoint or a snapshot, with ``+v1`` if it plays with that rule of
 ``river_rule.py``. Another one can decide for it in some places, after ``@`` and the place:
@@ -82,6 +83,12 @@ def parts(text: str) -> list[tuple[str | None, Path, str | None]]:
     return output
 
 
+def same_player(one: str, other: str) -> bool:
+    """Whether two texts seat the same networks, as long as their files are the same: with the
+    same rules and in the same places."""
+    return [part[::2] for part in parts(one)] == [part[::2] for part in parts(other)]
+
+
 def seat(text: str, names: Sequence[str]) -> tuple[Player, list[str]]:
     """The player that a text describes, and the SHA-256 of its files."""
     player: Player | None = None
@@ -90,7 +97,7 @@ def seat(text: str, names: Sequence[str]) -> tuple[Player, list[str]]:
         network, digest = load_policy(path)
         digests.append(digest)
         part = with_rule(network, names, rule) if rule else network
-        player = switched(player, part, place(where, names)) if player and where else part
+        player = switched(player, part, place(where, names)) if player else part
     assert player is not None
     return player, digests
 
@@ -152,10 +159,14 @@ def main() -> None:
             if rival in row:
                 if row[rival]["files"] != files:
                     parser.error(f"{rival} against {bot} was played with other files")
+                if not all(map(same_player, row[rival]["players"], (rival_text, bot_text))):
+                    parser.error(f"{rival} against {bot} was played with other rules or places")
                 continue
             began = time.monotonic()
             lineup = Lineup((RIVAL, *(BOT,) * 5))
-            played = play({RIVAL: alone, BOT: five}, {rival: lineup}, **about, threads=options.threads)
+            played = play(
+                {RIVAL: alone, BOT: five}, {rival: lineup}, **about, threads=options.threads
+            )
             row[rival] = {**played[rival], "players": [rival_text, bot_text], "files": files}
             print(
                 f"{rival} against {bot}: {row[rival]['bb_per_100']:+.1f} "

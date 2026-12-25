@@ -25,15 +25,18 @@ Torneos entre seis copias iguales; de 1,600 a 4,000 finales sorteados en cada fi
 
 Las columnas de las reglas dicen cuánto cambia, en las mismas situaciones.
 
-- **Ninguna regla ayuda.** Con la de hoy, `promedio` paga más, y entonces se le gana más
+- **Ninguna regla ayuda.** Se esperaba lo contrario: que a `promedio` se le ganaran de 8 a 13 sin
+  regla, de 4 a 8 con la de hoy y de 2 a 4 con la ampliada. Son 20.1, 20.8 y 22.9. Con la de hoy, `promedio` paga más, y entonces se le gana más
   apostándole con buenas manos (de 9.7 a 10.7) de lo que baja el resto (de 10.4 a 10.1).
-- **La última ronda empeora al final del entrenamiento**, cuando se le quita azar. La versión
-  001000 es mejor ahí que el bot y que `promedio`, que junta 23 versiones.
+- **La última ronda empeoró durante el entrenamiento:** +5.2 entre los 265 y los 381 millones de
+  decisiones, y solo +1.2 desde ahí hasta el final. En ese tramo se le quitó azar, pero no está
+  probado que sea la causa. La versión 001000 es mejor ahí que el bot y que `promedio`, que junta
+  23 versiones.
 - **Un rival entrenado se queda muy corto.** `rival-promedio-v2` le gana 10.8 a `promedio`. Si
   además jugara perfecto en la última ronda, sin cambiar nada antes, ganaría 31.7 (±1.1) más.
 - **La fuga no está en un sitio.** De los 20.1 de `promedio`, 9.7 se ganan apostándole, 9.3
-  respondiendo a sus apuestas y 1.1 a sus subidas. Casi todo, con seis jugadores (14.3) y con más de
-  50 ciegas (12.7). Por eso hay que calcular la ronda, no ponerle reglas.
+  respondiendo a sus apuestas y 1.1 a sus subidas. La mayor parte, con seis jugadores (14.3, el
+  71 %) y con más de 50 ciegas (12.7, el 63 %). Por eso hay que calcular la ronda, no ponerle reglas.
 
 ## Cómo repetirlo
 
@@ -52,6 +55,8 @@ de más ese jugador contra cinco copias de `X`, y `--river-policy Y` pone otra r
   gana antes, ni que el bot recuerda a sus rivales.
 - Quien responde usa todos los tamaños mientras haya menos de dos apuestas en la ronda; luego, solo
   ir con todo. El bot conserva todas sus jugadas. Lo que se queda fuera es el 0.03 % de las veces.
+  Contra una persona C es un mínimo: ella puede apostar cualquier cantidad, y aquí solo hay ocho
+  tamaños.
 - No se le pregunta por las manos que casi nunca llegan ahí (menos de una entre un millón). Cambia
   C un 0.01 % y ahorra dos tercios del trabajo.
 

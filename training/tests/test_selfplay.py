@@ -563,6 +563,11 @@ class EvaluateTests(unittest.TestCase):
         "tournaments roi roi_ci95 wins bb_per_100 bb_per_100_ci95 entered raised".split(), 1.0
     )
 
+    def test_the_tables_play_as_many_tournaments_as_they_are_asked(self) -> None:
+        for asked, expected in ((3072, (3072, 1)), (10_000, (2500, 4)), (40, (40, 1)), (3073, (1537, 2))):
+            with self.subTest(asked=asked):
+                self.assertEqual(evaluate.shape(asked), expected)
+
     def test_results_say_who_played(self) -> None:
         """Even if the checkpoint is replaced while the tournaments are played."""
         policy = Policy(SPEC)
@@ -856,12 +861,21 @@ class ToolTests(unittest.TestCase):
                 ])  # fmt: skip
                 with self.assertRaises(SystemExit):
                     call(cross_table, *bots, *rivals, "--json", output, "--seed", 5)
+                # The same files, but not the same player: it has a rule, or another place.
+                mixed = f"mixed={paths[0]}@turn:{paths[1]}"
+                call(cross_table, "--bot", mixed, *rivals[:2], "--json", output, "--seed", 4)
+                for changed in (f"one={paths[0]}+v1", mixed.replace("turn", "duel")):
+                    with self.subTest(changed=changed), self.assertRaises(SystemExit):
+                        call(cross_table, "--bot", changed, *rivals[:2], "--json", output, "--seed", 4)
+                self.assertEqual(len(played), 5)
+                with self.assertRaisesRegex(ValueError, "is not a place"):
+                    call(cross_table, "--bot", f"mix={paths[0]}@{paths[1]}", *rivals)
                 torch.save({**about, "average": Policy(SPEC).state_dict()}, paths[2])
                 with self.assertRaises(SystemExit):
                     call(cross_table, *bots, *rivals, "--json", output, "--seed", 4)
             matches = json.loads(output.read_text())["matches"]
         self.assertEqual({bot: list(row) for bot, row in matches.items()}, {
-            "one": ["first", "second"], "other": ["first", "second"],
+            "one": ["first", "second"], "other": ["first", "second"], "mixed": ["first"],
         })  # fmt: skip
 
     def test_the_rule_turns_folds_into_calls_and_raises_in_proportion(self) -> None:
@@ -1154,6 +1168,8 @@ class RiverTests(unittest.TestCase):
                 hands = [simulator.tally(tallies, 0, code)["hands"] for code in (0, 1)]
                 seen.append((digest.hexdigest(), tallies.tobytes()))
                 rivers, watched = simulator.rivers(), [simulator.watched(code) for code in (0, 1)]
+                with self.assertRaisesRegex(SimulatorError, "unknown seat code"):
+                    simulator.watched(40)
         self.assertEqual(*seen)
         self.assertEqual([table[:, 0].sum() for table in watched], hands)
         # Half of the rivers of those players, and what is known of them.

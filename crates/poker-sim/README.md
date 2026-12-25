@@ -24,6 +24,8 @@ el ROI saldría más bajo de lo real.
 `src/river.rs` calcula la mejor respuesta a una red en la última ronda entre dos jugadores. El
 simulador aparta los finales que empiezan así, `river_ask` dice qué decisiones tiene que
 contestar la red, con cada mano que podría tener, y `river_answer` da lo que ganaría quien
-respondiera lo mejor posible y lo que gana hoy. No usa las cartas de nadie: solo sirven para
-comprobar después que se gana lo calculado. Lo usa `pokerlab_training.selfplay.river`; los
+respondiera lo mejor posible y lo que gana hoy. Las cartas de quienes juegan esa ronda no se
+usan: solo sirven para comprobar después que se gana lo calculado. Las de los que ya se retiraron
+sí, para que cada mano valga lo que de verdad podía valer, pero quien responde elige sin verlas.
+Lo usa `pokerlab_training.selfplay.river`; los
 resultados están en `docs/ultima-ronda-exacta.md`.

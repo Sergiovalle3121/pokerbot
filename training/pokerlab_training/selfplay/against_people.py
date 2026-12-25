@@ -23,8 +23,8 @@ from typing import Any
 import numpy as np
 import torch
 
-from .evaluate import ENTRY_FEE, load_policy, never_bets, play_out, summarise
-from .people import PEOPLE, UNKNOWN, Look, forgetful, person
+from .evaluate import load_policy, never_bets, play_out, shape, summarise
+from .people import PEOPLE, Look, forgetful, person
 from .river import Found, work_out
 from .river_rule import Player
 from .simulator import LEARNER, Lineup, Rows, Simulator
@@ -145,8 +145,7 @@ def play_people(
     wins, its hands, and ``count`` rivers with its memory and without it."""
     codes = tuple(range(1, 6)) if len(names) > 1 else (1,) * 5
     players = {LEARNER: bot} | {code: person(name) for code, name in enumerate(names, 1)}
-    each = math.ceil(tournaments / tables)
-    tables = math.ceil(tournaments / each)
+    tables, each = shape(tournaments, tables)
     parts: list[Hands] = []
     with Simulator(
         [Lineup((LEARNER, *codes))],

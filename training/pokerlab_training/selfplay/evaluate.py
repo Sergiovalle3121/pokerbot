@@ -126,6 +126,12 @@ def play_out(
         raise RuntimeError("the policy chose an illegal action")
 
 
+def shape(tournaments: int, tables: int = 3072) -> tuple[int, int]:
+    """How many tables play about so many tournaments, and how many each of them plays."""
+    each = math.ceil(tournaments / tables)
+    return math.ceil(tournaments / each), each
+
+
 def play(
     networks: Mapping[int, Player],
     lineups: Mapping[str, Lineup],
@@ -143,9 +149,7 @@ def play(
     are not left out.
     """
     names = list(lineups)
-    total = tournaments * len(names)
-    each = math.ceil(total / tables)
-    tables = math.ceil(total / each)
+    tables, each = shape(tournaments * len(names), tables)
     with Simulator(
         [lineups[name] for name in names],
         tables=tables,

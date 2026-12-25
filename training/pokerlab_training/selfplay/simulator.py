@@ -12,7 +12,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 3
+INTERFACE_VERSION = 4
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 OTHER_INPUTS = (
     "was trained on other inputs than this simulator library computes. If the code is "
@@ -168,7 +168,7 @@ def _load(path: Path) -> ctypes.CDLL:
         ),
         "sim_spots": (ctypes.c_uint64, [pointer]),
         "sim_watched": (
-            None,
+            ctypes.c_int32,
             [pointer, ctypes.c_int8, ctypes.POINTER(ctypes.c_uint32)],
         ),
         "sim_about": (None, [pointer, f64]),
@@ -430,7 +430,8 @@ class Simulator:
         them began a river against a single network, and how many rivers that more players
         began came down to two."""
         output = np.zeros((self.tables, 3), dtype=np.uint32)
-        self._library.sim_watched(self._live(), code, _pointer(output, ctypes.c_uint32))
+        if self._library.sim_watched(self._live(), code, _pointer(output, ctypes.c_uint32)) != 0:
+            raise SimulatorError(self._error())
         return output
 
     def river(

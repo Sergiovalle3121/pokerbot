@@ -27,7 +27,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from .evaluate import load_policy, play_out, summarise
+from .evaluate import load_policy, play_out, shape, summarise
 from .network import ACTION_COUNT, Policy, half_precision
 from .river_rule import RULES, Player, seated
 from .simulator import LEARNER, Lineup, River, Simulator, feature_names, river_layout
@@ -453,7 +453,7 @@ def report(found: Found) -> tuple[str, dict[str, Any]]:
         output["results"][name] = result
     for title, name in (
         ("del bote al enseñar", "share"),
-        ("en la mano, en botes", "gain"),
+        ("en la mano, dividido entre el peso del sorteo", "gain"),
     ):
         seen = output["checks"][name]
         text.append(
@@ -540,14 +540,14 @@ def main() -> None:
         return seats
 
     lineup = Lineup((LEARNER, 1, 1, 1, 1, 1) if other else (LEARNER,) * 6)
-    tables = min(arguments.tournaments, 3072)
+    tables, each = shape(arguments.tournaments)
     with Simulator(
         [lineup],
         tables=tables,
         threads=arguments.threads,
         seed=arguments.seed,
         collect=False,
-        quota=math.ceil(arguments.tournaments / tables),
+        quota=each,
     ) as simulator:
         # A river weighs a few kilobytes; more than these would never be worked out.
         simulator.watch_rivers(1.0, seed=arguments.seed)
@@ -571,7 +571,7 @@ def main() -> None:
         )
     text, output = report(found)
     print(
-        f"{output['drawn']} finales sorteados de {arguments.tournaments} torneos; "
+        f"{output['drawn']} finales sorteados de {tables * each} torneos; "
         f"{output['nodes']:.0f} decisiones de media en cada uno"
     )
     if other is not None:

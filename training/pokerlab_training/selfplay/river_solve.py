@@ -25,7 +25,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from .evaluate import load_policy, play_out, summarise
+from .evaluate import load_policy, play_out, shape, summarise
 from .river import GROUP, RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
 from .simulator import LEARNER, Lineup, Plan, River, Simulator
@@ -428,7 +428,7 @@ def main() -> None:
         "sha256": digests,
         "against": {},
     }
-    tables = min(arguments.tournaments, 3072)
+    tables, each = shape(arguments.tournaments)
     for name, rival in (("él mismo", None), *rivals.items()):
         count = arguments.rival_rivers if rival else arguments.rivers
         if count == 0:
@@ -441,7 +441,7 @@ def main() -> None:
             threads=arguments.threads,
             seed=arguments.seed,
             collect=False,
-            quota=math.ceil(arguments.tournaments / tables),
+            quota=each,
         ) as simulator:
             simulator.watch_rivers(1.0, seed=arguments.seed)
             play_out(simulator, players, seed=arguments.seed)
@@ -461,7 +461,7 @@ def main() -> None:
                 )
         text, output = report(found, itself=rival is None)
         print(
-            f"contra {name}: {output['drawn']} finales sorteados de {arguments.tournaments} "
+            f"contra {name}: {output['drawn']} finales sorteados de {tables * each} "
             f"torneos, en los que el bot gana {match['bb_per_100']:+.1f} "
             f"±{match['bb_per_100_ci95']:.1f} por cada 100 manos y {100 * match['roi']:+.1f} "
             f"±{100 * match['roi_ci95']:.1f} % de una entrada",

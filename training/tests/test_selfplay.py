@@ -35,7 +35,13 @@ except ImportError as error:
     raise unittest.SkipTest("self-play needs numpy and torch") from error
 
 # Before ONNX Runtime, because the package turns its telemetry off.
-from pokerlab_training.selfplay import evaluate, publish, river_solve  # noqa: E402
+from pokerlab_training.selfplay import (  # noqa: E402
+    evaluate,
+    people,
+    publish,
+    river_habits,
+    river_solve,
+)
 from pokerlab_training.selfplay import river as river_module  # noqa: E402
 
 try:
@@ -1370,6 +1376,285 @@ class RiverSolveTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "three shares"):
             river_solve.read_plan("mal: mixture=60/30", Plan())
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class RiverTableTests(unittest.TestCase):
+    """One play for each kind of decision and each tenth of the hands."""
+
+    player, tables = staticmethod(RiverTests.player), RiverTests.tables
+    ME, NETWORK = 1, ((0, None), (0, None))
+
+    @contextlib.contextmanager
+    def rivers(self, count: int = 4):
+        """Some of them, in which the networks have answered for every hand."""
+        player = self.player(1)
+        with self.tables({0: player}) as simulator, contextlib.ExitStack() as stack:
+            opened = [stack.enter_context(simulator.river(index)) for index in range(count)]
+            with river_module.ThreadPoolExecutor(2) as pool:
+                river_module.ask(pool, opened, [{0: player}], -1.0)
+            yield opened
+
+    def test_a_table_wins_something_but_less_than_the_best_answer(self) -> None:
+        with self.rivers() as rivers:
+            for river in rivers:
+                best, usual = river.compare(self.ME, *self.NETWORK)[:2]
+                now = river.values(*self.NETWORK)[self.ME]
+                cells = river.cells(self.ME, *self.NETWORK)
+                self.assertEqual(cells.shape, (90, ACTION_COUNT))
+
+                def gain(table: np.ndarray) -> float:
+                    own = 0, river.follow(self.ME, table)
+                    return river.values((0, None), own)[self.ME] - now
+
+                self.assertAlmostEqual(gain(np.full(90, -1)), 0.0, places=5)
+                _, tables = river_habits.choose(cells)
+                self.assertEqual((tables["las 3 mejores"] >= 0).sum(), 3)
+                whole = gain(tables["todas"])
+                self.assertGreater(whole, 0.2 * (best - usual))
+                self.assertLess(whole, best - usual + 1e-5)
+
+    def test_a_table_has_a_play_for_each_cell(self) -> None:
+        with self.rivers(1) as rivers, self.assertRaisesRegex(ValueError, "for each cell"):
+            rivers[0].follow(self.ME, np.zeros(9))
+
+    def test_the_first_bets_are_told_apart_by_size(self) -> None:
+        with self.rivers() as rivers:
+            for river in rivers:
+                often, bluffs, sizes = river.bets(0, *self.NETWORK).T
+                self.assertTrue(0.0 < often.sum() < 1.0)
+                self.assertTrue(np.all((bluffs >= 0) & (bluffs <= often + 1e-9)))
+                there = sizes[sizes > 0]
+                self.assertTrue(np.all(there[1:] > there[:-1]))
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class PeopleTests(unittest.TestCase):
+    """Players that are made up."""
+
+    @staticmethod
+    def decision(**inputs) -> torch.Tensor:
+        """The inputs of one decision, all zero but for these: the place of each one, or
+        several of them, or a pair with the place and the value."""
+        names, row = list(feature_names()), torch.zeros(1, len(feature_names()), dtype=torch.uint8)
+        for name, wanted in inputs.items():
+            place, value = wanted if isinstance(wanted, tuple) else (wanted, 255)
+            for index in place if isinstance(place, list) else [place]:
+                row[0, names.index(f"{name}[{index}]")] = value
+        return row
+
+    def test_a_pair_of_the_board_is_not_a_pair_of_ones_own(self) -> None:
+        two, three, five, seven, nine, jack, queen, king, ace = 0, 1, 3, 5, 7, 9, 10, 11, 12
+
+        def own(board, hand, made, strength, kind=None, suited=3) -> bool:
+            high, low = max(hand), min(hand)
+            inputs = {
+                "street": 3, "board_ranks": sorted(set(board)), "board_main_suit": suited,
+                "board_paired_ranks": [rank for rank in set(board) if board.count(rank) > 1],
+                "hole_high": high, "hole_low": low, "made_hand": made, "strength": (0, strength),
+            }  # fmt: skip
+            inputs |= {"hole_pair": 0} if high == low else {}
+            inputs |= {} if kind is None else {"pair_kind": kind}
+            return bool(people.Look(self.decision(**inputs)).own)
+
+        dry, pair, pairs = (
+            [two, five, nine, jack, king],
+            [two, five, nine, king, king],
+            [two, five, five, king, king],
+        )
+        self.assertTrue(own(dry, (ace, king), 1, 200, kind=1))
+        self.assertFalse(own(dry, (ace, queen), 0, 90, kind=7))
+        self.assertFalse(own(pair, (ace, queen), 1, 100, kind=6))
+        self.assertTrue(own(pair, (ace, nine), 2, 180))
+        self.assertTrue(own(pair, (three, three), 2, 120))
+        self.assertFalse(own(pairs, (ace, queen), 2, 100))
+        self.assertFalse(own(pairs, (three, three), 2, 60))
+        self.assertTrue(own(pairs, (seven, seven), 2, 150))
+        self.assertTrue(own([two, five, five, king, nine][:4] + [king], (ace, five), 6, 230))
+        self.assertTrue(own([nine, five, five, king, king], (nine, two), 2, 150))
+        self.assertFalse(own([two, seven, seven, king, king], (five, two), 2, 60))
+        # A straight or a flush that is on the board is of everybody.
+        straight = [three, two + 2, five, five + 1, seven]
+        self.assertFalse(own(straight, (ace, king), 4, 120))
+        self.assertTrue(own(straight, (seven + 1, king), 4, 240))
+        self.assertFalse(own(dry, (three, seven), 5, 110, suited=5))
+        self.assertTrue(own(dry, (ace, seven), 5, 250, suited=5))
+
+    def test_amounts_are_read_back_from_the_inputs(self) -> None:
+        for size in (0.33, 0.5, 0.75, 1.0, 1.5, 2.0):
+            odds = round(255 * size / (1 + 2 * size))
+            look = people.Look(self.decision(pot_odds=(0, odds), street=3))
+            self.assertAlmostEqual(float(look.bet), size, delta=0.03 + 0.05 * size)
+        look = people.Look(self.decision(stack=([4, 5], 127), stack_to_pot=([3, 4], 127)))
+        self.assertAlmostEqual(float(look.stack), 7.5, delta=0.05)
+        self.assertAlmostEqual(float(look.behind), 1.6, delta=0.05)
+
+    def test_a_size_that_is_not_legal_is_the_nearest_smaller_one(self) -> None:
+        def size(legal: list[int], wanted: int) -> int:
+            return int(people.Look(self.decision(legal=legal)).size(wanted))
+
+        self.assertEqual(size([0, 1, 2, 3, 4, 9], 6), 4)
+        self.assertEqual(size([0, 1, 2, 3, 4, 9], 9), 9)
+        self.assertEqual(size([0, 1, 5, 9], 4), 5)
+        self.assertEqual(size([0, 1], 9), 1)
+
+    def test_everybody_plays_whole_tournaments(self) -> None:
+        played = {}
+        for name in people.PEOPLE:
+            chances = []
+
+            def watched(features: torch.Tensor, player=people.person(name)) -> torch.Tensor:
+                logits = player(features)
+                chances.append(logits.exp().sum(dim=-1))
+                self.assertTrue(bool((logits[features[:, -ACTION_COUNT:] == 0] < -1e6).all()))
+                return logits
+
+            played[name] = evaluate.play(
+                {0: watched}, {"alone": Lineup((0,) * 6)}, tournaments=48, tables=48, threads=2, odd_sizes=0.5
+            )["alone"]
+            np.testing.assert_allclose(torch.cat(chances), 1.0, atol=1e-5)
+        with self.assertRaisesRegex(ValueError, "is nobody"):
+            people.person("nadie")
+        # What each one is known for.
+        normal = played["normal"]
+        self.assertAlmostEqual(normal["entered"], 0.42, delta=0.05)
+        self.assertAlmostEqual(normal["raised"], 0.20, delta=0.04)
+        self.assertAlmostEqual(normal["fold_to_bet"], 0.43, delta=0.05)
+        self.assertGreater(played["se rinde"]["fold_to_bet"], normal["fold_to_bet"] + 0.03)
+        self.assertLess(played["no suelta una pareja"]["fold_to_bet"], normal["fold_to_bet"] - 0.03)
+        for name in ("solo paga", "tramposo"):
+            self.assertLess(played[name]["raised"], 0.08)
+        self.assertGreater(played["cambia"]["raised"], normal["raised"] + 0.03)
+        self.assertGreater(played["líder que aprieta"]["raised"], normal["raised"] + 0.02)
+
+    def test_who_forgets_plays_as_in_the_first_hand(self) -> None:
+        seen, names = {}, list(feature_names())
+        memory = [index for index, name in enumerate(names) if name.startswith("rival_read[")]
+
+        def remembers(features: torch.Tensor) -> torch.Tensor:
+            seen["inputs"] = features
+            return evaluate.never_bets(features)
+
+        forgets = people.forgetful(remembers)
+        with Simulator([Lineup((0,) * 6)], tables=8, threads=1, seed=3, collect=False) as simulator:
+            features = torch.from_numpy(simulator.features).clone()
+            forgets(features)
+            torch.testing.assert_close(seen["inputs"], features)
+        # Later there is something to forget, but not about those who are out.
+        features[:, memory] = 200
+        gone = [index for index, name in enumerate(names) if name == "rival_dealt[0]"][2]
+        features[:, gone] = 0
+        forgets(features)
+        self.assertEqual(seen["inputs"][0, memory[:8]].tolist(), list(people.UNKNOWN))
+        self.assertEqual(seen["inputs"][0, memory[16:24]].tolist(), [0] * 8)
+        self.assertEqual(int(features[0, memory[0]]), 200)
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class RiverHabitsTests(unittest.TestCase):
+    """Somebody who plays like the bot but for a habit."""
+
+    SMALL = {"sizes": 1, "all_in": 2}
+    player, tables = staticmethod(RiverTests.player), RiverTests.tables
+
+    def test_a_habit_only_changes_the_river(self) -> None:
+        bot = self.player(1)
+        names, rows = list(feature_names()), []
+
+        def noted(features: torch.Tensor) -> torch.Tensor:
+            rows.append(features.clone())
+            return bot(features)
+
+        with self.tables({0: noted}, tables=60):
+            features = torch.cat(rows)
+        usual, look = bot(features), people.Look(features)
+        for name, habit in river_habits.HABITS.items():
+            with self.subTest(name):
+                logits = river_habits.with_habit(bot, habit)(features)
+                changed = (logits != usual).any(dim=-1)
+                if name.startswith(river_habits.FOR_DEEP) and not changed.any():
+                    continue
+                self.assertTrue(changed.any())
+                self.assertTrue(bool((features[changed, names.index("street[3]")] > 0).all()))
+                plays = logits[changed].argmax(dim=-1)
+                self.assertTrue(bool(look.legal[changed].gather(1, plays[:, None]).all()))
+                np.testing.assert_allclose(logits[changed].exp().sum(dim=-1), 1.0)
+
+    def test_the_habits_that_ask_for_more_are_about_the_decisions_that_they_say(self) -> None:
+        every = {"street": 3, "live_opponents": 0, "legal": list(range(ACTION_COUNT))}
+        odds, queen, ace = round(255 * 0.5 / 2), 10, 12
+
+        def plays(name: str, **inputs) -> int | None:
+            habit = next(habit for title, habit in river_habits.HABITS.items() if title.startswith(name))
+            bot = lambda features: torch.zeros(len(features), ACTION_COUNT)  # noqa: E731
+            logits = river_habits.with_habit(bot, habit)(PeopleTests.decision(**every | inputs))
+            return None if (logits == 0).all() else int(logits.argmax())
+
+        checked = {"still_to_act": 0, "raises_this_street": 0}
+        self.assertEqual(plays("8.", **checked, made_hand=0, hole_high=queen), 8)
+        self.assertEqual(plays("8.", **checked, made_hand=4, hole_high=ace), 8)
+        self.assertIsNone(plays("8.", **checked, made_hand=0, hole_high=ace))
+        self.assertIsNone(plays("8.", **checked | {"still_to_act": 1}, made_hand=0, hole_high=queen))
+        bet = {"to_call_log": (0, 40), "pot_odds": (0, odds), "raises_this_street": 1, "made_hand": 0}
+        self.assertEqual(plays("9.", **bet), 5)
+        self.assertIsNone(plays("9.", **bet | {"made_hand": 1}))
+        self.assertIsNone(plays("9.", **bet | {"pot_odds": (0, round(255 * 0.75 / 2.5))}))
+        first = {"still_to_act": 1, "raises_this_street": 0, "raises_turn": 0, "made_hand": 0}
+        self.assertEqual(plays("10.", **first, stack_to_pot=5), 9)
+        self.assertIsNone(plays("10.", **first, stack_to_pot=7))
+        self.assertIsNone(plays("10.", **first | {"raises_turn": 1}, stack_to_pot=5))
+
+    def test_everything_is_less_than_the_best_answer(self) -> None:
+        bot = self.player(1)
+        with self.tables({0: bot}) as simulator:
+            found = river_habits.work_out(simulator, bot, count=16, deep=0.5, **self.SMALL)
+            plain = river_module.work_out(
+                simulator, {"way": {0: bot}}, least=16, most=16, margin=0.0, rare=-1.0, **self.SMALL
+            )
+            plan = Plan(iterations=60, known=0.5, least=0.0, exit=0.0)
+            other = self.player(2)
+            against = river_habits.work_out(
+                simulator, bot, count=16, plan=plan, known=[other], **self.SMALL
+            )
+        np.testing.assert_allclose(found.best, plain.gains("way"), atol=1e-6)
+        whole = found.total(found.best)
+        for gains in (*found.habits.values(), *found.tables.values()):
+            self.assertLess(found.total(gains), whole)
+        self.assertGreater(max(np.abs(gains).max() for gains in found.habits.values()), 0.01)
+        # The table is only tried where it was not chosen.
+        second = found.about["table"] % 2 == 1
+        self.assertTrue(0 < second.sum() < len(second))
+        self.assertTrue(np.all(found.tables["todas"][~second] == 0.0))
+        half = found.half()
+        self.assertEqual(len(half.best), second.sum())
+        self.assertGreater(half.total(half.tables["todas"]), 0.0)
+        self.assertLess(against.total(against.best), 0.6 * whole)
+        text, output = river_habits.report(found)
+        self.assertIn("la mejor respuesta", text)
+        self.assertEqual(set(output["habits"]), set(river_habits.HABITS))
+        self.assertAlmostEqual(output["best"]["bb_per_100"], whole)
+        self.assertAlmostEqual(output["for_deep"]["10. todo con nada si nadie apostó en el turn"]["bb_per_100"],
+                               2 * found.total(found.habits["10. todo con nada si nadie apostó en el turn"]
+                                               * (found.about["stack"] >= river_habits.DEEP)))  # fmt: skip
+
+    def test_the_command_says_what_the_habits_give(self) -> None:
+        network, spec = RiverTests.network()
+        about = {"spec": spec.to_json(), "layout_sha256": layout_sha256()}
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "new", "habits.json")
+            torch.save({**about, "average": network.state_dict()}, checkpoint)
+            options = ["--tournaments", 16, "--rivers", 8, "--sizes", 1, "--all-in", 2, "--threads", 1]
+            printed = call(river_habits, checkpoint, *options)
+            self.assertIn("con su red", printed)
+            printed = call(
+                river_habits, checkpoint, *options, "--json", output,
+                "--plan", "corta: known=0.3 exit=0 least=0 iterations=20", "--known", f"otro={checkpoint}",
+            )  # fmt: skip
+            results = json.loads(output.read_text())
+        self.assertIn("calcula la última ronda (corta)", printed)
+        self.assertEqual(results["plan"]["iterations"], 20)
+        self.assertEqual(set(results["tables"]), set(river_habits.TABLES))
+        self.assertEqual(len(results["chosen"]), 90)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")

@@ -49,6 +49,7 @@ from pokerlab_training.selfplay.distill import distil  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
     ILLEGAL_LOGIT,
+    INPUT_SCALE,
     Critic,
     NetworkSpec,
     Policy,
@@ -69,6 +70,7 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
     LEARNER,
     TABLE_ENVIRONMENT_VARIABLE,
     Lineup,
+    Rows,
     Simulator,
     SimulatorError,
     feature_names,
@@ -1248,6 +1250,78 @@ class TrainerTests(unittest.TestCase):
                     self.assertEqual(network.minimum_probability, 0.02)
             self.assertFalse(self.same(again.average, target.average))
 
+    def test_every_copy_can_play_and_learn_with_the_river_rule(self) -> None:
+        config = dataclasses.replace(
+            self.CONFIG,
+            river_rule=RULES[1],
+            magnet=0.02,
+            autocast=False,
+            rows_per_iteration=8192,
+            minibatch=512,
+            epochs=1,
+            max_gradient_norm=1.0e9,
+        )
+        with tempfile.TemporaryDirectory() as name:
+            trainer = Trainer(config, Path(name), resume=False)
+            names = trainer.simulator.feature_names
+            # It has learned something, so its average is not what it plays.
+            with contextlib.redirect_stdout(io.StringIO()):
+                trainer.run(until_rows=2 * 8192)
+            # The rule acts in few decisions of a policy this new: those, and a few others. The
+            # hands of the first batch may have begun before the policy learned.
+            trainer.collect()
+            rows = trainer.collect()
+            ruled = forbidden_folds(names, RULES[1])(torch.from_numpy(rows.features))[1].numpy()
+            self.assertGreater(ruled.sum(), 5)
+            kept = np.concatenate((np.flatnonzero(ruled), np.flatnonzero(~ruled)[:20]))
+            rows = Rows(*(getattr(rows, column.name)[kept] for column in dataclasses.fields(Rows)))
+            features = torch.from_numpy(rows.features)
+            no_fold = forbidden_folds(names, RULES[1])(features)[1]
+            self.assertEqual(int(no_fold.sum()), ruled.sum())
+            self.assertFalse(np.any(rows.action[no_fold.numpy()] == FOLD))
+            allowed = features[:, -ACTION_COUNT:] != 0
+            allowed[no_fold, FOLD] = False
+            action = torch.from_numpy(rows.action.astype(np.int64))[:, None]
+
+            def chances(network: Policy) -> torch.Tensor:
+                logits = network.tower(features.float() * INPUT_SCALE)
+                return logits.masked_fill(~allowed, -torch.inf).softmax(dim=-1)
+
+            with torch.no_grad():
+                played = chances(trainer.policy).gather(1, action)[:, 0]
+                np.testing.assert_allclose(played, np.exp(rows.log_probability), rtol=1e-5)
+                np.testing.assert_allclose(
+                    trainer._log_average(features).exp(), chances(trainer.average), atol=1e-6
+                )
+                for slot, network in trainer.rivals.items():
+                    answers = trainer.players[slot](features)
+                    self.assertTrue(torch.all(answers[no_fold, FOLD] == ILLEGAL_LOGIT))
+                    np.testing.assert_allclose(
+                        answers.softmax(dim=-1), chances(network), atol=1e-6
+                    )
+
+            # One step on all the decisions, against the same loss written out from the
+            # probabilities: the policy is the one that played, so its ratios are one.
+            weights = np.random.default_rng(3).normal(size=len(rows)).astype(np.float32)
+            anchor = chances(trainer.average).detach()
+            share = trainer._progress_share()
+            entropy_weight = config.entropy * (config.final_entropy / config.entropy) ** share
+            now = chances(trainer.policy)
+            gain = now.gather(1, action)[:, 0] / played * torch.from_numpy(weights)
+            surprise = torch.where(allowed, now.clamp_min(1e-30).log(), 0.0)
+            entropy = -(now * surprise).sum(dim=-1)
+            away = (now * (surprise - torch.where(allowed, anchor.clamp_min(1e-30).log(), 0.0))).sum(-1)
+            loss = -gain.mean() - entropy_weight * entropy.mean() + config.magnet * away.mean()
+            expected = torch.autograd.grad(loss, list(trainer.policy.parameters()))
+            trainer.config = dataclasses.replace(config, minibatch=len(rows))
+            metrics = trainer._improve_policy(rows, weights)
+            self.assertEqual(metrics["clipped"], 0.0)
+            self.assertLess(abs(metrics["kl"]), 1e-6)
+            self.assertAlmostEqual(metrics["entropy"], entropy.mean().item(), places=5)
+            for weight, slope in zip(trainer.policy.parameters(), expected):
+                largest = float(slope.abs().max())
+                np.testing.assert_allclose(weight.grad, slope, atol=1e-3 * largest + 1e-7)
+
     def test_a_target_can_play_with_the_river_rule(self) -> None:
         # The runs made when there was only one rule say no more than that.
         for old, rule in ((True, RULES[0]), (False, "")):
@@ -1459,6 +1533,8 @@ class TrainerTests(unittest.TestCase):
                 call(*command, "--target-river-rule", RULES[0])
             with self.assertRaisesRegex(SystemExit, "--target-river-policy needs --against"):
                 call(*command, "--target-river-policy", "x.pt")
+            with self.assertRaisesRegex(SystemExit, "--river-rule is for self-play"):
+                call(*command, "--against", "x.pt", "--river-rule", RULES[0])
             for option in ("--entropy", "--odd-sizes"):
                 with self.assertRaisesRegex(SystemExit, "--against settles"):
                     call(*command, "--against", "x.pt", option, 0.1)

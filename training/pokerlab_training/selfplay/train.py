@@ -18,6 +18,10 @@ target as ``target.pt``, whatever happens to the original file afterwards. With
 ``--target-river-policy`` another policy plays the river against one opponent for
 the target, and the run keeps it as ``target-river.pt``.
 
+With ``--river-rule`` every copy of the network plays with that rule for the river, also
+the one that learns: a fold that the bot's code would not let through is not there to be
+chosen, nor to be learned from.
+
 Run it with ``python -m pokerlab_training.selfplay.train --help``.
 """
 
@@ -48,7 +52,7 @@ from .network import (
     legal_mask,
     parameter_count,
 )
-from .river_rule import RULES, Player, seated
+from .river_rule import RULES, Player, forbidden_folds, seated
 from .simulator import (
     BASELINES,
     LEARNER,
@@ -170,6 +174,8 @@ class TrainConfig:
     critic_width: int = 512
     critic_depth: int = 3
     autocast: bool = True
+    river_rule: str = ""
+    """In self-play, all copies of the network play with this rule of ``river_rule``."""
     against: str = ""
     """Checkpoint whose averaged policy takes the other five seats."""
     target_minimum_probability: float = 0.0
@@ -272,8 +278,13 @@ class Trainer:
         )
         self.progress = Progress(group_rms=[0.0] * self.simulator.group_count)
         self.pool: list[Path] = sorted(self.snapshots.glob("*.pt"))
-        self.players: dict[int, Player] = {LEARNER: self.policy, **self.rivals}
-        self.hands_by_group = HandsByGroup(self.simulator.feature_names)
+        names, rule = self.simulator.feature_names, config.river_rule
+        self.forbidden = forbidden_folds(names, rule) if rule else None
+        self.players: dict[int, Player] = {
+            slot: seated(network, names, rule)
+            for slot, network in {LEARNER: self.policy, **self.rivals}.items()
+        }
+        self.hands_by_group = HandsByGroup(names)
         if config.against:
             self._seat_target(new=not resume)
         if state:
@@ -461,10 +472,17 @@ class Trainer:
         metrics |= self._improve_critic(rows, targets)
         return metrics
 
+    def _no_fold(self, features: Tensor) -> Tensor | None:
+        """The folds that the rule took away when these decisions were played, if there is one."""
+        return self.forbidden(features)[1] if self.forbidden else None
+
     def _log_average(self, features: Tensor) -> Tensor:
         """What the running average would play; it stays fixed for the iteration."""
         with torch.inference_mode(), self._autocast():
-            parts = [self.average(part).log_softmax(dim=-1) for part in features.split(32_768)]
+            parts = [
+                self.average(part, self._no_fold(part)).log_softmax(dim=-1)
+                for part in features.split(32_768)
+            ]
         return torch.cat(parts).clone()
 
     def _improve_policy(self, rows: Rows, weights: np.ndarray) -> dict[str, float]:
@@ -488,8 +506,10 @@ class Trainer:
             self._minibatches(len(rows), config.minibatch) for _ in range(config.epochs)
         ):
             batch = features[index]
+            no_fold = self._no_fold(batch)
+            illegal = ~legal_mask(batch, no_fold)
             with self._autocast():
-                logits = self.policy(batch)
+                logits = self.policy(batch, no_fold)
             log_policy = logits.log_softmax(dim=-1)
             chosen = log_policy.gather(1, action[index][:, None])[:, 0]
             log_ratio = chosen - old_log_probability[index]
@@ -498,13 +518,11 @@ class Trainer:
             surrogate = torch.minimum(
                 ratio * weight, ratio.clamp(1.0 - config.clip, 1.0 + config.clip) * weight
             ).mean()
-            entropy = (
-                -(log_policy.exp() * log_policy).masked_fill(~legal_mask(batch), 0.0).sum(-1).mean()
-            )
+            entropy = -(log_policy.exp() * log_policy).masked_fill(illegal, 0.0).sum(-1).mean()
             loss = -surrogate - entropy_weight * entropy
             if anchor is not None:
                 distance = log_policy.exp() * (log_policy - anchor[index])
-                distance = distance.masked_fill(~legal_mask(batch), 0.0).sum(-1).mean()
+                distance = distance.masked_fill(illegal, 0.0).sum(-1).mean()
                 loss = loss + config.magnet * distance
             self.policy_optimizer.zero_grad(set_to_none=True)
             loss.backward()
@@ -686,6 +704,8 @@ def main() -> None:
     if config.get("against"):
         if given.keys() & {"entropy", "odd_sizes"}:
             raise SystemExit("--against settles --entropy and --odd-sizes by itself")
+        if config.get("river_rule"):
+            raise SystemExit("--river-rule is for self-play; --target-river-rule, for a target")
     else:
         for name in ABOUT_TARGET:
             if name in given:

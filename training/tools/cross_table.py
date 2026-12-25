@@ -10,8 +10,9 @@ never met that bot, may win more. So a bot is as hard to beat as the best of all
         --rival "rival-1=entrenamiento/rival-1/snapshots/000144.pt" \\
         --rival "rival-2=entrenamiento/rival-2/snapshots/000131.pt"
 
-All the matches are played with the same cards. Each one is written to the file as it ends,
-and those that are already there are not played again, so a table can grow.
+All the matches have the same seed, though not the same cards: only the first tournament of each
+table begins alike, because what the players do uses up its randomness. Each match is written to
+the file as it ends, and those that are already there are not played again, so a table can grow.
 
 A player is a checkpoint or a snapshot, with ``+v1`` if it plays with that rule of
 ``river_rule.py``. Another one can decide for it in some places, after ``@`` and the place:
@@ -25,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -36,11 +36,13 @@ import torch
 from torch import Tensor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pokerlab_training.selfplay import hands  # noqa: E402
 from pokerlab_training.selfplay.evaluate import load_policy, play  # noqa: E402
 from pokerlab_training.selfplay.river_rule import (  # noqa: E402
     RULES,
     Player,
     river_duels,
+    short_hands,
     switched,
     with_rule,
 )
@@ -48,8 +50,6 @@ from pokerlab_training.selfplay.simulator import Lineup, feature_names  # noqa: 
 
 RIVAL, BOT = 0, 1
 STREETS = {"flop": 1, "turn": 2, "river": 3}
-SHORT = 20.0
-"""Big blinds."""
 
 
 def place(name: str, names: Sequence[str]) -> Callable[[Tensor], Tensor]:
@@ -61,11 +61,8 @@ def place(name: str, names: Sequence[str]) -> Callable[[Tensor], Tensor]:
     if name == "duel":
         return river_duels(names)
     if name == "short":
-        # What it has left and what it has put in: what it began the hand with.
-        chips = [at("stack_log[0]"), at("total_contribution_log[0]")]
-        step = math.log(451.0) / 255
-        return lambda features: (features[:, chips] * step).expm1().sum(dim=1) <= SHORT + 1e-3
-    raise ValueError(f"{name} is not a place; there are {', '.join(STREETS)}, duel and short")
+        return short_hands(names)
+    raise ValueError(f"{name!r} is not a place; there are {', '.join(STREETS)}, duel and short")
 
 
 def parts(text: str) -> list[tuple[str | None, Path, str | None]]:
@@ -73,7 +70,8 @@ def parts(text: str) -> list[tuple[str | None, Path, str | None]]:
     rules = {rule.rpartition(".")[2]: rule for rule in RULES}
     output = []
     for index, part in enumerate(text.split("@")):
-        where, _, part = part.rpartition(":") if index else (None, "", part)
+        # Only the first colon: in Windows there may be another one in the path.
+        where, _, part = part.partition(":") if index else (None, "", part)
         path, _, rule = part.rpartition("+")
         if rule in rules:
             output.append((where, Path(path), rules[rule]))
@@ -82,15 +80,22 @@ def parts(text: str) -> list[tuple[str | None, Path, str | None]]:
     return output
 
 
+def same_player(one: str, other: str) -> bool:
+    """Whether two texts seat the same networks, as long as their files are the same: with the
+    same rules and in the same places."""
+    return [part[::2] for part in parts(one)] == [part[::2] for part in parts(other)]
+
+
 def seat(text: str, names: Sequence[str]) -> tuple[Player, list[str]]:
     """The player that a text describes, and the SHA-256 of its files."""
     player: Player | None = None
     digests = []
     for where, path, rule in parts(text):
+        there = None if where is None else place(where, names)
         network, digest = load_policy(path)
         digests.append(digest)
         part = with_rule(network, names, rule) if rule else network
-        player = switched(player, part, place(where, names)) if player and where else part
+        player = switched(player, part, there) if player else part
     assert player is not None
     return player, digests
 
@@ -130,6 +135,12 @@ def main() -> None:
     parser.add_argument("--tournaments", type=int, default=10_000, help="per match")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument(
+        "--parts",
+        action="store_true",
+        help="also how much of what the rival wins, in %% of an entry and in big blinds per 100 "
+        "hands, comes from the hands with each number of players and of big blinds",
+    )
     parser.add_argument("--json", type=Path, help="keeps the matches, and goes on with them")
     options = parser.parse_args()
     bots, rivals = dict(options.bot), dict(options.rival)
@@ -140,7 +151,7 @@ def main() -> None:
     about: dict[str, Any] = {"tournaments": options.tournaments, "seed": options.seed}
     table: dict[str, Any] = {**about, "matches": {}}
     if options.json and options.json.exists():
-        table = json.loads(options.json.read_text())
+        table = json.loads(options.json.read_text(encoding="utf-8"))
         if {key: table[key] for key in about} != about:
             parser.error(f"{options.json} has matches of other tournaments")
     seated = {text: seat(text, names) for text in (*rivals.values(), *bots.values())}
@@ -152,21 +163,48 @@ def main() -> None:
             if rival in row:
                 if row[rival]["files"] != files:
                     parser.error(f"{rival} against {bot} was played with other files")
+                if not all(map(same_player, row[rival]["players"], (rival_text, bot_text))):
+                    parser.error(f"{rival} against {bot} was played with other rules or places")
+                if options.parts and "parts" not in row[rival]:
+                    print(
+                        f"{rival} against {bot} was played without --parts, so there are none; "
+                        "take it out of the file to play it again"
+                    )
                 continue
             began = time.monotonic()
             lineup = Lineup((RIVAL, *(BOT,) * 5))
-            played = play({RIVAL: alone, BOT: five}, {rival: lineup}, **about, threads=options.threads)
+            seen: list[hands.Hands] = []
+            played = play(
+                {RIVAL: alone, BOT: five},
+                {rival: lineup},
+                **about,
+                threads=options.threads,
+                rows=(lambda rows, seen=seen: seen.append(hands.note(rows)))
+                if options.parts
+                else None,
+            )
             row[rival] = {**played[rival], "players": [rival_text, bot_text], "files": files}
+            where = {}
+            if options.parts:
+                whole, entries = hands.joined(seen), row[rival]["tournaments"]
+                where = {
+                    "players": hands.by_players(whole, entries),
+                    "big blinds": hands.by_stack(whole, entries),
+                }
+                row[rival]["parts"] = where
             print(
                 f"{rival} against {bot}: {row[rival]['bb_per_100']:+.1f} "
                 f"±{row[rival]['bb_per_100_ci95']:.1f} bb/100, {100 * row[rival]['roi']:+.1f} % "
                 f"±{100 * row[rival]['roi_ci95']:.1f} per tournament, "
                 f"{time.monotonic() - began:.0f} s",
+                *(f"  by {name}: {hands.shown(parts)}" for name, parts in where.items()),
+                sep="\n",
                 flush=True,
             )
             if options.json:
                 options.json.parent.mkdir(parents=True, exist_ok=True)
-                options.json.write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n")
+                text = json.dumps(table, indent=1, ensure_ascii=False)
+                options.json.write_text(text + "\n", encoding="utf-8")
     print(show({bot: table["matches"][bot] for bot in bots}, list(rivals)))
 
 

@@ -76,10 +76,19 @@ el progreso: solo sirve para comprobar que no pierde mucho.
 se mide de dos formas, y el rival nuevo queda para la finalista:
 
 - **Lo que más le gana cualquiera de los rivales guardados**, solo contra cinco copias suyas, con
-  las mismas cartas para todos: `python training/tools/cross_table.py --bot "nuevo=X/checkpoint.pt"
+  la misma semilla para todos: `python training/tools/cross_table.py --bot "nuevo=X/checkpoint.pt"
   --rival "rival-1=entrenamiento/rival-1/snapshots/000144.pt" …`.
 - **C, lo que se le podría ganar en la última ronda**, calculado exacto en unos minutos:
   `python -m pokerlab_training.selfplay.river X/checkpoint.pt` (`docs/ultima-ronda-exacta.md`).
+
+Al bot de la app, el rival guardado que más le gana es `rival-1`, 22.2 (±1.4), y su C es 24.9
+(±0.6). Otras tres herramientas imitan a un amigo:
+
+- `python -m pokerlab_training.selfplay.against_people X/checkpoint.pt`: lo que le gana a gente
+  inventada, y lo que deja sin ganar.
+- `python -m pokerlab_training.selfplay.river_habits X/checkpoint.pt`: lo que le saca en la última
+  ronda quien sigue una costumbre sencilla.
+- `python training/tools/coin_tricks.py X/checkpoint.pt`: lo mismo, con trucos en las otras rondas.
 
 `rival.sh` acepta además semilla, decisiones y opciones del entrenador. Con
 `--target-river-rule river_rule.v1` (o `v2`) el bot medido juega con esa regla de la última
@@ -117,15 +126,17 @@ Para no volver a gastar tiempo en ello:
   (`rival-promedio-con-regla`), y 7.8 con la semilla 3 (`rival-promedio-con-regla-3`). Pero
   `rival-promedio-v2`, que se entrenó contra la regla ampliada, le gana **12.5 (±1.1)** a
   `promedio` con la regla de hoy y 10.8 (±1.0) sin ella, en 20,000 torneos cada uno: encontró
-  algo que los otros dos no vieron, y vale igual con regla que sin ella.
+  algo que los otros dos no vieron, y vale igual con regla que sin ella. Lo máximo que le gana un
+  rival guardado es 13.8 (±1.7) sin la regla, el de `rival-promedio`, y 12.5 con ella: esa
+  diferencia es ruido.
   El cálculo exacto dice lo mismo: con la regla se le puede ganar algo **más** en la última ronda,
   +0.7 (±0.2) a `promedio` y +0.3 (±0.2) al bot de la app. Al bot, un rival nuevo le gana 15.4 con
   ella y 17.2 sin ella, con la misma semilla (`rival-bot-con-regla-3`): cabe en el ruido.
 - **Un solo rival entrenado da un mínimo de lo que se puede ganar, no la medida.** Dos
   candidatas se comparan por lo que más les gana *cualquiera* de los rivales guardados.
-- **El rival más fuerte vive del turn y la última ronda juntos.** `rival-promedio-v2`, solo contra
-  cinco `promedio`, gana 10.8 (±1.0). Si en alguna ronda juega `promedio` por él (20,006 torneos
-  cada uno, las mismas cartas):
+- **`rival-promedio-v2` vive del turn y la última ronda juntos.** Solo contra cinco `promedio` gana
+  10.8 (±1.0). Si en alguna ronda juega `promedio` por él (20,006 torneos cada uno, la misma
+  semilla):
 
   | Hasta dónde juega el rival, y luego `promedio` | Gana | Desde dónde juega el rival, y antes `promedio` | Gana |
   |---|---:|---|---:|
@@ -133,17 +144,21 @@ Para no volver a gastar tiempo en ello:
   | Y el flop | 0.8 (±0.9) | Desde el turn | 5.3 (±0.8) |
   | Y el turn | 3.2 (±0.9) | Solo la última ronda | 2.3 (±0.8) |
 
-  La última ronda es la que más pesa: sin ella pierde 7.6 de sus 10.8. Pero la suya sola vale 2.3,
-  porque necesita llegar con las manos que preparó en el turn. Después de calcular la última ronda,
-  toca el turn.
+  La última ronda es la que más pesa: sin ella pierde 7.6 de sus 10.8, aunque la suya sola vale
+  2.3. Lo que aporta cada una de las demás no se puede separar: antes del flop son 4.2 en una
+  columna y 0.3 en la otra; el turn, 3.0 y 2.4. Después de la última ronda toca el turn porque una
+  mano se resuelve de atrás hacia delante.
 - **A un rival entrenado le queda muchísimo por ganar.** Si `rival-promedio-v2` jugara perfecto en
   la última ronda, sin cambiar nada antes, ganaría **31.7 (±1.1) más** (cálculo exacto). Su 10.8 es
   un mínimo muy bajo.
 - **En la última ronda se les puede ganar mucho a todos, y repartido** (cálculo exacto,
   `docs/ultima-ronda-exacta.md`): 24.9 ciegas por cada 100 manos al bot de la app y 20.1 a
   `promedio`. No es una fuga que tape una regla: hay que calcular la ronda.
-- **El final del autojuego empeora la última ronda.** A la versión 001000 se le pueden ganar 18.5
-  (±0.6) ahí; a la 001440, cuando el azar ya ha bajado de 0.0065, 23.7 (±0.6); al bot, 24.9 (±0.6).
+- **El final del autojuego empeora la última ronda.** A la versión 001000 (265 millones de
+  decisiones) se le pueden ganar 18.5 (±0.6) ahí; a la 001440 (381 millones), 23.7 (±0.6), mientras
+  el azar bajaba de 0.0103 a 0.0065; desde ahí hasta el final solo sube 1.2 (el bot, 24.9 ±0.6). Con
+  el azar fijo en 0.012 pasa lo contrario: 160 millones más la mejoran, de 17.2 a 13.7. Apunta a que
+  la causa era esa bajada, pero no hay una prueba con todo lo demás igual.
 - **Ampliar esa regla a las apuestas pequeñas la estropea.** Con `river_rule.v2`, que tampoco
   se retira con sus mejores manos ante apuestas de menos de 0.95 botes, `promedio` mide 15.1:
   el doble que con la de hoy (7.3) y más que sin ninguna (11.4), con la misma semilla
@@ -164,8 +179,66 @@ Para no volver a gastar tiempo en ello:
 
 ## 5. Experimentos, en orden
 
-La idea que une los tres primeros: frenar las vueltas del autojuego. Escribe cada resultado
-en la tabla de `entrenamiento/README.md`, también si sale mal.
+Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sale mal.
+
+**Dónde estamos** (25 de diciembre de 2026):
+
+- **Calcular la última ronda en vez de preguntarle a la red cierra el hueco**
+  (`docs/ultima-ronda-calculada.md`): lo que se le puede ganar ahí a `promedio` baja de 19.9 a 1.4
+  ciegas por cada 100 manos, y gana más que su red contra los cuatro rivales guardados. **Pero
+  contra gente que juega mal gana menos:** de 3.3 a 24.7 menos por cada 100 manos contra las nueve
+  personas inventadas. Lo siguiente: que en el cálculo una parte del rival juegue como la gente, con
+  sus errores, sin quitar el límite que protege de los demás. Todavía no está en el bot. Después, el
+  turn.
+- **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
+  decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
+  (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
+  (`entrenamiento/autojuego-promedio/`). Lo que se le gana a cada una, en ciegas por cada 100 manos:
+
+  | Red | Jugando perfecto la última ronda | El rival guardado que más le gana | Los ocho, de media | Ella, entre cinco copias del bot, por torneo |
+  |---|---:|---:|---:|---:|
+  | `promedio` | 20.1 (±0.5) | 13.8 (±1.7) | 7.7 | −4.0 % (±1.5) |
+  | `promedio-temprano` | 17.2 (±0.6) | 12.8 (±1.6) | 6.3 | −4.5 % (±1.5) |
+  | `autojuego-largo` | 13.7 (±0.5) | 8.4 (±1.7) | 3.4 | **−2.2 % (±1.0)** |
+  | `autojuego-promedio` | **13.0 (±0.5)** | **6.5 (±1.5)** | 4.0 | −3.2 % (±1.0) |
+
+  **Ninguna pasa todavía el límite para la app,** que es no perder más del 2 % contra el bot en
+  80,000 torneos: la última versión se queda a dos décimas (−1.3 % y −3.0 % con dos semillas) y el
+  promedio pierde un 3.2 %.
+- **Pero las dos tienen un agujero nuevo, y lo encontró un rival entrenado contra la última versión.**
+  Con la misma semilla y el mismo tiempo, en ciegas por cada 100 manos (al final, entre paréntesis):
+
+  | Red | Lo que le gana su rival nuevo | Con más de 50 ciegas | De 25 a 50 | Con 25 o menos |
+  |---|---:|---:|---:|---:|
+  | `bot` | 19.2 (22.9) | — | — | — |
+  | `promedio` | 11.4 (14.7) | — | — | — |
+  | `autojuego-promedio` | **8.3 (10.4)** | +14.6 (±1.4) | +6.0 (±0.9) | 0 |
+  | `autojuego-largo`, la última versión | **24.1 (32.6)** | +40.0 (±1.7) | +16.0 (±1.2) | +4 |
+
+  La última versión parecía tan buena como el promedio en todas las demás medidas, y su rival le
+  gana casi el triple y seguía subiendo. Los dos rivales nuevos, ya entrenados, contra cada red en
+  10,000 torneos:
+
+  | Red | `rival-autojuego-largo` | `rival-autojuego-promedio` |
+  |---|---:|---:|
+  | `autojuego-largo` | **30.6 (±2.1)** | 10.1 (±1.5) |
+  | `autojuego-promedio` | **16.3 (±2.2)** | 9.6 (±1.5) |
+  | `promedio` | 3.3 (±2.2) | 5.9 (±1.6) |
+  | `bot` | 1.6 (±2.2) | 4.7 (±1.6) |
+
+  El agujero es solo de las dos redes nuevas, más pequeño en el promedio, y el 8.3 era optimista.
+  **Desde ahora lo más que le gana un rival guardado a `autojuego-promedio` es 16.3, no 6.5.** Ese
+  rival paga antes con manos raras y lo cobra en la última ronda, muchas veces yendo con todo.
+  Ninguna red se da por buena con un solo rival nuevo: ni la última ronda exacta ni los ocho rivales
+  guardados veían este agujero.
+- **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
+  manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
+- **Si alguien se va de la mesa, el bot no le quita las ciegas siempre.** Cuando solo quedan por
+  hablar jugadores ausentes, subir gana las ciegas gratis: lo hace el 70 % de las veces con un
+  ausente y el 40 % con cinco (`training/tools/absent_players.py`). No hace falta entrenar para
+  arreglarlo: basta una regla.
+
+La idea que une los tres primeros experimentos: frenar las vueltas del autojuego.
 
 ### 1. La versión 2: el promedio, sin su fuga
 
@@ -205,23 +278,25 @@ el promedio pierde lo mismo sin ella (4.0 % ±1.5) que con ella (3.6 % ±1.5).
 6. **Ampliar la regla a apuestas de menos de 0.95 botes: hecho, y salió mal.** `river_rule.v2`
    mide 15.1 (con la de hoy, 7.3). Para darla por buena tenía que bajar 4; sube 7.8. Queda
    descartada, y la regla sigue siendo `river_rule.v1`.
-7. **La siguiente candidata.** Falta una que pierda menos contra el bot: se miden dos medias
-   de los pesos de sus versiones y una mezcla de dos redes. **El límite del 2 % se mantiene**,
-   y desde ahora se mide con 80,000 torneos por candidata: dos semillas de 40,000, juntas, y
-   cuenta el valor central.
+7. **La siguiente candidata.** Falta una que pierda menos contra el bot. Tres se midieron en la
+   última ronda y ninguna es mejor que `promedio` (20.1): la media de los pesos de las 23 versiones
+   (22.0), la de las 12 últimas (25.9) y el bot hasta el river con `promedio` en él (22.2).
+   `promedio-temprano` sí lo es (17.2), pero pierde un 4.5 % (±1.5) contra el bot. **El límite del
+   2 % se mantiene**, y desde ahora se mide con 80,000 torneos por candidata: dos semillas de
+   40,000, juntas, y cuenta el valor central.
 
 ### 2. Autojuego con freno (unas cinco horas)
 
 **Antes de lanzarlo, lee las ideas 1 a 4 y la 12 de la sección 8** y decide con el dueño si
-se cambia. Tal como está, el guion mide el último punto de cada brazo y lo compara con
-`promedio`, que es un promedio de 23 versiones: puede rechazar una mejora real. Tampoco mide
-con `--target-river-rule river_rule.v1`.
+se cambia. El autojuego largo es casi su brazo `azar`, y salió bien (sección 5, «Dónde estamos»).
+Tal como está, el guion mide el último punto de cada brazo y lo compara con su punto de partida,
+que es un promedio de versiones: puede rechazar una mejora real.
 
 ```bash
-bash entrenamiento/experimento-2.sh entrenamiento/promedio ~/ejecuciones/e2
+bash entrenamiento/experimento-2.sh entrenamiento/promedio-temprano ~/ejecuciones/e2
 ```
 
-Parte de la mejor del paso 1 y sigue 200 millones de decisiones de dos maneras: con más azar
+Parte de la mejor red, que ya no es `promedio`, y sigue 200 millones de decisiones de dos maneras: con más azar
 fijo (`azar`) y además con un imán hacia su propio promedio (`iman`). Luego mide cada una con
 un rival nuevo. Dos horas por tanda: repite el comando hasta que imprima las dos medidas.
 
@@ -253,11 +328,14 @@ python -m pokerlab_training.selfplay.distill ~/ejecuciones/larga/checkpoint.pt \
 ```
 
 Si se corta, repite la línea de los tramos: lo ya hecho termina al momento. La carpeta de
-`--output` no debe existir.
+`--output` no debe existir. **No bajes el azar hasta 0.006 sin leer antes la idea 4 de la sección
+8:** probablemente fue lo que empeoró la última ronda del bot.
 
 - **Reemplaza al bot de la app si mide 8 o menos**, 10 o menos con otra semilla, los rivales
   guardados ya no le ganan, no pierde más del 2 % contra el bot de la app y pasa el protocolo
-  congelado.
+  congelado. En las dos medidas nuevas (sección 3) tiene que quedar por debajo del bot de la app:
+  22.2 y 24.9. Y si calcula la última ronda, no puede ganarle a ninguna persona inventada más de 0.5
+  por cada 100 manos menos que su propia red.
 - Si no llega, no se cambia el bot de la app. Se anotan los números y ya.
 
 Una red más grande es otra idea sin probar. `selfplay.distill --width 1024` la crea, pero el
@@ -429,15 +507,16 @@ En lo que coinciden los tres:
 1. **Antes del experimento 2, una prueba de una hora sin código nuevo.** El registro del bot
    tiene dos épocas ✔: hasta 400 M de decisiones se retira ante el 38 a 40 % de las apuestas;
    después, con el azar por debajo de 0.0066, ante el 43 a 45 %. `promedio` mezcla versiones
-   de las dos. Destila solo las de antes (`001000.pt` a `001440.pt`) y mide ese promedio. Si
-   sale mejor, es mejor punto de partida. Y la «buena señal» del experimento 2 aparece sola
+   de las dos. Destila solo las de antes (`001000.pt` a `001440.pt`) y mide ese promedio. **Hecho:
+   es `promedio-temprano`, y es mejor en la última ronda** (17.2 frente a 20.1). Y la «buena señal» del experimento 2 aparece sola
    con solo subir el azar ✔: con azar 0.02 el bot ya tenía esos números.
 2. **El experimento 2 compara cosas distintas** ✔. `checkpoint.pt` promedia solo sus últimos
    16 M de decisiones. Mide el promedio destilado de las versiones nuevas de cada brazo.
 3. **Quita el brazo `iman` o cámbialo.** Tira hacia su propio promedio móvil ✔, así que acaba
    donde `azar`. Tendría sentido con un ancla fija que se renueve cada 50 M de decisiones.
 4. **En el experimento 3 no bajes el azar hasta 0.006.** Por debajo de 0.0066 fue cuando el
-   bot empezó a retirarse de más ✔.
+   bot empezó a retirarse de más ✔. Y la última ronda ya había empeorado antes, mientras bajaba de
+   0.0103 a 0.0065: mejor dejarlo en 0.012, con el que mejora (sección 4).
 
 Sobre la medida:
 
@@ -448,7 +527,8 @@ Sobre la medida:
    `poker-sim/src/sim.rs`). Cortar ahí ahorraría del 15 al 25 % de cada medida, según ellos.
 7. Para saber si algo empeora, partidos emparejados con las mismas cartas en `evaluate`.
 8. «Sondas»: trucos sueltos que repetiría un amigo (apostar dos botes solo con lo mejor,
-   abrir cualquier mano desde el botón). Cada una se mide en minutos.
+   abrir cualquier mano desde el botón). Cada una se mide en minutos. **Las herramientas ya están:**
+   `river_habits.py`, `coin_tricks.py` y `against_people.py` (sección 3). Falta medir con ellas.
 9. Medir `promedio` con `--target-minimum-probability 0.03`: quitar las jugadas raras quizá
    dé hasta 2 ciegas.
 

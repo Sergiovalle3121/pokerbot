@@ -12,12 +12,12 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 2
+INTERFACE_VERSION = 5
+"""The same number as in ``crates/poker-sim/src/ffi.rs``."""
 OTHER_INPUTS = (
     "was trained on other inputs than this simulator library computes. If the code is "
     "newer than the library, build it again with `cargo build --release -p poker-sim`"
 )
-"""The same number as in ``crates/poker-sim/src/ffi.rs``."""
 
 LEARNER = 0
 """Seat code of the policy being trained; 1, 2, ... are frozen networks."""
@@ -111,7 +111,10 @@ def find_library(explicit: str | os.PathLike[str] | None = None) -> Path:
     else:
         repository = Path(__file__).resolve().parents[3]
         target = Path(os.environ.get("CARGO_TARGET_DIR", repository / "target"))
-        candidates += [target / "native" / "release" / _library_name(), target / "release" / _library_name()]
+        candidates += [
+            target / "native" / "release" / _library_name(),
+            target / "release" / _library_name(),
+        ]
     for candidate in candidates:
         if candidate.is_file():
             return candidate
@@ -126,6 +129,7 @@ def _load(path: Path) -> ctypes.CDLL:
     pointer = ctypes.c_void_p
     u8, f32 = ctypes.POINTER(ctypes.c_uint8), ctypes.POINTER(ctypes.c_float)
     i8, f64 = ctypes.POINTER(ctypes.c_int8), ctypes.POINTER(ctypes.c_double)
+    i32 = ctypes.POINTER(ctypes.c_int32)
     signatures: dict[str, tuple[object, list[object]]] = {
         "sim_last_error": (ctypes.c_char_p, []),
         "sim_dimension": (ctypes.c_uint32, [ctypes.c_uint32]),
@@ -158,14 +162,27 @@ def _load(path: Path) -> ctypes.CDLL:
             [pointer, u8, u8, u8, f32, f32, f32, u8, u8, ctypes.c_uint64],
         ),
         "sim_tallies": (None, [pointer, f64, ctypes.c_uint8]),
-        "sim_watch": (ctypes.c_int32, [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8]),
+        "sim_watch": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8],
+        ),
+        "sim_hands": (None, [pointer, ctypes.POINTER(ctypes.c_uint32)]),
         "sim_spots": (ctypes.c_uint64, [pointer]),
-        "sim_watched": (None, [pointer, ctypes.c_int8, ctypes.POINTER(ctypes.c_uint32)]),
+        "sim_watched": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_int8, ctypes.POINTER(ctypes.c_uint32)],
+        ),
         "sim_about": (None, [pointer, f64]),
         "river_layout": (ctypes.c_char_p, []),
         "river_open": (
             pointer,
-            [pointer, ctypes.c_uint64, *(ctypes.c_uint32,) * 2, ctypes.c_int8, ctypes.c_uint32],
+            [
+                pointer,
+                ctypes.c_uint64,
+                *(ctypes.c_uint32,) * 2,
+                ctypes.c_int8,
+                ctypes.c_uint32,
+            ],
         ),
         "river_close": (None, [pointer]),
         "river_size": (None, [pointer, ctypes.POINTER(ctypes.c_uint64)]),
@@ -173,6 +190,44 @@ def _load(path: Path) -> ctypes.CDLL:
         "river_write": (None, [pointer, ctypes.c_uint64, u8, i8]),
         "river_put": (ctypes.c_int32, [pointer, f32, ctypes.c_uint64]),
         "river_answer": (ctypes.c_int32, [pointer, *(ctypes.c_uint32,) * 2, f64]),
+        "river_take": (ctypes.c_int32, [pointer, pointer]),
+        "river_solve": (
+            ctypes.c_int32,
+            [
+                pointer,
+                *(ctypes.c_uint32,) * 3,
+                f64,
+                ctypes.c_uint32,
+                *(ctypes.c_double,) * 4,
+            ],
+        ),
+        "river_compare": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32, f64],
+        ),
+        "river_values": (
+            ctypes.c_int32,
+            [pointer, ctypes.POINTER(ctypes.c_uint32), i32, f64],
+        ),
+        "river_by_pair": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32, f64],
+        ),
+        "river_range": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_uint32, ctypes.c_uint32, f64],
+        ),
+        "river_pairs": (ctypes.c_uint32, []),
+        "river_cells": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32, f64],
+        ),
+        "river_follow": (ctypes.c_int32, [pointer, ctypes.c_uint32, ctypes.c_uint32, i8]),
+        "river_bets": (
+            ctypes.c_int32,
+            [pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32, f64],
+        ),
+        "river_table": (ctypes.c_uint32, []),
     }
 
     def bind(name: str) -> None:
@@ -263,7 +318,9 @@ class Simulator:
         self._handle: int | None = handle
         view = np.ctypeslib.as_array
         self.features = view(self._library.sim_features(handle), (tables, self.feature_count))
-        self.privileged = view(self._library.sim_privileged(handle), (tables, self.privileged_count))
+        self.privileged = view(
+            self._library.sim_privileged(handle), (tables, self.privileged_count)
+        )
         self.policy = view(self._library.sim_policy(handle), (tables,))
         self.ready_rows = 0
 
@@ -351,6 +408,12 @@ class Simulator:
     def tally(self, tallies: np.ndarray, lineup: int, code: int) -> dict[str, float]:
         return dict(zip(TALLY_FIELDS, tallies[lineup, code + _CODE_OFFSET].tolist()))
 
+    def hands(self) -> np.ndarray:
+        """How many hands each table has dealt. As long as it is the same, so is the hand."""
+        output = np.zeros(self.tables, dtype=np.uint32)
+        self._library.sim_hands(self._live(), _pointer(output, ctypes.c_uint32))
+        return output
+
     def watch_rivers(self, probability: float, *, seed: int, code: int = LEARNER) -> None:
         """From now on, set aside with this probability each river that two networks begin
         alone, one of them with this code. Ask for it before the first ``step``. The games
@@ -374,7 +437,8 @@ class Simulator:
         them began a river against a single network, and how many rivers that more players
         began came down to two."""
         output = np.zeros((self.tables, 3), dtype=np.uint32)
-        self._library.sim_watched(self._live(), code, _pointer(output, ctypes.c_uint32))
+        if self._library.sim_watched(self._live(), code, _pointer(output, ctypes.c_uint32)) != 0:
+            raise SimulatorError(self._error())
         return output
 
     def river(
@@ -415,7 +479,9 @@ class Simulator:
             self.close()
 
 
-def river_layout(library: str | os.PathLike[str] | None = None) -> tuple[list[str], list[str]]:
+def river_layout(
+    library: str | os.PathLike[str] | None = None,
+) -> tuple[list[str], list[str]]:
     """Names of what is known of each river, and of each value of its best answers."""
     return _river_layout(_load(find_library(library)))
 
@@ -423,6 +489,38 @@ def river_layout(library: str | os.PathLike[str] | None = None) -> tuple[list[st
 def _river_layout(library: ctypes.CDLL) -> tuple[list[str], list[str]]:
     about, answer = library.river_layout().decode().split("\n\n")
     return about.split("\n"), answer.split("\n")
+
+
+def _sides(sides: Sequence[tuple[int, int | None]]) -> tuple[object, object]:
+    if len(sides) != 2:
+        raise ValueError("there are two players")
+    ways = np.array([way for way, _ in sides], dtype=np.uint32)
+    solutions = np.array([-1 if own is None else own for _, own in sides], dtype=np.int32)
+    return _pointer(ways, ctypes.c_uint32), _pointer(solutions, ctypes.c_int32)
+
+
+@dataclass(frozen=True)
+class Plan:
+    """How to work out a way to play the river: see ``crates/poker-sim/src/river/solve.rs``."""
+
+    iterations: int = 400
+    plays: tuple[int, ...] = tuple(range(2, 10))
+    """The actions that the one who computes may choose, besides to fold, check or call."""
+    mixture: tuple[float, ...] = ()
+    """How often each way to play brings the hands of the other player to the mixture of
+    those that are known. What is missing up to one brings all the pairs alike."""
+    known: float = 0.2
+    """How often the other player has the hands of that mixture. The rest of the time it
+    chooses the pair with which it wins the most compared with today."""
+    any: float = 0.05
+    """Of that time, how often it gets any pair instead of the one that it chooses."""
+    least: float = 0.0
+    """It only chooses among pairs that somebody of the mixture brings so often, where one
+    is as often as all the others. With more than nothing, the pairs that are left out may win
+    more than today: that is what lets them get away."""
+    exit: float | None = None
+    """It may also stay out, and take what a pair wins today and so many pots more. Then only
+    the pairs that win more than that count, besides the mixture."""
 
 
 class River:
@@ -474,6 +572,98 @@ class River:
         if self._library.river_answer(self._handle, way, me, target) != 0:
             raise SimulatorError(self._library.sim_last_error().decode())
         return output
+
+    def take(self, other: "River") -> None:
+        """Adds the ways to play of another river that began alike, once they are complete.
+        That one is left without them, so all that it is good for is to close it."""
+        self._check(self._library.river_take(self._handle, other._handle))
+        self._ways, other._ways = self._ways + other._ways, 0
+
+    def solve(self, me: int, plan: Plan) -> int:
+        """Works out how one of the two should play with the hands of the first way to play.
+        The answer is the number of that solution."""
+        mixture = np.array(plan.mixture, dtype=np.float64)
+        return self._check(
+            self._library.river_solve(
+                self._handle,
+                me,
+                plan.iterations,
+                sum(1 << action for action in {0, 1, *plan.plays}),
+                _pointer(mixture, ctypes.c_double),
+                len(mixture),
+                plan.known,
+                plan.any,
+                plan.least,
+                float("nan") if plan.exit is None else plan.exit,
+            )
+        )
+
+    def compare(self, me: int, *sides: tuple[int, int | None]) -> np.ndarray:
+        """The same as ``answer`` when each of the two, starting with the first to speak, has
+        the hands of a way to play and plays as that network or as a solution."""
+        output = np.zeros(self._fields)
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_compare(self._handle, me, *_sides(sides), target))
+        return output
+
+    def values(self, *sides: tuple[int, int | None]) -> np.ndarray:
+        """What each of the two gets when both play like that, how often each one chooses a
+        size that is left out, which counts as a call, and how likely those two were to do all
+        that they did before. The last one is only good to compare players in one river."""
+        output = np.zeros(5)
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_values(self._handle, *_sides(sides), target))
+        return output
+
+    def by_pair(self, me: int, way: int = 0, solution: int | None = None) -> np.ndarray:
+        """For each pair of cards of one of the two: what its best answer wins from the other
+        one, that plays in that way or as a solution, and how often it meets a hand of it."""
+        output = np.zeros((2, self._library.river_pairs()))
+        number = -1 if solution is None else solution
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_by_pair(self._handle, me, way, number, target))
+        return output
+
+    def range(self, me: int, way: int = 0) -> np.ndarray:
+        """How likely one of the two is to have each pair of cards if it plays in that way."""
+        output = np.zeros(self._library.river_pairs())
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_range(self._handle, me, way, target))
+        return output
+
+    def cells(self, me: int, *sides: tuple[int, int | None]) -> np.ndarray:
+        """For each cell of a table, which are the kinds of decision with ten grades of hand
+        each, what each action would add if one of the two did it there and then played in the
+        best way."""
+        output = np.zeros((self._library.river_table(), self._library.sim_dimension(2)))
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_cells(self._handle, me, *_sides(sides), target))
+        return output
+
+    def follow(self, me: int, table: np.ndarray, way: int = 0) -> int:
+        """One of the two plays as its network, but for the cells of a table that have an
+        action. The answer is a number like that of ``solve``. The network has to answer for
+        every hand before: ask it with a negative ``least``."""
+        table = np.ascontiguousarray(table, dtype=np.int8)
+        if table.shape != (self._library.river_table(),):
+            raise ValueError("a table has an action for each cell")
+        cells = _pointer(table, ctypes.c_int8)
+        return self._check(self._library.river_follow(self._handle, me, way, cells))
+
+    def bets(self, me: int, *sides: tuple[int, int | None]) -> np.ndarray:
+        """The first bets of one of the two. For each action: how often it makes it, how often
+        with a hand that would lose to most of those of the other one, its size in pots, and
+        the share of bluffs with which to call it with a hand that only beats those is worth as
+        much as to fold it, counting prizes."""
+        output = np.zeros((self._library.sim_dimension(2), 4))
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.river_bets(self._handle, me, *_sides(sides), target))
+        return output
+
+    def _check(self, answer: int) -> int:
+        if answer < 0:
+            raise SimulatorError(self._library.sim_last_error().decode())
+        return answer
 
     def close(self) -> None:
         if self._handle is not None:

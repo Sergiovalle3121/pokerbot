@@ -259,6 +259,8 @@ struct Env {
     /// learned on the same scale whatever the level.
     unit: [f64; MAX_SEATS],
     hand_open: bool,
+    /// Hands that it has dealt in all its tournaments.
+    hands: u32,
     rows: Vec<Row>,
     row_bytes: Vec<u8>,
     seat: usize,
@@ -359,6 +361,7 @@ impl Env {
             before: [0.0; MAX_SEATS],
             unit: [1.0; MAX_SEATS],
             hand_open: false,
+            hands: 0,
             rows: Vec::with_capacity(32),
             row_bytes: Vec::with_capacity(32 * ROW_BYTES),
             seat: 0,
@@ -501,6 +504,7 @@ impl Env {
         self.strengths = Default::default();
         self.runouts.board_len = None;
         self.hand_open = true;
+        self.hands += 1;
         self.river.decisions.clear();
         self.river.crowded = false;
         self.river.counted = false;
@@ -1022,9 +1026,10 @@ impl Simulator {
         let mut seeds = SplitMix64(seed);
         // Starting every table at hand one would show the learner nothing but
         // deep stacks for a while, so training begins spread over the clock.
+        // With a quota somebody is measured, and those would not count.
         let first = Shared {
             options: Options {
-                random_start: if shared.options.collect {
+                random_start: if shared.options.collect && shared.options.quota == 0 {
                     shared.options.random_start.max(0.85)
                 } else {
                     shared.options.random_start
@@ -1150,6 +1155,11 @@ impl Simulator {
     /// The rivers set aside so far, in no particular order.
     pub fn spots(&self) -> impl Iterator<Item = &Spot> {
         self.spots.iter().flatten()
+    }
+
+    /// How many hands each table has dealt. As long as it is the same, so is the hand.
+    pub fn hands(&self) -> impl Iterator<Item = u32> + '_ {
+        self.envs.iter().map(|env| env.hands)
     }
 
     /// What each table has counted since the rivers are watched.

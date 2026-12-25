@@ -4,7 +4,7 @@
 //! valid, at the same address, until `sim_destroy`; their contents change on
 //! every `sim_step`.
 
-use crate::river::{Answer, Limits, River, Spot};
+use crate::river::{Answer, Limits, Plan, River, Side, Spot, CELLS, PAIRS};
 use crate::sim::{
     code_index, is_known_code, Lineup, Options, Simulator, Watch, CODE_COUNT, GROUP_COUNT,
     PRIVILEGED_COUNT, TALLY_FIELDS,
@@ -36,7 +36,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 2;
+const INTERFACE_VERSION: usize = 5;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -309,6 +309,19 @@ pub unsafe extern "C" fn sim_tallies(simulator: *mut Simulator, output: *mut f64
     }
 }
 
+/// Writes how many hands each table has dealt.
+///
+/// # Safety
+/// `simulator` is live and `output` holds one value per table.
+#[no_mangle]
+pub unsafe extern "C" fn sim_hands(simulator: *const Simulator, output: *mut u32) {
+    let simulator = &*simulator;
+    let output = std::slice::from_raw_parts_mut(output, simulator.tables());
+    for (hands, output) in simulator.hands().zip(output) {
+        *output = hands;
+    }
+}
+
 /// From now on, sets aside with this probability each river that two networks begin alone,
 /// one of them with this code. See [`Simulator::watch`].
 ///
@@ -348,13 +361,21 @@ pub unsafe extern "C" fn sim_spots(simulator: *const Simulator) -> u64 {
 /// # Safety
 /// `simulator` is live and `output` holds three values per table.
 #[no_mangle]
-pub unsafe extern "C" fn sim_watched(simulator: *const Simulator, code: i8, output: *mut u32) {
+pub unsafe extern "C" fn sim_watched(
+    simulator: *const Simulator,
+    code: i8,
+    output: *mut u32,
+) -> i32 {
+    if !is_known_code(code) {
+        return fail("unknown seat code", -1);
+    }
     let simulator = &*simulator;
     let output = std::slice::from_raw_parts_mut(output, 3 * simulator.tables());
     let code = code_index(code);
     for (seen, output) in simulator.watched().zip(output.chunks_exact_mut(3)) {
         output.copy_from_slice(&[seen.hands[code], seen.duels[code], seen.reduced]);
     }
+    0
 }
 
 /// Writes what is known of each of them. See [`Spot::about`].
@@ -509,4 +530,239 @@ pub unsafe extern "C" fn river_answer(
         }
         Err(message) => fail(message, -1),
     }
+}
+
+/// Moves the ways to play of another river that began in the same way after those of this
+/// one.
+///
+/// # Safety
+/// Both are live and nobody else uses them.
+#[no_mangle]
+pub unsafe extern "C" fn river_take(river: *mut River, other: *mut River) -> i32 {
+    if river == other {
+        return fail("a river cannot take its own ways to play", -1);
+    }
+    match (*river).take(&mut *other) {
+        Ok(()) => 0,
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// Works out how one of the two players should play and answers with the number of that
+/// solution, or a negative one on failure. `plays` has a bit for each action that it may
+/// choose, `mixture` a share for each of the first ways to play, and `exit` is not a number
+/// if there is none: see [`Plan`].
+///
+/// # Safety
+/// `river` is live, nobody else uses it, and `mixture` holds `ways` values.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn river_solve(
+    river: *mut River,
+    me: u32,
+    iterations: u32,
+    plays: u32,
+    mixture: *const f64,
+    ways: u32,
+    known: f64,
+    any: f64,
+    least: f64,
+    exit: f64,
+) -> i32 {
+    let plan = Plan {
+        iterations: iterations as usize,
+        plays: std::array::from_fn(|action| plays >> action & 1 == 1),
+        mixture: std::slice::from_raw_parts(mixture, ways as usize).to_vec(),
+        known,
+        any,
+        least,
+        exit: (!exit.is_nan()).then_some(exit),
+    };
+    match (*river).solve((me as usize).min(1), &plan) {
+        Ok(solution) => solution as i32,
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// A network, or one of the solutions unless it is negative.
+fn side(way: u32, solution: i32) -> Side {
+    Side {
+        way: way as usize,
+        solution: usize::try_from(solution).ok(),
+    }
+}
+
+/// The best answer of one of the two when each of them has the hands of a way to play and
+/// plays as that network or as a solution.
+///
+/// # Safety
+/// `river` is live, `ways` and `solutions` hold two values and `output` holds one for each
+/// of the last names of `river_layout`.
+#[no_mangle]
+pub unsafe extern "C" fn river_compare(
+    river: *const River,
+    me: u32,
+    ways: *const u32,
+    solutions: *const i32,
+    output: *mut f64,
+) -> i32 {
+    let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
+    match (*river).compare(sides, (me as usize).min(1)) {
+        Ok(answer) => {
+            std::slice::from_raw_parts_mut(output, Answer::FIELDS)
+                .copy_from_slice(&answer.as_array());
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// What each of the two gets when both play like that, how often each one chooses a size that
+/// counts as a call, and how likely they were to get there: see [`River::values`].
+///
+/// # Safety
+/// `river` is live, `ways` and `solutions` hold two values and `output` holds five.
+#[no_mangle]
+pub unsafe extern "C" fn river_values(
+    river: *const River,
+    ways: *const u32,
+    solutions: *const i32,
+    output: *mut f64,
+) -> i32 {
+    let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
+    match (*river).values(sides) {
+        Ok(values) => {
+            let ([one, two], [first, second]) = (values.worth, values.missing);
+            let output = std::slice::from_raw_parts_mut(output, 5);
+            output.copy_from_slice(&[one, two, first, second, values.often]);
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// For each pair of cards of player `me`, what its best answer wins from the other one and how
+/// often it meets a hand of it.
+///
+/// # Safety
+/// `river` is live and `output` holds twice as many values as pairs there are.
+#[no_mangle]
+pub unsafe extern "C" fn river_by_pair(
+    river: *const River,
+    me: u32,
+    way: u32,
+    solution: i32,
+    output: *mut f64,
+) -> i32 {
+    match (*river).by_pair(side(way, solution), (me as usize).min(1)) {
+        Ok(columns) => {
+            let output = std::slice::from_raw_parts_mut(output, columns.len() * PAIRS);
+            for (output, column) in output.chunks_exact_mut(PAIRS).zip(&columns) {
+                output.copy_from_slice(column);
+            }
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// How likely player `me` is to have each pair of cards when it plays in that way.
+///
+/// # Safety
+/// `river` is live and `output` holds a value for each pair.
+#[no_mangle]
+pub unsafe extern "C" fn river_range(
+    river: *const River,
+    me: u32,
+    way: u32,
+    output: *mut f64,
+) -> i32 {
+    match (*river).range(way as usize, (me as usize).min(1)) {
+        Ok(range) => {
+            std::slice::from_raw_parts_mut(output, PAIRS).copy_from_slice(&range);
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// What player `me` would gain with each action in each cell of a table: see
+/// [`River::cells`].
+///
+/// # Safety
+/// `river` is live, `ways` and `solutions` have one for each player and `output` holds a value
+/// for each action of each cell.
+#[no_mangle]
+pub unsafe extern "C" fn river_cells(
+    river: *const River,
+    me: u32,
+    ways: *const u32,
+    solutions: *const i32,
+    output: *mut f64,
+) -> i32 {
+    let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
+    match (*river).cells(sides, (me as usize).min(1)) {
+        Ok(cells) => {
+            std::slice::from_raw_parts_mut(output, cells.len()).copy_from_slice(&cells);
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// The number of the solution in which player `me` plays as its network but for what a table
+/// says, or -1: see [`River::follow`].
+///
+/// # Safety
+/// `river` is live and `table` has an action for each cell.
+#[no_mangle]
+pub unsafe extern "C" fn river_follow(
+    river: *mut River,
+    me: u32,
+    way: u32,
+    table: *const i8,
+) -> i32 {
+    let table = std::slice::from_raw_parts(table, CELLS);
+    match (*river).follow(way as usize, (me as usize).min(1), table) {
+        Ok(index) => index as i32,
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// The first bets of player `me`, one for each action, with the values of [`Bet`].
+///
+/// # Safety
+/// `river` is live, `ways` and `solutions` have one for each player and `output` holds four
+/// values for each action.
+#[no_mangle]
+pub unsafe extern "C" fn river_bets(
+    river: *const River,
+    me: u32,
+    ways: *const u32,
+    solutions: *const i32,
+    output: *mut f64,
+) -> i32 {
+    let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
+    match (*river).bets(sides, (me as usize).min(1)) {
+        Ok(bets) => {
+            let output = std::slice::from_raw_parts_mut(output, bets.len() * 4);
+            for (output, bet) in output.chunks_exact_mut(4).zip(&bets) {
+                output.copy_from_slice(&[bet.often, bet.bluffs, bet.size, bet.needed]);
+            }
+            0
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// How many pairs of cards there are on a river.
+#[no_mangle]
+pub extern "C" fn river_pairs() -> u32 {
+    PAIRS as u32
+}
+
+/// How many cells a table has: a tenth of the hands after another for each kind of decision.
+#[no_mangle]
+pub extern "C" fn river_table() -> u32 {
+    CELLS as u32
 }

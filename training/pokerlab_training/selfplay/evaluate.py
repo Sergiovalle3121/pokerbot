@@ -11,7 +11,7 @@ import hashlib
 import io
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,7 @@ from .simulator import (
     OTHER_INPUTS,
     STYLES,
     Lineup,
+    Rows,
     Simulator,
     feature_names,
     layout_sha256,
@@ -96,9 +97,15 @@ def style_lineups() -> dict[str, Lineup]:
 
 @torch.inference_mode()
 def play_out(
-    simulator: Simulator, networks: Mapping[int, Player], *, seed: int = 1, greedy: bool = False
+    simulator: Simulator,
+    networks: Mapping[int, Player],
+    *,
+    seed: int = 1,
+    greedy: bool = False,
+    rows: Callable[[Rows], None] | None = None,
 ) -> None:
-    """Plays all the tournaments of a simulator with a quota, to the last one."""
+    """Plays all the tournaments of a simulator with a quota, to the last one. If it collects
+    the decisions of its learner, ``rows`` gets those of the hands that end."""
     noise = torch.Generator().manual_seed(seed)
     features = torch.from_numpy(simulator.features)
     actions = np.empty(simulator.tables, dtype=np.uint8)
@@ -113,9 +120,16 @@ def play_out(
             if not greedy:
                 logits = logits - torch.empty_like(logits).exponential_(generator=noise).log_()
             actions[selected] = logits.argmax(dim=-1).numpy()
-        simulator.step(actions, ignored)
+        if simulator.step(actions, ignored) and rows is not None:
+            rows(simulator.take_rows())
     if simulator.illegal_actions:
         raise RuntimeError("the policy chose an illegal action")
+
+
+def shape(tournaments: int, tables: int = 3072) -> tuple[int, int]:
+    """How many tables play about so many tournaments, and how many each of them plays."""
+    each = math.ceil(tournaments / tables)
+    return math.ceil(tournaments / each), each
 
 
 def play(
@@ -128,26 +142,26 @@ def play(
     seed: int = 1,
     odd_sizes: float = 0.0,
     greedy: bool = False,
+    rows: Callable[[Rows], None] | None = None,
 ) -> dict[str, dict[str, float]]:
     """Results of seat code 0 in about ``tournaments`` per lineup.
 
     Every table plays the same number of tournaments to the end, so long ones
-    are not left out.
+    are not left out. ``rows`` gets the decisions of seat code 0. With it, only the
+    first tournament of each table is the same as without it.
     """
     names = list(lineups)
-    total = tournaments * len(names)
-    each = math.ceil(total / tables)
-    tables = math.ceil(total / each)
+    tables, each = shape(tournaments * len(names), tables)
     with Simulator(
         [lineups[name] for name in names],
         tables=tables,
         threads=threads,
         seed=seed,
-        collect=False,
+        collect=rows is not None,
         odd_sizes=odd_sizes,
         quota=each,
     ) as simulator:
-        play_out(simulator, networks, seed=seed, greedy=greedy)
+        play_out(simulator, networks, seed=seed, greedy=greedy, rows=rows)
         tallies = simulator.tallies()
         return {
             name: summarise(simulator.tally(tallies, index, LEARNER))

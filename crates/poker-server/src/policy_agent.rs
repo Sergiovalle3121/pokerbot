@@ -7,24 +7,25 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ort::session::Session;
 use ort::value::Tensor;
 use poker_engine::{
-    ActionProbability, BaselineBot, BaselineStyle, Bot, CompletedBetting, Decision, Observation,
-    SCHEMA_VERSION,
+    ActionProbability, BaselineBot, BaselineStyle, Bot, Card, CompletedBetting, Decision,
+    Observation, SCHEMA_VERSION,
 };
 use poker_eval::AgentManifest as StorageAgentManifest;
 use poker_policy::absent_rule::{takes_the_blinds, ABSENT_RULE_VERSION};
 use poker_policy::features::{
-    action_index, encode_with_strength, layout_sha256, ACTION_COUNT, ACTION_SCHEMA_VERSION,
-    FEATURE_COUNT, FEATURE_SCHEMA_VERSION, FOLD,
+    action_index, encode_with_strength, layout_sha256, legal_in, ACTION_COUNT,
+    ACTION_SCHEMA_VERSION, FEATURE_COUNT, FEATURE_SCHEMA_VERSION, FOLD,
 };
 use poker_policy::memory::TableMemory;
 use poker_policy::river_rule::{forbids_fold, RIVER_RULE_VERSION};
-use poker_policy::strength::{hand_strength, Strength, StrengthTable};
+use poker_policy::strength::{every_strength, hand_strength, Strength, StrengthTable};
 use poker_policy::styles::SplitMix64;
+use poker_river::{Help, Plan, Rivers, Why, RIVER_PLAN_VERSION};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -61,8 +62,56 @@ pub(crate) struct PolicyManifest {
     /// The same with that of [`poker_policy::absent_rule`].
     #[serde(default)]
     pub absent_rule: Option<String>,
+    /// The rivers between two players are worked out like this, and the network does not play
+    /// them. Without it, it does.
+    #[serde(default)]
+    pub river_plan: Option<RiverPlan>,
     pub training: Value,
     pub verification: Value,
+}
+
+/// See [`Plan`].
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RiverPlan {
+    pub version: String,
+    pub iterations: usize,
+    pub plays: Vec<usize>,
+    /// How much of the mixture are the hands that the network of the bot would bring. The
+    /// rest is any pair.
+    pub own_hands: f64,
+    pub known: f64,
+    pub any: f64,
+    pub least: f64,
+    pub exit: Option<f64>,
+}
+
+impl RiverPlan {
+    fn is_valid(&self) -> bool {
+        let share = 0.0..=1.0;
+        self.version == RIVER_PLAN_VERSION
+            && (1..=2_000).contains(&self.iterations)
+            && !self.plays.is_empty()
+            && (self.plays.iter()).all(|play| (2..ACTION_COUNT).contains(play))
+            && [self.own_hands, self.known, self.any]
+                .iter()
+                .all(|part| share.contains(part))
+            && self.least >= 0.0
+            && self.exit.is_none_or(f64::is_finite)
+    }
+
+    fn plan(&self) -> Plan {
+        Plan {
+            iterations: self.iterations,
+            plays: std::array::from_fn(|action| self.plays.contains(&action)),
+            mixture: vec![self.own_hands],
+            known: self.known,
+            any: self.any,
+            least: self.least,
+            exit: self.exit,
+        }
+    }
 }
 
 impl PolicyManifest {
@@ -111,6 +160,10 @@ impl PolicyManifest {
                 "absent_rule",
             ),
             (
+                self.river_plan.as_ref().is_none_or(RiverPlan::is_valid),
+                "river_plan",
+            ),
+            (
                 flag(&self.training, "trained") == Some(true),
                 "training.trained",
             ),
@@ -139,6 +192,7 @@ pub struct ModelFactory {
     manifest_sha256: String,
     evaluation: Option<Arc<ModelEvaluation>>,
     strength: Option<Arc<StrengthTable>>,
+    river_time: Option<Duration>,
 }
 
 impl ModelFactory {
@@ -161,7 +215,7 @@ impl ModelFactory {
             return Err(OnnxAgentError::ModelHashMismatch);
         }
         let mut session = open_session(&model)?;
-        infer(&mut session, &[0; FEATURE_COUNT]).map_err(OnnxAgentError::Backend)?;
+        infer(&mut session, &[0; 2 * FEATURE_COUNT]).map_err(OnnxAgentError::Backend)?;
         let manifest_sha256 = sha256(&manifest_bytes);
         let evaluation =
             ModelEvaluation::beside(model_path, &manifest.model_sha256, &manifest_sha256);
@@ -172,6 +226,7 @@ impl ModelFactory {
             manifest_sha256,
             evaluation: evaluation.map(Arc::new),
             strength: None,
+            river_time: None,
         })
     }
 
@@ -179,6 +234,14 @@ impl ModelFactory {
     /// difference to the features and saves milliseconds on every flop.
     pub fn with_strength_table(mut self, table: Arc<StrengthTable>) -> Self {
         self.strength = Some(table);
+        self
+    }
+
+    /// For an app where somebody waits: if a river takes longer than this to be worked out, the
+    /// network plays it. What is played depends on the computer then, so nobody should measure
+    /// anything like this.
+    pub fn with_river_time(mut self, limit: Duration) -> Self {
+        self.river_time = Some(limit);
         self
     }
 
@@ -196,6 +259,11 @@ impl ModelFactory {
             factory: self.clone(),
             memory: TableMemory::new(),
             random: SplitMix64(seed),
+            river: self
+                .manifest
+                .river_plan
+                .as_ref()
+                .map(|plan| poker_river::Player::new(plan.plan())),
             known_strength: None,
             fallback: BaselineBot::new(fallback_style, seed ^ 0xa076_1d64_78bd_642f),
         }
@@ -244,6 +312,34 @@ impl ModelFactory {
         }
     }
 
+    /// What the network does in each of these decisions, with the rule of the river if it
+    /// has one.
+    fn chances(&self, features: &[u8]) -> Result<Vec<f32>, String> {
+        let logits = {
+            let mut session = self
+                .session
+                .lock()
+                .map_err(|_| "the model session is unusable".to_owned())?;
+            infer(&mut session, features)?
+        };
+        let rows = features.chunks_exact(FEATURE_COUNT);
+        let mut chances = Vec::with_capacity(logits.len());
+        for (row, logits) in rows.zip(logits.chunks_exact(ACTION_COUNT)) {
+            let row: &[u8; FEATURE_COUNT] = row.try_into().expect("a row has this length");
+            let logits = logits.try_into().expect("a row has this length");
+            let mut legal = legal_in(row);
+            // Before the rare actions go: after them, the fold can be all that is left.
+            if self.manifest.river_rule.is_some() && forbids_fold(row) {
+                legal[FOLD] = false;
+            }
+            let known = action_probabilities(logits, &legal, self.manifest.minimum_probability);
+            chances.extend(
+                known.ok_or_else(|| "the model returned an invalid distribution".to_owned())?,
+            );
+        }
+        Ok(chances)
+    }
+
     pub(crate) fn manifest_hash(&self) -> &str {
         &self.manifest_sha256
     }
@@ -274,17 +370,17 @@ fn open_session(model: &[u8]) -> Result<Session, OnnxAgentError> {
     build().map_err(OnnxAgentError::Backend)
 }
 
-fn infer(
-    session: &mut Session,
-    features: &[u8; FEATURE_COUNT],
-) -> Result<[f32; ACTION_COUNT], String> {
-    let run = |session: &mut Session| -> Result<[f32; ACTION_COUNT], ort::Error> {
-        let input = Tensor::from_array(([1usize, FEATURE_COUNT], features.to_vec()))?;
+/// The logits of all the actions in each of these decisions.
+fn infer(session: &mut Session, features: &[u8]) -> Result<Vec<f32>, String> {
+    let rows = features.len() / FEATURE_COUNT;
+    let run = |session: &mut Session| -> Result<Vec<f32>, ort::Error> {
+        let input = Tensor::from_array(([rows, FEATURE_COUNT], features.to_vec()))?;
         let outputs = session.run(ort::inputs! { "features" => input })?;
         let (_, logits) = outputs["logits"].try_extract_tensor::<f32>()?;
-        logits
-            .try_into()
-            .map_err(|_| ort::Error::new("logits have an unexpected shape"))
+        match logits.len() == rows * ACTION_COUNT {
+            true => Ok(logits.to_vec()),
+            false => Err(ort::Error::new("logits have an unexpected shape")),
+        }
     };
     run(session).map_err(|error| error.to_string())
 }
@@ -331,17 +427,51 @@ fn normalise(weights: &mut [f32; ACTION_COUNT]) {
     }
 }
 
+/// What an agent has at hand to work out a river.
+struct Backing<'a> {
+    factory: &'a ModelFactory,
+    until: Option<Instant>,
+}
+
+impl Help for Backing<'_> {
+    fn answer(&mut self, features: &[u8]) -> Result<Vec<f32>, String> {
+        self.factory.chances(features)
+    }
+
+    fn blind(&self, seen: &Observation, memory: &TableMemory) -> bool {
+        self.factory.manifest.absent_rule.is_some() && takes_the_blinds(seen, memory).is_some()
+    }
+
+    fn goes_on(&mut self) -> bool {
+        self.until.is_none_or(|until| Instant::now() < until)
+    }
+
+    fn strengths(&self, board: &[Card]) -> Vec<Strength> {
+        match &self.factory.strength {
+            Some(table) => table.every_strength(board),
+            None => every_strength(board),
+        }
+    }
+}
+
 /// One seat's player. Agents share the model and nothing else.
 pub struct ModelAgent {
     factory: ModelFactory,
     memory: TableMemory,
     random: SplitMix64,
+    /// If the manifest has a plan for the river.
+    river: Option<poker_river::Player>,
     /// Strength of the current cards, kept for the rest of the street.
     known_strength: Option<(u64, usize, Strength)>,
     fallback: BaselineBot,
 }
 
 impl ModelAgent {
+    /// What has become of the rivers of this agent, if it works them out.
+    pub fn rivers(&self) -> Option<Rivers> {
+        self.river.as_ref().map(poker_river::Player::rivers)
+    }
+
     fn strength(&mut self, observation: &Observation) -> Option<Strength> {
         let key = (observation.hand_number, observation.board.len());
         if let Some((hand, cards, strength)) = self.known_strength {
@@ -367,27 +497,28 @@ impl ModelAgent {
                 return Ok(only);
             }
         }
+        if let Some(river) = &mut self.river {
+            let mut help = Backing {
+                factory: &self.factory,
+                until: self.factory.river_time.map(|time| Instant::now() + time),
+            };
+            match river.play(observation, &self.memory, &mut help) {
+                Ok(chances) => return Ok(chances),
+                Err(Why::Failed(error)) => {
+                    tracing::error!(%error, "a river could not be worked out");
+                }
+                Err(Why::NoTime) => tracing::warn!("a river took too long to be worked out"),
+                Err(_) => {}
+            }
+        }
         let strength = self
             .strength(observation)
             .ok_or_else(|| "the visible cards are not valid".to_owned())?;
         let mut features = [0u8; FEATURE_COUNT];
         encode_with_strength(observation, &self.memory, &strength, &mut features)
             .map_err(|error| error.to_string())?;
-        let logits = {
-            let mut session = self
-                .factory
-                .session
-                .lock()
-                .map_err(|_| "the model session is unusable".to_owned())?;
-            infer(&mut session, &features)?
-        };
-        let mut legal = poker_policy::features::legal_mask(observation);
-        // Before the rare actions go: after them, the fold can be all that is left.
-        if self.factory.manifest.river_rule.is_some() && forbids_fold(&features) {
-            legal[FOLD] = false;
-        }
-        action_probabilities(&logits, &legal, self.factory.manifest.minimum_probability)
-            .ok_or_else(|| "the model returned an invalid distribution".to_owned())
+        let chances = self.factory.chances(&features)?;
+        Ok(chances[..].try_into().expect("there is one decision"))
     }
 
     fn sample(&mut self, probabilities: &[f32; ACTION_COUNT]) -> usize {
@@ -458,10 +589,13 @@ fn elapsed_micros(started: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
     use poker_engine::{
         baseline_model_hash, ActionBucket, PlayerAction, SeatState, Street, Tournament,
         TournamentConfig, TournamentStatus,
     };
+    use poker_policy::features::action_at;
 
     use super::*;
 
@@ -589,6 +723,26 @@ mod tests {
                 Some(OnnxAgentError::InvalidManifest(name)) if name == field
             );
             assert_eq!(refused, !known, "{field}: {rule:?}");
+        }
+        for (field, value, known) in [
+            ("exit", json!(null), true),
+            ("version", json!("river_plan.v0"), false),
+            ("iterations", json!(0), false),
+            ("plays", json!([]), false),
+            ("plays", json!([1, 3]), false),
+            ("plays", json!([3, 10]), false),
+            ("own_hands", json!(1.5), false),
+            ("known", json!(-0.1), false),
+            ("least", json!(-1.0), false),
+        ] {
+            let mut changed = manifest.clone();
+            changed["river_plan"] = serde_json::to_value(cases().plan).unwrap();
+            changed["river_plan"][field] = value.clone();
+            let refused = matches!(
+                load(&model, &changed),
+                Some(OnnxAgentError::InvalidManifest("river_plan"))
+            );
+            assert_eq!(refused, !known, "{field}: {value}");
         }
         let mut unknown = manifest;
         unknown["claims"] = json!("unbeatable");
@@ -782,6 +936,15 @@ mod tests {
                     let [before, after] = agents
                         .each_mut()
                         .map(|agent| agent.distribution(&observation).unwrap());
+                    // The river that is worked out has to know when it was not the network.
+                    let blind = [&alone, &ruled].map(|factory| {
+                        let help = Backing {
+                            factory,
+                            until: None,
+                        };
+                        help.blind(&observation, &agents[1].memory)
+                    });
+                    assert_eq!(blind, [false, dealt >= 12]);
                     if dealt < 12 {
                         assert_eq!(after, before);
                     } else {
@@ -803,6 +966,270 @@ mod tests {
             }
         }
         assert!(taken > 10, "{taken}");
+    }
+
+    /// Rivers that `training/tools/river_cases.py` has worked out.
+    #[derive(Deserialize)]
+    struct Cases {
+        model_sha256: String,
+        plan: RiverPlan,
+        tournaments: Vec<Case>,
+    }
+
+    /// A tournament between six copies of the bot, with every action of its network, and
+    /// what the two players of each river do in their first turn: the hand, which of the two
+    /// it is, and how likely each action is, or nothing if the network has to play.
+    #[derive(Deserialize)]
+    struct Case {
+        seed: u64,
+        actions: String,
+        rivers: Vec<(u64, usize, Option<[f32; ACTION_COUNT]>)>,
+    }
+
+    fn cases() -> Cases {
+        serde_json::from_str(include_str!("../../poker-river/golden/river_plan.v1.json")).unwrap()
+    }
+
+    /// The bot of the app, but it works out its rivers.
+    fn with_plan(plan: RiverPlan) -> ModelFactory {
+        let mut factory = factory();
+        Arc::make_mut(&mut factory.manifest).river_plan = Some(plan);
+        factory
+    }
+
+    /// Plays a tournament again. Before each action, `show` gets what the one who acts sees,
+    /// all the agents, and which turn of the river it is if there is something to compare.
+    fn replay(
+        case: &Case,
+        agent: impl Fn() -> ModelAgent,
+        mut show: impl FnMut(&Observation, &mut ModelAgent, Option<usize>),
+    ) {
+        let names = vec![String::new(); 6];
+        let mut game = Tournament::new(TournamentConfig::default(), names, case.seed).unwrap();
+        let mut agents: Vec<ModelAgent> = (0..6).map(|_| agent()).collect();
+        let mut waiting = 0;
+        for action in case.actions.bytes() {
+            if game.status != TournamentStatus::HandInProgress {
+                game.start_next_hand().unwrap();
+            }
+            let seat = game.current_actor().unwrap();
+            let seen = game.observation(seat).unwrap();
+            let past = seen.action_history.iter();
+            let turn = past.filter(|past| past.street == Street::River).count();
+            let is_next = case.rivers.get(waiting).is_some_and(|(hand, player, _)| {
+                seen.street == Street::River && (*hand, *player) == (seen.hand_number, turn)
+            });
+            show(&seen, &mut agents[seat], is_next.then_some(waiting));
+            waiting += usize::from(is_next);
+            let chosen = action_at(&seen.legal_actions, usize::from(action - b'0'));
+            game.apply_action(seat, chosen.unwrap().action).unwrap();
+            if let Some(betting) = game.completed_betting() {
+                for agent in &mut agents {
+                    agent.hand_completed(&betting);
+                }
+            }
+        }
+        assert_eq!(game.status, TournamentStatus::Complete);
+        assert_eq!(waiting, case.rivers.len());
+    }
+
+    fn far(one: &[f32; ACTION_COUNT], other: &[f32; ACTION_COUNT]) -> f32 {
+        let each = one
+            .iter()
+            .zip(other)
+            .map(|(one, other)| (one - other).abs());
+        each.fold(0.0, f32::max)
+    }
+
+    /// How the network of an agent plays here, with all that the agent remembers.
+    fn network_of(agent: &ModelAgent, alone: &ModelFactory, seen: &Observation) -> [f32; 10] {
+        let mut network = alone.create_agent(0, BaselineStyle::Tag);
+        network.memory = agent.memory.clone();
+        network.distribution(seen).unwrap()
+    }
+
+    /// What this code does with the bot of the app against what `river_solve.py`, which
+    /// measures it, does. A hand that is worth the same in two ways moves a lot with very
+    /// little: if the answers of the network change by a millionth, half of the hands change
+    /// by more than 0.001, and one in ten by more than 0.03. A pair that wins just what it may
+    /// can also end up on the other side of that limit.
+    #[test]
+    fn the_rivers_are_played_as_they_were_measured() {
+        let cases = cases();
+        let alone = factory();
+        assert_eq!(alone.manifest.model_sha256, cases.model_sha256);
+        let worked = with_plan(cases.plan);
+        let next = AtomicUsize::new(0);
+        let found = Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
+                scope.spawn(|| {
+                    let [alone, worked] =
+                        [&alone, &worked].map(|factory| factory.for_worker().unwrap());
+                    let agent = || worked.create_agent(0, BaselineStyle::Tag);
+                    while let Some(case) = cases.tournaments.get(next.fetch_add(1, Relaxed)) {
+                        replay(case, agent, |seen, agent, turn| {
+                            if seen.street == Street::River && turn.is_none() {
+                                return;
+                            }
+                            let network = network_of(agent, &alone, seen);
+                            let now = agent.distribution(seen).unwrap();
+                            let Some(turn) = turn else {
+                                return assert_eq!(now, network);
+                            };
+                            let expected = case.rivers[turn].2;
+                            let same = (now == network) == expected.is_none();
+                            let far = expected.map_or(0.0, |expected| far(&now, &expected));
+                            found.lock().unwrap().push((same, far));
+                        });
+                    }
+                });
+            }
+        });
+        let found = found.into_inner().unwrap();
+        let (same, others): (Vec<_>, Vec<_>) = found.iter().partition(|(same, _)| *same);
+        let mut far: Vec<f32> = same.iter().map(|(_, far)| *far).collect();
+        far.sort_by(f32::total_cmp);
+        let (mean, half) = (
+            far.iter().sum::<f32>() / far.len() as f32,
+            far[far.len() / 2],
+        );
+        println!(
+            "{} turns: {mean} on average, {half} half of them, and {} more",
+            far.len(),
+            others.len()
+        );
+        assert!(far.len() > 400 && others.len() < 5);
+        assert!(mean < 0.02 && half < 0.003);
+    }
+
+    #[test]
+    fn without_time_the_bot_plays_as_its_network() {
+        let cases = cases();
+        let alone = factory();
+        let worked = with_plan(cases.plan).with_river_time(Duration::ZERO);
+        let mut rivers = 0;
+        let agent = || worked.create_agent(0, BaselineStyle::Tag);
+        replay(&cases.tournaments[0], agent, |seen, agent, turn| {
+            rivers += usize::from(turn.is_some());
+            let network = network_of(agent, &alone, seen);
+            assert_eq!(agent.distribution(seen).unwrap(), network);
+        });
+        assert!(rivers > 10, "{rivers}");
+    }
+
+    /// The same hand, but all the cards that the bot does not see are others.
+    #[test]
+    fn the_cards_that_nobody_shows_change_nothing_on_the_river() {
+        let cases = cases();
+        let (alone, worked) = (factory(), with_plan(cases.plan));
+        let mut rivers = 0;
+        let agent = || worked.create_agent(0, BaselineStyle::Tag);
+        replay(&cases.tournaments[0], agent, |seen, agent, turn| {
+            if turn.is_none() || rivers == 6 {
+                return;
+            }
+            let mut game = Tournament::beginning_of(seen).unwrap();
+            for past in &seen.action_history {
+                game.apply_action(past.seat, past.action).unwrap();
+            }
+            let mut again = game.observation(seen.acting_seat).unwrap();
+            assert_ne!(again.hero_hole_cards, seen.hero_hole_cards);
+            again.hero_hole_cards = seen.hero_hole_cards;
+            let mut other = worked.create_agent(1, BaselineStyle::Tag);
+            other.memory = agent.memory.clone();
+            let now = agent.distribution(seen).unwrap();
+            assert_eq!(other.distribution(&again).unwrap(), now);
+            rivers += usize::from(now != network_of(agent, &alone, seen));
+        });
+        assert_eq!(rivers, 6);
+    }
+
+    /// What somebody who knew everything would win from sizes that are not in the tree, after
+    /// the bot has already done something in the river. If it has not, that size is in the tree
+    /// from the start, and the usual limit holds.
+    #[test]
+    #[ignore = "it only measures: --ignored --nocapture"]
+    fn what_there_is_to_win_with_odd_sizes() {
+        const SIZES: [f64; 7] = [0.15, 0.42, 0.62, 0.87, 1.25, 1.75, 3.0];
+        let cases = cases();
+        let worked = with_plan(cases.plan);
+        let next = AtomicUsize::new(0);
+        // For each river, what all the pairs win on average, in pots: with each size, and with
+        // the best one for each pair.
+        let found: Mutex<Vec<[f64; 8]>> = Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
+                scope.spawn(|| {
+                    let worked = worked.for_worker().unwrap();
+                    let agent = || worked.create_agent(0, BaselineStyle::Tag);
+                    while let Some(case) = cases.tournaments.get(next.fetch_add(1, Relaxed)) {
+                        let mut random = SplitMix64(case.seed);
+                        replay(case, agent, |seen, agent, turn| {
+                            let Some((_, 0, Some(chances))) = turn.map(|turn| case.rivers[turn])
+                            else {
+                                return;
+                            };
+                            let mut left = random.unit();
+                            let played = chances.iter().position(|chance| {
+                                left -= chance;
+                                left < 0.0
+                            });
+                            let played = action_at(&seen.legal_actions, played.unwrap_or(1));
+                            let mut game = Tournament::beginning_of(seen).unwrap();
+                            for past in &seen.action_history {
+                                game.apply_action(past.seat, past.action).unwrap();
+                            }
+                            game.apply_action(seen.acting_seat, played.unwrap().action)
+                                .unwrap();
+                            let Some(rival) = game.current_actor() else {
+                                return;
+                            };
+                            let there = game.observation(rival).unwrap();
+                            let pot = there.pot as f64 / there.big_blind as f64;
+                            let Some(least) = there.minimum_raise_to else {
+                                return;
+                            };
+                            let mut won = [0.0; 8];
+                            let mut best: Vec<f64> = Vec::new();
+                            for (size, won) in SIZES.iter().zip(&mut won) {
+                                let more = size * (there.pot + there.to_call) as f64;
+                                let raise = there.current_bet + more.round() as u64;
+                                if !(least..there.maximum_raise_to).contains(&raise) {
+                                    continue;
+                                }
+                                let mut game = game.clone();
+                                game.apply_action(rival, PlayerAction::RaiseTo(raise))
+                                    .unwrap();
+                                let mut seen_now = game.observation(seen.acting_seat).unwrap();
+                                seen_now.hero_hole_cards = seen.hero_hole_cards;
+                                agent.distribution(&seen_now).unwrap();
+                                let given = agent.river.as_ref().unwrap().given().unwrap();
+                                let often: f64 = given.iter().map(|[often, _]| often).sum();
+                                best.resize(given.len(), 0.0);
+                                for (best, [share, more]) in best.iter_mut().zip(given) {
+                                    let more = share * more.max(0.0) / often / pot;
+                                    *won += more;
+                                    *best = best.max(more);
+                                }
+                            }
+                            won[7] = best.iter().sum();
+                            found.lock().unwrap().push(won);
+                        });
+                    }
+                });
+            }
+        });
+        let found = found.into_inner().unwrap();
+        let columns = SIZES.iter().map(|size| format!("{size} pots"));
+        for (column, name) in columns.chain(["the best one".to_owned()]).enumerate() {
+            let each: Vec<f64> = found.iter().map(|won| 100.0 * won[column]).collect();
+            let mean = each.iter().sum::<f64>() / each.len() as f64;
+            let spread = each.iter().map(|won| (won - mean).powi(2)).sum::<f64>();
+            let error = 1.96 * spread.sqrt() / each.len() as f64;
+            let most = each.iter().copied().fold(0.0, f64::max);
+            println!("{name}: {mean:.3} ±{error:.3} % of the pot, and {most:.2} % in the worst of {} rivers", each.len());
+        }
     }
 
     #[test]

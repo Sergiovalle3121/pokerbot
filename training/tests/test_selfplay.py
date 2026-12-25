@@ -559,6 +559,9 @@ class PublishTests(unittest.TestCase):
                 (directory / "other.json").write_text(json.dumps(content))
                 with self.subTest(player), self.assertRaises(SystemExit):
                     call(publish, *command, "--styles", directory / "other.json")
+            manifest.write_text(json.dumps(about | {"river_plan": {}}))
+            with self.assertRaisesRegex(SystemExit, "works out its rivers"):
+                call(publish, *command, "--styles", directory / "bot.json")
 
     def write_protocol(self, directory: Path, backend: dict[str, object], payouts: list[int]) -> None:
         """The smallest output of the evaluator: two blocks of seeds, six seats."""
@@ -2717,7 +2720,7 @@ class ExportTests(unittest.TestCase):
             "progress": {"iteration": 1, "rows": 1, "seconds": 1.0},
             "config": {"seed": 1},
         }
-        manifests = {}
+        manifests, plan = {}, Plan()
         with (
             tempfile.TemporaryDirectory() as folder,
             mock.patch.object(module, "real_positions", first_decisions),
@@ -2727,6 +2730,7 @@ class ExportTests(unittest.TestCase):
                 "none": {},
                 "river": {"river_rule": RULES[0]},
                 "both": {"river_rule": RULES[0], "absent_rule": absent_rule.RULE},
+                "plan": {"river_plan": plan},
             }.items():
                 path = module.export(
                     Path(folder) / "checkpoint.pt",
@@ -2739,8 +2743,10 @@ class ExportTests(unittest.TestCase):
                 manifests[name] = json.loads(path.read_text(encoding="utf-8"))
                 # The network is the same. Without a rule the manifest does not even name it,
                 # so exporting version 1 again would give its same bytes.
+                if "river_plan" in rules:
+                    rules = {"river_plan": river_solve.for_the_app(plan)}
                 self.assertEqual(manifests[name], manifests["none"] | rules)
-        self.assertFalse({"river_rule", "absent_rule"} & set(manifests["none"]))
+        self.assertFalse({"river_rule", "absent_rule", "river_plan"} & set(manifests["none"]))
 
 
 if __name__ == "__main__":

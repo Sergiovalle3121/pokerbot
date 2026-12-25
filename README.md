@@ -168,6 +168,7 @@ Validaciones de referencia:
 app/                       mesa web (React)
 crates/poker-engine/       reglas, bots de reglas fijas y repeticiones
 crates/poker-policy/       lo que ve el bot: cartas, apuestas y memoria de rivales
+crates/poker-river/        la última ronda entre dos, calculada
 crates/poker-sim/          simulador rápido para entrenar
 crates/poker-eval/         base de datos, estadística y criterio de promoción
 crates/poker-batch-eval/   protocolo congelado de evaluación

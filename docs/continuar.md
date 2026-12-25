@@ -223,8 +223,8 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   ciegas por cada 100 manos, y gana más que su red contra los cuatro rivales guardados. **Pero
   contra gente que juega mal gana menos:** de 3.3 a 24.7 menos por cada 100 manos contra las nueve
   personas inventadas. Lo siguiente: que en el cálculo una parte del rival juegue como la gente, con
-  sus errores, sin quitar el límite que protege de los demás. Todavía no está en el bot. Después, el
-  turn.
+  sus errores, sin quitar el límite que protege de los demás. El código ya está en el bot de la app,
+  apagado (`crates/poker-river`): lo enciende su manifiesto, cuando mida bien. Después, el turn.
 - **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
   (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
@@ -436,7 +436,7 @@ Con `X` como su carpeta y `R` como la de su rival:
 ```bash
 N=sng6_selfplay_v2; M=~/ejecuciones/medidas-v2; mkdir -p $M
 python -m pokerlab_training.selfplay.export X/checkpoint.pt --agent-id $N \
-  --description "..." --output-directory models   # y --river-rule o --absent-rule, si juega con ellas
+  --description "..." --output-directory models   # y --river-rule, --absent-rule o --river-plan
 
 # Protocolo congelado, unos 35 minutos. plan-onnx imprime el hash que pide run.
 cargo build --release -p poker-batch-eval

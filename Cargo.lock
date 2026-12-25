@@ -998,6 +998,7 @@ dependencies = [
  "poker-engine",
  "poker-eval",
  "poker-policy",
+ "poker-river",
  "qrcodegen",
  "rand 0.8.7",
  "serde",

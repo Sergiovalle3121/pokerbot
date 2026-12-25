@@ -1,7 +1,8 @@
 # Calcular la última ronda en vez de preguntarle a la red
 
-El bot juega con su red hasta la última ronda y ahí, contra un solo rival, calcula. Todavía no está
-en la app: aquí se mide si vale la pena, con las cuentas de `docs/ultima-ronda-exacta.md`.
+El bot juega con su red hasta la última ronda y ahí, contra un solo rival, calcula. El código ya
+está en el bot de la app, apagado: aquí se mide si vale la pena, con las cuentas de
+`docs/ultima-ronda-exacta.md`.
 
 **Cierra el hueco, pero contra gente que juega mal gana menos.** A `promedio` se le pueden ganar en
 la última ronda 19.9 ciegas por cada 100 manos (±1.1), un 28.7 % de una entrada por torneo. Si
@@ -153,7 +154,36 @@ python -m pokerlab_training.selfplay.river_solve entrenamiento/promedio/checkpoi
 
 Unos siete minutos por rival con dos hilos. Con `--alone`, cada `--rival` juega solo contra cinco
 bots y se dice cuánto deja de ganar. `river_solve.py --help` explica los planes, y
-`crates/poker-sim/src/river/solve.rs`, el cálculo.
+`crates/poker-river/src/solve.rs`, el cálculo.
+
+## En el código del bot
+
+`crates/poker-river` hace en la app lo mismo que `river_solve.py` en las medidas. **Está apagado:**
+lo enciende `river_plan` en el manifiesto del bot, con los números del plan, y el de hoy no lo trae.
+Lo escribe `export --river-plan`, con el mismo plan que `--plan`, pero sin nombre.
+
+- **Juega lo que se midió.** En 20 torneos guardados, con 428 jugadas de la última ronda, la
+  probabilidad que más cambia entre los dos programas lo hace en 0.9 puntos de media, y en la mitad
+  de las jugadas en menos de 0.1. Es el redondeo de la red, que el cálculo agranda: cambiarla en una
+  millonésima ya mueve lo mismo. En una de las 428, la vigilancia cae del otro lado del 1 %.
+- **Solo mira lo público:** lo que ve su asiento, lo que recuerda de la mesa y, al final, sus dos
+  cartas. El plan sirve para todas las que podría tener. Una prueba cambia las cartas que nadie
+  enseñó y la jugada es la misma.
+- **Vale para cualquier apuesta.** Si le apuestan un tamaño que no está en el árbol y todavía no ha
+  jugado en esa ronda, calcula con ese tamaño dentro. Si ya jugó, vuelve a calcular desde ahí: cada
+  uno tiene las manos que le deja la primera solución, y ninguna pareja del rival debería ganar más
+  que en ella. **Apostar raro no sirve de nada:** con siete tamaños que no están en el árbol, de
+  0.15 a 3 botes, y eligiendo para cada pareja el mejor, un rival que lo supiera todo ganaría de más
+  un 0.05 % (±0.02) del bote, y un 1.2 % en el peor de 193 finales.
+- **El tope está en trabajo, no en segundos.** Si hay que preguntarle a la red por más de 80,000
+  jugadas, esa ronda la juega la red. En 386 finales de una prueba con `autojuego-promedio` hicieron
+  falta 16,000 en la mitad de ellos, y 41,000 en el que más. El árbol llega a unas 500 decisiones, y
+  las vueltas las pone el plan. Así la jugada es la misma en cualquier computadora. La primera
+  jugada de la ronda tarda 0.7 segundos (de 0.4 a 1.3, con la máquina ocupada); las siguientes, casi
+  nada. La app lleva además un reloj de 3 segundos, por si la computadora es mucho más lenta. El
+  evaluador del protocolo congelado y las medidas no llevan reloj.
+- **Todavía no sabe calcular la página del navegador:** `browser/prepare.py` rechaza un bot así. En
+  las mesas donde solo juegan bots, un torneo entero tardaría decenas de segundos.
 
 ## Qué cubre y qué no
 
@@ -164,13 +194,11 @@ bots y se dice cuánto deja de ganar. `river_solve.py --help` explica los planes
 - «Las manos que traería» salen de preguntarle a la red por toda la mano. Si alguien jugó antes
   cosas que la red casi nunca haría, ese reparto de manos es poco de fiar, y esas rondas cuentan
   aquí como las demás: contra las personas inventadas son muchas. La raíz segura está para eso.
-- En el árbol solo caben ocho tamaños: al ponerlo en el bot de verdad hay que añadir la que apostó y
-  volver a calcular. Contestar con la red solo vale si el bot todavía no ha hecho nada en esa ronda,
-  y entonces sigue la red hasta el final de la mano.
+- En el árbol de estas medidas solo caben ocho tamaños. El bot de la app añade el que le apuesten.
 - La vigilancia no cuenta lo que dicen las manos de los que ya se retiraron. En 3 de 91 rondas
   comprobadas aparte, la peor pareja pasaba del 1 % sin que se viera (hasta un 1.5 %).
 
-**Comprobaciones.** Las pruebas de `crates/poker-sim/src/river/solve.rs` tienen casos con la
+**Comprobaciones.** Las pruebas de `crates/poker-river/src/solve.rs` tienen casos con la
 solución conocida: la apuesta que vale 0.375 botes, el punto en que pagar empieza a valer la pena
 (cuando un tercio de las apuestas es aire; la prueba lo encuentra entre 0.328 y 0.336) y el ejemplo
 con premios y tres jugadores (paga el 48 % de las veces, y el 36 % de las apuestas son faroles). Una

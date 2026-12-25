@@ -1,5 +1,6 @@
 //! Lockstep tables, training rows and per-policy tallies.
 
+use crate::river::{duel, Decision, Spot};
 use crate::settle::hand_equities;
 use poker_engine::{
     BaselineBot, BaselineStyle, Bot, HandState, LegalAction, Observation, PlayerAction, SeatState,
@@ -69,6 +70,37 @@ impl Default for Options {
             random_start: 0.0,
             odd_sizes: 0.0,
             quota: 0,
+        }
+    }
+}
+
+/// Which rivers between two networks a simulator sets aside, for [`crate::river`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Watch {
+    /// Chance of each one, drawn apart from the game so that it goes on just the same.
+    pub probability: f32,
+    pub seed: u64,
+    /// Only those that a player with this code gets to.
+    pub code: SeatCode,
+}
+
+/// What a table counts while its rivers are watched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Watched {
+    /// Hands that each code was dealt, and rivers that it began against a single network,
+    /// both with chips. They are counted by player, as in [`Tally`].
+    pub hands: [u32; CODE_COUNT],
+    pub duels: [u32; CODE_COUNT],
+    /// Rivers of more players that came down to two of those later on.
+    pub reduced: u32,
+}
+
+impl Default for Watched {
+    fn default() -> Self {
+        Self {
+            hands: [0; CODE_COUNT],
+            duels: [0; CODE_COUNT],
+            reduced: 0,
         }
     }
 }
@@ -236,6 +268,21 @@ struct Env {
     options: Vec<LegalAction>,
     limits: RaiseLimits,
     runouts: Runouts,
+    river: RiverWatch,
+}
+
+/// What one table keeps to set rivers aside.
+struct RiverWatch {
+    table: usize,
+    random: SplitMix64,
+    /// Decisions of the networks before the river of this hand.
+    decisions: Vec<Decision>,
+    /// Whether this river has begun with too many players, and whether it is counted.
+    crowded: bool,
+    counted: bool,
+    /// Whether the last river set aside is that of the hand being played.
+    open: bool,
+    seen: Watched,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -280,6 +327,7 @@ struct Shared {
     payouts: Vec<f64>,
     lineups: Vec<Lineup>,
     options: Options,
+    watch: Option<Watch>,
     table: Arc<StrengthTable>,
 }
 
@@ -290,12 +338,13 @@ struct Outputs<'a> {
     policy: &'a mut [SeatCode],
     batch: &'a mut Batch,
     tallies: &'a mut [Tally],
+    spots: &'a mut Vec<Spot>,
 }
 
 const ROW_BYTES: usize = FEATURE_COUNT + PRIVILEGED_COUNT;
 
 impl Env {
-    fn new(seed: u64, shared: &Shared) -> Self {
+    fn new(table: usize, seed: u64, shared: &Shared) -> Self {
         let mut env = Self {
             random: SplitMix64(seed),
             game: Tournament::new(shared.config.clone(), vec![String::new(); MAX_SEATS], 0)
@@ -318,6 +367,15 @@ impl Env {
             options: Vec::with_capacity(ACTION_COUNT),
             limits: RaiseLimits::default(),
             runouts: Runouts::default(),
+            river: RiverWatch {
+                table,
+                random: SplitMix64(0),
+                decisions: Vec::new(),
+                crowded: false,
+                counted: false,
+                open: false,
+                seen: Watched::default(),
+            },
         };
         env.reset(shared);
         env
@@ -405,6 +463,9 @@ impl Env {
                 self.begin_hand(shared);
                 continue;
             };
+            if let Some(watch) = &shared.watch {
+                self.watch_river(watch, out);
+            }
             let observation = self.game.observation(seat).expect("the actor can observe");
             let code = self.codes[seat];
             if code >= 0 {
@@ -440,6 +501,45 @@ impl Env {
         self.strengths = Default::default();
         self.runouts.board_len = None;
         self.hand_open = true;
+        self.river.decisions.clear();
+        self.river.crowded = false;
+        self.river.counted = false;
+        self.river.open = false;
+    }
+
+    /// Counts the rivers that two networks play alone, and sets some aside as they begin.
+    fn watch_river(&mut self, watch: &Watch, out: &mut Outputs<'_>) {
+        let hand = self.game.privileged_hand().expect("a hand is open");
+        if hand.board.len() < 5 || self.river.counted {
+            return;
+        }
+        let networks = duel(hand).filter(|seats| seats.iter().all(|seat| self.codes[*seat] >= 0));
+        let Some(seats) = networks else {
+            self.river.crowded = true;
+            return;
+        };
+        self.river.counted = true;
+        if self.river.crowded {
+            self.river.seen.reduced += 1;
+            return;
+        }
+        for seat in seats {
+            self.river.seen.duels[code_index(self.codes[seat])] += 1;
+        }
+        if seats.iter().any(|seat| self.codes[*seat] == watch.code)
+            && self.river.random.unit() < watch.probability
+        {
+            let spot = Spot::new(
+                &self.game,
+                &self.memory,
+                [self.before, self.unit],
+                self.codes,
+                &self.river.decisions,
+                self.river.table,
+            );
+            self.river.open = spot.is_some();
+            out.spots.extend(spot);
+        }
     }
 
     fn strength(&mut self, shared: &Shared, seat: usize) -> Strength {
@@ -608,6 +708,19 @@ impl Env {
         out: &Outputs<'_>,
     ) -> bool {
         let seat = self.seat;
+        if shared.watch.is_some() {
+            let hand = self.game.privileged_hand().expect("a hand is open");
+            if hand.board.len() < 5 {
+                self.river.decisions.push(Decision {
+                    seat,
+                    action,
+                    shown: hand.board.len(),
+                    features: out.features[slot * FEATURE_COUNT..(slot + 1) * FEATURE_COUNT]
+                        .try_into()
+                        .expect("slot width"),
+                });
+            }
+        }
         let chosen = action_at(&self.options, usize::from(action));
         let legal = chosen.is_some();
         let choice = chosen
@@ -650,6 +763,15 @@ impl Env {
             tally.hands += 1.0;
             tally.gain += gains[seat];
             tally.gain_squared += gains[seat] * gains[seat];
+            if shared.watch.is_some() {
+                self.river.seen.hands[code_index(self.codes[seat])] += 1;
+            }
+        }
+        if self.river.open {
+            let mut spots = out.spots.iter_mut().rev();
+            let spot = spots.find(|spot| spot.table == self.river.table);
+            let spot = spot.expect("this river was set aside");
+            spot.gains = spot.seats.map(|seat| gains[seat]);
         }
         if self.rows.is_empty() {
             return;
@@ -869,6 +991,7 @@ pub struct Simulator {
     pub policy: Vec<SeatCode>,
     batches: Vec<Batch>,
     tallies: Vec<Vec<Tally>>,
+    spots: Vec<Vec<Spot>>,
     /// Network choices that were not legal; must stay at zero.
     pub illegal_actions: u64,
 }
@@ -893,6 +1016,7 @@ impl Simulator {
             config,
             lineups,
             options,
+            watch: None,
             table,
         };
         let mut seeds = SplitMix64(seed);
@@ -910,7 +1034,7 @@ impl Simulator {
             ..shared
         };
         let envs = (0..tables)
-            .map(|_| Env::new(seeds.next_u64(), &first))
+            .map(|table| Env::new(table, seeds.next_u64(), &first))
             .collect();
         let shared = Shared {
             options: requested,
@@ -926,6 +1050,7 @@ impl Simulator {
             privileged: vec![0; tables * PRIVILEGED_COUNT],
             policy: vec![0; tables],
             batches: (0..threads).map(|_| Batch::default()).collect(),
+            spots: vec![Vec::new(); threads],
             illegal_actions: 0,
         };
         simulator.run(None);
@@ -965,43 +1090,44 @@ impl Simulator {
                 .zip(self.features.chunks_mut(size * FEATURE_COUNT))
                 .zip(self.privileged.chunks_mut(size * PRIVILEGED_COUNT))
                 .zip(self.policy.chunks_mut(size))
-                .zip(self.batches.iter_mut().zip(self.tallies.iter_mut()));
+                .zip(self.batches.iter_mut().zip(self.tallies.iter_mut()))
+                .zip(&mut self.spots);
             let workers: Vec<_> = chunks
                 .enumerate()
-                .map(
-                    |(worker, ((((envs, features), privileged), policy), (batch, tallies)))| {
-                        scope.spawn(move || {
-                            let mut out = Outputs {
-                                features,
-                                privileged,
-                                policy,
-                                batch,
-                                tallies,
-                            };
-                            let mut illegal = 0;
-                            for (slot, env) in envs.iter_mut().enumerate() {
-                                if env.is_idle(shared) {
-                                    continue;
-                                }
-                                if let Some((actions, log_probabilities)) = choices {
-                                    let index = worker * size + slot;
-                                    let code = code_index(env.codes[env.seat]);
-                                    out.tallies[env.lineup * CODE_COUNT + code].decisions += 1.0;
-                                    let legal = env.act(
-                                        shared,
-                                        slot,
-                                        actions[index],
-                                        log_probabilities[index],
-                                        &out,
-                                    );
-                                    illegal += u64::from(!legal);
-                                }
-                                env.advance(shared, slot, &mut out);
+                .map(|(worker, (chunk, spots))| {
+                    let ((((envs, features), privileged), policy), (batch, tallies)) = chunk;
+                    scope.spawn(move || {
+                        let mut out = Outputs {
+                            features,
+                            privileged,
+                            policy,
+                            batch,
+                            tallies,
+                            spots,
+                        };
+                        let mut illegal = 0;
+                        for (slot, env) in envs.iter_mut().enumerate() {
+                            if env.is_idle(shared) {
+                                continue;
                             }
-                            illegal
-                        })
-                    },
-                )
+                            if let Some((actions, log_probabilities)) = choices {
+                                let index = worker * size + slot;
+                                let code = code_index(env.codes[env.seat]);
+                                out.tallies[env.lineup * CODE_COUNT + code].decisions += 1.0;
+                                let legal = env.act(
+                                    shared,
+                                    slot,
+                                    actions[index],
+                                    log_probabilities[index],
+                                    &out,
+                                );
+                                illegal += u64::from(!legal);
+                            }
+                            env.advance(shared, slot, &mut out);
+                        }
+                        illegal
+                    })
+                })
                 .collect();
             workers
                 .into_iter()
@@ -1009,6 +1135,30 @@ impl Simulator {
                 .sum()
         });
         self.illegal_actions += illegal;
+    }
+
+    /// Sets rivers aside from now on. It has to begin before the first [`Self::step`], or
+    /// the hands being played would lack their first decisions.
+    pub fn watch(&mut self, watch: Watch) {
+        let mut seeds = SplitMix64(watch.seed);
+        for env in &mut self.envs {
+            env.river.random = SplitMix64(seeds.next_u64());
+        }
+        self.shared.watch = Some(watch);
+    }
+
+    /// The rivers set aside so far, in no particular order.
+    pub fn spots(&self) -> impl Iterator<Item = &Spot> {
+        self.spots.iter().flatten()
+    }
+
+    /// What each table has counted since the rivers are watched.
+    pub fn watched(&self) -> impl Iterator<Item = &Watched> {
+        self.envs.iter().map(|env| &env.river.seen)
+    }
+
+    pub fn strength_table(&self) -> &Arc<StrengthTable> {
+        &self.shared.table
     }
 
     pub fn ready_rows(&self) -> usize {

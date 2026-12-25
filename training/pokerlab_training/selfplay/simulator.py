@@ -12,7 +12,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 1
+INTERFACE_VERSION = 2
 OTHER_INPUTS = (
     "was trained on other inputs than this simulator library computes. If the code is "
     "newer than the library, build it again with `cargo build --release -p poker-sim`"
@@ -158,18 +158,35 @@ def _load(path: Path) -> ctypes.CDLL:
             [pointer, u8, u8, u8, f32, f32, f32, u8, u8, ctypes.c_uint64],
         ),
         "sim_tallies": (None, [pointer, f64, ctypes.c_uint8]),
+        "sim_watch": (ctypes.c_int32, [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8]),
+        "sim_spots": (ctypes.c_uint64, [pointer]),
+        "sim_watched": (None, [pointer, ctypes.c_int8, ctypes.POINTER(ctypes.c_uint32)]),
+        "river_layout": (ctypes.c_char_p, []),
+        "river_open": (
+            pointer,
+            [pointer, ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int8],
+        ),
+        "river_close": (None, [pointer]),
+        "river_size": (None, [pointer, ctypes.POINTER(ctypes.c_uint64)]),
+        "river_about": (None, [pointer, f64]),
+        "river_rows": (None, [pointer, u8, i8]),
+        "river_answer": (ctypes.c_int32, [pointer, f32, ctypes.c_uint32, f64]),
     }
-    for name, (result, arguments) in signatures.items():
+
+    def bind(name: str) -> None:
         function = getattr(library, name)
-        function.restype = result
-        function.argtypes = arguments
-    # Asked first, because nothing else that an older build says can be trusted.
+        function.restype, function.argtypes = signatures[name]
+
+    # Asked first, because an older build lacks functions, and what it says cannot be trusted.
+    bind("sim_dimension")
     dimension = library.sim_dimension
     if dimension(7) != INTERFACE_VERSION or dimension(5) != len(TALLY_FIELDS):
         raise SimulatorError(
             f"{path} does not match this package; "
             "build it again with `cargo build --release -p poker-sim`"
         )
+    for name in signatures:
+        bind(name)
     return library
 
 
@@ -332,6 +349,40 @@ class Simulator:
     def tally(self, tallies: np.ndarray, lineup: int, code: int) -> dict[str, float]:
         return dict(zip(TALLY_FIELDS, tallies[lineup, code + _CODE_OFFSET].tolist()))
 
+    def watch_rivers(self, probability: float, *, seed: int, code: int = LEARNER) -> None:
+        """From now on, set aside with this probability each river that two networks begin
+        alone, one of them with this code. Ask for it before the first ``step``. The games
+        go on as if nobody watched."""
+        seed &= 0xFFFF_FFFF_FFFF_FFFF
+        if self._library.sim_watch(self._live(), probability, seed, code) != 0:
+            raise SimulatorError(self._error())
+
+    @property
+    def rivers(self) -> int:
+        """How many are set aside. ``river`` opens one of them."""
+        return int(self._library.sim_spots(self._live()))
+
+    def watched(self, code: int = LEARNER) -> np.ndarray:
+        """For each table, the hands of the players with this code, how many times one of
+        them began a river against a single network, and how many rivers that more players
+        began came down to two."""
+        output = np.zeros((self.tables, 3), dtype=np.uint32)
+        self._library.sim_watched(self._live(), code, _pointer(output, ctypes.c_uint32))
+        return output
+
+    def river(
+        self, index: int, *, sizes: int = 2, all_in: int = 3, only: int | None = None
+    ) -> "River":
+        """Everything that may happen in one of those rivers. Who gives the best answer can
+        use all the sizes while the round has fewer than ``sizes`` bets, and then only go all
+        in while it has fewer than ``all_in``. ``only`` leaves out the best answers of the
+        players without that code. Several threads can call it at once."""
+        code = IDLE if only is None else only
+        handle = self._library.river_open(self._live(), index, sizes, all_in, code)
+        if not handle:
+            raise SimulatorError(self._error())
+        return River(self._library, handle)
+
     def close(self) -> None:
         if self._handle is not None:
             # Views into the simulator's memory must not outlive it.
@@ -340,6 +391,75 @@ class Simulator:
             self._handle = None
 
     def __enter__(self) -> "Simulator":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        if getattr(self, "_handle", None) is not None:
+            self.close()
+
+
+def river_layout(library: str | os.PathLike[str] | None = None) -> tuple[list[str], list[str]]:
+    """Names of what a ``River`` says of itself, and of each value of its ``answer``."""
+    return _river_layout(_load(find_library(library)))
+
+
+def _river_layout(library: ctypes.CDLL) -> tuple[list[str], list[str]]:
+    about, answer = library.river_layout().decode().split("\n\n")
+    return about.split("\n"), answer.split("\n")
+
+
+class River:
+    """The river of one hand between two networks, ``rows`` decisions that they have to
+    answer. It is worked out by ``crates/poker-sim/src/river.rs``."""
+
+    def __init__(self, library: ctypes.CDLL, handle: int) -> None:
+        self._library, self._handle = library, handle
+        self._names, self._answer = _river_layout(library)
+        size = np.zeros(3, dtype=np.uint64)
+        library.river_size(handle, _pointer(size, ctypes.c_uint64))
+        self.rows, self.nodes, self.ends = size.tolist()
+        about = np.zeros(len(self._names))
+        library.river_about(handle, _pointer(about, ctypes.c_double))
+        self.about = dict(zip(self._names, about.tolist()))
+        """Its table, players and pot. Then, of the first to speak, 0, and of the other, 1:
+        code, chips in big blinds, whether its best answer is asked and what the hand gave it.
+        And what the first would win of the pot with the cards that both have."""
+
+    def write_rows(self, features: np.ndarray, codes: np.ndarray) -> None:
+        """Encodes those decisions, each one for the network with its code."""
+        if features.shape != (self.rows, self._library.sim_dimension(0)):
+            raise ValueError("one encoded decision per row is required")
+        if codes.shape != (self.rows,) or codes.dtype != np.int8 or features.dtype != np.uint8:
+            raise ValueError("the arrays have the wrong type or size")
+        if not (features.flags.c_contiguous and codes.flags.c_contiguous):
+            raise ValueError("the arrays must be contiguous")
+        self._library.river_rows(
+            self._handle, _pointer(features, ctypes.c_uint8), _pointer(codes, ctypes.c_int8)
+        )
+
+    def answer(self, chances: np.ndarray, me: int) -> np.ndarray:
+        """The best answer of one of the two if the networks play as ``chances`` says: the
+        probability of each action in each row. The values are those of ``river_layout``."""
+        if chances.shape != (self.rows, self._library.sim_dimension(2)):
+            raise ValueError("ten probabilities per row are required")
+        chances = np.ascontiguousarray(chances, dtype=np.float32)
+        output = np.zeros(len(self._answer))
+        status = self._library.river_answer(
+            self._handle, _pointer(chances, ctypes.c_float), me, _pointer(output, ctypes.c_double)
+        )
+        if status != 0:
+            raise SimulatorError(self._library.sim_last_error().decode())
+        return output
+
+    def close(self) -> None:
+        if self._handle is not None:
+            self._library.river_close(self._handle)
+            self._handle = None
+
+    def __enter__(self) -> "River":
         return self
 
     def __exit__(self, *_: object) -> None:

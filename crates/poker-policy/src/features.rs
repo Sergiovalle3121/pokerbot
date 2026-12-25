@@ -10,15 +10,16 @@
 //! instead of inside each consumer, is what guarantees that the trainer, the
 //! server and the evaluator feed the network the same bits.
 
-use crate::eval::{card_mask, category, evaluate, CardMask};
+use crate::eval::{card_mask, cards_mask, category, evaluate, CardMask};
 use crate::icm::{seat_equity, MAX_SEATS};
 use crate::memory::{TableMemory, READ_LEN};
 use crate::strength::{hand_strength, Strength, CLUSTER_COUNT, STRENGTH_LEN};
 use poker_engine::{
-    blind_level_for_hand, ActionBucket, LegalAction, Observation, PlayerAction, SeatState, Street,
-    TournamentConfig,
+    blind_level_for_hand, ActionBucket, Card, LegalAction, Observation, PlayerAction, SeatState,
+    Street, TournamentConfig,
 };
 use sha2::{Digest, Sha256};
+use std::ops::Range;
 use std::sync::OnceLock;
 
 pub const FEATURE_SCHEMA_VERSION: &str = "observation.v2";
@@ -33,6 +34,9 @@ pub const CHECK_OR_CALL: usize = 1;
 /// were not dealt in, so "the player on my left" is always the same input.
 pub const OPPONENT_SLOTS: usize = MAX_SEATS - 1;
 pub const FEATURE_COUNT: usize = 546;
+/// The inputs that depend on the cards of the player who acts. All the others are public:
+/// they would be the same with any other two cards.
+pub const CARD_FEATURES: Range<usize> = 362..536;
 
 /// Bet size behind each network output.
 pub const ACTION_ORDER: [ActionBucket; ACTION_COUNT] = [
@@ -329,6 +333,14 @@ pub fn encode_with_strength(
     write_features(observation, memory, strength, &mut writer)?;
     debug_assert_eq!(writer.0.length, FEATURE_COUNT);
     Ok(())
+}
+
+/// The [`CARD_FEATURES`] of a player with these cards and this strength on a board. To ask
+/// what it would do with each hand that it may have, the rest is encoded only once.
+pub fn encode_cards(hole: [Card; 2], board: &[Card], strength: &Strength, output: &mut [u8]) {
+    let mut writer = Writer(Bytes { output, length: 0 });
+    write_cards(hole, board, strength, &mut writer);
+    debug_assert_eq!(writer.0.length, CARD_FEATURES.len());
 }
 
 fn write_features<S: Sink>(
@@ -681,7 +693,12 @@ fn write_features<S: Sink>(
     }
 
     // --- Cards ------------------------------------------------------------------
-    write_cards(observation, strength, writer);
+    write_cards(
+        observation.hero_hole_cards,
+        &observation.board,
+        strength,
+        writer,
+    );
 
     for (index, legal) in legal_mask(observation).into_iter().enumerate() {
         writer.0.put("legal", index, 255 * u8::from(legal));
@@ -704,19 +721,21 @@ fn straight_high(ranks: u32) -> u32 {
     32 - run.leading_zeros()
 }
 
-fn write_cards<S: Sink>(observation: &Observation, strength: &Strength, writer: &mut Writer<S>) {
-    let [first, second] = observation.hero_hole_cards;
-    let (first, second) = (first.index(), second.index());
+fn write_cards<S: Sink>(
+    hole: [Card; 2],
+    board: &[Card],
+    strength: &Strength,
+    writer: &mut Writer<S>,
+) {
+    let (first, second) = (hole[0].index(), hole[1].index());
     let (high, low) = {
         let (a, b) = (first % 13, second % 13);
         (a.max(b) as usize, a.min(b) as usize)
     };
     let hero = card_mask(first) | card_mask(second);
-    let board = observation
-        .board
-        .iter()
-        .fold(0, |mask, card| mask | card_mask(card.index()));
-    let board_len = observation.board.len();
+    let shown = board;
+    let board = cards_mask(shown);
+    let board_len = shown.len();
     let postflop = board_len >= 3;
     let pocket_pair = high == low;
 
@@ -725,7 +744,7 @@ fn write_cards<S: Sink>(observation: &Observation, strength: &Strength, writer: 
     writer.flag("hole_pair", pocket_pair);
     writer.flag("hole_suited", first / 13 == second / 13);
     writer.one_hot("hole_gap", 5, (!pocket_pair).then(|| high - low - 1));
-    let preflop = hand_strength(observation.hero_hole_cards, &[]).unwrap_or([0; STRENGTH_LEN]);
+    let preflop = hand_strength(hole, &[]).unwrap_or([0; STRENGTH_LEN]);
     writer.bytes("preflop_strength", &preflop);
     writer.bytes("strength", strength);
     let share = |index: usize| f32::from(strength[index]) / 255.0;
@@ -745,12 +764,7 @@ fn write_cards<S: Sink>(observation: &Observation, strength: &Strength, writer: 
     });
     writer.ranks("board_ranks", board_ranks);
     writer.ranks("board_paired_ranks", paired);
-    let dealt_rank = |position: usize| {
-        observation
-            .board
-            .get(position)
-            .map(|card| (card.index() % 13) as usize)
-    };
+    let dealt_rank = |position: usize| shown.get(position).map(|card| (card.index() % 13) as usize);
     writer.one_hot("turn_rank", 13, dealt_rank(3));
     writer.one_hot("river_rank", 13, dealt_rank(4));
     let suit_counts: [u32; 4] = std::array::from_fn(|suit| suit_lane(board, suit).count_ones());
@@ -887,7 +901,7 @@ pub fn layout_sha256() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use poker_engine::{Card, Tournament, TournamentStatus};
+    use poker_engine::{Tournament, TournamentStatus};
 
     fn table(stacks: &[u64], seed: u64) -> Tournament {
         let names = (0..stacks.len()).map(|seat| format!("p{seat}")).collect();
@@ -1046,6 +1060,53 @@ mod tests {
     }
 
     /// A change to an input that never varies in the file would go unnoticed.
+    #[test]
+    fn only_the_inputs_of_the_cards_depend_on_them() {
+        let names = feature_names();
+        assert_eq!(names[CARD_FEATURES.start], "hole_high[0]");
+        assert_eq!(names[CARD_FEATURES.end], "legal[0]");
+        let mut game = table(&[1_500; 6], 4);
+        let mut memory = TableMemory::new();
+        let mut boards = [0; 6];
+        for turn in 0..300 {
+            while game.current_actor().is_none() {
+                memory.record(&game.completed_betting().unwrap());
+                game.start_next_hand().unwrap();
+            }
+            let seat = game.current_actor().unwrap();
+            let observation = game.observation(seat).unwrap();
+            let mut seen = [0; FEATURE_COUNT];
+            encode(&observation, &memory, &mut seen).unwrap();
+            let board = &observation.board;
+            let free: Vec<Card> = (0..52)
+                .map(Card)
+                .filter(|card| !board.contains(card))
+                .collect();
+            for (low, high) in [(0, 1), (3, 17), (12, 40), (21, 46), (25, 38)] {
+                let mut other = observation.clone();
+                other.hero_hole_cards = [free[low], free[high]];
+                let mut row = [0; FEATURE_COUNT];
+                encode(&other, &memory, &mut row).unwrap();
+                assert!(row[..CARD_FEATURES.start] == seen[..CARD_FEATURES.start]);
+                assert!(row[CARD_FEATURES.end..] == seen[CARD_FEATURES.end..]);
+                // And they can be written without all the others.
+                let strength = hand_strength(other.hero_hole_cards, board).unwrap();
+                let mut cards = vec![0; CARD_FEATURES.len()];
+                encode_cards(other.hero_hole_cards, board, &strength, &mut cards);
+                assert!(row[CARD_FEATURES] == cards);
+            }
+            boards[board.len()] += 1;
+            let options = &observation.legal_actions;
+            let raise = (turn % 7 == 6).then(|| action_at(options, 2)).flatten();
+            let chosen = raise.or(action_at(options, CHECK_OR_CALL)).unwrap();
+            game.apply_action(seat, chosen.action).unwrap();
+        }
+        assert!(
+            [0, 3, 4, 5].iter().all(|shown| boards[*shown] > 20),
+            "{boards:?}"
+        );
+    }
+
     #[test]
     fn golden_decisions_exercise_the_inputs() {
         let still: Vec<&str> = (0..FEATURE_COUNT)

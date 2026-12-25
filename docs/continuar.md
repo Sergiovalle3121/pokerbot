@@ -17,6 +17,9 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
 - **Su entrenamiento** está en `entrenamiento/`: el punto de control para seguirlo, sus
   versiones anteriores, los rivales que le ganan y `promedio`, una versión mejorada que aún
   no está en la app. Su README tiene la tabla de resultados, que se va completando.
+- **La candidata a versión 2** es `promedio` con la regla de la última ronda en su código:
+  un rival nuevo le gana 7.3 ciegas por cada 100 manos, frente a 19.2 al bot actual. Falta
+  confirmarla, pasar la regla al código de la app y publicarla (sección 5, experimento 1).
 - **Su fuga principal** está medida. En la última ronda se retira demasiado ante apuestas
   muy grandes: tira el 82 % de las manos que superan a entre el 80 y el 90 % de todas, y
   ganaría el 84 % de las veces que pagara con ellas. `rival-1` vive de eso: le gana un 34 %
@@ -70,6 +73,11 @@ el progreso: solo sirve para comprobar que no pierde mucho.
 `--target-river-rule` el bot medido juega con la regla de la última ronda, como si estuviera
 en su código: `bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x 2 3.78e7 --target-river-rule`.
 
+**Cuánto cambia por azar.** El bot mide 19.2 con una semilla (la 20261224) y 17.2 con otra
+(la 3): unas 2 ciegas. `promedio` y sus variantes se midieron con la semilla 2. Compara
+siempre con la misma semilla, y no des por buena una diferencia de 2 con una sola medida:
+pide 4, o dos semillas.
+
 ## 4. Lo que ya se sabe
 
 Para no volver a gastar tiempo en ello:
@@ -89,6 +97,10 @@ Para no volver a gastar tiempo en ello:
   47 % de las manos que superan a entre el 80 y el 90 % (antes, el 80 %) y un rival nuevo le
   gana 12.3, frente a 11.4 (`promedio-regla`). En autojuego, las apuestas de 2.5 botes o más
   en la última ronda son el 0.1 % de las decisiones: por eso hay apuestas de práctica.
+- **La regla en el código del bot sí funciona.** `promedio` jugando con ella mide 7.3,
+  frente a 11.4 sin ella, con la misma semilla (`rival-promedio-con-regla`). No es un
+  retraso: al final la curva de su rival sube 0.24 ciegas por millón de decisiones, y la del
+  rival de `promedio`, 0.66.
 - **`--schedule-rows 1000000000` no «continúa»:** sube de golpe el ritmo y el azar. Para
   mantener un valor, dale el mismo número a la opción inicial y a la final.
 - **La memoria de rivales no es la fuga.** Sin ella, `rival-1` gana todavía más (+40.0 %).
@@ -117,7 +129,7 @@ mejores manos ante una apuesta de un bote o más. Cuáles son depende del tamañ
 
 | Lo que gana | Al bot actual | Al promedio | Al promedio con la regla |
 |---|---:|---:|---:|
-| Un rival entrenado solo contra él, en ciegas (medida principal) | 19.2 | **11.4** | falta |
+| Un rival entrenado solo contra él, en ciegas (medida principal) | 19.2 | 11.4 | **7.3** |
 | Ese mismo rival del promedio, por torneo | | +19.5 % (±3.4) | **+1.4 % (±4.8)** |
 | `rival-1`, por torneo | +34.0 % (±1.6) | +14.7 % (±4.4) | **−12.7 % (±3.7)** |
 
@@ -126,29 +138,32 @@ sin ella (−1.8 % ±4.2) y con ella (−2.1 % ±3.8).
 
 1. **Enseñársela a la red: hecho, y no bastó** (sección 4). Por eso la regla va en el código
    del bot, no en la red.
-2. **Mide el promedio con la regla en el código.** Es la casilla que falta en la tabla:
+2. **Medir el promedio con la regla en el código: hecho, 7.3** (sin ella, 11.4). La
+   candidata es `promedio` con la regla.
+3. **Confírmala con otra semilla.** Si la tabla de `entrenamiento/README.md` ya tiene la
+   fila `rival-promedio-con-regla-3`, está hecho. Si no:
    ```bash
-   bash entrenamiento/rival.sh entrenamiento/promedio/checkpoint.pt ~/ejecuciones/rival-promedio-con-regla 2 3.78e7 --target-river-rule
+   bash entrenamiento/rival.sh entrenamiento/promedio/checkpoint.pt ~/ejecuciones/rival-promedio-con-regla-3 3 3.78e7 --target-river-rule
    ```
-   Si baja claramente de 11.4 (la medida cambia unas 2 ciegas por azar), la candidata es el
-   promedio con la regla. Si no, lo es `promedio` solo. Mira antes la tabla de
-   `entrenamiento/README.md`: si ya tiene la fila `rival-promedio-con-regla`, está medido.
-3. **Confírmala** con otra semilla. El bot ya está: con la semilla 3 mide 17.2 (con la 2,
-   19.2), así que la medida cambia unas 2 ciegas por azar. Falta la candidata (añade
-   `3.78e7 --target-river-rule` si lleva la regla):
-   ```bash
-   bash entrenamiento/rival.sh entrenamiento/promedio/checkpoint.pt ~/ejecuciones/rival-candidata-3 3
-   ```
-4. **Si la candidata lleva la regla, ponla antes en el código del bot.** Hoy solo existe en
-   Python (`selfplay/river_rule.py`). Tiene que jugar igual en `action_probabilities` de
+   Compárala con el 17.2 del bot, que es con esa misma semilla.
+4. **Pon la regla en el código del bot.** Hoy solo existe en Python
+   (`selfplay/river_rule.py`). Tiene que jugar igual en `action_probabilities` de
    `crates/poker-server/src/policy_agent.rs` y en su copia `browser/poker-web/src/policy.rs`,
    activada por un campo nuevo del manifiesto que escriba `selfplay/export.py`, para que la
    versión 1 no cambie. `selfplay/evaluate.py` necesita la misma opción para los partidos.
-   Una prueba debe comparar Python y Rust con las mismas decisiones.
+   Una prueba debe comparar Python y Rust con las mismas decisiones. Cuidado con el orden:
+   si primero se quitan las jugadas raras (`minimum_probability`) y luego la regla quita
+   retirarse, puede no quedar ninguna jugada legal. Hoy no pasa porque el manifiesto usa
+   0.0, pero Python no lo evita: aplica la regla antes de podar y prueba ese caso.
 5. **Publícala como versión 2 (sección 6) si** sigue al menos 4 ciegas por debajo del bot, no
    pierde más del 2 % contra él en 40,000 torneos (sección 3) y pasa el protocolo congelado.
 
 ### 2. Autojuego con freno (unas cinco horas)
+
+**Antes de lanzarlo, lee las ideas 1 a 4 y la 12 de la sección 8** y decide con el dueño si
+se cambia. Tal como está, el guion mide el último punto de cada brazo y lo compara con
+`promedio`, que es un promedio de 23 versiones: puede rechazar una mejora real. Tampoco mide
+con `--target-river-rule`.
 
 ```bash
 bash entrenamiento/experimento-2.sh entrenamiento/promedio ~/ejecuciones/e2
@@ -160,8 +175,9 @@ un rival nuevo. Dos horas por tanda: repite el comando hasta que imprima las dos
 
 - **Vale la que mida al menos 2 menos que su punto de partida.** Si las dos quedan a menos de
   2 entre sí, quédate con `azar`.
-- Buena señal a medio camino: en `metrics.jsonl`, `fold_to_bet` por debajo de 0.40 (hoy
-  0.45) y `bet_share` por encima de 0.34 (hoy 0.29).
+- Señal a medio camino, que por sí sola no prueba nada (idea 1 de la sección 8): en
+  `metrics.jsonl`, `fold_to_bet` por debajo de 0.40 (hoy 0.45) y `bet_share` por encima de
+  0.34 (hoy 0.29).
 - Si ninguna mejora, no se publica nada: otra con ritmo 1e-4 y `--entropy 0.014
   --final-entropy 0.014 --magnet 0.3`. Si tampoco, dale una dosis de verdad a los rivales: en
   `train.py`, baja la parte de mesas contra sí mismo de 0.56 a 0.32, sube la de versiones
@@ -344,6 +360,59 @@ El repositorio es público: puede leerlo en GitHub.
 - No le pases contraseñas, tokens ni datos del dueño: solo el bot, el código que haga falta y
   los resultados.
 - Resume al dueño qué propuso cada uno y qué se decidió.
+
+### Ideas de un panel de revisores (diciembre de 2026, sin probar)
+
+Tres revisores independientes (medición, equilibrio y estrategia de póker) leyeron el código
+y los resultados. La segunda ronda, que iba a comprobar cada idea, se cortó. Lo marcado con ✔
+se comprobó después contra el código o los registros; **nada está medido**. El detalle, con
+archivo y línea, está en `docs/ideas-panel-2026-12.md`. Sirven para empezar el debate.
+
+En lo que coinciden los tres:
+
+1. **Antes del experimento 2, una prueba de una hora sin código nuevo.** El registro del bot
+   tiene dos épocas ✔: hasta 400 M de decisiones se retira ante el 38 a 40 % de las apuestas;
+   después, con el azar por debajo de 0.0066, ante el 43 a 45 %. `promedio` mezcla versiones
+   de las dos. Destila solo las de antes (`001000.pt` a `001440.pt`) y mide ese promedio. Si
+   sale mejor, es mejor punto de partida. Y la «buena señal» del experimento 2 aparece sola
+   con solo subir el azar ✔: con azar 0.02 el bot ya tenía esos números.
+2. **El experimento 2 compara cosas distintas** ✔. `checkpoint.pt` promedia solo sus últimos
+   16 M de decisiones. Mide el promedio destilado de las versiones nuevas de cada brazo.
+3. **Quita el brazo `iman` o cámbialo.** Tira hacia su propio promedio móvil ✔, así que acaba
+   donde `azar`. Tendría sentido con un ancla fija que se renueve cada 50 M de decisiones.
+4. **En el experimento 3 no bajes el azar hasta 0.006.** Por debajo de 0.0066 fue cuando el
+   bot empezó a retirarse de más ✔.
+
+Sobre la medida:
+
+5. `medida.py` cuenta dos veces las vueltas que se repiten tras un corte ✔ (pasa en
+   `experimento-721m`), y una ejecución reanudada cerca de los 30 M de decisiones mide una
+   mezcla de situaciones algo distinta.
+6. La mesa sigue jugando cuando el que aprende ya quedó eliminado ✔ (`network_alive` en
+   `poker-sim/src/sim.rs`). Cortar ahí ahorraría del 15 al 25 % de cada medida, según ellos.
+7. Para saber si algo empeora, partidos emparejados con las mismas cartas en `evaluate`.
+8. «Sondas»: trucos sueltos que repetiría un amigo (apostar dos botes solo con lo mejor,
+   abrir cualquier mano desde el botón). Cada una se mide en minutos.
+9. Medir `promedio` con `--target-minimum-probability 0.03`: quitar las jugadas raras quizá
+   dé hasta 2 ciegas.
+
+Sobre la regla de la última ronda:
+
+10. Usa un umbral fijo sobre todas las manos. Dos revisores proponen medirlo sobre las manos
+    que el bot tiene de verdad en cada línea de juego, y en todas las rondas.
+11. Ignora lo que cuesta pagar en premios cerca de la burbuja.
+
+Más caras:
+
+12. Meter rivales en el entrenamiento, pero no como dice el experimento 2: en `snapshots/`
+    ocuparían muy pocos asientos ✔ (`_refresh_rivals` elige por posición). Necesitan asientos
+    y mesas propios.
+13. Apuestas grandes de práctica en los asientos contrarios del autojuego, en vez de `iman`.
+14. El experimento 4, como está escrito, no conviene: buscar contra su propia red enseña a
+    farolear, no a dejar de pagar, y sus dos pruebas costarían semanas. Alternativa: resolver
+    la última ronda mano a mano y usar esa solución de maestro.
+15. Tamaños de apuesta que delatan la mano, y entradas nuevas de la red (bloqueadores, mesas
+    con pareja). Lo último.
 
 ## 9. Límites
 

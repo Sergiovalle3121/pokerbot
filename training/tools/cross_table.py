@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -43,6 +42,7 @@ from pokerlab_training.selfplay.river_rule import (  # noqa: E402
     RULES,
     Player,
     river_duels,
+    short_hands,
     switched,
     with_rule,
 )
@@ -50,8 +50,6 @@ from pokerlab_training.selfplay.simulator import Lineup, feature_names  # noqa: 
 
 RIVAL, BOT = 0, 1
 STREETS = {"flop": 1, "turn": 2, "river": 3}
-SHORT = 20.0
-"""Big blinds."""
 
 
 def place(name: str, names: Sequence[str]) -> Callable[[Tensor], Tensor]:
@@ -63,10 +61,7 @@ def place(name: str, names: Sequence[str]) -> Callable[[Tensor], Tensor]:
     if name == "duel":
         return river_duels(names)
     if name == "short":
-        # What it has left and what it has put in: what it began the hand with.
-        chips = [at("stack_log[0]"), at("total_contribution_log[0]")]
-        step = math.log(451.0) / 255
-        return lambda features: (features[:, chips] * step).expm1().sum(dim=1) <= SHORT + 1e-3
+        return short_hands(names)
     raise ValueError(f"{name} is not a place; there are {', '.join(STREETS)}, duel and short")
 
 

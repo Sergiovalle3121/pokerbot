@@ -30,6 +30,8 @@ RULES = ("river_rule.v1", "river_rule.v2")
 """How a manifest names each one. A published model keeps playing with its own, so another
 table is another rule with another name."""
 RIVER = 3
+SHORT = 20.0
+"""Big blinds with which a hand still begins short."""
 BIG_BET = 1.25
 ENOUGH = (
     *((1.0, 0.73), (1.25, 0.78), (1.5, 0.81), (2.0, 0.82)),
@@ -71,6 +73,14 @@ def river_duels(names: Sequence[str]) -> Callable[[Tensor], Tensor]:
     at = list(names).index
     street, opponents = at("street[0]") + RIVER, at("live_opponents[0]")
     return lambda features: (features[:, street] > 0) & (features[:, opponents] > 0)
+
+
+def short_hands(names: Sequence[str]) -> Callable[[Tensor], Tensor]:
+    """Tells which encoded decisions are of a hand that the player began short of chips."""
+    # What it has left and what it has put in.
+    chips = [list(names).index(f"{name}_log[0]") for name in ("stack", "total_contribution")]
+    step = float(np.log(451.0)) / 255
+    return lambda features: (features[:, chips] * step).expm1().sum(dim=1) <= SHORT + 1e-3
 
 
 def forbidden_folds(

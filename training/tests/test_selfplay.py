@@ -97,8 +97,8 @@ TOOLS = TRAINING_ROOT / "tools"
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
-import bot_habits  # noqa: E402
 import absent_players  # noqa: E402
+import bot_habits  # noqa: E402
 import coin_tricks  # noqa: E402
 import cross_table  # noqa: E402
 import river_answers  # noqa: E402
@@ -1298,6 +1298,19 @@ class RiverTests(unittest.TestCase):
             alone = call(
                 river_module, checkpoint, "--against", checkpoint, "--against-rule", RULES[0], *options
             )
+            # The tournaments begin with 75 big blinds, and end with much fewer.
+            with torch.no_grad():
+                network.tower[-1].bias[1] = 1.0
+            torch.save({**about, "average": network.state_dict()}, output.with_name("short.pt"))
+            numbers = []
+            for short in (checkpoint, output.with_name("short.pt")):
+                call(river_module, checkpoint, "--short-policy", short, *options, "--json", output)
+                measured = json.loads(output.read_text())
+                numbers.append(measured["results"][river_module.NO_RULE]["bb_per_100"])
+        self.assertAlmostEqual(
+            numbers[0], results["results"][river_module.NO_RULE]["bb_per_100"], places=4
+        )
+        self.assertNotAlmostEqual(numbers[1], numbers[0], places=1)
         self.assertIn(f"{RULES[0]}: ", printed)
         self.assertIn("frente a «sin regla»", printed)
         self.assertEqual(set(results["results"]), {river_module.NO_RULE, RULES[0]})

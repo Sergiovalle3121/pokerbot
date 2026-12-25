@@ -29,7 +29,7 @@ from torch import Tensor
 
 from .evaluate import load_policy, play_out, shape, summarise
 from .network import ACTION_COUNT, Policy, half_precision
-from .river_rule import RULES, Player, seated
+from .river_rule import RULES, Player, seated, short_hands, switched
 from .simulator import LEARNER, Lineup, River, Simulator, feature_names, river_layout
 
 ROWS = 16_384
@@ -480,6 +480,11 @@ def main() -> None:
         help="plays the river against one opponent for the bot",
     )
     parser.add_argument(
+        "--short-policy",
+        type=Path,
+        help="plays for the bot the hands that it begins with 20 big blinds or less",
+    )
+    parser.add_argument(
         "--against",
         type=Path,
         metavar="PATH",
@@ -528,12 +533,17 @@ def main() -> None:
         return policy
 
     network, river = load(arguments.policy), load(arguments.river_policy)
+    short = load(arguments.short_policy)
     other, other_river = load(arguments.against), load(arguments.against_river_policy)
     assert network is not None
 
     def players(rule: str | None, wrap: Any = lambda policy: policy) -> dict[int, Player]:
-        asked = {policy: wrap(policy) for policy in (network, river, other, other_river) if policy}
+        networks = (network, river, short, other, other_river)
+        asked = {policy: wrap(policy) for policy in networks if policy}
         seats = {LEARNER: seated(asked[network], names, rule, asked.get(river))}
+        if short is not None:
+            low = seated(asked[short], names, rule)
+            seats[LEARNER] = switched(seats[LEARNER], low, short_hands(names))
         if other is not None:
             rule = arguments.against_rule
             seats[1] = seated(asked[other], names, rule, asked.get(other_river))

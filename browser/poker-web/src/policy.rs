@@ -10,9 +10,10 @@ use poker_engine::{
 use poker_eval::AgentManifest;
 use poker_policy::features::{
     action_index, encode_with_strength, layout_sha256, legal_mask, ACTION_COUNT,
-    ACTION_SCHEMA_VERSION, FEATURE_COUNT, FEATURE_SCHEMA_VERSION,
+    ACTION_SCHEMA_VERSION, FEATURE_COUNT, FEATURE_SCHEMA_VERSION, FOLD,
 };
 use poker_policy::memory::TableMemory;
+use poker_policy::river_rule::{forbids_fold, RIVER_RULE_VERSION};
 use poker_policy::strength::{hand_strength, Strength};
 use poker_policy::styles::SplitMix64;
 
@@ -128,10 +129,13 @@ pub struct ModelStatus {
 }
 
 impl ModelFactory {
-    /// Nothing if the bot was trained with another meaning of its inputs.
+    /// Nothing if the bot was trained with another meaning of its inputs, or plays with a
+    /// rule that is not in this code.
     pub fn load() -> Option<Self> {
         let network = Network::read(bot::WEIGHTS, bot::LAYER_SIZES)?;
-        (bot::LAYOUT_SHA256 == layout_sha256()).then(|| Self(Rc::new(network)))
+        let known = bot::LAYOUT_SHA256 == layout_sha256()
+            && matches!(bot::RIVER_RULE, None | Some(RIVER_RULE_VERSION));
+        known.then(|| Self(Rc::new(network)))
     }
 
     pub fn status(&self) -> ModelStatus {
@@ -196,7 +200,12 @@ impl ModelAgent {
         let mut features = [0u8; FEATURE_COUNT];
         encode_with_strength(observation, &self.memory, &strength, &mut features).ok()?;
         let logits = self.network.infer(&features);
-        action_probabilities(&logits, &legal_mask(observation), bot::MINIMUM_PROBABILITY)
+        let mut legal = legal_mask(observation);
+        // Before the rare actions go: after them, the fold can be all that is left.
+        if bot::RIVER_RULE.is_some() && forbids_fold(&features) {
+            legal[FOLD] = false;
+        }
+        action_probabilities(&logits, &legal, bot::MINIMUM_PROBABILITY)
     }
 
     fn sample(&mut self, probabilities: &[f32; ACTION_COUNT]) -> usize {

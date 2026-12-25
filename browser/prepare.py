@@ -138,6 +138,8 @@ def write_bot(model_name):
         manifest["manifest_version"] == "agent_manifest.v2",
         f"la versión del navegador no juega con modelos {manifest['manifest_version']}",
     )
+    rule = manifest.get("river_rule")
+    require(rule in (None, "river_rule.v1"), f"policy.rs no sabe jugar con la regla {rule}")
     model = (folder / f"{model_name}.onnx").read_bytes()
     require(
         manifest["model_sha256"] == sha256(model).hexdigest(),
@@ -187,6 +189,7 @@ pub const MODEL_SHA256: &str = "{manifest["model_sha256"]}";
 pub const MANIFEST_SHA256: &str = "{manifest_sha256}";
 pub const LAYOUT_SHA256: &str = "{manifest["layout_sha256"]}";
 pub const MINIMUM_PROBABILITY: f32 = {float(manifest["minimum_probability"])};
+pub const RIVER_RULE: Option<&str> = {f'Some("{rule}")' if rule else None};
 pub const INPUT_SCALE: f32 = {scale};
 pub const LAYER_SIZES: &[usize] = &{sizes};
 pub const WEIGHTS: &[u8] = include_bytes!("bot.bin");
@@ -222,10 +225,12 @@ def write_shared_code():
 def write_version(manifest):
     """The page saves a game as its seed and its moves. Played again they lead to the
     same place only with the same bot and the same rules, whatever the page says."""
-    digest = sha256(f"{manifest['model_sha256']} {manifest['minimum_probability']}".encode())
+    bot = [manifest.get(name) for name in ("model_sha256", "minimum_probability", "river_rule")]
+    digest = sha256(json.dumps(bot).encode())
     for source in [
         *sorted((ROOT / "crates/poker-engine/src").rglob("*.rs")),
         *sorted((ROOT / "crates/poker-policy/src").rglob("*.rs")),
+        ROOT / "crates/poker-policy/golden/river_rule.v1.json",
         HERE / "poker-web/src/policy.rs",
         GENERATED / "state.rs",
     ]:

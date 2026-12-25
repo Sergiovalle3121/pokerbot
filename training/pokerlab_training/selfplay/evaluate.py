@@ -27,6 +27,7 @@ from .network import (
     half_precision,
     legal_mask,
 )
+from .river_rule import with_rule
 from .simulator import (
     BASELINES,
     IDLE,
@@ -35,6 +36,7 @@ from .simulator import (
     STYLES,
     Lineup,
     Simulator,
+    feature_names,
     layout_sha256,
 )
 
@@ -171,7 +173,11 @@ def summarise(tally: Mapping[str, float]) -> dict[str, float]:
 
 
 def describe(
-    checkpoint_sha256: str, weights: str, greedy: bool, minimum_probability: float
+    checkpoint_sha256: str,
+    weights: str,
+    greedy: bool,
+    minimum_probability: float,
+    river_rule: bool = False,
 ) -> dict[str, Any]:
     """Says exactly who was measured; ``publish`` compares it with the model."""
     return {
@@ -179,7 +185,22 @@ def describe(
         "weights": weights,
         "greedy": greedy,
         "minimum_probability": minimum_probability,
+        "river_rule": river_rule,
     }
+
+
+def checked_rule(river_rule: bool, minimum_probability: float) -> bool:
+    """Whether a policy plays with the rule of ``river_rule``, as if its code had it.
+
+    The rule takes the fold away after the rare actions are gone. If only the fold was
+    left, nothing would be, so the two are refused together until the rule goes first.
+    """
+    if river_rule and minimum_probability > 0.0:
+        raise ValueError(
+            "the river rule cannot yet be played together with a minimum probability: "
+            "it would leave some decisions without any action"
+        )
+    return river_rule
 
 
 def named_path(text: str) -> tuple[str, Path]:
@@ -229,6 +250,14 @@ def main() -> None:
     parser.add_argument(
         "--rival-minimum-probability", type=float, default=0.0, help="the same for every --rival"
     )
+    parser.add_argument(
+        "--river-rule",
+        action="store_true",
+        help="the policy plays with the rule of river_rule.py, as if its code had it",
+    )
+    parser.add_argument(
+        "--rival-river-rule", action="store_true", help="the same for every --rival"
+    )
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args()
     rivals = dict(arguments.rival)
@@ -236,20 +265,35 @@ def main() -> None:
         parser.error("two rivals have the same name; write them as NAME=PATH")
     if arguments.json and arguments.json.is_dir():
         parser.error(f"{arguments.json} is a directory; --json needs the name of a file")
+    if arguments.river_rule and arguments.policy == Path(NEVER_BETS):
+        parser.error(f"--river-rule needs a policy, and {NEVER_BETS} is not one")
+    if arguments.rival_river_rule and not rivals:
+        parser.error("--rival-river-rule needs a --rival")
 
     # Whatever is missing should be noticed before playing for an hour.
     policy: Player = never_bets
     player: dict[str, Any] = {"name": NEVER_BETS}
     if arguments.policy != Path(NEVER_BETS):
         minimum = arguments.minimum_probability
+        rule = checked_rule(arguments.river_rule, minimum)
         policy, digest = load_policy(
             arguments.policy, weights=arguments.weights, minimum_probability=minimum
         )
-        player = describe(digest, arguments.weights, arguments.greedy, minimum)
+        player = describe(digest, arguments.weights, arguments.greedy, minimum, rule)
+        if rule:
+            policy = with_rule(policy, feature_names())
     minimum = arguments.rival_minimum_probability
-    opponents = {
+    rule = checked_rule(arguments.rival_river_rule, minimum)
+    opponents: dict[str, Player] = {
         name: load_policy(path, minimum_probability=minimum)[0] for name, path in rivals.items()
     }
+    if rule:
+        names = feature_names()
+        opponents = {name: with_rule(opponent, names) for name, opponent in opponents.items()}
+    faced = {"minimum_probability": minimum, "river_rule": rule}
+    for who, plays in (("el jugador medido", arguments.river_rule), ("cada rival", rule)):
+        if plays:
+            print(f"{who} juega con la regla de la última ronda", flush=True)
     if arguments.json:
         arguments.json.parent.mkdir(parents=True, exist_ok=True)
     output: dict[str, dict[str, dict[str, float]]] = {}
@@ -270,6 +314,8 @@ def main() -> None:
         print(report(title, results), flush=True)
     if arguments.json:
         measured = {"player": player, "seed": arguments.seed, "results": output}
+        if rivals:
+            measured["rivals"] = faced
         arguments.json.write_text(json.dumps(measured, indent=2) + "\n", encoding="utf-8")
 
 

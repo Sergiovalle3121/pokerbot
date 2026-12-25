@@ -11,7 +11,9 @@ another policy:
     python training/tools/bot_habits.py rival=<rival> --others bot=<checkpoint>
 
 ``pluribus.json`` is what ``pluribus_habits.py --json`` saves. Only hands in which every
-player starts with 50 to 100 big blinds are counted.
+player starts with 50 to 100 big blinds are counted. With ``--river-rule`` the policy plays
+with the rule of ``river_rule.py``, as if its code had it, and with ``--others-river-rule``
+the other five do.
 
 What to keep in mind when reading the columns side by side:
 
@@ -40,9 +42,10 @@ import torch
 from pluribus_habits import BB, SB, UTG, Betting, Habits, report
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pokerlab_training.selfplay.evaluate import load_policy, named_path  # noqa: E402
-from pokerlab_training.selfplay.network import Policy, half_precision  # noqa: E402
-from pokerlab_training.selfplay.simulator import Lineup, Simulator  # noqa: E402
+from pokerlab_training.selfplay.evaluate import Player, load_policy, named_path  # noqa: E402
+from pokerlab_training.selfplay.network import half_precision  # noqa: E402
+from pokerlab_training.selfplay.river_rule import with_rule  # noqa: E402
+from pokerlab_training.selfplay.simulator import Lineup, Simulator, feature_names  # noqa: E402
 
 SMALL_BLIND, BIG_BLIND, HANDS_PER_LEVEL = 10, 20, 12
 FOLD, CALL, SMALLEST, ALL_IN = 0, 1, 2, 9
@@ -88,7 +91,10 @@ class View:
             "raises": self._columns(features, "raises_this_street", 4).argmax(axis=1),
             "callers": self._columns(features, "callers_since_raise", 4).argmax(axis=1),
             "stack": self._columns(features, "stack", 12) @ np.array(STACK_KNOTS) / 255,
-            "calls_all_in": self._columns(features, "call_share_of_stack", 1)[:, 0] == 255,
+            # Calling 774 of 775 chips looks like calling with all of them, but whoever has
+            # any left can still raise.
+            "calls_all_in": (self._columns(features, "call_share_of_stack", 1)[:, 0] == 255)
+            & (self._columns(features, "legal", ALL_IN + 1)[:, ALL_IN] == 0),
             "pot": self._amount(features, "pot_log")[:, 0],
             "to_call": self._amount(features, "to_call_log")[:, 0],
             "others": self._amount(features, "rival_stack_log"),
@@ -150,7 +156,7 @@ class Table:
         if (hand.street, seat, min(hand.raises, 3), min(hand.callers, 3)) != there:
             raise RuntimeError("the simulator is at another point of the hand")
         # Until now this stack was known to about 1 %, and from here on to a few chips.
-        # That must not decide who is all in, and the inputs say so without rounding.
+        # That must not decide who is all in, and the inputs say so.
         price = hand.bet - hand.put[seat]
         stack = round(shown["stack"][row] * BIG_BLIND)
         all_in = shown["calls_all_in"][row]
@@ -182,9 +188,20 @@ class Table:
                 self.habits[code].finished(hand, seat)
 
 
+def load_players(named: Sequence[tuple[str, Path]], rules: Sequence[bool]) -> list[Player]:
+    """The policy behind each name, with the river rule in its play where it is asked for."""
+    players: list[Player] = [load_policy(path)[0] for _, path in named]
+    if any(rules):
+        names = feature_names()
+        players = [
+            with_rule(player, names) if rule else player for player, rule in zip(players, rules)
+        ]
+    return players
+
+
 @torch.inference_mode()
 def first_level(
-    networks: Sequence[Policy],
+    networks: Sequence[Player],
     *,
     tournaments: int,
     hands: tuple[int, int],
@@ -233,6 +250,10 @@ def main() -> None:
     which = {"type": named_path, "metavar": "[NAME=]PATH"}
     parser.add_argument("policy", **which, help="checkpoint or snapshot")
     parser.add_argument("--others", **which, help="policy for the other five seats")
+    parser.add_argument(
+        "--river-rule", action="store_true", help="the policy plays with the rule of river_rule.py"
+    )
+    parser.add_argument("--others-river-rule", action="store_true", help="the same for --others")
     parser.add_argument("--tournaments", type=int, default=8_000)
     parser.add_argument(
         "--hands", type=int, nargs=2, default=(1, HANDS_PER_LEVEL), metavar=("FIRST", "LAST")
@@ -245,10 +266,13 @@ def main() -> None:
     parser.add_argument("--beside", type=Path, help="counts saved with --json, to print as well")
     parser.add_argument("--json", type=Path, help="save the counts")
     arguments = parser.parse_args()
+    if arguments.others_river_rule and not arguments.others:
+        parser.error("--others-river-rule needs --others")
     torch.set_num_threads(arguments.threads)
     named = [arguments.policy] + ([arguments.others] if arguments.others else [])
+    rules = [arguments.river_rule, arguments.others_river_rule][: len(named)]
     counted = first_level(
-        [load_policy(path)[0] for _, path in named],
+        load_players(named, rules),
         tournaments=arguments.tournaments,
         hands=tuple(arguments.hands),
         depth=tuple(arguments.depth),
@@ -268,6 +292,9 @@ def main() -> None:
         f"hands {first} to {last} of {arguments.tournaments:,} tournaments,"
         f" with {least:g} to {most:g} big blinds each"
     )
+    for (name, _), rule in zip(named, rules):
+        if rule:
+            print(f"{name} plays with the river rule")
     print(report(players))
 
 

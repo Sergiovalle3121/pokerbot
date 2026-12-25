@@ -178,6 +178,11 @@ def layout_sha256(library: str | os.PathLike[str] | None = None) -> str:
     return _load(find_library(library)).sim_layout().decode().split("\n")[0]
 
 
+def feature_names(library: str | os.PathLike[str] | None = None) -> tuple[str, ...]:
+    """Names of those features, in the order in which every decision is encoded."""
+    return tuple(_load(find_library(library)).sim_layout().decode().split("\n")[1:])
+
+
 def _pointer(array: np.ndarray, kind: type) -> object:
     return array.ctypes.data_as(ctypes.POINTER(kind))
 

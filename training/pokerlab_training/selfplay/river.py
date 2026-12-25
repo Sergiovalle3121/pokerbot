@@ -570,8 +570,9 @@ def main() -> None:
     )
     if other is not None:
         print(
-            f"{arguments.policy} ya gana {match['bb_per_100']:+.1f} ±{match['bb_per_100_ci95']:.1f} "
-            "ciegas por cada 100 manos en esos torneos. Además podría ganar:"
+            f"{arguments.policy} ya gana {match['bb_per_100']:+.1f} "
+            f"±{match['bb_per_100_ci95']:.1f} ciegas por cada 100 manos en esos torneos. Además "
+            "podría ganar:"
         )
     print(text)
     if arguments.json:

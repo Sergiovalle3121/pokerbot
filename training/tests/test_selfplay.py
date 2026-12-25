@@ -35,7 +35,7 @@ except ImportError as error:
     raise unittest.SkipTest("self-play needs numpy and torch") from error
 
 # Before ONNX Runtime, because the package turns its telemetry off.
-from pokerlab_training.selfplay import evaluate, publish  # noqa: E402
+from pokerlab_training.selfplay import evaluate, publish, river_solve  # noqa: E402
 from pokerlab_training.selfplay import river as river_module  # noqa: E402
 
 try:
@@ -71,6 +71,7 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
     LEARNER,
     TABLE_ENVIRONMENT_VARIABLE,
     Lineup,
+    Plan,
     Rows,
     Simulator,
     SimulatorError,
@@ -1275,6 +1276,100 @@ class RiverTests(unittest.TestCase):
             for parts in ("by_line", "by_best_play", "by_line_and_play", "by_made_hand", "by_fichas"):
                 self.assertAlmostEqual(sum(result[parts].values()), result["bb_per_100"], places=4)
         self.assertIn("ya gana", alone)
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class RiverSolveTests(unittest.TestCase):
+    """The bot works out the river instead of asking its network."""
+
+    SMALL = {"sizes": 1, "all_in": 2}
+    PLANS = {
+        "only the mixture": Plan(iterations=150, known=1.0, mixture=(1.0, 0.0, 0.0)),
+        "safe": Plan(iterations=150, known=0.3, any=0.0, least=0.0, exit=0.0),
+    }
+    player, tables = staticmethod(RiverTests.player), RiverTests.tables
+
+    @staticmethod
+    def column(lines, name: str) -> np.ndarray:
+        return np.array([getattr(line, name) for line in lines])
+
+    def test_less_can_be_won_from_whoever_works_out_the_river(self) -> None:
+        player = self.player(1)
+        with self.tables({0: player}) as simulator:
+            as_it_is = river_module.work_out(
+                simulator, {"way": {0: player}}, least=10, most=10, margin=0.0, **self.SMALL
+            )
+            found = river_solve.work_out(
+                simulator, {0: player}, {}, self.PLANS, count=10, **self.SMALL
+            )
+        self.assertEqual(len(found.today), 20)
+        # A line of the first one is about what the other one may win from it.
+        today = self.column(found.today, "exposed")
+        gains = as_it_is.gains("way").reshape(-1, 2)[:, ::-1].reshape(-1)
+        np.testing.assert_allclose(today, gains, atol=1e-6)
+        total = found.total(today)
+        for name, lines in found.plans.items():
+            with self.subTest(name):
+                self.assertLess(found.total(self.column(lines, "exposed")), 0.35 * total)
+                self.assertGreater(found.total(self.column(lines, "gain")), -0.02 * total)
+        # The hands of the mixture are those that both bring, so almost nothing is left.
+        only = found.plans["only the mixture"]
+        self.assertLess(found.total(self.column(only, "exposed")), 0.03 * total)
+        self.assertTrue(any(line.over for line in only))
+        for line in found.plans["safe"]:
+            self.assertFalse(line.over)
+            self.assertEqual(line.guarded, (line.exposed, line.gain, line.both))
+
+    def test_the_network_plays_where_some_pair_would_win_too_much(self) -> None:
+        players = {0: self.player(1), 1: self.player(2)}
+        with self.tables(players, lineup=(0, 1, 1, 1, 1, 1), tables=60) as simulator:
+            found = river_solve.work_out(
+                simulator, players, {"other": players[1]}, self.PLANS, count=10, **self.SMALL
+            )
+        self.assertEqual(len(found.today), 10)
+        only, safe = found.plans.values()
+        self.assertTrue(any(line.over for line in only))
+        for line, today in zip(only, found.today):
+            wanted = (today.exposed, 0.0, 0.0) if line.over else (line.exposed, line.gain, line.gain)
+            np.testing.assert_allclose(line.guarded, wanted, atol=1e-6)
+        # The other one is a player like any other: it does not win more than it could.
+        pots = found.about["pot"]
+        self.assertLess((self.column(safe, "best") / pots).max(), river_solve.LIMIT)
+        self.assertLess(self.column(safe, "best").sum(), 0.0)
+
+    def test_the_command_says_what_the_bot_gains(self) -> None:
+        network, spec = RiverTests.network()
+        about = {"spec": spec.to_json(), "layout_sha256": layout_sha256()}
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "new", "plans.json")
+            torch.save({**about, "average": network.state_dict()}, checkpoint)
+            printed = call(
+                river_solve, checkpoint, "--rival", f"otro={checkpoint}", "--known", f"otro={checkpoint}",
+                "--plan", "corta: known=0.3 exit=0 least=0 iterations=20 plays=4-9 mixture=80/0/20",
+                "--tournaments", 12, "--rivers", 4, "--rival-rivers", 3, "--sizes", 1, "--all-in", 2,
+                "--threads", 1, "--json", output,
+            )  # fmt: skip
+            results = json.loads(output.read_text())
+        self.assertIn("contra otro: 3 finales sorteados de 12 torneos", printed)
+        self.assertEqual(results["plans"]["corta"]["plays"], [4, 9])
+        self.assertEqual(set(results["against"]), {"él mismo", "otro"})
+        for against in results["against"].values():
+            result = against["plans"]["corta"]
+            for number in (against["network"]["best_answer"], result["exposed"], result["gain"]):
+                for unit in ("bb_per_100", "percent_of_entry"):
+                    parts = "by_players" if unit == "bb_per_100" else f"{unit}_by_players"
+                    self.assertAlmostEqual(sum(number[parts].values()), number[unit])
+
+    def test_a_plan_is_read_from_what_it_changes(self) -> None:
+        name, plan = river_solve.read_plan(
+            "la de hoy: known=0.35 exit=0 plays=2-9 mixture=95/0/5", Plan(iterations=7)
+        )
+        self.assertEqual(name, "la de hoy")
+        self.assertEqual(
+            plan, Plan(iterations=7, known=0.35, exit=0.0, plays=(2, 9), mixture=(0.95, 0.0, 0.05))
+        )
+        with self.assertRaisesRegex(ValueError, "three shares"):
+            river_solve.read_plan("mal: mixture=60/30", Plan())
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")

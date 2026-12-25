@@ -74,7 +74,7 @@ el progreso: solo sirve para comprobar que no pierde mucho.
 `--target-river-rule river_rule.v1` (o `v2`) el bot medido juega con esa regla de la última
 ronda, como si estuviera en su código, y con `--target-river-policy Y/checkpoint.pt`, la última
 ronda contra un solo rival la juega otra red:
-`bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x 2 3.78e7 --target-river-rule river_rule.v2`.
+`bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x 2 3.78e7 --target-river-rule river_rule.v1`.
 `medida.py` enseña además cuánto gana el rival según cuántos juegan y con cuántas fichas.
 
 **Cuánto cambia por azar.** El bot mide 19.2 con una semilla (la 20261224) y 17.2 con otra
@@ -106,6 +106,11 @@ Para no volver a gastar tiempo en ello:
   semilla 3, frente al 17.2 del bot (`rival-promedio-con-regla-3`). No es un
   retraso: al final la curva de su rival sube 0.24 ciegas por millón de decisiones, y la del
   rival de `promedio`, 0.66.
+- **Ampliar esa regla a las apuestas pequeñas la estropea.** Con `river_rule.v2`, que tampoco
+  se retira con sus mejores manos ante apuestas de menos de 0.95 botes, `promedio` mide 15.1:
+  el doble que con la de hoy (7.3) y más que sin ninguna (11.4), con la misma semilla
+  (`rival-promedio-v2`). Que se retirara más de lo que pide la cuenta del farol no bastaba para
+  saber que debía pagar más.
 - **`--schedule-rows 1000000000` no «continúa»:** sube de golpe el ritmo y el azar. Para
   mantener un valor, dale el mismo número a la opción inicial y a la final.
 - **La memoria de rivales no es la fuga.** Sin ella, `rival-1` gana todavía más (+40.0 %).
@@ -158,19 +163,20 @@ el promedio pierde lo mismo sin ella (4.0 % ±1.5) que con ella (3.6 % ±1.5).
    de Python gana un +163.7 %; el bot, +164.1 %). **Falla la otra:** no perder más del 2 %
    contra el bot en 40,000 torneos; pierde un 3.6 % (±1.5). No es por la regla: sin ella,
    `promedio` pierde lo mismo.
-6. **La siguiente candidata: ampliar la regla a apuestas de menos de 0.95 botes**, donde el bot
-   todavía se retira unos 11 puntos de más: `river_rule.v2`. Vale solo para apuestas, no para
-   subidas pequeñas: ante ellas se retiraría unos 19 puntos menos de lo necesario (parte E de
-   `docs/diagnostico-regla-2026-12.md`). **El límite del 2 % se mantiene**, y desde ahora se
-   mide con 80,000 torneos por candidata: dos semillas de 40,000, juntas, y cuenta el valor
-   central. Se está midiendo con rivales nuevos.
+6. **Ampliar la regla a apuestas de menos de 0.95 botes: hecho, y salió mal.** `river_rule.v2`
+   mide 15.1 (con la de hoy, 7.3). Para darla por buena tenía que bajar 4; sube 7.8. Queda
+   descartada, y la regla sigue siendo `river_rule.v1`.
+7. **La siguiente candidata.** Falta una que pierda menos contra el bot: se miden dos medias
+   de los pesos de sus versiones y una mezcla de dos redes. **El límite del 2 % se mantiene**,
+   y desde ahora se mide con 80,000 torneos por candidata: dos semillas de 40,000, juntas, y
+   cuenta el valor central.
 
 ### 2. Autojuego con freno (unas cinco horas)
 
 **Antes de lanzarlo, lee las ideas 1 a 4 y la 12 de la sección 8** y decide con el dueño si
 se cambia. Tal como está, el guion mide el último punto de cada brazo y lo compara con
 `promedio`, que es un promedio de 23 versiones: puede rechazar una mejora real. Tampoco mide
-con `--target-river-rule river_rule.v2`.
+con `--target-river-rule river_rule.v1`.
 
 ```bash
 bash entrenamiento/experimento-2.sh entrenamiento/promedio ~/ejecuciones/e2

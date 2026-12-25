@@ -635,6 +635,7 @@ pub unsafe extern "C" fn river_solve(
     exit: f64,
     after: i32,
     back: f64,
+    near: f64,
 ) -> i32 {
     let plan = Plan {
         iterations: iterations as usize,
@@ -647,6 +648,7 @@ pub unsafe extern "C" fn river_solve(
         least,
         exit: (!exit.is_nan()).then_some(exit),
         after: usize::try_from(after).ok().map(|first| (first, back)),
+        near,
     };
     match (*river).river.solve((me as usize).min(1), &plan) {
         Ok(solution) => solution as i32,

@@ -205,7 +205,7 @@ def _load(path: Path) -> ctypes.CDLL:
                 *(ctypes.c_uint32,) * 2,
                 *(ctypes.c_double,) * 4,
                 ctypes.c_int32,
-                ctypes.c_double,
+                *(ctypes.c_double,) * 2,
             ],
         ),
         "river_choices": (
@@ -562,6 +562,10 @@ class Plan:
     back: float = 1.0
     """If ``River.solve`` begins with another solution, how much of what that one takes from
     each pair this one may give back. All of it is what each pair wins today."""
+    near: float = 0.0
+    """What it costs to do something else than the network, in pots: so many times minus the
+    logarithm of how often the network does it. It is only there to choose: of two plays that
+    win much the same, the one of the network, which has seen what the other one did before."""
 
 
 class River:
@@ -657,6 +661,7 @@ class River:
                 float("nan") if plan.exit is None else plan.exit,
                 -1 if after is None else after,
                 plan.back,
+                plan.near,
             )
         )
 

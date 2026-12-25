@@ -15,6 +15,10 @@
 //! network today. The first two parts look for what there is to win; the last one keeps every
 //! pair from winning more than it does now, so that being wrong about them is not dear.
 //!
+//! The network also knows something that is not here: how it has learned to play against
+//! somebody who has done what the other one did so far. So a plan may leave it only for what
+//! is worth it, and then of two plays that win much the same the choice is that of the network.
+//!
 //! With three or more players left in the tournament the two do not play for the same prizes,
 //! so nothing of this is certain there. What each pair can win is always worked out again
 //! against the finished play: see [`River::by_pair`].
@@ -30,6 +34,8 @@ const WIDTH: usize = PAIRS.next_multiple_of(LANES);
 /// The least that the other player does each thing that it may do, at first and in the end.
 /// What it never did would be left without an answer.
 const LEAST: [f64; 2] = [5e-3, 5e-4];
+/// What the network does less often than this costs the same as this.
+const HARDLY: f64 = 0.01;
 
 /// How much of what each play regretted is left after a round, if it is above and below zero.
 fn remembered(round: usize) -> [f32; 2] {
@@ -74,6 +80,10 @@ pub struct Plan {
     /// be given back. No pair should win more than that, instead of what it wins today, so
     /// the best answer to this one wins little more than the best answer to that one.
     pub after: Option<(usize, f64)>,
+    /// What it costs the one who computes to do something else than its network, in pots: so
+    /// many times minus the logarithm of how often the network does it with that pair. It is
+    /// only there to choose, so nobody wins that, and with zero it does not matter.
+    pub near: f64,
 }
 
 /// What one of the two does in its decisions of the river, for each pair of cards.
@@ -195,6 +205,9 @@ pub(super) struct Solver {
     /// What to add to that for the times when a player only does as somebody that is known.
     /// Nothing, if there are none.
     copied: [Vec<Line>; 2],
+    /// What each play costs the one who computes, for not being what its network does. It is
+    /// below zero. Nothing, if that does not matter.
+    costs: Vec<Line>,
     chances: Vec<Line>,
     regrets: Vec<Line>,
     totals: Vec<Line>,
@@ -213,6 +226,7 @@ impl Solver {
             ends: Default::default(),
             reach: Vec::new(),
             copied: Default::default(),
+            costs: Vec::new(),
             chances: Vec::new(),
             regrets: Vec::new(),
             totals: Vec::new(),
@@ -339,24 +353,46 @@ impl Solver {
         }
     }
 
+    /// How often somebody that is known does each thing in a moment, with each pair. As
+    /// everywhere else, what is not in the tree becomes a call.
+    fn does(&self, river: &River, moment: &Moment, plays: &Plays<'_>) -> Vec<Vec<f64>> {
+        let chances = |action: usize| river.chances(plays, moment.node, action);
+        let of_play = |play: usize| self.plays[play].action;
+        let mut missing = vec![0.0; PAIRS];
+        for action in 0..ACTION_COUNT {
+            if moment.plays.clone().all(|play| of_play(play) != action) {
+                add(&mut missing, &chances(action));
+            }
+        }
+        let each = moment.plays.clone().map(|play| {
+            let mut chances = chances(of_play(play));
+            if of_play(play) == CHECK_OR_CALL {
+                add(&mut chances, &missing);
+            }
+            chances
+        });
+        each.collect()
+    }
+
+    /// From now on it costs `player` so much to do something else than this.
+    fn stay_near(&mut self, river: &River, player: usize, near: f64, plays: &Plays<'_>) {
+        let mut costs = vec![Line::ZERO; self.plays.len()];
+        for moment in self.moments.iter().filter(|moment| moment.player == player) {
+            for (play, chances) in moment.plays.clone().zip(self.does(river, moment, plays)) {
+                let cost = |chance: &f64| near * chance.max(HARDLY).ln();
+                let of_pair: Vec<f64> = chances.iter().map(cost).collect();
+                costs[play] = Line::read(&river.order, &of_pair);
+            }
+        }
+        self.costs = costs;
+    }
+
     /// Adds the times when `player` has these hands and does as somebody that is known.
     fn copy(&mut self, river: &River, player: usize, hands: &[f64], plays: &Plays<'_>) {
         let mut reach = vec![Line::ZERO; self.reach.len()];
         reach[player] = Line::read(&river.order, hands);
         for moment in self.moments.iter().filter(|moment| moment.player == player) {
-            let of_play = |play: usize| self.plays[play].action;
-            // As everywhere else, what is not in the tree becomes a call.
-            let mut missing = vec![0.0; PAIRS];
-            for action in 0..ACTION_COUNT {
-                if moment.plays.clone().all(|play| of_play(play) != action) {
-                    add(&mut missing, &river.chances(plays, moment.node, action));
-                }
-            }
-            for play in moment.plays.clone() {
-                let mut chances = river.chances(plays, moment.node, of_play(play));
-                if of_play(play) == CHECK_OR_CALL {
-                    add(&mut chances, &missing);
-                }
+            for (play, chances) in moment.plays.clone().zip(self.does(river, moment, plays)) {
                 let chances = Line::read(&river.order, &chances);
                 let (before, after) = reach.split_at_mut(2 + play);
                 let from = before[moment.above[player]].0.iter().zip(&chances.0);
@@ -444,11 +480,41 @@ impl Solver {
         }
     }
 
+    /// How often each pair meets a hand of the other player, when that one gets to a place.
+    fn met(&self, place: usize, copied: &[Line]) -> Line {
+        let mut weights = self.reach[place].clone();
+        if let Some(more) = copied.get(place) {
+            for (weight, more) in weights.0.iter_mut().zip(&more.0) {
+                *weight += more;
+            }
+        }
+        let (mut all, mut with) = (0.0, [0.0; 64]);
+        for ([low, high], weight) in self.cards.iter().zip(&weights.0) {
+            all += weight;
+            with[usize::from(low & 63)] += weight;
+            with[usize::from(high & 63)] += weight;
+        }
+        for ([low, high], weight) in self.cards.iter().zip(&mut weights.0) {
+            *weight += all - with[usize::from(low & 63)] - with[usize::from(high & 63)];
+        }
+        weights
+    }
+
     /// Takes those values back to the first decision, while `learner` moves towards what
-    /// would have been better with each pair.
-    fn learn(&mut self, learner: usize, round: usize) {
+    /// would have been better with each pair. If it is the one who computes, `costly`, its
+    /// plays cost it what it is to be far from its network.
+    fn learn(&mut self, learner: usize, round: usize, costly: bool) {
         let [above, below] = remembered(round);
         for (index, moment) in self.moments.iter().enumerate().rev() {
+            if costly && moment.player == learner && !self.costs.is_empty() {
+                let met = self.met(moment.above[1 - learner], &self.copied[1 - learner]);
+                for play in moment.plays.clone() {
+                    let worth = self.values[self.plays[play].value].0.iter_mut();
+                    for ((worth, cost), met) in worth.zip(&self.costs[play].0).zip(&met.0) {
+                        *worth += cost * met;
+                    }
+                }
+            }
             let (before, after) = self.values.split_at_mut(index + 1);
             let total = &mut before[index].0;
             *total = [0.0; WIDTH];
@@ -812,6 +878,10 @@ impl River {
             let hands: Vec<f64> = hands.iter().map(|hand| copies * hand / copying).collect();
             solver.copy(self, other, &hands, &self.plays(Side::of(*way))?);
         }
+        if plan.near > 0.0 {
+            let network = self.plays(Side::of(0))?;
+            solver.stay_near(self, me, plan.near * self.spot.pot(), &network);
+        }
         let own = Line::read(&self.order, own);
         let mut choice = Choice::new(allowed, plan.exit.is_some());
         let exit = plan.exit.unwrap_or(0.0) * self.spot.pot();
@@ -824,10 +894,10 @@ impl River {
             let hands = Line::read(&self.order, &bring(&choice));
             solver.spread(other, &hands, least as f32, counted(round));
             solver.finish(me);
-            solver.learn(me, round);
+            solver.learn(me, round, true);
             solver.spread(me, &own, 0.0, counted(round));
             solver.finish(other);
-            solver.learn(other, round);
+            solver.learn(other, round, false);
             if alone > 0.0 {
                 let worth = solver.values[0].write(&self.order);
                 let margin = |pair: usize| match met[pair] > 0.0 {
@@ -881,6 +951,7 @@ mod tests {
             least: 0.0,
             exit: None,
             after: None,
+            near: 0.0,
         }
     }
 
@@ -1168,6 +1239,49 @@ mod tests {
                 }
                 // The first way only looks after the pair that wins the most.
                 assert!(found[0] < found[1].min(found[2]) + 0.01, "{found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn when_it_costs_a_lot_each_hand_does_what_the_network_does_most() {
+        for spot in rivers(&[1_500; 2], 70, 2) {
+            let mut river = whole(spot);
+            play(&mut river, 0.0, whims);
+            for me in 0..2 {
+                let own = river.range(0, me).unwrap();
+                let mut same = Vec::new();
+                for near in [0.0, 0.02, 100.0] {
+                    let plan = Plan {
+                        known: 0.2,
+                        exit: Some(0.0),
+                        mixture: vec![1.0],
+                        near,
+                        ..against(400)
+                    };
+                    let index = river.solve(me, &plan).unwrap();
+                    let network = river.plays(Side::of(0)).unwrap();
+                    let solver = Solver::new(&river, river.allowed(me, &plan));
+                    let (mut done, mut count) = (0.0, 0.0);
+                    for moment in solver.moments.iter().filter(|moment| moment.player == me) {
+                        let usual = solver.does(&river, moment, &network);
+                        let now = moment.plays.clone().map(|play| {
+                            let action = solver.plays[play].action;
+                            river.solutions[index].chances(moment.node, action).unwrap()
+                        });
+                        let now: Vec<_> = now.collect();
+                        for pair in (0..PAIRS).filter(|pair| own[*pair] > 0.0) {
+                            let most = (0..usual.len())
+                                .max_by(|a, b| usual[*a][pair].total_cmp(&usual[*b][pair]));
+                            done += f64::from(now[most.unwrap()][pair]);
+                            count += 1.0;
+                        }
+                    }
+                    same.push(done / count);
+                }
+                // With a little it is on the way.
+                assert!(same[0] < same[1] && same[1] < same[2], "{same:?}");
+                assert!(same[2] > 0.95, "{same:?}");
             }
         }
     }

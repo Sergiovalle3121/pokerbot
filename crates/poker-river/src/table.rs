@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn a_table_with_nothing_in_it_is_the_network() {
-        for (_, spot) in rivers(&[1_500; 6], 300, 2) {
+        for spot in rivers(&[1_500; 6], 300, 2) {
             let mut river = whole(spot);
             play(&mut river, 0.0, whims);
             for me in 0..2 {
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn a_table_wins_no_more_than_the_best_answer() {
-        for (_, spot) in rivers(&[1_500; 6], 340, 3) {
+        for spot in rivers(&[1_500; 6], 340, 3) {
             let mut river = whole(spot);
             play(&mut river, 0.0, whims);
             for me in 0..2 {

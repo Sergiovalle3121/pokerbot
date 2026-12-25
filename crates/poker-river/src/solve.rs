@@ -718,6 +718,7 @@ mod tests {
     use super::super::*;
     use super::*;
     use poker_engine::TournamentConfig;
+    use poker_policy::memory::TableMemory;
     use poker_policy::styles::SplitMix64;
 
     const EVERY_PLAY: [bool; ACTION_COUNT] = [true; ACTION_COUNT];
@@ -788,7 +789,7 @@ mod tests {
     #[test]
     fn many_ends_at_once_are_worth_the_same_as_each_one() {
         let mut random = SplitMix64(4);
-        for (_, spot) in rivers(&[1_500; 6], 50, 4) {
+        for spot in rivers(&[1_500; 6], 50, 4) {
             let river = whole(spot);
             let mut solver = Solver::new(&river, |_, _| true);
             let mut seen = 0;
@@ -910,13 +911,18 @@ mod tests {
             let mut game =
                 Tournament::new_with_stacks(TournamentConfig::default(), names, stacks, 5).unwrap();
             game.start_next_hand().unwrap();
-            let stakes = super::super::tests::stakes(&game);
-            if game.privileged_hand().unwrap().players[large].total_contribution > 0 {
+            let blind = game.observation(game.current_actor().unwrap()).unwrap();
+            if blind.players[large].total_contribution > 0 {
                 continue;
             }
-            while game.privileged_hand().unwrap().board.len() < 5 {
+            loop {
                 let seat = game.current_actor().unwrap();
                 let observation = game.observation(seat).unwrap();
+                if observation.board.len() == 5 {
+                    assert_eq!(observation.pot, 1_000);
+                    spot = Spot::seen(&observation, &TableMemory::new());
+                    break;
+                }
                 let action = if seat == large {
                     PlayerAction::Fold
                 } else if observation.board.is_empty() && observation.current_bet < 500 {
@@ -928,12 +934,10 @@ mod tests {
                 };
                 game.apply_action(seat, action).unwrap();
             }
-            assert_eq!(game.current_pot(), 1_000);
-            spot = Spot::new(&game, &TableMemory::new(), stakes, [0; 6], &[], 0);
         }
-        let mut spot = spot.unwrap();
+        let (mut spot, _) = spot.unwrap();
         spot.board = cards("Ks Qd 7h 4c 2s");
-        spot.folded = 0;
+        spot.decisions.clear();
         let river = whole(spot);
         let kings = hands(&river, &["Kh Kd", "Kh Kc", "Kd Kc"], 0.25);
         let bluffs = hands(&river, &["6h 5h", "6d 5d", "6h 5d", "6d 5h"], 0.75);
@@ -980,7 +984,7 @@ mod tests {
 
     #[test]
     fn no_pair_wins_more_than_from_the_network() {
-        for (_, spot) in rivers(&[1_500; 2], 70, 4) {
+        for spot in rivers(&[1_500; 2], 70, 4) {
             let mut river = whole(spot);
             play(&mut river, 0.0, whims);
             for me in 0..2 {
@@ -1013,7 +1017,7 @@ mod tests {
 
     #[test]
     fn what_is_worked_out_is_a_way_to_play() {
-        for (_, spot) in rivers(&[1_500; 6], 80, 4) {
+        for spot in rivers(&[1_500; 6], 80, 4) {
             let mut river = whole(spot);
             play(&mut river, 0.0, whims);
             let mut plan = Plan {
@@ -1053,20 +1057,21 @@ mod tests {
     #[test]
     fn two_who_know_each_other_have_nothing_more_to_win() {
         // The two have some more to bet in all of these.
-        let deep = |spot: &Spot| {
-            spot.about()[8..10]
-                .iter()
-                .all(|behind| *behind > spot.pot() / 3.0)
+        let behind = |spot: &Spot| {
+            let players = spot.start.players.iter();
+            let least = players.map(|player| player.stack).min().unwrap();
+            least as f64 / spot.start.big_blind as f64
         };
-        let found = rivers(&[1_500; 2], 30, 20)
-            .into_iter()
-            .map(|(_, spot)| spot);
+        let deep = |spot: &Spot| behind(spot) > spot.pot() / 3.0;
+        let found = rivers(&[1_500; 2], 30, 20).into_iter();
         for spot in found.filter(deep).take(3) {
+            let behind = spot.start.players[spot.seats[0]].stack as f64;
+            let behind = behind / spot.start.big_blind as f64;
             let mut river = whole(spot);
             play(&mut river, 0.0, whims);
             let pot = river.spot.pot();
             // The deeper they are, the more there is to be wrong about.
-            let stake = (pot * (pot + river.spot.about()[8])).sqrt();
+            let stake = (pot * (pot + behind)).sqrt();
             let plan = Plan {
                 mixture: vec![1.0],
                 ..against(400)

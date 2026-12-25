@@ -5,8 +5,8 @@
 //! with two players and no card to come, the network can be asked what it does with each of
 //! the hands it may have, and the best answer to all of that is a sum.
 //!
-//! A [`Spot`] is the start of such a river as the simulator met it. A [`River`] is all that
-//! may happen from there. It says which decisions a network has to answer, and with the
+//! A [`Spot`] is the start of such a river as anybody at the table sees it. A [`River`] is all
+//! that may happen from there. It says which decisions a network has to answer, and with the
 //! answers it tells what each of the two players would win by playing the best way it can,
 //! instead of as it does, while the other one stays as it is.
 //!
@@ -18,22 +18,23 @@
 //! answered by a network. It is measured just like a network.
 
 mod solve;
+mod spot;
 mod table;
 
 pub use solve::{Plan, Solution};
+pub use spot::{duel, Decision, Spot};
 pub use table::{Bet, CELLS, GRADES};
 
-use crate::settle::Pots;
-use crate::sim::SeatCode;
-use poker_engine::{Card, EngineError, HandState, PlayerAction, SeatState, Street, Tournament};
+use poker_engine::{Card, EngineError, Observation, PlayerAction, Street, Tournament};
 use poker_policy::eval::{card_mask, cards_mask, category, evaluate, CardMask};
 use poker_policy::features::{
     action_at, encode_cards, encode_with_strength, winnable_pot, ACTION_COUNT, CARD_FEATURES,
     CHECK_OR_CALL, FEATURE_COUNT,
 };
 use poker_policy::icm::{settled_equities, MAX_SEATS};
-use poker_policy::memory::TableMemory;
-use poker_policy::strength::{combo_index, river_strengths, Strength, STRENGTH_LEN};
+use poker_policy::pots::Pots;
+use poker_policy::strength::{combo_index, every_strength, Strength, STRENGTH_LEN};
+use spot::nearest;
 use std::collections::HashMap;
 
 /// Cards that are not on the board, and the pairs a player may have among them.
@@ -59,159 +60,6 @@ pub const LINES: [&str; 9] = [
 const BET_SIZES: [f64; 5] = [0.42, 0.62, 0.95, 1.25, 2.1];
 /// Kinds of made hand, from a high card to a straight flush.
 pub const MADE: usize = 9;
-
-/// Something that one of the two players did earlier in the hand.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Decision {
-    pub seat: usize,
-    pub action: u8,
-    /// How many cards the board had.
-    pub shown: usize,
-    /// What its network saw.
-    pub features: [u8; FEATURE_COUNT],
-}
-
-/// The start of a river between two networks with chips left.
-#[derive(Clone)]
-pub struct Spot {
-    /// See [`Tournament::hypothetical`]: it has none of the cards that are not public.
-    pub game: Tournament,
-    pub board: [Card; 5],
-    pub memory: TableMemory,
-    /// Prize value of every seat before the hand, and of one big blind for it.
-    pub before: [f64; MAX_SEATS],
-    pub unit: [f64; MAX_SEATS],
-    pub codes: [SeatCode; MAX_SEATS],
-    /// The two players, starting with the one who speaks first.
-    pub seats: [usize; 2],
-    pub decisions: Vec<Decision>,
-    pub folded: CardMask,
-    /// What the two really have, and what the hand gives them in the end. Both are only here
-    /// to check what is worked out against what happens.
-    pub holes: [CardMask; 2],
-    pub gains: [f64; 2],
-    /// Which table of the simulator it comes from.
-    pub table: usize,
-}
-
-/// The two seats left in a hand, if both can still bet.
-pub fn duel(hand: &HandState) -> Option<[usize; 2]> {
-    let mut left = hand
-        .players
-        .iter()
-        .filter(|player| matches!(player.state, SeatState::InHand | SeatState::AllIn));
-    match (left.next(), left.next(), left.next()) {
-        (Some(one), Some(other), None) if one.stack > 0 && other.stack > 0 => {
-            Some([one.seat, other.seat])
-        }
-        _ => None,
-    }
-}
-
-impl Spot {
-    /// `None` unless a river between two players with chips is about to begin.
-    pub fn new(
-        game: &Tournament,
-        memory: &TableMemory,
-        [before, unit]: [[f64; MAX_SEATS]; 2],
-        codes: [SeatCode; MAX_SEATS],
-        decisions: &[Decision],
-        table: usize,
-    ) -> Option<Self> {
-        let hand = game.privileged_hand()?;
-        let board = hand.board[..].try_into().ok()?;
-        let last = hand.action_history.last()?;
-        let [one, other] = duel(hand).filter(|_| last.street != Street::River)?;
-        let seats = if hand.actor? == one {
-            [one, other]
-        } else {
-            [other, one]
-        };
-        let cards = |seat: usize| {
-            let hole = hand.players[seat].hole_cards;
-            hole.map_or(0, |cards| cards_mask(&cards))
-        };
-        Some(Self {
-            game: game.hypothetical().ok()?,
-            board,
-            memory: memory.clone(),
-            before,
-            unit,
-            codes,
-            seats,
-            decisions: decisions
-                .iter()
-                .filter(|decision| seats.contains(&decision.seat))
-                .cloned()
-                .collect(),
-            folded: (0..hand.players.len())
-                .filter(|seat| !seats.contains(seat))
-                .fold(0, |mask, seat| mask | cards(seat)),
-            holes: seats.map(cards),
-            gains: [f64::NAN; 2],
-            table,
-        })
-    }
-
-    /// Names of the values of [`Self::about`].
-    pub const ABOUT: [&'static str; 15] = [
-        "table",
-        "dealt in",
-        "folded",
-        "pot",
-        "code/0",
-        "code/1",
-        "stack/0",
-        "stack/1",
-        "behind/0",
-        "behind/1",
-        "real share",
-        "gain/0",
-        "gain/1",
-        "blind/0",
-        "blind/1",
-    ];
-
-    /// In big blinds.
-    pub fn pot(&self) -> f64 {
-        let hand = self.game.privileged_hand().expect("a hand is open");
-        self.game.current_pot() as f64 / hand.big_blind as f64
-    }
-
-    /// Where this river comes from. Stacks are those of the beginning of the hand and what
-    /// is left of them now, for the first to speak and for the other, in big blinds. The
-    /// real share is what the first one would get of the pot with the cards that both have.
-    /// Last comes what a big blind is worth to each of them, in prizes.
-    pub fn about(&self) -> [f64; Self::ABOUT.len()] {
-        let hand = self.game.privileged_hand().expect("a hand is open");
-        let blinds = |chips: u64| chips as f64 / hand.big_blind as f64;
-        let players = self.seats.map(|seat| &hand.players[seat]);
-        let code = self.seats.map(|seat| f64::from(self.codes[seat]));
-        let dealt = hand
-            .players
-            .iter()
-            .filter(|player| player.stack_at_start > 0);
-        let board = cards_mask(&self.board);
-        let [mine, theirs] = self.holes.map(|hole| evaluate(board | hole));
-        [
-            self.table as f64,
-            dealt.count() as f64,
-            f64::from(self.folded.count_ones() / 2),
-            self.pot(),
-            code[0],
-            code[1],
-            blinds(players[0].stack_at_start),
-            blinds(players[1].stack_at_start),
-            blinds(players[0].stack),
-            blinds(players[1].stack),
-            f64::from(u8::from(mine > theirs) + u8::from(mine >= theirs)) / 2.0,
-            self.gains[0],
-            self.gains[1],
-            self.unit[self.seats[0]],
-            self.unit[self.seats[1]],
-        ]
-    }
-}
 
 /// What the one who deviates may do. The other one keeps every play of its network: with
 /// one less it would be somebody else.
@@ -248,12 +96,15 @@ struct Node {
     earlier: Option<(usize, usize)>,
     /// How many of its decisions on the river there are up to this one.
     level: usize,
+    /// Bets and raises since the river of this tree begins.
     raises: usize,
     line: usize,
     /// The bet or raise that it answers, in the pots that were there before it.
     size: f64,
     /// The inputs of the network, with those of the cards still to be written.
     features: [u8; FEATURE_COUNT],
+    /// What each action is here, and what comes after it.
+    plays: [Option<PlayerAction>; ACTION_COUNT],
     next: [Option<Next>; ACTION_COUNT],
 }
 
@@ -269,14 +120,15 @@ struct Hands {
 }
 
 impl Hands {
-    fn new(pairs: &[[Card; 2]], board: &[Card], strength: impl Fn([Card; 2]) -> Strength) -> Self {
+    /// `strengths` are those of [`every_strength`] on that board.
+    fn new(pairs: &[[Card; 2]], board: &[Card], strengths: &[Strength]) -> Self {
         let mut known = HashMap::new();
         let mut inputs = Vec::new();
         let of_pair = pairs
             .iter()
             .map(|pair| {
                 let mut input = [0; CARD_INPUTS];
-                encode_cards(*pair, board, &strength(*pair), &mut input);
+                encode_cards(*pair, board, &strengths[place(pair)], &mut input);
                 *known.entry(input).or_insert_with(|| {
                     inputs.push(input);
                     (inputs.len() - 1) as u16
@@ -287,9 +139,16 @@ impl Hands {
     }
 }
 
+/// Where the strength of a pair is among those of [`every_strength`].
+fn place(pair: &[Card; 2]) -> usize {
+    combo_index(pair[0].index(), pair[1].index())
+}
+
 /// Everything that may happen on the river from a [`Spot`].
 pub struct River {
     spot: Spot,
+    /// The cards of those who folded, if whoever measures this knows them.
+    folded: CardMask,
     limits: Limits,
     /// Whether each of the two is asked for its best answer.
     roles: [bool; 2],
@@ -317,18 +176,28 @@ fn street_of(shown: usize) -> usize {
     shown.saturating_sub(2)
 }
 
+/// What has been done on the river until now, and how much of that is to bet or to raise.
+fn on_the_river(seen: &Observation) -> (usize, usize) {
+    let river = seen.action_history.iter();
+    let river = river.filter(|past| past.street == Street::River);
+    let raises = river.clone();
+    let raises = raises.filter(|past| matches!(past.action, PlayerAction::RaiseTo(_)));
+    (river.count(), raises.count())
+}
+
 impl River {
-    /// `strength` knows the flop and the turn, as [`StrengthTable`] does. `only` leaves out
-    /// the best answers of the players that do not have that code. Before those answers, the
-    /// networks have to answer all that [`Self::ask`] asks, in as many `ways` as are compared.
-    ///
-    /// [`StrengthTable`]: poker_policy::strength::StrengthTable
+    /// `done` is what the first decisions of the river were: each of those things takes the
+    /// place of the nearest one that a network could have done there. `roles` says whose best
+    /// answer will be asked for. Before that, the networks have to answer all that
+    /// [`Self::ask`] asks, in as many `ways` as are compared. `strengths` knows the flop and
+    /// the turn, as [`every_strength`] does.
     pub fn new(
         spot: Spot,
+        done: &[PlayerAction],
         limits: Limits,
-        only: Option<SeatCode>,
+        roles: [bool; 2],
         ways: usize,
-        strength: impl Fn([Card; 2], &[Card]) -> Option<Strength>,
+        strengths: impl Fn(&[Card]) -> Vec<Strength>,
     ) -> Result<Self, String> {
         let board = spot.board;
         let on_board = cards_mask(&board);
@@ -340,18 +209,13 @@ impl River {
             .flat_map(|high| (0..high).map(move |low| (low, high)))
             .map(|(low, high)| [live[low], live[high]])
             .collect();
-        let now = river_strengths(board);
+        let now = every_strength(&board);
         let mut hands: [Option<Hands>; 4] = Default::default();
-        for shown in [0, 3, 4, 5] {
-            let asked = shown == 5 || spot.decisions.iter().any(|past| past.shown == shown);
-            if asked {
-                hands[street_of(shown)] = Some(Hands::new(&pairs, &board[..shown], |pair| {
-                    if shown == 5 {
-                        now[combo_index(pair[0].index(), pair[1].index())]
-                    } else {
-                        strength(pair, &board[..shown]).expect("cards that are not on the board")
-                    }
-                }));
+        hands[street_of(5)] = Some(Hands::new(&pairs, &board, &now));
+        for shown in [0, 3, 4] {
+            if spot.decisions.iter().any(|past| past.shown == shown) {
+                let board = &board[..shown];
+                hands[street_of(shown)] = Some(Hands::new(&pairs, board, &strengths(board)));
             }
         }
         let values: Vec<u32> = pairs
@@ -360,12 +224,10 @@ impl River {
             .collect();
         let grades = pairs
             .iter()
-            .map(|pair| table::grade(now[combo_index(pair[0].index(), pair[1].index())][0]))
+            .map(|pair| table::grade(now[place(pair)][0]))
             .collect();
-        let roles = spot
-            .seats
-            .map(|seat| only.is_none_or(|code| spot.codes[seat] == code));
         let mut river = Self {
+            folded: 0,
             limits,
             roles,
             order: Order::new(&values),
@@ -383,7 +245,7 @@ impl River {
         };
         let game = river.spot.game.clone();
         river
-            .grow(game, roles, [None; 2])
+            .grow(game, done, roles, [None; 2])
             .map_err(|error| format!("the river does not go on: {error}"))?;
         // Whoever is not asked checks or calls, which is always possible.
         let mut calm = [0.0; ACTION_COUNT];
@@ -392,8 +254,21 @@ impl River {
         Ok(river)
     }
 
+    /// The same river for somebody who knows the cards of those who folded, to measure what
+    /// the two win with them out of the way. No play is worked out with that.
+    pub fn knowing(mut self, folded: CardMask) -> Self {
+        self.folded = folded;
+        self
+    }
+
     pub fn spot(&self) -> &Spot {
         &self.spot
+    }
+
+    /// The place of two cards among the pairs, if neither of them is on the board.
+    fn pair(&self, hole: [Card; 2]) -> Option<usize> {
+        let hole = cards_mask(&hole);
+        self.pairs.iter().position(|pair| cards_mask(pair) == hole)
     }
 
     /// Whether each of the two players is asked for its best answer.
@@ -401,11 +276,12 @@ impl River {
         self.roles
     }
 
-    /// Adds what may come after `game`. `within` tells for whose best answer it matters, and
-    /// `earlier` is the last decision of each of the two.
+    /// Adds what may come after `game`, where all of `done` was done. `within` tells for whose
+    /// best answer it matters, and `earlier` is the last decision of each of the two.
     fn grow(
         &mut self,
         game: Tournament,
+        done: &[PlayerAction],
         within: [bool; 2],
         earlier: [Option<(usize, usize)>; 2],
     ) -> Result<Next, EngineError> {
@@ -423,22 +299,16 @@ impl River {
             &mut features,
         )
         .expect("engine observations are encodable");
-        let river = observation
-            .action_history
-            .iter()
-            .filter(|record| record.street == Street::River);
-        let raises = river
-            .clone()
-            .filter(|record| matches!(record.action, PlayerAction::RaiseTo(_)))
-            .count();
+        let (actions, raises) = on_the_river(&observation);
         let price = observation.to_call.min(observation.players[seat].stack);
         let size = price as f64 / (winnable_pot(&observation) - price).max(1) as f64;
-        let line = match (river.count(), raises) {
+        let line = match (actions, raises) {
             (0, _) => 0,
             (_, 0) => 1,
             (_, 1) => 2 + BET_SIZES.iter().filter(|limit| size >= **limit).count(),
             _ => LINES.len() - 1,
         };
+        let raises = raises - on_the_river(&self.spot.start).1;
         let index = self.nodes.len();
         self.nodes.push(Node {
             player,
@@ -448,8 +318,11 @@ impl River {
             line,
             size,
             features,
+            plays: [None; ACTION_COUNT],
             next: [None; ACTION_COUNT],
         });
+        let real = done.first().copied();
+        let nearest = real.and_then(|real| nearest(&observation.legal_actions, real));
         for action in 0..ACTION_COUNT {
             let Some(legal) = action_at(&observation.legal_actions, action) else {
                 continue;
@@ -461,42 +334,39 @@ impl River {
             }
             let mut earlier = earlier;
             earlier[player] = Some((index, action));
+            let (play, done) = match real {
+                Some(real) if nearest == Some(action) => (real, &done[1..]),
+                _ => (legal.action, &[][..]),
+            };
             let mut after = game.clone();
-            after.apply_action(seat, legal.action)?;
-            self.nodes[index].next[action] = Some(self.grow(after, within, earlier)?);
+            after.apply_action(seat, play)?;
+            self.nodes[index].plays[action] = Some(play);
+            self.nodes[index].next[action] = Some(self.grow(after, done, within, earlier)?);
         }
         Ok(Next::Node(index))
     }
 
-    /// Reads what the two put into the pot, and nothing of who won it: the cards of a
-    /// hypothetical hand are not theirs.
+    /// Reads what the two put into the pot, and nothing of who won it: the cards of the hand
+    /// that was played again are not theirs.
     fn end(&self, game: &Tournament) -> End {
-        let hand = game.privileged_hand().expect("a hand has just ended");
         let Spot {
             seats: [one, other],
             before,
             unit,
+            ref start,
             ..
         } = self.spot;
-        let starting: Vec<u64> = hand
-            .players
-            .iter()
-            .map(|player| player.stack_at_start)
-            .collect();
-        let payouts: Vec<f64> = game
-            .config
-            .payouts
-            .iter()
-            .map(|prize| *prize as f64)
-            .collect();
-        let pots = Pots::read(hand);
+        let betting = game.completed_betting().expect("a hand has just ended");
+        let starting = &betting.starting_stacks;
+        let payouts: Vec<f64> = start.payouts.iter().map(|prize| *prize as f64).collect();
+        let pots = Pots::of(&betting, start.button);
         let worth = |of_one: u32, of_other: u32| {
             let mut values = [0; MAX_SEATS];
             values[one] = of_one;
             values[other] = of_other;
             let settled = &pots.settle(&values)[..starting.len()];
             debug_assert_eq!(settled.iter().sum::<u64>(), starting.iter().sum::<u64>());
-            let after = settled_equities(&starting, settled, hand.button, &payouts);
+            let after = settled_equities(starting, settled, start.button, &payouts);
             [one, other].map(|seat| (after[seat] - before[seat]) / unit[seat])
         };
         let [won, tied, lost] = if pots.live[one] && pots.live[other] {
@@ -582,23 +452,23 @@ impl River {
         Ok(self.wanted.len())
     }
 
-    /// Writes the decisions that were asked for, and the code of the player of each one.
-    pub fn write_wanted(&self, features: &mut [u8], codes: &mut [SeatCode]) {
-        assert_eq!(codes.len(), self.wanted.len());
-        let places = features.chunks_exact_mut(FEATURE_COUNT).zip(codes);
-        for (row, (features, code)) in self.wanted.iter().zip(places) {
-            *code = self.write_row(*row, features);
+    /// Writes the decisions that were asked for, and which of the two takes each one.
+    pub fn write_wanted(&self, features: &mut [u8], players: &mut [usize]) {
+        assert_eq!(players.len(), self.wanted.len());
+        let places = features.chunks_exact_mut(FEATURE_COUNT).zip(players);
+        for (row, (features, player)) in self.wanted.iter().zip(places) {
+            *player = self.write_row(*row, features);
         }
     }
 
-    fn write_row(&self, row: usize, features: &mut [u8]) -> SeatCode {
+    fn write_row(&self, row: usize, features: &mut [u8]) -> usize {
         let mut hand = row;
         for past in &self.spot.decisions {
             let hands = self.hands(past.shown);
             if let Some(input) = hands.inputs.get(hand) {
                 features.copy_from_slice(&past.features);
                 features[CARD_FEATURES].copy_from_slice(input);
-                return self.spot.codes[past.seat];
+                return usize::from(past.seat == self.spot.seats[1]);
             }
             hand -= hands.inputs.len();
         }
@@ -606,7 +476,7 @@ impl River {
         let node = &self.nodes[hand / inputs.len()];
         features.copy_from_slice(&node.features);
         features[CARD_FEATURES].copy_from_slice(&inputs[hand % inputs.len()]);
-        self.spot.codes[self.spot.seats[node.player]]
+        node.player
     }
 
     /// Takes the answers to those decisions: the probabilities of the ten actions in each
@@ -813,7 +683,7 @@ impl River {
 impl River {
     /// The same weights without the pairs that have a card of the folded hands.
     fn possible(&self, range: &[f64]) -> Vec<f64> {
-        let possible = |pair: &[Card; 2]| cards_mask(pair) & self.spot.folded == 0;
+        let possible = |pair: &[Card; 2]| cards_mask(pair) & self.folded == 0;
         let weights = range.iter().zip(&self.pairs);
         weights
             .map(|(weight, pair)| if possible(pair) { *weight } else { 0.0 })
@@ -1236,38 +1106,27 @@ mod tests {
     use super::*;
     use poker_engine::{TournamentConfig, TournamentStatus};
     use poker_policy::features::{action_index, encode};
-    use poker_policy::icm::equities;
-    use poker_policy::strength::hand_strength;
+    use poker_policy::memory::TableMemory;
     use poker_policy::styles::SplitMix64;
 
-    /// What the simulator keeps when a hand begins: see `Env::begin_hand`.
-    pub(super) fn stakes(game: &Tournament) -> [[f64; MAX_SEATS]; 2] {
-        let hand = game.privileged_hand().unwrap();
-        let mut stacks = [0.0; MAX_SEATS];
-        for player in &hand.players {
-            stacks[player.seat] = player.stack_at_start as f64;
-        }
-        let payouts = [390.0, 210.0];
-        let alive = stacks.iter().filter(|stack| **stack > 0.0).count();
-        let before = equities(&stacks[..hand.players.len()], &payouts, alive);
-        let floor = payouts.get(alive - 1).copied().unwrap_or(0.0);
-        let unit = std::array::from_fn(|seat| {
-            if stacks[seat] > 0.0 {
-                (before[seat] - floor) / stacks[seat] * hand.big_blind as f64
-            } else {
-                1.0
-            }
-        });
-        [before, unit]
-    }
-
     /// Nobody asks for the flop and the turn in these tests, except for the real hand.
-    fn quick(hole: [Card; 2], _: &[Card]) -> Option<Strength> {
-        hand_strength(hole, &[])
+    pub(super) fn quick(_: &[Card]) -> Vec<Strength> {
+        every_strength(&[])
     }
 
-    /// So many starts of rivers in hands played at random, with the whole game behind them.
-    pub(super) fn rivers(stacks: &[u64], seed: u64, count: usize) -> Vec<(Tournament, Spot)> {
+    pub(super) const BOTH: [bool; 2] = [true; 2];
+
+    /// A river in a hand played at random, with the whole game behind it.
+    pub(super) struct Played {
+        pub game: Tournament,
+        pub spot: Spot,
+        /// What each player that was still there had decided, and what it saw then.
+        pub decisions: Vec<Decision>,
+        /// The cards of those who folded.
+        pub folded: CardMask,
+    }
+
+    pub(super) fn played(stacks: &[u64], seed: u64, count: usize) -> Vec<Played> {
         let mut found = Vec::new();
         for seed in seed.. {
             if found.len() >= count {
@@ -1285,15 +1144,16 @@ mod tests {
             let mut memory = TableMemory::new();
             while game.status != TournamentStatus::Complete {
                 game.start_next_hand().unwrap();
-                let stakes = stakes(&game);
                 let mut decisions = Vec::new();
                 let mut waiting = true;
                 while let Some(seat) = game.current_actor() {
                     let observation = game.observation(seat).unwrap();
                     if waiting && observation.board.len() == 5 {
                         waiting = false;
-                        let spot = Spot::new(&game, &memory, stakes, [0; 6], &decisions, 0);
-                        found.extend(spot.map(|spot| (game.clone(), spot)));
+                        if let Some((spot, done)) = Spot::seen(&observation, &memory) {
+                            assert!(done.is_empty());
+                            found.push(played_until(&game, spot, &decisions));
+                        }
                     }
                     let mut features = [0; FEATURE_COUNT];
                     encode(&observation, &memory, &mut features).unwrap();
@@ -1321,8 +1181,27 @@ mod tests {
         found
     }
 
+    fn played_until(game: &Tournament, spot: Spot, decisions: &[Decision]) -> Played {
+        let cards = (0..spot.start.players.len())
+            .filter(|seat| !spot.seats.contains(seat))
+            .filter_map(|seat| game.own_cards(seat));
+        let of_the_two = |past: &&Decision| spot.seats.contains(&past.seat);
+        Played {
+            game: game.clone(),
+            decisions: decisions.iter().filter(of_the_two).cloned().collect(),
+            folded: cards.fold(0, |mask, cards| mask | cards_mask(&cards)),
+            spot,
+        }
+    }
+
+    /// So many starts of rivers in hands played at random.
+    pub(super) fn rivers(stacks: &[u64], seed: u64, count: usize) -> Vec<Spot> {
+        let found = played(stacks, seed, count).into_iter();
+        found.map(|river| river.spot).collect()
+    }
+
     pub(super) fn whole(spot: Spot) -> River {
-        River::new(spot, Limits::OFFICIAL, None, 1, quick).unwrap()
+        River::new(spot, &[], Limits::OFFICIAL, BOTH, 1, quick).unwrap()
     }
 
     /// The best answer with these hands when nobody has decided anything before the river.
@@ -1388,136 +1267,151 @@ mod tests {
     }
 
     #[test]
-    fn the_real_cards_give_the_inputs_that_the_simulator_writes() {
-        let mut random = SplitMix64(3);
-        let mut checked = [0; 2];
-        for (mut game, spot) in rivers(&[1_500; 6], 0, 60) {
-            let real = |seat: usize| game.own_cards(seat).unwrap();
-            for past in &spot.decisions {
-                let (hole, board) = (real(past.seat), &spot.board[..past.shown]);
-                let mut input = [0; CARD_INPUTS];
-                let strength = hand_strength(hole, board).unwrap();
-                encode_cards(hole, board, &strength, &mut input);
-                assert_eq!(input, past.features[CARD_FEATURES]);
-                checked[0] += 1;
-            }
-            let river = whole(spot);
-            let mut at = Next::Node(0);
-            while let Next::Node(index) = at {
-                let (node, seat) = (&river.nodes[index], game.current_actor().unwrap());
-                assert_eq!(seat, river.spot.seats[node.player]);
-                let observation = game.observation(seat).unwrap();
-                let mut seen = [0; FEATURE_COUNT];
-                encode(&observation, &river.spot.memory, &mut seen).unwrap();
-                let hole = cards_mask(&observation.hero_hole_cards);
-                let pair = river.pairs.iter().position(|pair| cards_mask(pair) == hole);
-                let hands = river.hands(5);
-                let row = river.past()
-                    + index * hands.inputs.len()
-                    + usize::from(hands.of_pair[pair.unwrap()]);
+    fn what_the_two_decided_before_is_told_from_what_one_of_them_sees() {
+        let mut checked = 0;
+        for (number, found) in played(&[1_500; 6], 0, 60).into_iter().enumerate() {
+            let river = whole(found.spot);
+            let mut first = 0;
+            for (real, told) in found.decisions.iter().zip(&river.spot.decisions) {
+                let what = |past: &Decision| (past.seat, past.action, past.shown);
+                assert_eq!(what(told), what(real));
+                let hole = found.game.own_cards(real.seat).unwrap();
+                let hands = river.hands(real.shown);
+                let hand = usize::from(hands.of_pair[river.pair(hole).unwrap()]);
                 let mut features = [0; FEATURE_COUNT];
-                river.write_row(row, &mut features);
-                assert_eq!(features, seen);
-                let plays: Vec<usize> = (0..ACTION_COUNT)
-                    .filter(|action| node.next[*action].is_some())
-                    .collect();
-                let action = plays[random.below(plays.len())];
-                let chosen = action_at(&observation.legal_actions, action)
-                    .unwrap()
-                    .action;
-                game.apply_action(seat, chosen).unwrap();
-                at = node.next[action].unwrap();
-                checked[1] += 1;
+                assert_eq!(
+                    river.write_row(first + hand, &mut features),
+                    usize::from(real.seat == river.spot.seats[1])
+                );
+                // How strong the cards were on the flop and on the turn is not asked here.
+                if real.shown > 0 {
+                    features[CARD_FEATURES].copy_from_slice(&real.features[CARD_FEATURES]);
+                }
+                assert_eq!(features, real.features, "{number}");
+                first += hands.inputs.len();
+                checked += 1;
             }
+            assert_eq!(found.decisions.len(), river.spot.decisions.len());
         }
-        assert!(checked[0] > 200 && checked[1] > 60, "{checked:?}");
+        assert!(checked > 200, "{checked}");
+    }
+
+    /// Plays a hand to the end as the tree says, and checks that each decision has the inputs
+    /// that its player sees.
+    fn follow<'a>(river: &'a River, game: &mut Tournament, random: &mut SplitMix64) -> &'a End {
+        let mut at = Next::Node(0);
+        loop {
+            let index = match at {
+                Next::Node(index) => index,
+                Next::End(index) => return &river.ends[index],
+            };
+            let (node, seat) = (&river.nodes[index], game.current_actor().unwrap());
+            assert_eq!(seat, river.spot.seats[node.player]);
+            let observation = game.observation(seat).unwrap();
+            let mut seen = [0; FEATURE_COUNT];
+            encode(&observation, &river.spot.memory, &mut seen).unwrap();
+            let pair = river.pair(observation.hero_hole_cards).unwrap();
+            let hands = river.hands(5);
+            let row = index * hands.inputs.len() + usize::from(hands.of_pair[pair]);
+            let mut features = [0; FEATURE_COUNT];
+            river.write_row(river.past() + row, &mut features);
+            assert_eq!(features, seen);
+            let plays: Vec<usize> = (0..ACTION_COUNT)
+                .filter(|action| node.next[*action].is_some())
+                .collect();
+            let action = plays[random.below(plays.len())];
+            game.apply_action(seat, node.plays[action].unwrap())
+                .unwrap();
+            at = node.next[action].unwrap();
+        }
     }
 
     #[test]
-    fn the_ends_are_those_of_the_engine_with_the_real_cards() {
+    fn the_tree_is_what_the_engine_does_with_the_real_cards() {
         let mut random = SplitMix64(11);
-        let (mut shown, mut folded, mut busted, mut uneven) = (0, 0, 0, 0);
-        for (start, spot) in [&[1_500; 6][..], &[300, 900, 4_000, 150, 2_500], &[800, 700]]
+        let (mut shown, mut folded, mut busted, mut uneven, mut odd) = (0, 0, 0, 0, 0);
+        for found in [&[1_500; 6][..], &[300, 900, 4_000, 150, 2_500], &[800, 700]]
             .into_iter()
-            .flat_map(|stacks| rivers(stacks, 20, 80))
+            .flat_map(|stacks| played(stacks, 20, 80))
         {
-            let river = whole(spot);
+            // The first things are already done, and the last one of them in any size.
+            let (mut game, mut done) = (found.game, Vec::new());
+            for _ in 0..random.below(3) {
+                let seat = game.current_actor().unwrap();
+                let mut after = game.clone();
+                let legal = game.legal_actions(seat).unwrap();
+                let action = legal[random.below(legal.len())].action;
+                after.apply_action(seat, action).unwrap();
+                if after.current_actor().is_none() {
+                    break;
+                }
+                done.push(action);
+                game = after;
+            }
+            let spot = found.spot.after(&done).unwrap();
+            let (least, most) = (spot.start.minimum_raise_to, spot.start.maximum_raise_to);
+            let any = least.map(|least| least + random.below((most - least) as usize + 1) as u64);
+            let last: Vec<PlayerAction> = any.map(PlayerAction::RaiseTo).into_iter().collect();
+            let river = River::new(spot, &last, Limits::OFFICIAL, BOTH, 1, quick).unwrap();
+            let offered = &river.spot.start.legal_actions;
+            for (action, play) in river.nodes[0].plays.iter().enumerate() {
+                let usual = action_at(offered, action).map(|legal| legal.action);
+                assert!(*play == usual || play.as_ref() == last.first());
+                odd += u32::from(*play != usual);
+            }
+            let raised = last.first().map(|last| nearest(offered, *last).unwrap());
+            assert!(raised.is_none_or(|at| river.nodes[0].plays[at] == Some(last[0])));
+
+            let holes = river.spot.seats.map(|seat| {
+                let hole = game.own_cards(seat).unwrap();
+                cards_mask(&hole)
+            });
             for _ in 0..6 {
-                let mut game = start.clone();
-                let mut at = Next::Node(0);
-                let end = loop {
-                    let index = match at {
-                        Next::Node(index) => index,
-                        Next::End(index) => break &river.ends[index],
-                    };
-                    let (node, seat) = (&river.nodes[index], game.current_actor().unwrap());
-                    let plays: Vec<usize> = (0..ACTION_COUNT)
-                        .filter(|action| node.next[*action].is_some())
-                        .collect();
-                    let action = plays[random.below(plays.len())];
-                    let legal = game.legal_actions(seat).unwrap();
-                    let chosen = action_at(&legal, action).unwrap().action;
-                    game.apply_action(seat, chosen).unwrap();
-                    at = node.next[action].unwrap();
-                };
-                let hand = game.privileged_hand().unwrap();
-                let read = |of: fn(&poker_engine::HandPlayer) -> u64| -> Vec<u64> {
-                    hand.players.iter().map(of).collect()
-                };
-                let (starting, settled) = (read(|p| p.stack_at_start), read(|p| p.stack));
-                let after = settled_equities(&starting, &settled, hand.button, &[390.0, 210.0]);
-                let board = cards_mask(&hand.board);
-                let [mine, theirs] = river.spot.holes.map(|hole| evaluate(board | hole));
+                let mut game = game.clone();
+                let end = follow(&river, &mut game, &mut random);
+                let betting = game.completed_betting().unwrap();
+                let button = river.spot.start.button;
+                let starting = &betting.starting_stacks;
+                let settled: Vec<u64> = game.players.iter().map(|player| player.stack).collect();
+                let after = settled_equities(starting, &settled, button, &[390.0, 210.0]);
+                let board = cards_mask(&river.spot.board);
+                let [mine, theirs] = holes.map(|hole| evaluate(board | hole));
                 let outcome = match mine.cmp(&theirs) {
                     std::cmp::Ordering::Greater => 0,
                     std::cmp::Ordering::Equal => 1,
                     std::cmp::Ordering::Less => 2,
                 };
-                let live = hand
-                    .players
-                    .iter()
-                    .filter(|p| matches!(p.state, SeatState::InHand | SeatState::AllIn))
-                    .count();
                 for (player, outcome) in [outcome, 2 - outcome].into_iter().enumerate() {
                     let seat = river.spot.seats[player];
                     let gain = (after[seat] - river.spot.before[seat]) / river.spot.unit[seat];
                     let found = end.0[player][outcome];
-                    assert!((gain - found).abs() < 1e-9, "{gain} {found}: {hand:#?}");
+                    assert!((gain - found).abs() < 1e-9, "{gain} {found}: {betting:#?}");
                 }
+                let pots = Pots::of(&betting, button);
+                let two = river.spot.seats;
+                let live = two.iter().filter(|seat| pots.live[**seat]).count();
                 shown += u32::from(live == 2);
                 folded += u32::from(live == 1);
-                let two = river.spot.seats;
                 busted += u32::from(two.iter().any(|seat| settled[*seat] == 0));
-                uneven += u32::from(
-                    hand.players[two[0]].total_contribution
-                        != hand.players[two[1]].total_contribution,
-                );
+                uneven += u32::from(pots.contributed[two[0]] != pots.contributed[two[1]]);
             }
         }
-        let seen = [shown, folded, busted, uneven];
-        assert!(seen.iter().all(|count| *count > 150), "{seen:?}");
+        let seen = [shown, folded, busted, uneven, odd];
+        assert!(seen.iter().all(|count| *count > 100), "{seen:?}");
     }
 
     #[test]
-    fn hidden_cards_change_nothing_but_which_hands_are_possible() {
-        for (game, spot) in rivers(&[1_500; 6], 40, 12) {
-            let other = Spot::new(
-                &game.hypothetical().unwrap(),
-                &spot.memory,
-                [spot.before, spot.unit],
-                spot.codes,
-                &spot.decisions,
-                0,
-            );
-            let rows = |spot: Spot| {
-                let river = whole(spot);
-                let mut features = vec![0; river.rows() * FEATURE_COUNT];
-                for (row, features) in features.chunks_exact_mut(FEATURE_COUNT).enumerate() {
-                    river.write_row(row, features);
-                }
-                features
-            };
-            assert!(rows(spot) == rows(other.unwrap()));
+    fn after_some_raises_there_is_still_room_for_more() {
+        let start = heads_up(24, 200, 4_000);
+        let bets = [50, 150, 250].map(PlayerAction::RaiseTo);
+        for count in 0..=bets.len() {
+            let spot = start.after(&bets[..count]).unwrap();
+            let river = River::new(spot, &[], Limits::OFFICIAL, BOTH, 1, quick).unwrap();
+            let node = &river.nodes[0];
+            assert_eq!((node.raises, node.player), (0, count % 2));
+            assert!(node.next[3..].iter().all(Option::is_some));
+            let more = river.nodes.iter().map(|node| node.raises).max();
+            assert_eq!(more, Some(3));
         }
     }
 
@@ -1540,7 +1434,7 @@ mod tests {
     #[test]
     fn fast_sums_are_the_slow_ones() {
         let mut random = SplitMix64(8);
-        for (_, spot) in rivers(&[1_500; 6], 50, 12) {
+        for spot in rivers(&[1_500; 6], 50, 12) {
             let river = whole(spot);
             let mut found = vec![0.0; PAIRS];
             river.order.fold(1.0, &vec![1.0; PAIRS], &mut found);
@@ -1561,9 +1455,9 @@ mod tests {
     #[test]
     fn what_is_lost_adds_up_and_the_best_answer_is_the_best() {
         let mut negative = 0;
-        for (index, (_, spot)) in rivers(&[1_500; 6], 60, 30).into_iter().enumerate() {
-            let alone = spot.folded == 0;
-            let mut river = whole(spot);
+        for (index, found) in played(&[1_500; 6], 60, 30).into_iter().enumerate() {
+            let alone = found.folded == 0;
+            let mut river = whole(found.spot).knowing(found.folded);
             assert_eq!(play(&mut river, -1.0, whims), river.rows());
             for me in 0..2 {
                 let answer = river.answer(0, me).unwrap();
@@ -1591,7 +1485,7 @@ mod tests {
                 sizes: usize::MAX,
                 all_in: usize::MAX,
             };
-            let mut river = River::new(spot, limits, None, 1, quick).unwrap();
+            let mut river = River::new(spot, &[], limits, BOTH, 1, quick).unwrap();
             play(&mut river, 0.0, whims);
             // Another one who does the same until the river and then only checks and calls.
             let mut calm = river.policies[0].clone();
@@ -1613,7 +1507,7 @@ mod tests {
 
     #[test]
     fn what_is_too_rare_to_be_asked_hardly_changes_the_answer() {
-        for (_, spot) in rivers(&[1_500; 6], 90, 12) {
+        for spot in rivers(&[1_500; 6], 90, 12) {
             let mut all = whole(spot.clone());
             let every = play(&mut all, -1.0, whims);
             for (least, difference) in [(1e-6, 2e-3), (1e-5, 2e-2)] {
@@ -1643,27 +1537,31 @@ mod tests {
             Tournament::new_with_stacks(config, vec![String::new(); 2], stacks, 5).unwrap();
         game.completed_hands = played;
         game.start_next_hand().unwrap();
-        let stakes = stakes(&game);
         if pot > 40 {
             let seat = game.current_actor().unwrap();
             game.apply_action(seat, PlayerAction::RaiseTo(pot / 2))
                 .unwrap();
         }
-        while game.privileged_hand().unwrap().board.len() < 5 {
+        loop {
             let seat = game.current_actor().unwrap();
-            let legal = game.legal_actions(seat).unwrap();
-            let calm = action_at(&legal, CHECK_OR_CALL).unwrap().action;
-            game.apply_action(seat, calm).unwrap();
+            let seen = game.observation(seat).unwrap();
+            if seen.board.len() == 5 {
+                let (mut spot, _) = Spot::seen(&seen, &TableMemory::new()).unwrap();
+                assert_eq!(spot.start.pot, pot);
+                // Nobody asks what hands they may bring.
+                spot.decisions.clear();
+                return spot;
+            }
+            let calm = action_at(&seen.legal_actions, CHECK_OR_CALL).unwrap();
+            game.apply_action(seat, calm.action).unwrap();
         }
-        let spot = Spot::new(&game, &TableMemory::new(), stakes, [0; 6], &[], 0).unwrap();
-        assert_eq!(game.current_pot(), pot);
-        spot
     }
 
     #[test]
     fn the_tree_has_the_size_that_was_expected() {
         let nodes = |limits| {
-            let river = River::new(heads_up(24, 600, 2_000), limits, None, 1, quick).unwrap();
+            let spot = heads_up(24, 600, 2_000);
+            let river = River::new(spot, &[], limits, BOTH, 1, quick).unwrap();
             river.size()[0]
         };
         assert_eq!(nodes(Limits::OFFICIAL), 244);

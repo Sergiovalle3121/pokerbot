@@ -979,6 +979,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "poker-river"
+version = "0.1.0"
+dependencies = [
+ "poker-engine",
+ "poker-policy",
+]
+
+[[package]]
 name = "poker-server"
 version = "0.1.0"
 dependencies = [
@@ -1012,6 +1020,7 @@ version = "0.1.0"
 dependencies = [
  "poker-engine",
  "poker-policy",
+ "poker-river",
 ]
 
 [[package]]

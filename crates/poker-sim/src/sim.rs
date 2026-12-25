@@ -1,6 +1,6 @@
 //! Lockstep tables, training rows and per-policy tallies.
 
-use crate::river::{duel, Decision, Spot};
+use crate::kept::Kept;
 use crate::settle::hand_equities;
 use poker_engine::{
     BaselineBot, BaselineStyle, Bot, HandState, LegalAction, Observation, PlayerAction, SeatState,
@@ -12,10 +12,11 @@ use poker_policy::features::{
     action_at, encode_with_strength, winnable_pot, ACTION_COUNT, CHECK_OR_CALL, FEATURE_COUNT,
     OPPONENT_SLOTS,
 };
-use poker_policy::icm::{equities, MAX_SEATS};
+use poker_policy::icm::{stakes, MAX_SEATS};
 use poker_policy::memory::TableMemory;
 use poker_policy::strength::{Strength, StrengthTable, STRENGTH_LEN};
 use poker_policy::styles::{SplitMix64, Style, REFERENCE_STYLES};
+use poker_river::{duel, Decision};
 use std::sync::Arc;
 
 /// Bytes per opponent and for the acting seat in the critic-only view.
@@ -77,7 +78,7 @@ impl Default for Options {
     }
 }
 
-/// Which rivers between two networks a simulator sets aside, for [`crate::river`].
+/// Which rivers between two networks a simulator sets aside, for [`poker_river`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Watch {
     /// Chance of each one, drawn apart from the game so that it goes on just the same.
@@ -344,7 +345,7 @@ struct Outputs<'a> {
     blinds: &'a mut [u8],
     batch: &'a mut Batch,
     tallies: &'a mut [Tally],
-    spots: &'a mut Vec<Spot>,
+    spots: &'a mut Vec<Kept>,
 }
 
 const ROW_BYTES: usize = FEATURE_COUNT + PRIVILEGED_COUNT;
@@ -470,10 +471,10 @@ impl Env {
                 self.begin_hand(shared);
                 continue;
             };
-            if let Some(watch) = &shared.watch {
-                self.watch_river(watch, out);
-            }
             let observation = self.game.observation(seat).expect("the actor can observe");
+            if let Some(watch) = &shared.watch {
+                self.watch_river(watch, &observation, out);
+            }
             let code = self.codes[seat];
             if code >= 0 {
                 self.present(shared, seat, observation, slot, out);
@@ -490,21 +491,12 @@ impl Env {
         for player in &self.game.players {
             stacks[player.seat] = player.stack as f64;
         }
-        let alive = stacks.iter().filter(|stack| **stack > 0.0).count();
-        self.before = equities(&stacks[..seats], &shared.payouts, alive);
         self.game.start_next_hand().expect("a live table deals");
         let big_blind = self
             .game
             .privileged_hand()
             .map_or(1.0, |hand| hand.big_blind as f64);
-        let floor = shared.payouts.get(alive - 1).copied().unwrap_or(0.0);
-        for (seat, stack) in stacks.iter().enumerate().take(seats) {
-            self.unit[seat] = if *stack > 0.0 {
-                (self.before[seat] - floor) / stack * big_blind
-            } else {
-                1.0
-            };
-        }
+        [self.before, self.unit] = stakes(&stacks[..seats], &shared.payouts, big_blind);
         self.strengths = Default::default();
         self.runouts.board_len = None;
         self.hand_open = true;
@@ -516,12 +508,11 @@ impl Env {
     }
 
     /// Counts the rivers that two networks play alone, and sets some aside as they begin.
-    fn watch_river(&mut self, watch: &Watch, out: &mut Outputs<'_>) {
-        let hand = self.game.privileged_hand().expect("a hand is open");
-        if hand.board.len() < 5 || self.river.counted {
+    fn watch_river(&mut self, watch: &Watch, seen: &Observation, out: &mut Outputs<'_>) {
+        if seen.board.len() < 5 || self.river.counted {
             return;
         }
-        let networks = duel(hand).filter(|seats| seats.iter().all(|seat| self.codes[*seat] >= 0));
+        let networks = duel(seen).filter(|seats| seats.iter().all(|seat| self.codes[*seat] >= 0));
         let Some(seats) = networks else {
             self.river.crowded = true;
             return;
@@ -537,16 +528,16 @@ impl Env {
         if seats.iter().any(|seat| self.codes[*seat] == watch.code)
             && self.river.random.unit() < watch.probability
         {
-            let spot = Spot::new(
-                &self.game,
+            let kept = Kept::new(
+                seen,
+                self.game.privileged_hand().expect("a hand is open"),
                 &self.memory,
-                [self.before, self.unit],
                 self.codes,
                 &self.river.decisions,
                 self.river.table,
             );
-            self.river.open = spot.is_some();
-            out.spots.extend(spot);
+            self.river.open = kept.is_some();
+            out.spots.extend(kept);
         }
     }
 
@@ -781,7 +772,7 @@ impl Env {
             let mut spots = out.spots.iter_mut().rev();
             let spot = spots.find(|spot| spot.table == self.river.table);
             let spot = spot.expect("this river was set aside");
-            spot.gains = spot.seats.map(|seat| gains[seat]);
+            spot.gains = spot.spot.seats.map(|seat| gains[seat]);
         }
         if self.rows.is_empty() {
             return;
@@ -1004,7 +995,7 @@ pub struct Simulator {
     pub blinds: Vec<u8>,
     batches: Vec<Batch>,
     tallies: Vec<Vec<Tally>>,
-    spots: Vec<Vec<Spot>>,
+    spots: Vec<Vec<Kept>>,
     /// Network choices that were not legal; must stay at zero.
     pub illegal_actions: u64,
 }
@@ -1169,7 +1160,7 @@ impl Simulator {
     }
 
     /// The rivers set aside so far, in no particular order.
-    pub fn spots(&self) -> impl Iterator<Item = &Spot> {
+    pub fn spots(&self) -> impl Iterator<Item = &Kept> {
         self.spots.iter().flatten()
     }
 

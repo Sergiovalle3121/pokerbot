@@ -469,6 +469,13 @@ decisiones, con la semilla 2. Si a la red de 25 le gana al menos una cuarta part
 `autojuego-promedio`, y al menos 4 ciegas menos, los errores se compensan y va la corrida larga. Si
 no, va la liga. Lo demás se anota y no decide: esta red es una prueba, no una candidata.
 
+**La primera mitad ya está.** A la red de 25 versiones su rival le gana **10.3** (con la mitad de
+práctica, 7.4). A la versión 2, que es la otra red con la misma alumna y además con la apuesta
+pequeña, el suyo le ganaba 18.1. Con más de 50 ciegas gana 17.5 (±1.8); con entre 25 y 50, 9.1
+(±1.1); con entre 10 y 25, 1.7 (±0.7), y con menos pierde. A la red sola, sin la alumna, en 10,000
+torneos, 6.2 (±1.4), un 10.3 % (±3.1) de una entrada por torneo. **Falta el otro rival,** que está
+entrenando: si gana 14.3 o más, va la corrida larga; si gana menos, la liga.
+
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:
 

@@ -16,8 +16,8 @@ nothing else, can take from it. It starts as a copy of that policy, so it does
 not go through the early exploration of an ordinary run again. The run keeps the
 target as ``target.pt``, whatever happens to the original file afterwards. With
 ``--target-river-policy`` another policy plays the river against one opponent for
-the target, and the run keeps it as ``target-river.pt``. With ``--target-small-bet`` the
-target makes the small bet of ``reads.py``. With ``--seats 2,3`` half of
+the target, and the run keeps it as ``target-river.pt``. ``--target-turn-policy`` does the same
+on the turn. With ``--target-small-bet`` the target makes the small bet of ``reads.py``. With ``--seats 2,3`` half of
 the tables begin with two players and half with three, instead of six, and with ``--cash``
 they do not play tournaments: see ``Lineup`` in ``simulator``.
 
@@ -91,6 +91,7 @@ ABOUT_TARGET = (
     "target_minimum_probability",
     "target_river_rule",
     "target_river_policy",
+    "target_turn_policy",
     "target_small_bet",
     "seats",
     "cash",
@@ -215,6 +216,8 @@ class TrainConfig:
     """The target plays with this rule of ``river_rule``, as if its code had it."""
     target_river_policy: str = ""
     """Checkpoint whose averaged policy plays the river against one opponent for the target."""
+    target_turn_policy: str = ""
+    """The same on the turn."""
     target_small_bet: bool = False
     """The target makes the small bet of ``reads.py``, until it has been raised twice in the
     same tournament."""
@@ -385,25 +388,31 @@ class Trainer:
     def _seat_target(self, *, new: bool) -> None:
         """Gives the target the other seats, and its weights to the learner to start from."""
         config, names = self.config, self.simulator.feature_names
+        late = {
+            self.target_river_path: config.target_river_policy,
+            self.target_turn_path: config.target_turn_policy,
+        }
         if new:
             shutil.copyfile(config.against, self.target_path)
-            if config.target_river_policy:
-                shutil.copyfile(config.target_river_policy, self.target_river_path)
+            for path, given in late.items():
+                if given:
+                    shutil.copyfile(given, path)
         target = self._read(self.target_path)
         self._check(target)
         self.critic.load_state_dict(target["critic"])
         for network in (self.policy, self.average, *self.rivals.values()):
             network.load_state_dict(target["average"])
-        river = None
-        if config.target_river_policy:
-            state = self._read(self.target_river_path)
-            self._check(state)
-            river = Policy(self.spec)
-            river.load_state_dict(state["average"])
-        for network in (*self.rivals.values(), *([river] if river else [])):
+        others: list[Policy | None] = []
+        for path, given in late.items():
+            others.append(Policy(self.spec) if given else None)
+            if given:
+                state = self._read(path)
+                self._check(state)
+                others[-1].load_state_dict(state["average"])
+        for network in (*self.rivals.values(), *filter(None, others)):
             network.minimum_probability = checked_minimum(config.target_minimum_probability)
         for slot, rival in self.rivals.items():
-            self.players[slot] = seated(rival, names, config.target_river_rule, river)
+            self.players[slot] = seated(rival, names, config.target_river_rule, *others)
 
     # -- Persistence -------------------------------------------------------
 
@@ -418,6 +427,10 @@ class Trainer:
     @property
     def target_river_path(self) -> Path:
         return self.run_directory / "target-river.pt"
+
+    @property
+    def target_turn_path(self) -> Path:
+        return self.run_directory / "target-turn.pt"
 
     @staticmethod
     def _read(path: Path) -> dict[str, Any]:

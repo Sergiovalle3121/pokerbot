@@ -1,7 +1,7 @@
-// La última ronda entre dos, calculada. Las cuentas las hace bot.wasm, que es el bot oficial compilado
-// (local/ en el repositorio); aquí solo se le cuenta la mano como él la conoce. Si en la mesa pasa algo que el
-// bot oficial no conoce (ante, una ciega que nadie puso, uno que se retira sin que nadie apueste…), esa ronda la
-// juega la red.
+// La última ronda entre dos, calculada, y el turn si el plan del bot también lo calcula. Las cuentas las hace
+// bot.wasm, que es el bot oficial compilado (local/ en el repositorio); aquí solo se le cuenta la mano como él la
+// conoce. Si en la mesa pasa algo que el bot oficial no conoce (ante, una ciega que nadie puso, uno que se retira
+// sin que nadie apueste…), esa ronda la juega la red.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -59,10 +59,10 @@ export function observacion(mano, mias, { numero, premios }) {
   };
 }
 
-/** Si esta decisión se puede calcular: la última ronda, y dos que la empezaron con fichas. Lo demás lo mira el módulo. */
-export function esDeDos(mano) {
+/** Si esta decisión se puede calcular: dos que empezaron con fichas la última ronda, o el turn. Lo demás lo mira el módulo. */
+export function esDeDos(mano, conTurn) {
   const quedan = Array.from({ length: ASIENTOS }, (_, i) => i).filter((i) => sigueVivo(mano, i));
-  return mano.ronda === 3 && quedan.length === 2 && quedan.every((i) => mano.fichas[i] + mano.calle[i] > 0) && mano.ante === 0 && mano.pequena >= 0 && !mano.corta;
+  return (mano.ronda === 3 || (conTurn && mano.ronda === 2)) && quedan.length === 2 && quedan.every((i) => mano.fichas[i] + mano.calle[i] > 0) && mano.ante === 0 && mano.pequena >= 0 && !mano.corta;
 }
 
 /**
@@ -71,8 +71,8 @@ export function esDeDos(mano) {
  * red. Con `soloSiYaEsta` no calcula nada nuevo: contesta si ya lo sabía. Lo de mis cartas se queda apuntado en
  * la mano, para que al repasar una partida guardada salga lo mismo que se dijo.
  */
-export function abrirCalculo({ manifiesto, red, gente = Buffer.alloc(0) }) {
-  const modulo = moduloDelCalculo(), sabidas = new Map();
+export function abrirCalculo({ manifiesto, red, gente = Buffer.alloc(0), espera = ESPERA }) {
+  const modulo = moduloDelCalculo(), sabidas = new Map(), conTurn = Boolean(JSON.parse(manifiesto).river_plan?.turns);
   if (!modulo) throw new ErrorDeMesa("bot", "El bot pide calcular la última ronda («river_plan»), y falta el archivo que lo hace: nucleo/bot.wasm.");
   const compilado = new WebAssembly.Module(readFileSync(modulo));
   let motor;
@@ -102,8 +102,8 @@ export function abrirCalculo({ manifiesto, red, gente = Buffer.alloc(0) }) {
     }
   };
   return (mano, mias, { numero, premios, personas }, { soloSiYaEsta = false } = {}) => {
-    if (!esDeDos(mano)) return null;
-    const pregunta = { observation: observacion(mano, mias, { numero, premios }), memory: personas.map((p) => memoria(p?.sabe)), seed: "1", river_ms: ESPERA };
+    if (!esDeDos(mano, conTurn)) return null;
+    const pregunta = { observation: observacion(mano, mias, { numero, premios }), memory: personas.map((p) => memoria(p?.sabe)), seed: "1", river_ms: espera };
     const clave = createHash("sha1").update(JSON.stringify(pregunta)).digest("base64");
     if (mano.calculado?.clave === clave) return mano.calculado.partes && Float32Array.from(mano.calculado.partes);
     if (!sabidas.has(clave)) {

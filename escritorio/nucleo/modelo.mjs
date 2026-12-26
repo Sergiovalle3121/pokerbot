@@ -155,9 +155,10 @@ function delPrograma() {
 
 /**
  * Abre el bot de una carpeta (o de un manifiesto). Sin nada, el que viene con el programa. Tiene que haber
- * un solo `*.manifest.json` en la carpeta, y al lado su red.
+ * un solo `*.manifest.json` en la carpeta, y al lado su red. `espera` es lo más que tarda en calcular una jugada, en
+ * milisegundos: si no se dice, lo que pone calculo.mjs.
  */
-export function cargarBot(donde = delPrograma()) {
+export function cargarBot(donde = delPrograma(), { espera } = {}) {
   if (!existsSync(donde)) no(`No encuentro el bot: no existe ${donde}`);
   let ruta = donde;
   if (statSync(donde).isDirectory()) {
@@ -179,6 +180,6 @@ export function cargarBot(donde = delPrograma()) {
     /** Las probabilidades de las diez jugadas. Las diez últimas entradas dicen cuáles se pueden. */
     probabilidades: (fila) => repartir(calcular(leida, fila), fila.subarray(-JUGADAS), manifiesto.minimum_probability),
     /** La última ronda entre dos, calculada, si el bot lo pide: ver calculo.mjs. Null si no lo pide. */
-    calculo: manifiesto.river_plan == null ? null : abrirCalculo({ manifiesto: datos, red, gente: copia === undefined ? undefined : readFileSync(join(dirname(ruta), copia)) }),
+    calculo: manifiesto.river_plan == null ? null : abrirCalculo({ manifiesto: datos, red, espera, gente: copia === undefined ? undefined : readFileSync(join(dirname(ruta), copia)) }),
   };
 }

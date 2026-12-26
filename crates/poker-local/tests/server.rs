@@ -224,7 +224,7 @@ fn questions(
         for (place, seen) in played.seen.iter().enumerate() {
             let (here, seen, after) = ((tournament, place), &seen.observation, seen.after);
             let memory = remember(&played.hands[..after]).unwrap();
-            if Spot::seen(seen, &memory, |_| false).unwrap().is_some() {
+            if Spot::<5>::seen(seen, &memory, |_| false).unwrap().is_some() {
                 duels.push(here);
             } else if tournament + 1 < tournaments.len() {
                 rest.push(here);
@@ -423,6 +423,72 @@ fn nothing_that_was_asked_before_changes_an_answer() {
         }
     }
     assert_eq!(asked, 4);
+}
+
+/// With the last version of the plan the bot works out its turns too, and goes on from there on
+/// the river.
+#[test]
+fn the_turn_is_worked_out_too_if_the_plan_says_so() {
+    let network = read("local/version_2/version_2.onnx");
+    let mut manifest: Value =
+        serde_json::from_slice(&read("local/version_2/nuevo.manifest.json")).unwrap();
+    let load = |manifest: &Value| {
+        let manifest = serde_json::to_vec(manifest).unwrap();
+        Bot::read(&network, &manifest, None, || 0.0)
+    };
+    manifest["river_plan"]["version"] = "river_plan.v4".into();
+    assert!(load(&manifest).is_err_and(|error| error.contains("river_plan")));
+    let turns = json!({
+        "rounds": 8, "rivers": 12, "bets": [5], "raises": [], "later": [5], "all_in": 4.0,
+        "others": 0.6, "near": 0.0,
+    });
+    for (part, wrong) in [
+        ("rivers", json!(7)),
+        ("bets", json!([9])),
+        ("others", json!(1.5)),
+    ] {
+        manifest["river_plan"]["turns"] = turns.clone();
+        manifest["river_plan"]["turns"][part] = wrong;
+        assert!(load(&manifest).is_err(), "{part}");
+    }
+    manifest["river_plan"]["turns"] = turns;
+    let (mut whole, mut usual) = (load(&manifest).unwrap(), bot("nuevo"));
+    assert_eq!(whole.river_plan(), Some("river_plan.v4"));
+
+    let (mut turns, mut rivers) = (0, 0);
+    for played in &tournaments() {
+        let duel = |seen: &&Seen| {
+            let (seen, memory) = (&seen.observation, remember(&played.hands[..seen.after]));
+            let begun = Spot::<4>::seen(seen, &memory.unwrap(), |_| false);
+            begun.is_ok_and(|found| found.is_some())
+        };
+        let turn = |seen: &&Seen| seen.observation.street == Street::Turn;
+        for seen in played.seen.iter().filter(turn).filter(duel).take(4) {
+            let question = played.question(seen);
+            let (found, network) = (whole.answer(&question), usual.answer(&question));
+            let (found, network) = (found.unwrap(), network.unwrap());
+            assert_eq!((found.used, network.river), (Used::RiverPlan, None));
+            assert_eq!(found.river.unwrap().result, "worked_out");
+            let all: f32 = found.actions.iter().map(|play| play.probability).sum();
+            assert!((all - 1.0).abs() < 1e-5);
+            turns += 1;
+            // The same one, later in the same hand.
+            let (hand, seat) = (seen.observation.hand_number, seen.observation.acting_seat);
+            let river = played.seen.iter().find(|later| {
+                let later = &later.observation;
+                (later.hand_number, later.acting_seat, later.street) == (hand, seat, Street::River)
+            });
+            if let Some(river) = river {
+                let question = played.question(river);
+                let known = whole.answer(&question).unwrap();
+                if known.used == Used::RiverPlan {
+                    let alone = usual.answer(&question).unwrap();
+                    rivers += u32::from(known.actions != alone.actions);
+                }
+            }
+        }
+    }
+    assert!(turns > 8 && rivers > 1, "{turns} {rivers}");
 }
 
 /// Whoever does not keep the hands can say what they have counted in them. And if what the bot

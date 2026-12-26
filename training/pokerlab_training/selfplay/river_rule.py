@@ -29,7 +29,7 @@ Player = Callable[[Tensor], Tensor]
 RULES = ("river_rule.v1", "river_rule.v2")
 """How a manifest names each one. A published model keeps playing with its own, so another
 table is another rule with another name."""
-RIVER = 3
+TURN, RIVER = 2, 3
 SHORT = 20.0
 """Big blinds with which a hand still begins short."""
 BIG_BET = 1.25
@@ -68,10 +68,11 @@ def limits(rule: str | float) -> np.ndarray:
     return np.round(255 * found).astype(np.int64)
 
 
-def river_duels(names: Sequence[str]) -> Callable[[Tensor], Tensor]:
-    """Tells which encoded decisions are on the river against a single opponent."""
+def river_duels(names: Sequence[str], street: int = RIVER) -> Callable[[Tensor], Tensor]:
+    """Tells which encoded decisions are on the river, or on another street, against a single
+    opponent."""
     at = list(names).index
-    street, opponents = at("street[0]") + RIVER, at("live_opponents[0]")
+    street, opponents = at("street[0]") + street, at("live_opponents[0]")
     return lambda features: (features[:, street] > 0) & (features[:, opponents] > 0)
 
 
@@ -136,11 +137,16 @@ def by_street(before: Player, river: Player, names: Sequence[str]) -> Player:
 
 
 def seated(
-    policy: Policy, names: Sequence[str], rule: str | None, river: Policy | None = None
+    policy: Policy,
+    names: Sequence[str],
+    rule: str | None,
+    river: Policy | None = None,
+    turn: Policy | None = None,
 ) -> Player:
     """The player that the code of a bot makes of its network: with a rule, if it has one,
-    and with another network for the river against a single opponent, if it has two. That is
-    the only place where the rule acts, so it goes with the second one."""
+    and with other networks for the river and for the turn against a single opponent, if it has
+    them. The rule only acts on the river, so it goes with that one."""
     last = river or policy
     ruled = with_rule(last, names, rule) if rule else last
-    return by_street(policy, ruled, names) if river else ruled
+    played = by_street(policy, ruled, names) if river else ruled
+    return switched(played, turn, river_duels(names, TURN)) if turn else played

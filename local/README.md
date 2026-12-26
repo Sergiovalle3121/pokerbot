@@ -64,7 +64,9 @@ Y contesta:
 
 - **`actions`**: todas las jugadas posibles, con su cantidad (`amount_to`) y su probabilidad.
 - **`chosen`**: cuál de ellas hace, contando desde cero.
-- **`used`**: quién la ha decidido: `network`, `absent_rule`, `small_bet` o `river_plan`.
+- **`used`**: quién la ha decidido: `network`, `absent_rule`, `small_bet` o `river_plan`. Este
+  último también puede salir en el turn, si el plan del manifiesto lo calcula. Hoy no lo hace
+  ninguno.
 - **`river`**: en la última ronda, si se ha calculado (`worked_out`) o por qué no: hay más de dos
   (`not_between_two`), no ha dado tiempo (`no_time`), era demasiado grande (`too_big`), regalaba
   demasiado a alguna mano del rival (`too_much`) o ha fallado (`failed`, con el porqué en `error`).

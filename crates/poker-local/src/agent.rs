@@ -352,7 +352,8 @@ impl Bot {
             }
         }
         let punished = memory.seat(seen.acting_seat).punished;
-        if self.manifest.river_plan.is_some() && seen.street == Street::River {
+        let plan = self.manifest.river_plan.as_ref();
+        if plan.is_some_and(|plan| plan.works_out(seen.street)) {
             let mut player = self.player(question, memory);
             let mut help = Backing {
                 manifest: &self.manifest,

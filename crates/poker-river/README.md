@@ -1,7 +1,8 @@
 # poker-river
 
 La última ronda entre dos jugadores, calculada. Ahí no queda suerte: no falta ninguna carta, así que
-se puede contar todo lo que puede pasar con cada pareja de cartas.
+se puede contar todo lo que puede pasar con cada pareja de cartas. También sabe calcular el turn, la
+ronda de antes, con las 48 cartas que pueden salir después. Está apagado y midiéndose.
 
 - `lib.rs`: cuánto ganaría quien respondiera lo mejor posible a una red, y cuánto gana hoy
   (`docs/ultima-ronda-exacta.md`).
@@ -11,6 +12,13 @@ se puede contar todo lo que puede pasar con cada pareja de cartas.
 - `play.rs`: lo mismo, jugado en una mesa. Es lo que usa el bot de la app si su manifiesto trae
   `river_plan`: calcula al empezar la ronda, sigue ese plan y, si le apuestan un tamaño que no
   estaba, calcula otra vez con ese tamaño dentro. Dice también cuándo juega la red.
+- `turn.rs`: cómo jugar el turn. En cada vuelta juega la mitad de las últimas cartas que pueden
+  salir y se acuerda de lo que pasó con las otras. Tarda cerca de un segundo en un hilo. Lo usa
+  `play.rs` si el plan trae `turns` (`river_plan.v4`), que hoy no lleva ningún bot; la última ronda
+  empieza entonces con las manos que deja ese cálculo.
+- `turn/front.rs`: contra quién se calcula el turn, con los errores de la gente que se copia, y
+  cuánto le gana el resultado a alguien que juega como de verdad juega.
+- `turn/lessons.rs`: jugadas del turn con lo que haría el cálculo, para enseñárselas a una red.
 - `people.rs`: la gente inventada de `people.py`, y a quién se parece quien está delante. Solo hace
   falta si el plan copia a la gente.
 - `table.rs`: la ronda jugada con una tabla de costumbres que cabe en la memoria de una persona.

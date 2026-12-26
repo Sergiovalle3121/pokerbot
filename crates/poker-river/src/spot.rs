@@ -1,11 +1,13 @@
-//! The start of a river between two players, from what one of them sees.
+//! The start of a river between two players, from what one of them sees. Or that of a turn.
 
+use super::End;
 use poker_engine::{
     Card, EngineError, LegalAction, Observation, PlayerAction, SeatState, Street, Tournament,
 };
 use poker_policy::features::{action_index, encode_with_strength, FEATURE_COUNT};
-use poker_policy::icm::{stakes, MAX_SEATS};
+use poker_policy::icm::{settled_equities, stakes, MAX_SEATS};
 use poker_policy::memory::TableMemory;
+use poker_policy::pots::Pots;
 use poker_policy::strength::STRENGTH_LEN;
 
 /// Something that one of the two players did earlier in the hand.
@@ -20,15 +22,15 @@ pub struct Decision {
     pub features: [u8; FEATURE_COUNT],
 }
 
-/// The start of a river between two players with chips left. Everybody at the table knows all
-/// that is in it.
+/// The start of a river between two players with chips left, or that of a turn if the board has
+/// four cards. Everybody at the table knows all that is in it.
 #[derive(Clone)]
-pub struct Spot {
+pub struct Spot<const BOARD: usize = 5> {
     /// See [`Tournament::beginning_of`]: the cards in it are nobody's.
     pub game: Tournament,
     /// The table as the first one to speak sees it, with those same cards.
     pub start: Observation,
-    pub board: [Card; 5],
+    pub board: [Card; BOARD],
     pub memory: TableMemory,
     /// Prize value of every seat before the hand, and of one big blind for it.
     pub before: [f64; MAX_SEATS],
@@ -66,7 +68,14 @@ pub(crate) fn nearest(options: &[LegalAction], done: PlayerAction) -> Option<usi
     options.min().map(|(_, action)| action)
 }
 
-impl Spot {
+impl<const BOARD: usize> Spot<BOARD> {
+    /// The betting round that it is about.
+    const STREET: Street = match BOARD {
+        4 => Street::Turn,
+        5 => Street::River,
+        _ => panic!("only the turn and the river are worked out"),
+    };
+
     /// The river in which a player has to decide, and what the two of them have done in it so
     /// far. `None` if it did not begin between two players with chips. It is an error if the
     /// hand cannot be played again exactly from what that player sees. `blind` says which of
@@ -80,10 +89,10 @@ impl Spot {
             return Ok(None);
         };
         let refused = |error: EngineError| format!("the hand cannot be played again: {error}");
-        let river = |street| street == Street::River;
+        let now = |street| street == Self::STREET;
         let earlier = seen
             .action_history
-            .partition_point(|past| !river(past.street));
+            .partition_point(|past| !now(past.street));
         let (earlier, done) = seen.action_history.split_at(earlier);
         let mut game = Tournament::beginning_of(seen).map_err(refused)?;
         let mut decisions = Vec::new();
@@ -105,8 +114,8 @@ impl Spot {
         }
         let first = game.current_actor().ok_or("the hand had already ended")?;
         let start = game.observation(first).map_err(refused)?;
-        if !river(start.street) {
-            return Err("that hand does not get to the river".to_owned());
+        if !now(start.street) {
+            return Err("that hand does not get so far".to_owned());
         }
         let Some(seats) = duel(&start) else {
             return Ok(None);
@@ -160,6 +169,37 @@ impl Spot {
     /// In big blinds.
     pub fn pot(&self) -> f64 {
         self.start.pot as f64 / self.start.big_blind as f64
+    }
+
+    /// Reads what the two put into the pot, and nothing of who won it: the cards of the hand
+    /// that was played again are not theirs.
+    pub(crate) fn end(&self, game: &Tournament) -> End {
+        let Self {
+            seats: [one, other],
+            before,
+            unit,
+            ref start,
+            ..
+        } = *self;
+        let betting = game.completed_betting().expect("a hand has just ended");
+        let starting = &betting.starting_stacks;
+        let payouts: Vec<f64> = start.payouts.iter().map(|prize| *prize as f64).collect();
+        let pots = Pots::of(&betting, start.button);
+        let worth = |of_one: u32, of_other: u32| {
+            let mut values = [0; MAX_SEATS];
+            values[one] = of_one;
+            values[other] = of_other;
+            let settled = &pots.settle(&values)[..starting.len()];
+            debug_assert_eq!(settled.iter().sum::<u64>(), starting.iter().sum::<u64>());
+            let after = settled_equities(starting, settled, start.button, &payouts);
+            [one, other].map(|seat| (after[seat] - before[seat]) / unit[seat])
+        };
+        let [won, tied, lost] = if pots.live[one] && pots.live[other] {
+            [worth(2, 1), worth(1, 1), worth(1, 2)]
+        } else {
+            [worth(1, 1); 3]
+        };
+        End([[won[0], tied[0], lost[0]], [lost[1], tied[1], won[1]]])
     }
 }
 

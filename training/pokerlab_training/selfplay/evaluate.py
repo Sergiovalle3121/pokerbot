@@ -232,9 +232,11 @@ def describe(
     river_rule: str | None = None,
     river_sha256: str | None = None,
     absent_rule: str | None = None,
+    turn_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Says exactly who was measured; ``publish`` compares it with the model, which has one
-    network, so it never takes the results of a player with another one for the river."""
+    network, so it never takes the results of a player with another one for the river or the
+    turn."""
     player = {
         "checkpoint_sha256": checkpoint_sha256,
         "weights": weights,
@@ -242,7 +244,11 @@ def describe(
         "minimum_probability": minimum_probability,
         "river_rule": river_rule,
     }
-    others = {"river_checkpoint_sha256": river_sha256, "absent_rule": absent_rule}
+    others = {
+        "river_checkpoint_sha256": river_sha256,
+        "turn_checkpoint_sha256": turn_sha256,
+        "absent_rule": absent_rule,
+    }
     return player | {name: value for name, value in others.items() if value}
 
 
@@ -311,6 +317,7 @@ def main() -> None:
         metavar="PATH",
         help="checkpoint or snapshot that plays the river against one opponent for the policy",
     )
+    parser.add_argument("--turn-policy", type=Path, metavar="PATH", help="the same on the turn")
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args()
     rivals = dict(arguments.rival)
@@ -318,14 +325,15 @@ def main() -> None:
         parser.error("two rivals have the same name; write them as NAME=PATH")
     if arguments.json and arguments.json.is_dir():
         parser.error(f"{arguments.json} is a directory; --json needs the name of a file")
-    rules = arguments.river_rule or arguments.river_policy or arguments.absent_rule
+    late = arguments.river_policy or arguments.turn_policy
+    rules = arguments.river_rule or late or arguments.absent_rule
     if arguments.policy == Path(NEVER_BETS) and rules:
         parser.error(f"the rules and --river-policy need a policy, and {NEVER_BETS} is not one")
     if arguments.rival_river_rule and not rivals:
         parser.error("--rival-river-rule needs a --rival")
 
     # Whatever is missing should be noticed before playing for an hour.
-    changed = arguments.river_rule or arguments.rival_river_rule or arguments.river_policy
+    changed = arguments.river_rule or arguments.rival_river_rule or late
     names = feature_names() if changed else ()
     policy: Player = never_bets
     player: dict[str, Any] = {"name": NEVER_BETS}
@@ -338,7 +346,11 @@ def main() -> None:
         if arguments.river_policy:
             river, river_digest = load_policy(arguments.river_policy, minimum_probability=minimum)
             print(f"la última ronda contra uno solo la juega {arguments.river_policy}", flush=True)
-        policy = seated(network, names, rule, river)
+        turn, turn_digest = None, None
+        if arguments.turn_policy:
+            turn, turn_digest = load_policy(arguments.turn_policy, minimum_probability=minimum)
+            print(f"el turn contra uno solo lo juega {arguments.turn_policy}", flush=True)
+        policy = seated(network, names, rule, river, turn)
         player = describe(
             digest,
             arguments.weights,
@@ -347,6 +359,7 @@ def main() -> None:
             rule,
             river_digest,
             arguments.absent_rule,
+            turn_digest,
         )
     minimum, rule = arguments.rival_minimum_probability, arguments.rival_river_rule
     opponents = {

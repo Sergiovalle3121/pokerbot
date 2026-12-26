@@ -3,7 +3,7 @@
 import { fuerza } from "../nucleo/cartas.mjs";
 import { desconocido } from "../nucleo/memoria.mjs";
 import { abrirMesa, carta } from "../nucleo.mjs";
-import { elOtro } from "../respuesta.mjs";
+import { calculada, conQue } from "../respuesta.mjs";
 import { junta, juntaConO } from "../texto.mjs";
 import { cada, deJugada, ganaV, familia, familias, forma, mayuscula, miles, v10 } from "./decir.mjs";
 import { CATEGORIAS, conPalo, describir, dosCartas, mejoras, palo, porUna, rango, sola, una, varias } from "./mano.mjs";
@@ -103,8 +103,8 @@ export function influye(mesa, s, c, bot) {
   return quien.cambia >= CAMBIA ? { quien: quien.i, antes: quien.antes, ahora } : null;
 }
 
-/** De dónde sale una última ronda calculada. */
-const CALCULADA = (s) => `es la última carta y quedan dos, así que hice la cuenta con todas las manos que puede tener ${elOtro(s)}`;
+/** De dónde sale una jugada calculada. */
+const CALCULADA = (s) => `${calculada(s)}, así que hice la cuenta con ${conQue(s)}`;
 
 /** Las razones de un consejo, de la que más importa a la que menos. Las tres primeras son la respuesta; las demás, «dime más». */
 function razones({ di, bot }, mesa, s, c, { deSubir = false } = {}) {

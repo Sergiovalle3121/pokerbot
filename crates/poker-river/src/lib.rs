@@ -25,16 +25,19 @@ mod play;
 mod solve;
 mod spot;
 mod table;
+mod turn;
 
 pub use changes::{Changes, DEEDS};
 pub use company::{habits, Company, Done, Usual, HABITS};
 pub use people::{Drawn, Look, Person};
 pub use play::{
-    Help, Player, Rivers, Why, COPYING_PLAN_VERSION, READING_PLAN_VERSION, RIVER_PLAN_VERSION,
+    Help, Player, Rivers, Turns, Why, COPYING_PLAN_VERSION, READING_PLAN_VERSION,
+    RIVER_PLAN_VERSION, TURNING_PLAN_VERSION,
 };
 pub use solve::{Plan, Solution};
 pub use spot::{duel, Decision, Spot};
 pub use table::{Bet, CELLS, GRADES};
+pub use turn::{Does, Judged, Meeting, Sizes, Turn, TurnPlan, TURN_PAIRS};
 
 use poker_engine::{Card, EngineError, Observation, PlayerAction, Street, Tournament};
 use poker_policy::eval::{card_mask, cards_mask, category, evaluate, CardMask};
@@ -42,8 +45,6 @@ use poker_policy::features::{
     action_at, encode_cards, encode_with_strength, winnable_pot, ACTION_COUNT, CARD_FEATURES,
     CHECK_OR_CALL, FEATURE_COUNT,
 };
-use poker_policy::icm::{settled_equities, MAX_SEATS};
-use poker_policy::pots::Pots;
 use poker_policy::strength::{combo_index, every_strength, Strength, STRENGTH_LEN};
 use spot::nearest;
 use std::borrow::Cow;
@@ -183,6 +184,9 @@ pub struct River {
     /// How likely each of the two is to have each pair of cards before the first of the earlier
     /// decisions, if that is known. It does not have to add up to one.
     began: Option<[Vec<f64>; 2]>,
+    /// How often each of the two did all that it did on the turn with each pair, if it plays as
+    /// the networks but that turn was worked out. Then the networks do not have to say it.
+    turned: Option<[Vec<f64>; 2]>,
     /// What has been worked out for one of the two, to play it instead of its network.
     solutions: Vec<Solution>,
     /// The level of the decisions that are being asked for, and which ones they are.
@@ -194,13 +198,13 @@ fn street_of(shown: usize) -> usize {
     shown.saturating_sub(2)
 }
 
-/// What has been done on the river until now, and how much of that is to bet or to raise.
-fn on_the_river(seen: &Observation) -> (usize, usize) {
-    let river = seen.action_history.iter();
-    let river = river.filter(|past| past.street == Street::River);
-    let raises = river.clone();
+/// What has been done on a street until now, and how much of that is to bet or to raise.
+fn on_street(seen: &Observation, street: Street) -> (usize, usize) {
+    let done = seen.action_history.iter();
+    let done = done.filter(|past| past.street == street);
+    let raises = done.clone();
     let raises = raises.filter(|past| matches!(past.action, PlayerAction::RaiseTo(_)));
-    (river.count(), raises.count())
+    (done.count(), raises.count())
 }
 
 impl River {
@@ -258,6 +262,7 @@ impl River {
             policies: Vec::new(),
             people: Vec::new(),
             began: None,
+            turned: None,
             solutions: Vec::new(),
             level: 0,
             wanted: Vec::new(),
@@ -283,6 +288,19 @@ impl River {
 
     pub fn spot(&self) -> &Spot {
         &self.spot
+    }
+
+    /// The same river after a turn that was worked out: `did` is how often each of the two did
+    /// all that it did there with each two cards, by their [`place`].
+    fn after_turn(mut self, did: &[Vec<f64>; 2]) -> Self {
+        let of = |did: &Vec<f64>| self.pairs.iter().map(|pair| did[place(pair)]).collect();
+        self.turned = Some(did.each_ref().map(of));
+        self
+    }
+
+    /// Whether the networks do not have to say what somebody did in this decision.
+    fn is_known(&self, past: &Decision) -> bool {
+        self.turned.is_some() && past.shown == 4
     }
 
     /// What a player does with two cards in the decision that comes after all of `path`, whose
@@ -342,7 +360,7 @@ impl River {
         earlier: [Option<(usize, usize)>; 2],
     ) -> Result<Next, EngineError> {
         let Some(seat) = game.current_actor() else {
-            self.ends.push(self.end(&game));
+            self.ends.push(self.spot.end(&game));
             return Ok(Next::End(self.ends.len() - 1));
         };
         let observation = game.observation(seat)?;
@@ -355,7 +373,7 @@ impl River {
             &mut features,
         )
         .expect("engine observations are encodable");
-        let (actions, raises) = on_the_river(&observation);
+        let (actions, raises) = on_street(&observation, Street::River);
         let price = observation.to_call.min(observation.players[seat].stack);
         let size = price as f64 / (winnable_pot(&observation) - price).max(1) as f64;
         let line = match (actions, raises) {
@@ -364,7 +382,7 @@ impl River {
             (_, 1) => 2 + BET_SIZES.iter().filter(|limit| size >= **limit).count(),
             _ => LINES.len() - 1,
         };
-        let raises = raises - on_the_river(&self.spot.start).1;
+        let raises = raises - on_street(&self.spot.start, Street::River).1;
         let index = self.nodes.len();
         self.nodes.push(Node {
             player,
@@ -402,37 +420,6 @@ impl River {
         Ok(Next::Node(index))
     }
 
-    /// Reads what the two put into the pot, and nothing of who won it: the cards of the hand
-    /// that was played again are not theirs.
-    fn end(&self, game: &Tournament) -> End {
-        let Spot {
-            seats: [one, other],
-            before,
-            unit,
-            ref start,
-            ..
-        } = self.spot;
-        let betting = game.completed_betting().expect("a hand has just ended");
-        let starting = &betting.starting_stacks;
-        let payouts: Vec<f64> = start.payouts.iter().map(|prize| *prize as f64).collect();
-        let pots = Pots::of(&betting, start.button);
-        let worth = |of_one: u32, of_other: u32| {
-            let mut values = [0; MAX_SEATS];
-            values[one] = of_one;
-            values[other] = of_other;
-            let settled = &pots.settle(&values)[..starting.len()];
-            debug_assert_eq!(settled.iter().sum::<u64>(), starting.iter().sum::<u64>());
-            let after = settled_equities(starting, settled, start.button, &payouts);
-            [one, other].map(|seat| (after[seat] - before[seat]) / unit[seat])
-        };
-        let [won, tied, lost] = if pots.live[one] && pots.live[other] {
-            [worth(2, 1), worth(1, 1), worth(1, 2)]
-        } else {
-            [worth(1, 1); 3]
-        };
-        End([[won[0], tied[0], lost[0]], [lost[1], tied[1], won[1]]])
-    }
-
     fn hands(&self, shown: usize) -> &Hands {
         self.hands[street_of(shown)]
             .as_ref()
@@ -468,7 +455,14 @@ impl River {
     /// The same, but of the decisions of the river it asks only for those of these players.
     fn ask_only(&mut self, least: f64, of: [bool; 2]) -> Result<usize, String> {
         if self.level == 0 && self.wanted.is_empty() {
-            self.wanted = (0..self.past()).collect();
+            let mut first = 0;
+            for past in &self.spot.decisions {
+                let next = first + self.hands(past.shown).inputs.len();
+                if !self.is_known(past) {
+                    self.wanted.extend(first..next);
+                }
+                first = next;
+            }
             if !self.wanted.is_empty() {
                 return Ok(self.wanted.len());
             }
@@ -576,30 +570,24 @@ impl River {
         for past in &self.spot.decisions {
             let hands = self.hands(past.shown);
             let player = usize::from(past.seat == self.spot.seats[1]);
-            for (weight, hand) in ranges[player].iter_mut().zip(&hands.of_pair) {
-                let row = first + usize::from(*hand);
-                *weight *= f64::from(policy[row * ACTION_COUNT + usize::from(past.action)]);
+            if !self.is_known(past) {
+                for (weight, hand) in ranges[player].iter_mut().zip(&hands.of_pair) {
+                    let row = first + usize::from(*hand);
+                    *weight *= f64::from(policy[row * ACTION_COUNT + usize::from(past.action)]);
+                }
+                often[player] *= scale(&mut ranges[player]);
             }
-            often[player] *= scale(&mut ranges[player]);
             first += hands.inputs.len();
         }
+        if let Some(turned) = &self.turned {
+            for ((range, often), did) in ranges.iter_mut().zip(&mut often).zip(turned) {
+                for (weight, did) in range.iter_mut().zip(did) {
+                    *weight *= did;
+                }
+                *often *= scale(range);
+            }
+        }
         (ranges, often)
-    }
-
-    /// What somebody does in a decision with each of these hands.
-    fn answers(
-        &self,
-        who: &Person,
-        features: &[u8; FEATURE_COUNT],
-        hands: &Hands,
-    ) -> Vec<[f32; ACTION_COUNT]> {
-        let mut row = *features;
-        let inputs = hands.inputs.iter();
-        let each = inputs.map(|input| {
-            row[CARD_FEATURES].copy_from_slice(input);
-            who.answer(&Look::new(&row))
-        });
-        each.collect()
     }
 
     /// The same as [`Self::reaches`] for one of the two, if it is this person.
@@ -610,7 +598,7 @@ impl River {
         let past = self.spot.decisions.iter();
         for past in past.filter(|past| past.seat == self.spot.seats[player]) {
             let hands = self.hands(past.shown);
-            let answers = self.answers(who, &past.features, hands);
+            let answers = who.with_each(&past.features, hands);
             for (weight, hand) in range.iter_mut().zip(&hands.of_pair) {
                 *weight *= f64::from(answers[usize::from(*hand)][usize::from(past.action)]);
             }
@@ -718,7 +706,7 @@ impl River {
         let Some(who) = self.people.get(way.wrapping_sub(self.policies.len())) else {
             return Ok(self.chances(&self.plays(Side::of(way))?, node, action));
         };
-        let answers = self.answers(who, &self.nodes[node].features, hands);
+        let answers = who.with_each(&self.nodes[node].features, hands);
         let of_hand = |hand: &u16| f64::from(answers[usize::from(*hand)][action]);
         Ok(hands.of_pair.iter().map(of_hand).collect())
     }
@@ -736,7 +724,7 @@ impl River {
         let mut policy = vec![0.0; self.nodes.len() * width];
         let nodes = self.nodes.iter().zip(policy.chunks_exact_mut(width));
         for (node, rows) in nodes.filter(|(node, _)| node.player == player) {
-            let answers = self.answers(who, &node.features, hands);
+            let answers = who.with_each(&node.features, hands);
             rows.copy_from_slice(answers.as_flattened());
         }
         Ok(Cow::Owned(policy))
@@ -1093,14 +1081,15 @@ struct Order {
 /// card with another one.
 struct Sums {
     all: f64,
-    with: [f64; LIVE],
+    /// On the turn there is one more.
+    with: [f64; LIVE + 1],
 }
 
 impl Sums {
     fn new() -> Self {
         Self {
             all: 0.0,
-            with: [0.0; LIVE],
+            with: [0.0; LIVE + 1],
         }
     }
 
@@ -1121,11 +1110,15 @@ impl Order {
     /// `values` has one for each pair: the larger one wins.
     fn new(values: &[u32]) -> Self {
         let places = (1..LIVE as u8).flat_map(|high| (0..high).map(move |low| [low, high]));
-        let mut sorted: Vec<([u8; 2], u16)> = places.zip(0..).collect();
-        let value = |pair: &([u8; 2], u16)| values[usize::from(pair.1)];
-        sorted.sort_by_key(value);
-        let groups = (1..=PAIRS)
-            .filter(|end| *end == PAIRS || value(&sorted[*end]) != value(&sorted[*end - 1]))
+        Self::of(places.zip(0..).collect(), |pair| values[usize::from(pair)])
+    }
+
+    /// The same for some pairs, each one with its cards and its place among all of them.
+    fn of(mut sorted: Vec<([u8; 2], u16)>, value: impl Fn(u16) -> u32) -> Self {
+        sorted.sort_by_key(|(_, pair)| value(*pair));
+        let value = |place: usize| value(sorted[place].1);
+        let groups = (1..=sorted.len())
+            .filter(|end| *end == sorted.len() || value(*end) != value(*end - 1))
             .collect();
         Self { sorted, groups }
     }
@@ -1224,7 +1217,9 @@ mod tests {
     use super::*;
     use poker_engine::{TournamentConfig, TournamentStatus};
     use poker_policy::features::{action_index, encode};
+    use poker_policy::icm::settled_equities;
     use poker_policy::memory::TableMemory;
+    use poker_policy::pots::Pots;
     use poker_policy::styles::SplitMix64;
 
     /// Nobody asks for the flop and the turn in these tests, except for the real hand.
@@ -1234,10 +1229,10 @@ mod tests {
 
     pub(super) const BOTH: [bool; 2] = [true; 2];
 
-    /// A river in a hand played at random, with the whole game behind it.
-    pub(super) struct Played {
+    /// A river in a hand played at random, with the whole game behind it. Or a turn.
+    pub(super) struct Played<const BOARD: usize = 5> {
         pub game: Tournament,
-        pub spot: Spot,
+        pub spot: Spot<BOARD>,
         /// What each player that was still there had decided, and what it saw then.
         pub decisions: Vec<Decision>,
         /// The cards of those who folded.
@@ -1245,6 +1240,14 @@ mod tests {
     }
 
     pub(super) fn played(stacks: &[u64], seed: u64, count: usize) -> Vec<Played> {
+        played_to(stacks, seed, count)
+    }
+
+    pub(super) fn played_to<const BOARD: usize>(
+        stacks: &[u64],
+        seed: u64,
+        count: usize,
+    ) -> Vec<Played<BOARD>> {
         let mut found = Vec::new();
         for seed in seed.. {
             if found.len() >= count {
@@ -1266,7 +1269,7 @@ mod tests {
                 let mut waiting = true;
                 while let Some(seat) = game.current_actor() {
                     let observation = game.observation(seat).unwrap();
-                    if waiting && observation.board.len() == 5 {
+                    if waiting && observation.board.len() == BOARD {
                         waiting = false;
                         let seen = Spot::seen(&observation, &memory, |_| false);
                         if let Some((spot, done)) = seen.unwrap() {
@@ -1300,7 +1303,11 @@ mod tests {
         found
     }
 
-    fn played_until(game: &Tournament, spot: Spot, decisions: &[Decision]) -> Played {
+    fn played_until<const BOARD: usize>(
+        game: &Tournament,
+        spot: Spot<BOARD>,
+        decisions: &[Decision],
+    ) -> Played<BOARD> {
         let cards = (0..spot.start.players.len())
             .filter(|seat| !spot.seats.contains(seat))
             .filter_map(|seat| game.own_cards(seat));
@@ -1652,7 +1659,11 @@ mod tests {
     /// Two players who only called until the river, with this pot and stacks in chips. The
     /// big blind is 20, or 50 after 24 hands.
     pub(super) fn heads_up(played: u64, pot: u64, behind: u64) -> Spot {
-        let game = calm(5, played, pot, behind);
+        heads_up_to(calm(5, played, pot, behind), pot)
+    }
+
+    /// The same from a game that has got there.
+    pub(super) fn heads_up_to<const BOARD: usize>(game: Tournament, pot: u64) -> Spot<BOARD> {
         let seen = game.observation(game.current_actor().unwrap()).unwrap();
         let seen = Spot::seen(&seen, &TableMemory::new(), |_| false);
         let (mut spot, _) = seen.unwrap().unwrap();
@@ -1663,6 +1674,17 @@ mod tests {
     }
 
     pub(super) fn calm(seed: u64, played: u64, pot: u64, behind: u64) -> Tournament {
+        calm_until(5, seed, played, pot, behind)
+    }
+
+    /// The same until the board has so many cards.
+    pub(super) fn calm_until(
+        shown: usize,
+        seed: u64,
+        played: u64,
+        pot: u64,
+        behind: u64,
+    ) -> Tournament {
         let stacks = vec![behind + pot / 2; 2];
         let config = TournamentConfig::default();
         let mut game =
@@ -1677,7 +1699,7 @@ mod tests {
         loop {
             let seat = game.current_actor().unwrap();
             let seen = game.observation(seat).unwrap();
-            if seen.board.len() == 5 {
+            if seen.board.len() == shown {
                 return game;
             }
             let calm = action_at(&seen.legal_actions, CHECK_OR_CALL).unwrap();

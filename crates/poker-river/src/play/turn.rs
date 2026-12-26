@@ -71,7 +71,7 @@ impl Turns {
             return Err(Why::Weak);
         }
         let strengths = |board: &[Card]| help.strengths(board);
-        let mut turn = Turn::new(spot, &done, self.sizes, 1, strengths)?;
+        let mut turn = Turn::new(spot, &done, [self.sizes; 2], 1, strengths)?;
         let of = [0, 1].map(|player| self.plan.near > 0.0 && only(me)[player]);
         consult(&mut turn, of, most_asked, help)?;
         self.solve(turn, me, &done, &[], help)
@@ -230,7 +230,7 @@ mod tests {
                         again += player.turns().again - known.again;
                     } else {
                         let mut turn =
-                            Turn::new(spot.clone(), &done, turns().sizes, 1, quick).unwrap();
+                            Turn::new(spot.clone(), &done, [turns().sizes; 2], 1, quick).unwrap();
                         consulted(&mut turn);
                         let ranges = turn.expected(me, &[0.95]).unwrap();
                         let solved = turn.solve(&ranges, me, &turns().plan, || true);

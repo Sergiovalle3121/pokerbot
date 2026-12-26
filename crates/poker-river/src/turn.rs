@@ -14,6 +14,8 @@
 //! learn only the rivers. So it can be told what a way to play the turn is worth when the rivers
 //! after it are played well: see [`Turn::judge`].
 
+mod lessons;
+
 use super::solve::{Line, Room, Shape, Solver, Tree, LANES};
 use super::{
     on_street, scale, End, Hands, Limits, Next, Order, Solution, Spot, ACTION_COUNT, ALL_IN,
@@ -134,7 +136,8 @@ impl Tree for Later {
 /// All that may happen from the start of a turn.
 pub struct Turn {
     spot: Spot<4>,
-    sizes: Sizes,
+    /// Those of each of the two.
+    sizes: [Sizes; 2],
     pairs: Vec<[Card; 2]>,
     /// By the number of cards on the board: none, three and four.
     hands: [Option<Hands>; 3],
@@ -198,13 +201,13 @@ fn split(sizes: &[(usize, f64)], size: f64) -> Vec<(usize, f64)> {
 
 impl Turn {
     /// `done` is what the first decisions of the turn were: each of those things takes the place
-    /// of the nearest one that a network could have done there. The networks may play in so many
-    /// `ways`. `strengths` knows the flop and the turn, as
+    /// of the nearest one that a network could have done there. Each of the two has its own
+    /// `sizes`, and the networks may play in so many `ways`. `strengths` knows the flop and the turn, as
     /// [`every_strength`](poker_policy::strength::every_strength) does.
     pub fn new(
         spot: Spot<4>,
         done: &[PlayerAction],
-        sizes: Sizes,
+        sizes: [Sizes; 2],
         ways: usize,
         strengths: impl Fn(&[Card]) -> Vec<Strength>,
     ) -> Result<Self, String> {
@@ -308,17 +311,19 @@ impl Turn {
         encode_with_strength(&seen, &self.spot.memory, &nothing, &mut features)
             .expect("engine observations are encodable");
         let index = self.nodes.len();
+        let player = usize::from(seat == self.spot.seats[1]);
         self.nodes.push(Node {
-            player: usize::from(seat == self.spot.seats[1]),
+            player,
             features,
             plays: [None; ACTION_COUNT],
             next: [None; ACTION_COUNT],
             meant: Vec::new(),
         });
         let raises = on_street(&seen, Street::Turn).1;
+        let own = self.sizes[player];
         let sizes = match raises {
-            0 => self.sizes.bets,
-            1 => self.sizes.raises,
+            0 => own.bets,
+            1 => own.raises,
             _ => [false; ACTION_COUNT],
         };
         let real = done.first().copied();
@@ -335,7 +340,7 @@ impl Turn {
                 Some(real) if nearest == Some(action) => (real, &done[1..]),
                 _ => (legal.action, &[][..]),
             };
-            let all_in = raises < Limits::OFFICIAL.all_in && size <= self.sizes.all_in;
+            let all_in = raises < Limits::OFFICIAL.all_in && size <= own.all_in;
             let allowed = if action == ALL_IN { all_in } else { allowed };
             if action > CHECK_OR_CALL && !allowed && nearest != Some(action) {
                 continue;
@@ -374,12 +379,13 @@ impl Turn {
         self.later.nodes.push((player, Vec::new()));
         let everything = action_at(&seen.legal_actions, ALL_IN);
         let everything = everything.map(|legal| part_of_the_pot(&seen, legal.action));
-        let too_much = everything.is_some_and(|size| size > self.sizes.all_in);
+        let sizes = self.sizes[player];
+        let too_much = everything.is_some_and(|size| size > sizes.all_in);
         for action in 0..ACTION_COUNT {
             let chosen = match (raises, action) {
                 (_, 0 | CHECK_OR_CALL) => true,
                 (0 | 1, ALL_IN) => !too_much,
-                (0, _) => self.sizes.rivers[action],
+                (0, _) => sizes.rivers[action],
                 (1, POT) => too_much,
                 _ => false,
             };
@@ -1043,7 +1049,7 @@ mod tests {
         std::array::from_fn(|action| actions.contains(&action))
     }
 
-    fn sizes(bets: &[usize], raises: &[usize], rivers: &[usize]) -> Sizes {
+    pub(super) fn sizes(bets: &[usize], raises: &[usize], rivers: &[usize]) -> Sizes {
         let [bets, raises, rivers] = [bets, raises, rivers].map(these);
         Sizes {
             bets,
@@ -1053,7 +1059,7 @@ mod tests {
         }
     }
 
-    fn plan(rounds: usize, rivers: usize, threads: usize) -> TurnPlan {
+    pub(super) fn plan(rounds: usize, rivers: usize, threads: usize) -> TurnPlan {
         TurnPlan {
             rounds,
             rivers,
@@ -1063,13 +1069,13 @@ mod tests {
     }
 
     /// Two players who only called until the turn, and what they may do there.
-    fn heads_up(pot: u64, behind: u64, sizes: Sizes, ways: usize) -> Turn {
+    pub(super) fn heads_up(pot: u64, behind: u64, sizes: Sizes, ways: usize) -> Turn {
         let spot = heads_up_to(calm_until(4, 5, 0, pot, behind), pot);
-        Turn::new(spot, &[], sizes, ways, quick).unwrap()
+        Turn::new(spot, &[], [sizes; 2], ways, quick).unwrap()
     }
 
     /// So many pairs of cards for each of the two, each one as often as it comes out.
-    fn some_hands(random: &mut SplitMix64, count: usize) -> [Vec<f64>; 2] {
+    pub(super) fn some_hands(random: &mut SplitMix64, count: usize) -> [Vec<f64>; 2] {
         [0, 1].map(|_| {
             let mut range = vec![0.0; TURN_PAIRS];
             for _ in 0..count {
@@ -1174,7 +1180,7 @@ mod tests {
                 PlayerAction::RaiseTo(least + random.below(more as usize + 1) as u64)
             });
             let done: Vec<PlayerAction> = done.into_iter().collect();
-            let turn = Turn::new(found.spot, &done, sizes, 0, quick).unwrap();
+            let turn = Turn::new(found.spot, &done, [sizes; 2], 0, quick).unwrap();
             assert!(
                 turn.nodes[0]
                     .plays
@@ -1245,7 +1251,8 @@ mod tests {
     #[test]
     fn the_hands_of_the_two_are_those_that_play_like_this() {
         for found in played_to::<4>(&[1_500; 6], 70, 6) {
-            let mut turn = Turn::new(found.spot, &[], sizes(&[], &[], &[]), 1, quick).unwrap();
+            let sizes = [sizes(&[], &[], &[]); 2];
+            let mut turn = Turn::new(found.spot, &[], sizes, 1, quick).unwrap();
             play(&mut turn, whims);
             let ranges = turn.ranges(0);
             for (player, range) in ranges.iter().enumerate() {

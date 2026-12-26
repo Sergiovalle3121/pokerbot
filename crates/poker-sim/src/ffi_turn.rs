@@ -3,6 +3,7 @@
 use crate::ffi::fail;
 use crate::sim::{SeatCode, Simulator};
 use poker_policy::features::{ACTION_COUNT, FEATURE_COUNT};
+use poker_policy::styles::SplitMix64;
 use poker_river::{Does, Sizes, Solution, Turn, TurnPlan};
 
 /// A turn that is being worked out, and whose play each of the two has.
@@ -17,31 +18,34 @@ fn actions(bits: u32) -> [bool; ACTION_COUNT] {
 }
 
 /// All that may happen in one of the turns set aside, for networks that play in so many ways.
-/// The sizes to bet, to raise and to bet on the rivers have a bit for each action: see
-/// [`Sizes`]. It is null on failure. Several threads may call it at once.
+/// The `sizes` of each of the two to bet, to raise and to bet on the rivers have a bit for each
+/// action, and `all_in` says for how many pots each one goes all in: see [`Sizes`]. It is null on
+/// failure. Several threads may call it at once.
 ///
 /// # Safety
-/// `simulator` is live and is not used otherwise meanwhile.
+/// `simulator` is live and is not used otherwise meanwhile, `sizes` holds six values and
+/// `all_in`, two.
 #[no_mangle]
 pub unsafe extern "C" fn turn_open(
     simulator: *const Simulator,
     index: u64,
-    bets: u32,
-    raises: u32,
-    rivers: u32,
-    all_in: f64,
+    sizes: *const u32,
+    all_in: *const f64,
     ways: u32,
 ) -> *mut Opened {
     let simulator = &*simulator;
     let Some(kept) = simulator.turns().nth(index as usize) else {
         return fail("there are not so many turns", std::ptr::null_mut());
     };
-    let sizes = Sizes {
-        bets: actions(bets),
-        raises: actions(raises),
-        rivers: actions(rivers),
-        all_in,
-    };
+    let sizes = [0, 1].map(|player| {
+        let [bets, raises, rivers] = [0, 1, 2].map(|kind| actions(*sizes.add(3 * player + kind)));
+        Sizes {
+            bets,
+            raises,
+            rivers,
+            all_in: *all_in.add(player),
+        }
+    });
     let table = simulator.strength_table();
     let turn = Turn::new(kept.spot.clone(), &[], sizes, ways as usize, |board| {
         table.every_strength(board)
@@ -210,6 +214,52 @@ pub unsafe extern "C" fn turn_judge(
             output[2..].copy_from_slice(&judged.best);
             0
         }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// Works out a turn and draws decisions of `me` in it: see [`Turn::lessons`]. `shares` says how
+/// often `me` and the other one have the hands of the first way to play: the rest of the time
+/// they have any two cards.
+///
+/// # Safety
+/// `turn` is live, `shares` holds two values, and `features` and `chances` have room for `count`
+/// decisions and for what is done in them.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn turn_teach(
+    turn: *const Opened,
+    me: u32,
+    shares: *const f64,
+    rounds: u32,
+    rivers: u32,
+    threads: u32,
+    seed: u64,
+    count: u64,
+    features: *mut u8,
+    chances: *mut f32,
+) -> i32 {
+    let (turn, me, count) = (&(*turn).turn, (me as usize).min(1), count as usize);
+    let plan = TurnPlan {
+        rounds: rounds as usize,
+        rivers: rivers as usize,
+        near: 0.0,
+        threads: threads as usize,
+    };
+    let (own, others) = (*shares, *shares.add(1));
+    let features = std::slice::from_raw_parts_mut(features, count * FEATURE_COUNT);
+    let chances = std::slice::from_raw_parts_mut(chances, count * ACTION_COUNT);
+    let taught = (|| {
+        let mut ranges = turn.expected(me, &[others])?;
+        let [one, other] = turn.expected(1 - me, &[own])?;
+        ranges[me] = if me == 0 { one } else { other };
+        let solutions = turn.solve(&ranges, me, &plan, || true)?;
+        let solutions = solutions.expect("nobody stops it");
+        let mut random = SplitMix64(seed);
+        turn.lessons(&ranges, me, &solutions, &mut random, features, chances)
+    })();
+    match taught {
+        Ok(()) => 0,
         Err(message) => fail(message, -1),
     }
 }

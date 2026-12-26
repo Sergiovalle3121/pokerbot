@@ -434,9 +434,14 @@ dos maneras, y las dos son largas. Una prueba decide cuál va:
 **Lo que hace pensar que promediar sirve.** La otra sesión sentó al rival de la versión 2 con cinco
 copias de cada red, en la computadora del dueño y con su propio simulador. A `autojuego-promedio` le
 gana 7.4 (±1.6); al bot de la app, 0.2 (±2.6); a `promedio`, 1.5 (±2.5), y a `promedio-temprano`,
-2.6 (±2.5). Con `rival-autojuego-largo` pasaba igual. Cada familia de versiones tiene sus agujeros y
-las demás no los comparten. A la última versión de `autojuego-largo` un rival nuevo le gana 24.1, y
-al promedio de 13, 8.3.
+2.6 (±2.5). Con `rival-autojuego-largo` pasaba igual. Lo que ese rival aprendió contra una red casi
+no le sirve contra las demás. A la última versión de `autojuego-largo` un rival nuevo le gana 24.1,
+y al promedio de 13, 8.3.
+
+**Pero el agujero de la última ronda sí lo comparten.** Con 75.6 millones de decisiones, el rival de
+`autojuego-promedio` le gana 33.2 y el del bot de la app, 52.2, y casi todo sale de ahí. Si solo usan
+lo que aprendieron hasta el turn, ganan 5.8 (±2.4) y 6.5 (±2.9), medido por la otra sesión.
+Promediar achica ese agujero; quien lo cierra es el cálculo.
 
 **Lo que hace dudar.** Puede que todas compartan un defecto que ningún rival guardado ha buscado, y
 entonces más de lo mismo lo afianza. Un rival fijo no lo ve: hace falta uno que se adapte.

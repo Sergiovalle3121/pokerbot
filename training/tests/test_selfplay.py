@@ -49,6 +49,7 @@ from pokerlab_training.selfplay import (  # noqa: E402
     river_habits,
     river_solve,
     strangers,
+    turn_solve,
 )
 from pokerlab_training.selfplay import river as river_module  # noqa: E402
 
@@ -93,6 +94,8 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
     Simulator,
     SimulatorError,
     Table,
+    TurnPlan,
+    TurnSizes,
     feature_names,
     find_library,
     layout_sha256,
@@ -198,7 +201,7 @@ class HelpTests(unittest.TestCase):
     def test_every_command_explains_itself(self) -> None:
         tools = (absent_players, bot_habits, coin_tricks, cross_table, old_friends, pluribus_habits)
         tools += (river_answers, river_bets_and_raises, river_cases, river_rule_raises, same_people)
-        measures = (against_people, evaluate, river_habits, river_module, river_solve)
+        measures = (against_people, evaluate, river_habits, river_module, river_solve, turn_solve)
         for module in (*tools, *measures, distill, publish, train_module):
             with self.subTest(module.__name__), self.assertRaises(SystemExit) as ended:
                 call(module, "--help")
@@ -1450,13 +1453,13 @@ class RiverTests(unittest.TestCase):
     @contextlib.contextmanager
     def tables(
         self, players, *, lineup=(0,) * 6, tables: int = 24, seed: int = 5, code: int = LEARNER,
-        cash: bool = False,
+        cash: bool = False, turns: bool = False,
     ):  # fmt: skip
         lineup = Lineup(lineup, cash=cash)
         with Simulator(
             [lineup], tables=tables, threads=2, seed=seed, collect=False, quota=1
         ) as simulator:
-            simulator.watch_rivers(1.0, seed=seed, code=code)
+            simulator.watch_rivers(1.0, seed=seed, code=code, turns=turns)
             evaluate.play_out(simulator, players, seed=seed)
             yield simulator
 
@@ -1491,6 +1494,73 @@ class RiverTests(unittest.TestCase):
         self.assertTrue(np.all(np.isin(rivers["real share"], (0.0, 0.5, 1.0))))
         self.assertTrue(np.all(np.isfinite(rivers["gain/0"]) & (rivers["behind/0"] > 0)))
         self.assertTrue(np.all(rivers["pot"] + rivers["behind/0"] >= 1.0))
+
+    def test_the_turns_are_set_aside_like_the_rivers(self) -> None:
+        with self.tables({0: self.player(1)}, turns=True) as simulator:
+            turns, watched = simulator.rivers(), simulator.watched()
+            with self.assertRaisesRegex(SimulatorError, "not so many rivers"):
+                simulator.river(0)
+            with simulator.turn(0, TurnSizes(bets=(5,), raises=(), rivers=(5,))) as turn:
+                self.assertGreater(turn.nodes, 3)
+                self.assertLess(turn.ends, turn.nodes)
+        # Both players of each one have the same code, and none is left out.
+        self.assertEqual(2 * len(turns["pot"]), watched[:, 1].sum())
+        self.assertTrue(np.all(np.isfinite(turns["gain/0"]) & (turns["behind/1"] > 0)))
+        # What the cards are worth is told by all the rivers that may come.
+        share = turns["real share"]
+        self.assertTrue(np.all((share >= 0) & (share <= 1)))
+        self.assertGreater(len(np.unique(share)), 8)
+        np.testing.assert_allclose(share * 88, np.round(share * 88), atol=1e-6)
+        with self.tables({0: self.player(1)}) as simulator:
+            with self.assertRaisesRegex(SimulatorError, "not so many turns"):
+                simulator.turn(0, TurnSizes())
+
+    def test_working_out_the_turn_leaves_less_to_win(self) -> None:
+        players = {0: self.player(1), 1: self.player(2)}
+        plan, sizes = TurnPlan(rounds=100), TurnSizes(bets=(5,), raises=(), rivers=(5,))
+        with self.tables(players, lineup=(1, 0, 0, 0, 0, 0), code=1, turns=True) as simulator:
+            found = turn_solve.work_out(
+                simulator, players, plan, sizes, count=8, code=1, rare=1e-6, seed=1, threads=2
+            )
+            with simulator.turn(0, sizes) as turn:
+                with self.assertRaisesRegex(SimulatorError, "no such solution"):
+                    turn.judge(plan, (0, 0), (0, None))
+                with self.assertRaisesRegex(SimulatorError, "have to divide"):
+                    turn.solve(0, dataclasses.replace(plan, rivers=7))
+        text, output = turn_solve.report(found)
+        self.assertEqual((found.draws.sum(), found.values.shape), (8, (8, len(turn_solve.FIELDS))))
+        left = found.of("sin acabar")
+        self.assertLess((left / found.about["pot"]).max(), 0.03)
+        # Nobody wins more than whoever knows what the bot does, and against a bot that works
+        # it out not even that one wins as much.
+        most, least = found.of("red, lo más"), found.of("calculando, lo más")
+        self.assertTrue(np.all(most >= found.of("red") - left))
+        self.assertTrue(np.all(least >= found.of("calculando") - left))
+        self.assertGreater(found.total(most - least), 0.0)
+        self.assertGreater(output["results"]["gains"]["bb_per_100"], 0.0)
+        self.assertIn("el otro deja de ganar, si el bot calcula el turn: +", text)
+
+    def test_the_command_says_what_the_turn_is_worth(self) -> None:
+        network, spec = self.network()
+        about = {"spec": spec.to_json(), "layout_sha256": layout_sha256()}
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "new", "turn.json")
+            torch.save({**about, "average": network.state_dict()}, checkpoint)
+            small = ("--bets-with", "5", "--raises-with", "", "--rounds", 4, "--rivers", 24)
+            small += ("--tournaments", 12, "--turns", 3, "--threads", 2)
+            printed = call(turn_solve, checkpoint, "--json", output, *small)
+            against = call(turn_solve, checkpoint, "--rival", checkpoint, *small)
+            results = json.loads(output.read_text(encoding="utf-8"))
+            with np.load(output.with_suffix(".npz")) as saved:
+                self.assertEqual(saved["values"].shape, (6, len(saved["fields"])))
+        self.assertIn("3 turns sorteados de 12 torneos", printed)
+        self.assertIn("3 turns sorteados de 12 torneos", against)
+        # Against itself each of the two is once the opponent.
+        self.assertEqual((results["drawn"], results["lines"]), (3, 6))
+        self.assertEqual(results["options"]["raises_with"], [])
+        for result in results["results"].values():
+            parts = result["by_jugadores"]
+            self.assertAlmostEqual(sum(parts.values()), result["bb_per_100"])
 
     def test_whoever_never_bets_nor_calls_on_the_river_gives_all_its_pots_away(self) -> None:
         names = list(feature_names())

@@ -30,7 +30,7 @@ from torch import Tensor
 from .evaluate import load_policy, play_out, shape, summarise
 from .network import ACTION_COUNT, Policy, half_precision
 from .river_rule import RULES, Player, seated, short_hands, switched
-from .simulator import LEARNER, Lineup, River, Simulator, feature_names, river_layout
+from .simulator import LEARNER, River, Simulator, Table, feature_names, river_layout
 
 ROWS = 16_384
 """Decisions that the networks answer at once."""
@@ -507,6 +507,7 @@ def main() -> None:
     parser.add_argument("--against-rule", choices=RULES)
     parser.add_argument("--against-river-policy", type=Path)
     parser.add_argument("--minimum-probability", type=float, default=0.0, help="for all of them")
+    Table.options(parser)
     parser.add_argument("--tournaments", type=int, default=3072)
     parser.add_argument("--rivers", type=int, default=1000, help="how many to work out at least")
     parser.add_argument("--most", type=int, default=6000, help="and at most")
@@ -562,10 +563,10 @@ def main() -> None:
             seats[1] = seated(asked[other], names, rule, asked.get(other_river))
         return seats
 
-    lineup = Lineup((LEARNER, 1, 1, 1, 1, 1) if other else (LEARNER,) * 6)
+    kind = Table(arguments.seats, arguments.cash)
     tables, each = shape(arguments.tournaments)
     with Simulator(
-        [lineup],
+        [kind.one_among(LEARNER, LEARNER if other is None else 1)],
         tables=tables,
         threads=arguments.threads,
         seed=arguments.seed,
@@ -594,13 +595,13 @@ def main() -> None:
         )
     text, output = report(found)
     print(
-        f"{output['drawn']} finales sorteados de {tables * each} torneos; "
+        f"{output['drawn']} finales sorteados de {tables * each} {kind.played()}; "
         f"{output['nodes']:.0f} decisiones de media en cada uno"
     )
     if other is not None:
         print(
             f"{arguments.policy} ya gana {match['bb_per_100']:+.1f} "
-            f"±{match['bb_per_100_ci95']:.1f} ciegas por cada 100 manos en esos torneos. Además "
+            f"±{match['bb_per_100_ci95']:.1f} ciegas por cada 100 manos en esas partidas. Además "
             "podría ganar:"
         )
     print(text)

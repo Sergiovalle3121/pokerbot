@@ -43,7 +43,7 @@ from .people import (
 from .recognise import BOT, MIXTURE, NEAREST, Company, Named, Usual, complete
 from .river import RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
-from .simulator import DEEDS, LEARNER, Lineup, Plan, River, Simulator
+from .simulator import DEEDS, LEARNER, Plan, River, Simulator, Table
 
 RIVAL = 1
 LIMIT = 0.01
@@ -641,6 +641,7 @@ def main() -> None:
     parser.add_argument(
         "--absent-rule", choices=(RULE,), help="the bot plays with this rule, as with evaluate.py"
     )
+    Table.options(parser)
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")
     parser.add_argument("--all-in", type=int, default=3)
     parser.add_argument("--rare", type=float, default=RARE)
@@ -689,6 +690,8 @@ def main() -> None:
     }
     tables, each = shape(arguments.tournaments)
     change = takes_the_blinds if arguments.absent_rule else None
+    kind = Table(arguments.seats, arguments.cash)
+    bots = ("un bot", "dos bots", "tres bots", "cuatro bots", "cinco bots")[kind.seats - 2]
     for name, rival in (("él mismo", None), *rivals.items()):
         count = arguments.rival_rivers if rival else arguments.rivers
         if count == 0:
@@ -696,7 +699,7 @@ def main() -> None:
         players = {LEARNER: bot} if rival is None else {LEARNER: bot, RIVAL: rival}
         alone = arguments.alone and rival is not None
         who, others = (RIVAL, LEARNER) if alone else (LEARNER, RIVAL)
-        lineup = Lineup((LEARNER,) * 6 if rival is None else (who, *(others,) * 5))
+        lineup = kind.one_among(who, LEARNER if rival is None else others)
         with Simulator(
             [lineup],
             tables=tables,
@@ -732,7 +735,7 @@ def main() -> None:
         text, output = report(found, itself=rival is None)
         print(
             f"contra {name}: {output['drawn']} finales sorteados de {tables * each} "
-            f"torneos, en los que {'él, solo contra cinco bots,' if alone else 'el bot'} gana "
+            f"{kind.played()}, en los que {f'él, solo contra {bots},' if alone else 'el bot'} gana "
             f"{match['bb_per_100']:+.1f} "
             f"±{match['bb_per_100_ci95']:.1f} por cada 100 manos y {100 * match['roi']:+.1f} "
             f"±{100 * match['roi_ci95']:.1f} % de una entrada",

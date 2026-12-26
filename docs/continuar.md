@@ -461,15 +461,44 @@ semilla 1, en ciegas por cada 100 manos:
   entra menos de lo que dice la suya (el 25 % de las manos, no el 34 %) y «solo paga», más (el 45 %,
   no el 32 %). No se cambian.
 
-### Más tipos de mesa (lo pidió el dueño; sin empezar)
+### Más tipos de mesa (lo pidió el dueño)
 
-Hoy el bot sabe jugar torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas
-desiguales y ciegas que suben: una de cada cuatro mesas de entrenamiento empieza así, a
-medias. No sabe otros formatos: partidas sin torneo (ciegas fijas, sin premios), mesas de 9,
-otras estructuras de ciegas o de premios. Cada formato nuevo pide cambios en `poker-engine`
-y `poker-sim`, quizá otras entradas de la red, su propio entrenamiento y su propia medida.
-Antes de empezar uno, acuerda con el dueño cuál, y termina primero los experimentos 1 y 2:
-lo que haga al bot más difícil de explotar sirve en todos.
+El bot aprendió en torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas desiguales y
+ciegas que suben: una de cada cuatro mesas de entrenamiento empieza así, a medias. **Las demás mesas
+ya se pueden medir, y nadie ha entrenado todavía para ellas.** Lo dicen dos opciones de `evaluate`,
+`river`, `river_solve`, `cross_table.py` y, para entrenar a un rival, de `train --against`:
+
+- **`--seats N`:** torneos que empiezan con 2 a 5 jugadores. Cada uno trae sus 1,500 fichas, las
+  ciegas son las de siempre y los dos primeros se reparten lo pagado, 65 % y 35 %.
+- **`--cash`:** partidas sin torneo. Las ciegas no suben, no hay premios y todos empiezan cada mano
+  con 100 ciegas. Se juegan sesiones de 100 manos con la misma gente, que recuerda lo que hace cada
+  uno. Lo que gana por sesión va en % de esas 100 ciegas.
+
+`publish` rechaza lo medido así, porque la app solo juega los torneos de 6.
+
+**El agujero de la red es parecido con menos jugadores.** Lo que gana `rival-autojuego-largo`, el
+que más, contra copias de `autojuego-promedio` en torneos que empiezan con distinto número de
+jugadores. En ciegas por cada 100 manos:
+
+| Empiezan | Contra la red | De lo que cuesta no jugar ninguna mano | Si la última ronda la juega la alumna |
+|---:|---:|---:|---:|
+| 6 | +17.0 (±3.0) | 68 % | −13.7 (±3.7) |
+| 3 | +38.2 (±2.7) | 76 % | −24.1 (±3.6) |
+| 2 | +42.0 (±6.1) | 56 % | −77.8 (±7.9) |
+
+Con pocos jugadores cada mano sale más cara: no jugar ninguna cuesta 25 ciegas por cada 100 manos
+con seis en la mesa, 50 con tres y 75 con dos. Son 10,000 torneos por fila, y 5,000 con seis. La
+alumna es una red que imita el cálculo de la última ronda (`docs/encargo-rival-con-alumna.md`): con
+ella ese rival pierde también con dos y con tres, pero no la conocía. Sin torneo todavía no hay
+cifras.
+
+**Para darle a la red otra mesa hay que cuidar dos cosas.** Ella calcula cuánto falta para que suban
+las ciegas a partir del número de la mano: sin torneo, cada mano tiene que ser la primera. Y sabe
+que no hay premios porque todo lo pagado va a un solo puesto: así una ficha vale siempre lo mismo.
+
+Faltan las mesas de 9 y otras estructuras de ciegas o de premios. Las de 9 piden otras entradas de
+la red, y por tanto otro entrenamiento entero. Antes de empezar, acuerda con el dueño cuál, y
+termina primero los experimentos 1 y 2: lo que haga al bot más difícil de explotar sirve en todos.
 
 ### Un chat para dirigir al bot (lo pidió el dueño; para después)
 

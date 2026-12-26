@@ -11,7 +11,7 @@ import hashlib
 import io
 import json
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -34,10 +34,12 @@ from .simulator import (
     IDLE,
     LEARNER,
     OTHER_INPUTS,
+    SEATS,
     STYLES,
     Lineup,
     Rows,
     Simulator,
+    Table,
     feature_names,
     layout_sha256,
 )
@@ -81,18 +83,26 @@ def load_policy(
     return policy.eval(), hashlib.sha256(data).hexdigest()
 
 
-def frozen_protocol_lineups() -> dict[str, Lineup]:
+def frozen_protocol_lineups(table: Table = Table()) -> dict[str, Lineup]:
     """The seven opponent groups of the frozen plan."""
-    lineups = {name: Lineup((LEARNER, *([code] * 5))) for name, code in BASELINES.items()}
     mixed = ("nit", "tag", "lag", "calling_station", "shove_push_fold")
-    lineups["mixed"] = Lineup((LEARNER, *(BASELINES[name] for name in mixed)))
-    return lineups
+    return _lineups(table, BASELINES, "mixed", mixed)
 
 
-def style_lineups() -> dict[str, Lineup]:
-    lineups = {name: Lineup((LEARNER, *([code] * 5))) for name, code in STYLES.items()}
+def style_lineups(table: Table = Table()) -> dict[str, Lineup]:
     mixed = ("solid", "loose_aggressive", "rock", "sticky_caller", "maniac")
-    lineups["mixed_styles"] = Lineup((LEARNER, *(STYLES[name] for name in mixed)))
+    return _lineups(table, STYLES, "mixed_styles", mixed)
+
+
+def _lineups(
+    table: Table, players: Mapping[str, int], title: str, mixed: Sequence[str]
+) -> dict[str, Lineup]:
+    """Alone among as many copies of each one as there is room for, and among five that are all
+    different, if there is room for them."""
+    lineups = {name: table.one_among(LEARNER, code) for name, code in players.items()}
+    if table.seats == SEATS:
+        others = (players[name] for name in mixed)
+        lineups[title] = Lineup((LEARNER, *others), cash=table.cash)
     return lineups
 
 
@@ -230,8 +240,8 @@ def named_path(text: str) -> tuple[str, Path]:
     return f"{run.name}/{file.stem}", Path(text)
 
 
-def report(title: str, results: Mapping[str, Mapping[str, float]]) -> str:
-    lines = [f"{title:24s} {'torneos':>8s} {'ROI':>16s} {'1.º':>6s} {'BB/100':>16s} {'juega':>6s} {'sube':>6s}"]
+def report(title: str, results: Mapping[str, Mapping[str, float]], played: str = "torneos") -> str:
+    lines = [f"{title:24s} {played:>8s} {'ROI':>16s} {'1.º':>6s} {'BB/100':>16s} {'juega':>6s} {'sube':>6s}"]
     for name, row in results.items():
         lines.append(
             f"{name:24s} {row['tournaments']:8.0f} "
@@ -256,8 +266,9 @@ def main() -> None:
         action="append",
         default=[],
         metavar="[NAME=]PATH",
-        help="policy to face, five copies of it",
+        help="policy to face: copies of it take all the other seats",
     )
+    Table.options(parser)
     parser.add_argument("--groups", choices=("all", "protocol", "styles", "rivals"), default="all")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--greedy", action="store_true")
@@ -343,18 +354,19 @@ def main() -> None:
         "greedy": arguments.greedy,
         "change": takes_the_blinds if arguments.absent_rule else None,
     }
+    table = Table(arguments.seats, arguments.cash)
     if arguments.groups in ("all", "protocol"):
-        output["protocolo"] = play({0: policy}, frozen_protocol_lineups(), **options)
+        output["protocolo"] = play({0: policy}, frozen_protocol_lineups(table), **options)
     if arguments.groups in ("all", "styles"):
-        output["estilos"] = play({0: policy}, style_lineups(), **options)
+        output["estilos"] = play({0: policy}, style_lineups(table), **options)
     for name, opponent in opponents.items():
-        lineups = {name: Lineup((0, 1, 1, 1, 1, 1))}
+        lineups = {name: table.one_among(0, 1)}
         rows = play({0: policy, 1: opponent}, lineups, **options)
         output.setdefault("rivales", {}).update(rows)
     for title, results in output.items():
-        print(report(title, results), flush=True)
+        print(report(title, results, "sesiones" if table.cash else "torneos"), flush=True)
     if arguments.json:
-        measured = {"player": player, "seed": arguments.seed, "results": output}
+        measured = {"player": player, "seed": arguments.seed, "results": output, **table.about()}
         if rivals:
             measured["rivals"] = faced
         arguments.json.write_text(json.dumps(measured, indent=2) + "\n", encoding="utf-8")

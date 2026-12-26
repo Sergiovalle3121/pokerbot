@@ -20,6 +20,10 @@ A player is a checkpoint or a snapshot, with ``+v1`` if it plays with that rule 
     A@turn:B     B plays from the turn on, whatever the number of opponents; also flop, river
     A@duel:B     B plays the river against a single opponent
     A@short:B    B plays the hands that begin with 20 big blinds or less
+
+With ``--seats`` the tournaments begin with fewer players: the rival and as many copies of the
+bot as there is room for. With ``--cash`` they are not tournaments, and what a session leaves is
+in parts of 100 big blinds.
 """
 
 from __future__ import annotations
@@ -46,7 +50,7 @@ from pokerlab_training.selfplay.river_rule import (  # noqa: E402
     switched,
     with_rule,
 )
-from pokerlab_training.selfplay.simulator import Lineup, feature_names  # noqa: E402
+from pokerlab_training.selfplay.simulator import Table, feature_names  # noqa: E402
 
 RIVAL, BOT = 0, 1
 STREETS = {"flop": 1, "turn": 2, "river": 3}
@@ -130,8 +134,9 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     which = {"type": named, "action": "append", "required": True, "metavar": "NAME=PLAYER"}
-    parser.add_argument("--bot", **which, help="five copies of it play at the table")
+    parser.add_argument("--bot", **which, help="copies of it take all the seats but one")
     parser.add_argument("--rival", **which, help="plays alone against them")
+    Table.options(parser)
     parser.add_argument("--tournaments", type=int, default=10_000, help="per match")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--threads", type=int, default=4)
@@ -149,10 +154,12 @@ def main() -> None:
     torch.set_num_threads(options.threads)
     names = feature_names()
     about: dict[str, Any] = {"tournaments": options.tournaments, "seed": options.seed}
-    table: dict[str, Any] = {**about, "matches": {}}
+    kind = Table(options.seats, options.cash)
+    all_about = {**about, **kind.about()}
+    table: dict[str, Any] = {**all_about, "matches": {}}
     if options.json and options.json.exists():
         table = json.loads(options.json.read_text(encoding="utf-8"))
-        if {key: table[key] for key in about} != about:
+        if {key: value for key, value in table.items() if key != "matches"} != all_about:
             parser.error(f"{options.json} has matches of other tournaments")
     seated = {text: seat(text, names) for text in (*rivals.values(), *bots.values())}
     for bot, bot_text in bots.items():
@@ -172,7 +179,7 @@ def main() -> None:
                     )
                 continue
             began = time.monotonic()
-            lineup = Lineup((RIVAL, *(BOT,) * 5))
+            lineup = kind.one_among(RIVAL, BOT)
             seen: list[hands.Hands] = []
             played = play(
                 {RIVAL: alone, BOT: five},
@@ -195,7 +202,7 @@ def main() -> None:
             print(
                 f"{rival} against {bot}: {row[rival]['bb_per_100']:+.1f} "
                 f"±{row[rival]['bb_per_100_ci95']:.1f} bb/100, {100 * row[rival]['roi']:+.1f} % "
-                f"±{100 * row[rival]['roi_ci95']:.1f} per tournament, "
+                f"±{100 * row[rival]['roi_ci95']:.1f} per {'session' if kind.cash else 'tournament'}, "
                 f"{time.monotonic() - began:.0f} s",
                 *(f"  by {name}: {hands.shown(parts)}" for name, parts in where.items()),
                 sep="\n",

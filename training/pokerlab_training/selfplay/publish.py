@@ -212,6 +212,8 @@ def quick_results(path: Path, player: Mapping[str, Any]) -> Mapping[str, Rows]:
     measured = json.loads(path.read_text(encoding="utf-8"))
     if measured["player"] != player:
         raise SystemExit(f"{path} measured {measured['player']}, not {dict(player)}")
+    if "table" in measured:
+        raise SystemExit(f"{path} is about other tables than those of the app: {measured['table']}")
     return measured["results"]
 
 

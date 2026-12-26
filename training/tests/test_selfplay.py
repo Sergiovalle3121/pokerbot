@@ -2741,11 +2741,26 @@ class ExportTests(unittest.TestCase):
                     **rules,
                 )
                 manifests[name] = json.loads(path.read_text(encoding="utf-8"))
-                # The network is the same. Without a rule the manifest does not even name it,
-                # so exporting version 1 again would give its same bytes.
+                # The network is the same, and what nobody asks for is not even named.
                 if "river_plan" in rules:
                     rules = {"river_plan": river_solve.for_the_app(plan)}
                 self.assertEqual(manifests[name], manifests["none"] | rules)
+            # The next bot is exported beside this one and takes its place.
+            for name, lost in {
+                "river": "--river-rule",
+                "both": "--river-rule and --absent-rule",
+                "plan": "--river-plan",
+            }.items():
+                before = sorted(Path(folder, name).iterdir())
+                with self.assertRaisesRegex(ValueError, f"plays with {lost}, and this one"):
+                    module.export(
+                        Path(folder) / "checkpoint.pt",
+                        Path(folder) / name,
+                        agent_id="tiny_v2",
+                        description="untrained",
+                        positions=64,
+                    )
+                self.assertEqual(sorted(Path(folder, name).iterdir()), before)
         self.assertFalse({"river_rule", "absent_rule", "river_plan"} & set(manifests["none"]))
 
 

@@ -136,7 +136,7 @@ class Look:
     @cached_property
     def own(self) -> Tensor:
         """It has at least a pair with one of its own cards."""
-        pair = self._several("pair_kind", 6).any(dim=-1)
+        pair = (self._several("pair_kind", 6) > 0).any(dim=-1)
         ranks = self._several("board_ranks", 13) > 0
         paired = self._several("board_paired_ranks", 13) > 0
         cards, kinds = self.street + 2, ranks.sum(dim=-1)

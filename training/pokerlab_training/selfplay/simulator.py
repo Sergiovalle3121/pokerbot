@@ -5,15 +5,16 @@ from __future__ import annotations
 import ctypes
 import os
 from argparse import ArgumentParser
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Sequence
+from typing import Any, ClassVar, Self
 
 import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 11
+INTERFACE_VERSION = 12
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 DEEDS = 6
 """What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
@@ -224,7 +225,13 @@ def _load(path: Path) -> ctypes.CDLL:
         "sim_tallies": (None, [pointer, f64, ctypes.c_uint8]),
         "sim_watch": (
             ctypes.c_int32,
-            [pointer, ctypes.c_float, ctypes.c_uint64, ctypes.c_int8, ctypes.c_uint8],
+            [
+                pointer,
+                ctypes.c_float,
+                ctypes.c_uint64,
+                ctypes.c_int8,
+                *(ctypes.c_uint8,) * 2,
+            ],
         ),
         "sim_hands": (None, [pointer, ctypes.POINTER(ctypes.c_uint32)]),
         "sim_seeds": (None, [pointer, ctypes.POINTER(ctypes.c_uint64)]),
@@ -298,6 +305,36 @@ def _load(path: Path) -> ctypes.CDLL:
             [pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32, f64],
         ),
         "river_deeds": (ctypes.c_uint32, []),
+        "turn_open": (
+            pointer,
+            [
+                pointer,
+                ctypes.c_uint64,
+                *(ctypes.c_uint32,) * 3,
+                ctypes.c_double,
+                ctypes.c_uint32,
+            ],
+        ),
+        "turn_close": (None, [pointer]),
+        "turn_size": (None, [pointer, ctypes.POINTER(ctypes.c_uint64)]),
+        "turn_ask": (ctypes.c_int64, [pointer, ctypes.c_double, ctypes.c_uint32]),
+        "turn_write": (None, [pointer, ctypes.c_uint64, u8, i8]),
+        "turn_put": (ctypes.c_int32, [pointer, f32, ctypes.c_uint64]),
+        "turn_solve": (
+            ctypes.c_int32,
+            [
+                pointer,
+                ctypes.c_uint32,
+                f64,
+                *(ctypes.c_uint32,) * 3,
+                ctypes.c_double,
+                ctypes.c_uint32,
+            ],
+        ),
+        "turn_judge": (
+            ctypes.c_int32,
+            [pointer, ctypes.POINTER(ctypes.c_uint32), i32, *(ctypes.c_uint32,) * 3, f64],
+        ),
     }
 
     def bind(name: str) -> None:
@@ -505,14 +542,23 @@ class Simulator:
         return output
 
     def watch_rivers(
-        self, probability: float, *, seed: int, code: int = LEARNER, absent_rule: bool = False
+        self,
+        probability: float,
+        *,
+        seed: int,
+        code: int = LEARNER,
+        absent_rule: bool = False,
+        turns: bool = False,
     ) -> None:
         """From now on, set aside with this probability each river that two networks begin
         alone, one of them with this code. Ask for it before the first ``step``. The games
         go on as if nobody watched. With ``absent_rule`` the learner plays with that of
-        ``absent_rule.py``, and what the rule decides says nothing of its cards."""
+        ``absent_rule.py``, and what the rule decides says nothing of its cards. With ``turns``
+        it is about the turns, also for ``rivers`` and ``watched``, and then ask for each one
+        with ``turn``."""
         seed &= 0xFFFF_FFFF_FFFF_FFFF
-        if self._library.sim_watch(self._live(), probability, seed, code, absent_rule) != 0:
+        watch = self._library.sim_watch
+        if watch(self._live(), probability, seed, code, absent_rule, turns) != 0:
             raise SimulatorError(self._error())
 
     def rivers(self) -> dict[str, np.ndarray]:
@@ -554,6 +600,21 @@ class Simulator:
             raise SimulatorError(self._error())
         return River(self._library, handle, ways)
 
+    def turn(self, index: int, sizes: "TurnSizes", *, ways: int = 1) -> "Turn":
+        """The same for one of the turns, with all the rivers that may come after it."""
+        handle = self._library.turn_open(
+            self._live(),
+            index,
+            _bits(sizes.bets),
+            _bits(sizes.raises),
+            _bits(sizes.rivers),
+            sizes.all_in,
+            ways,
+        )
+        if not handle:
+            raise SimulatorError(self._error())
+        return Turn(self._library, handle, ways)
+
     def close(self) -> None:
         if self._handle is not None:
             # Views into the simulator's memory must not outlive it.
@@ -583,6 +644,10 @@ def river_layout(
 def _river_layout(library: ctypes.CDLL) -> tuple[list[str], list[str]]:
     about, answer = library.river_layout().decode().split("\n\n")
     return about.split("\n"), answer.split("\n")
+
+
+def _bits(actions: Iterable[int]) -> int:
+    return sum(1 << action for action in set(actions))
 
 
 def _sides(sides: Sequence[tuple[int, int | None]]) -> tuple[object, object]:
@@ -627,30 +692,30 @@ class Plan:
     win much the same, the one of the network, which has seen what the other one did before."""
 
 
-class River:
-    """The river of one hand between two networks, as ``crates/poker-river/src/lib.rs`` works
-    it out. Ask, let the networks answer and put the answers, until it asks for nothing; then
-    it knows the best answers. A river is for one thread at a time."""
+class Round:
+    """The start of a betting round between two networks. Ask, let the networks answer and put
+    the answers, until it asks for nothing. It is for one thread at a time."""
+
+    kind: ClassVar[str]
 
     def __init__(self, library: ctypes.CDLL, handle: int, ways: int) -> None:
         self._library, self._handle, self._ways = library, handle, ways
-        self._fields = len(_river_layout(library)[1])
+        self._asked = 0
         size = np.zeros(3, dtype=np.uint64)
-        library.river_size(handle, _pointer(size, ctypes.c_uint64))
-        self.rows, self.nodes, self.ends = size.tolist()
-        """Decisions with every hand that the players might have, decisions without telling
-        the hands apart, and ends."""
+        self._of("size")(handle, _pointer(size, ctypes.c_uint64))
+        self._size: list[int] = size.tolist()
 
-    def ask(self, least: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+    def _of(self, name: str) -> Any:
+        return getattr(self._library, f"{self.kind}_{name}")
+
+    def ask(self, least: float = 0.0, *others: int) -> tuple[np.ndarray, np.ndarray]:
         """The next decisions that the networks have to answer, encoded, and the code of the
         one that each is for. Hands less likely than ``least`` are not asked."""
-        count = self._library.river_ask(self._handle, least)
-        if count < 0:
-            raise SimulatorError(self._library.sim_last_error().decode())
+        count = self._check(self._of("ask")(self._handle, least, *others))
         features = np.empty((count, self._library.sim_dimension(0)), dtype=np.uint8)
         codes = np.empty(count, dtype=np.int8)
         if count:
-            self._library.river_write(
+            self._of("write")(
                 self._handle,
                 count,
                 _pointer(features, ctypes.c_uint8),
@@ -665,8 +730,116 @@ class River:
             raise ValueError("ten probabilities per way and decision are required")
         chances = np.ascontiguousarray(chances, dtype=np.float32)
         answers = _pointer(chances, ctypes.c_float)
-        if self._library.river_put(self._handle, answers, chances.size) != 0:
+        self._check(self._of("put")(self._handle, answers, chances.size))
+
+    def _check(self, answer: int) -> int:
+        if answer < 0:
             raise SimulatorError(self._library.sim_last_error().decode())
+        return answer
+
+    def close(self) -> None:
+        if self._handle is not None:
+            self._of("close")(self._handle)
+            self._handle = None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        if getattr(self, "_handle", None) is not None:
+            self.close()
+
+
+@dataclass(frozen=True)
+class TurnSizes:
+    """What the two may do on a turn and on its rivers besides to fold, check, call and go all
+    in: see ``Sizes`` in ``crates/poker-river/src/turn.rs``."""
+
+    bets: tuple[int, ...] = (3, 5, 7)
+    raises: tuple[int, ...] = (5,)
+    rivers: tuple[int, ...] = (5,)
+    all_in: float = 4.0
+    """Nobody goes all in for more than so many pots."""
+
+
+@dataclass(frozen=True)
+class TurnPlan:
+    """How to work out a turn: see ``TurnPlan`` in ``crates/poker-river/src/turn.rs``."""
+
+    rounds: int = 100
+    rivers: int = 48
+    """How many of the 48 cards that may come are played in each round."""
+    mixture: tuple[float, ...] = (0.95,)
+    """How often the other one has the hands of each way to play. The rest of the time it has
+    any two cards."""
+    near: float = 0.0
+    threads: int = 1
+
+
+class Turn(Round):
+    """The turn of one hand between two networks, as ``crates/poker-river/src/turn.rs`` works it
+    out with all the rivers that may come."""
+
+    kind = "turn"
+    LEARNS = -2
+    """In place of a solution, somebody who learns the best that there is."""
+
+    def __init__(self, library: ctypes.CDLL, handle: int, ways: int) -> None:
+        super().__init__(library, handle, ways)
+        self.nodes, self.ends, self.later = self._size
+        """Decisions of the turn, ways for it to go on into the rivers, and decisions in each of
+        those."""
+
+    def ask(
+        self, least: float = 0.0, *others: int, players: Iterable[int] = (0, 1)
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Besides what tells the hands of the two, only these players are asked for what they do
+        on the turn."""
+        return super().ask(least, _bits(players))
+
+    def solve(self, me: int, plan: TurnPlan) -> int:
+        """Works out how one of the two should play the turn with the hands of the first way to
+        play. The answer is the number of that solution."""
+        mixture = np.array(plan.mixture, dtype=np.float64)
+        return self._check(
+            self._library.turn_solve(
+                self._handle,
+                me,
+                _pointer(mixture, ctypes.c_double),
+                len(mixture),
+                plan.rounds,
+                plan.rivers,
+                plan.near,
+                plan.threads,
+            )
+        )
+
+    def judge(self, plan: TurnPlan, *sides: tuple[int, int | None]) -> np.ndarray:
+        """What each of the two gets when it has the hands of a way to play and plays the turn as
+        that network, as a solution or as well as it can, and both learn the rivers. The second
+        row is what each one gets with the best that there is against the other one."""
+        output = np.zeros((2, 2))
+        target = _pointer(output, ctypes.c_double)
+        how = (plan.rounds, plan.rivers, plan.threads)
+        self._check(self._library.turn_judge(self._handle, *_sides(sides), *how, target))
+        return output
+
+
+class River(Round):
+    """The river of one hand between two networks, as ``crates/poker-river/src/lib.rs`` works
+    it out. When it asks for nothing more it knows the best answers."""
+
+    kind = "river"
+
+    def __init__(self, library: ctypes.CDLL, handle: int, ways: int) -> None:
+        super().__init__(library, handle, ways)
+        self._fields = len(_river_layout(library)[1])
+        self.rows, self.nodes, self.ends = self._size
+        """Decisions with every hand that the players might have, decisions without telling
+        the hands apart, and ends."""
 
     def answer(self, me: int, way: int = 0) -> np.ndarray:
         """The best answer of one of the two if the networks play in that way. The values are
@@ -792,23 +965,3 @@ class River:
         target = _pointer(output, ctypes.c_double)
         self._check(self._library.river_changes(self._handle, me, *_sides(sides), target))
         return output.reshape(2, DEEDS, DEEDS, -1)
-
-    def _check(self, answer: int) -> int:
-        if answer < 0:
-            raise SimulatorError(self._library.sim_last_error().decode())
-        return answer
-
-    def close(self) -> None:
-        if self._handle is not None:
-            self._library.river_close(self._handle)
-            self._handle = None
-
-    def __enter__(self) -> "River":
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self.close()
-
-    def __del__(self) -> None:
-        if getattr(self, "_handle", None) is not None:
-            self.close()

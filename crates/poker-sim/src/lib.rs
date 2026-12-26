@@ -10,6 +10,7 @@
 //! the policy input is always the public [`poker_policy::features`] encoding.
 
 pub mod ffi;
+pub mod ffi_turn;
 pub mod kept;
 pub mod settle;
 pub mod sim;

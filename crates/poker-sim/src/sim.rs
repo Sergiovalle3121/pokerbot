@@ -89,7 +89,7 @@ impl Default for Options {
     }
 }
 
-/// Which rivers between two networks a simulator sets aside, for [`poker_river`].
+/// Which rivers between two networks a simulator sets aside, for [`poker_river`], or which turns.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Watch {
     /// Chance of each one, drawn apart from the game so that it goes on just the same.
@@ -100,9 +100,18 @@ pub struct Watch {
     /// Whether the one with code 0 plays with [`takes_the_blinds`]. What a rule decides says
     /// nothing of the cards.
     pub absent_rule: bool,
+    /// Whether it is about the turns.
+    pub turns: bool,
 }
 
-/// What a table counts while its rivers are watched.
+impl Watch {
+    /// How many cards the board has when what is set aside begins.
+    fn shown(&self) -> usize {
+        5 - usize::from(self.turns)
+    }
+}
+
+/// What a table counts while its rivers are watched, or its turns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Watched {
     /// Hands that each code was dealt, and rivers that it began against a single network,
@@ -405,6 +414,7 @@ struct Outputs<'a> {
     batch: &'a mut Batch,
     tallies: &'a mut [Tally],
     spots: &'a mut Vec<Kept>,
+    turns: &'a mut Vec<Kept<4>>,
 }
 
 const ROW_BYTES: usize = FEATURE_COUNT + PRIVILEGED_COUNT;
@@ -620,7 +630,7 @@ impl Env {
 
     /// Counts the rivers that two networks play alone, and sets some aside as they begin.
     fn watch_river(&mut self, watch: &Watch, seen: &Observation, out: &mut Outputs<'_>) {
-        if seen.board.len() < 5 || self.river.counted {
+        if seen.board.len() < watch.shown() || self.river.counted {
             return;
         }
         let networks = duel(seen).filter(|seats| seats.iter().all(|seat| self.codes[*seat] >= 0));
@@ -639,17 +649,26 @@ impl Env {
         if seats.iter().any(|seat| self.codes[*seat] == watch.code)
             && self.river.random.unit() < watch.probability
         {
-            let kept = Kept::new(
-                seen,
-                self.game.privileged_hand().expect("a hand is open"),
-                &self.memory,
-                self.codes,
-                &self.river.decisions,
-                self.river.table,
-            );
-            self.river.open = kept.is_some();
-            out.spots.extend(kept);
+            self.river.open = if watch.turns {
+                self.keep(seen, out.turns)
+            } else {
+                self.keep(seen, out.spots)
+            };
         }
+    }
+
+    fn keep<const BOARD: usize>(&self, seen: &Observation, to: &mut Vec<Kept<BOARD>>) -> bool {
+        let kept = Kept::new(
+            seen,
+            self.game.privileged_hand().expect("a hand is open"),
+            &self.memory,
+            self.codes,
+            &self.river.decisions,
+            self.river.table,
+        );
+        let open = kept.is_some();
+        to.extend(kept);
+        open
     }
 
     fn strength(&mut self, shared: &Shared, seat: usize) -> Strength {
@@ -824,7 +843,7 @@ impl Env {
         if let Some(watch) = &shared.watch {
             let hand = self.game.privileged_hand().expect("a hand is open");
             let ruled = watch.absent_rule && self.codes[seat] == 0 && out.blinds[slot] != NO_RAISE;
-            if hand.board.len() < 5 && !ruled {
+            if hand.board.len() < watch.shown() && !ruled {
                 self.river.decisions.push(Decision {
                     seat,
                     action,
@@ -890,10 +909,12 @@ impl Env {
             }
         }
         if self.river.open {
-            let mut spots = out.spots.iter_mut().rev();
-            let spot = spots.find(|spot| spot.table == self.river.table);
-            let spot = spot.expect("this river was set aside");
-            spot.gains = spot.spot.seats.map(|seat| gains[seat]);
+            let turns = shared.watch.is_some_and(|watch| watch.turns);
+            if turns {
+                end(out.turns, self.river.table, &gains);
+            } else {
+                end(out.spots, self.river.table, &gains);
+            }
         }
         if self.rows.is_empty() {
             return;
@@ -1006,6 +1027,13 @@ fn random_stacks(random: &mut SplitMix64, seats: usize, chips: u64) -> Vec<u64> 
         stacks[largest] -= assigned - chips;
     }
     stacks
+}
+
+/// What the hand gave to the two of the last river set aside at a table, or of the last turn.
+fn end<const BOARD: usize>(kept: &mut [Kept<BOARD>], table: usize, gains: &[f64; MAX_SEATS]) {
+    let kept = kept.iter_mut().rev().find(|kept| kept.table == table);
+    let kept = kept.expect("this one was set aside");
+    kept.gains = kept.spot.seats.map(|seat| gains[seat]);
 }
 
 /// The board this hand will show if it goes to the river.
@@ -1126,6 +1154,7 @@ pub struct Simulator {
     batches: Vec<Batch>,
     tallies: Vec<Vec<Tally>>,
     spots: Vec<Vec<Kept>>,
+    turns: Vec<Vec<Kept<4>>>,
     /// Network choices that were not legal; must stay at zero.
     pub illegal_actions: u64,
 }
@@ -1186,6 +1215,7 @@ impl Simulator {
             punished: vec![0; tables],
             batches: (0..threads).map(|_| Batch::default()).collect(),
             spots: vec![Vec::new(); threads],
+            turns: vec![Vec::new(); threads],
             illegal_actions: 0,
         };
         simulator.run(None);
@@ -1231,10 +1261,10 @@ impl Simulator {
                         .zip(self.punished.chunks_mut(size)),
                 )
                 .zip(self.batches.iter_mut().zip(self.tallies.iter_mut()))
-                .zip(&mut self.spots);
+                .zip(self.spots.iter_mut().zip(&mut self.turns));
             let workers: Vec<_> = chunks
                 .enumerate()
-                .map(|(worker, (chunk, spots))| {
+                .map(|(worker, (chunk, (spots, turns)))| {
                     let (chunk, (batch, tallies)) = chunk;
                     let ((((envs, features), privileged), policy), (blinds, punished)) = chunk;
                     scope.spawn(move || {
@@ -1247,6 +1277,7 @@ impl Simulator {
                             batch,
                             tallies,
                             spots,
+                            turns,
                         };
                         let mut illegal = 0;
                         for (slot, env) in envs.iter_mut().enumerate() {
@@ -1280,7 +1311,7 @@ impl Simulator {
         self.illegal_actions += illegal;
     }
 
-    /// Sets rivers aside from now on. It has to begin before the first [`Self::step`], or
+    /// Sets rivers aside from now on, or turns. It has to begin before the first [`Self::step`], or
     /// the hands being played would lack their first decisions.
     pub fn watch(&mut self, watch: Watch) {
         let mut seeds = SplitMix64(watch.seed);
@@ -1293,6 +1324,17 @@ impl Simulator {
     /// The rivers set aside so far, in no particular order.
     pub fn spots(&self) -> impl Iterator<Item = &Kept> {
         self.spots.iter().flatten()
+    }
+
+    /// The same for the turns.
+    pub fn turns(&self) -> impl Iterator<Item = &Kept<4>> {
+        self.turns.iter().flatten()
+    }
+
+    /// What is known of each of them, if they are rivers or if they are turns.
+    pub fn about(&self) -> Vec<Vec<f64>> {
+        let turns = self.turns().map(Kept::about);
+        self.spots().map(Kept::about).chain(turns).collect()
     }
 
     /// The seed of the tournament of each table: see `sim_seeds`.

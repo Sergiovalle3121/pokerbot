@@ -4,7 +4,7 @@
 //! valid, at the same address, until `sim_destroy`; their contents change on
 //! every `sim_step`.
 
-use crate::kept::Kept;
+use crate::kept;
 use crate::sim::{
     code_index, is_known_code, Lineup, Options, SeatCode, Simulator, Watch, CODE_COUNT,
     GROUP_COUNT, PRIVILEGED_COUNT, TALLY_FIELDS,
@@ -28,7 +28,7 @@ thread_local! {
     static LAST_ERROR: RefCell<CString> = RefCell::new(CString::default());
 }
 
-fn fail<T>(message: impl Into<String>, value: T) -> T {
+pub(crate) fn fail<T>(message: impl Into<String>, value: T) -> T {
     let text = CString::new(message.into().replace('\0', " ")).unwrap_or_default();
     LAST_ERROR.with(|slot| *slot.borrow_mut() = text);
     value
@@ -42,7 +42,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 11;
+const INTERFACE_VERSION: usize = 12;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -450,7 +450,7 @@ pub unsafe extern "C" fn sim_seeds(simulator: *const Simulator, output: *mut u64
 }
 
 /// From now on, sets aside with this probability each river that two networks begin alone,
-/// one of them with this code. The one with code 0 may play with the rule for the players who
+/// or with `turns` each turn, one of them with this code. The one with code 0 may play with the rule for the players who
 /// are not there. See [`Simulator::watch`].
 ///
 /// # Safety
@@ -462,6 +462,7 @@ pub unsafe extern "C" fn sim_watch(
     seed: u64,
     code: i8,
     absent_rule: u8,
+    turns: u8,
 ) -> i32 {
     if code < 0 || !is_known_code(code) {
         return fail("only the rivers of a network can be watched", -1);
@@ -471,17 +472,19 @@ pub unsafe extern "C" fn sim_watch(
         seed,
         code,
         absent_rule: absent_rule != 0,
+        turns: turns != 0,
     });
     0
 }
 
-/// How many rivers are set aside.
+/// How many rivers are set aside, or how many turns.
 ///
 /// # Safety
 /// `simulator` is live.
 #[no_mangle]
 pub unsafe extern "C" fn sim_spots(simulator: *const Simulator) -> u64 {
-    (*simulator).spots().count() as u64
+    let simulator = &*simulator;
+    (simulator.spots().count() + simulator.turns().count()) as u64
 }
 
 /// Writes for each table the hands of the players with this code, how many times one of
@@ -508,7 +511,7 @@ pub unsafe extern "C" fn sim_watched(
     0
 }
 
-/// Writes what is known of each of them. See [`Kept::about`].
+/// Writes what is known of each of them. See [`kept::Kept::about`].
 ///
 /// # Safety
 /// `simulator` is live and `output` holds, for each river, a value for each of the first
@@ -516,10 +519,11 @@ pub unsafe extern "C" fn sim_watched(
 #[no_mangle]
 pub unsafe extern "C" fn sim_about(simulator: *const Simulator, output: *mut f64) {
     let simulator = &*simulator;
-    let width = Kept::names().len();
-    let output = std::slice::from_raw_parts_mut(output, simulator.spots().count() * width);
-    for (spot, output) in simulator.spots().zip(output.chunks_exact_mut(width)) {
-        output.copy_from_slice(&spot.about());
+    let width = kept::names().len();
+    let about = simulator.about();
+    let output = std::slice::from_raw_parts_mut(output, about.len() * width);
+    for (about, output) in about.iter().zip(output.chunks_exact_mut(width)) {
+        output.copy_from_slice(about);
     }
 }
 
@@ -529,7 +533,7 @@ pub extern "C" fn river_layout() -> *const c_char {
     static LAYOUT: OnceLock<CString> = OnceLock::new();
     LAYOUT
         .get_or_init(|| {
-            let names = [Kept::names().join("\n"), Answer::names().join("\n")];
+            let names = [kept::names().join("\n"), Answer::names().join("\n")];
             CString::new(names.join("\n\n")).expect("names contain no NUL")
         })
         .as_ptr()

@@ -657,11 +657,11 @@ tardaría de 19 a 99 horas. En ciegas por cada 100 manos:
 **A la red sola le va mucho peor.** Su rival, `rival-autojuego-promedio`, siguió hasta la misma
 práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entrada por torneo:
 
-| El rival entrenó solo contra… | Con 37.8 millones | Con 75.6 millones | Ya entrenado, 10,000 torneos | Por torneo |
-|---|---:|---:|---:|---:|
-| la versión 2: la red, el cálculo y la apuesta pequeña | 9.0 | **18.1** | 14.5 ±2.1 | 19.4 % ±3.5 |
-| la red sola | 8.3 | **33.2** | 34.5 ±2.3 | 37.3 % ±3.3 |
-| el bot de la app | 19.2, con otra semilla | se está entrenando | | |
+| El rival entrenó solo contra… | Con 37.8 millones | Con 75.6 millones | Ya entrenado, 10,000 torneos | Por torneo | Si el bot calcula, ese rival pierde |
+|---|---:|---:|---:|---:|---:|
+| la versión 2: la red, el cálculo y la apuesta pequeña | 9.0 | **18.1** | 14.5 ±2.1 | 19.4 % ±3.5 | ya calcula |
+| la red sola | 8.3 | **33.2** | 34.5 ±2.3 | 37.3 % ±3.3 | 33.8 ±3.4 |
+| el bot de la app | 17.1 | **52.2** | 54.9 ±2.0 | 69.8 % ±3.5 | 57.8 ±6.1 |
 
 - **Ese rival vive de la última ronda, y calcularla lo deja sin nada.** Con el bot calculando pierde
   33.8 (±3.4) de lo que ganaba, casi todo; en dinero, un 33.3 % (±4.0) de una entrada por torneo. Al
@@ -680,13 +680,47 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   que a la red sola se le ganaba 8.3. Las dos lo fallan, y la versión 2 por mucho menos, así que
   decide el dueño, con la cifra del bot de la app al lado. El examen también cuenta: calculando gana
   0.5 (±0.2) menos a las seis personas.
-- **Al bot de la app también le sirve calcular.** Es otra red, y ese rival nunca había jugado contra
-  ella, pero le gana 23.5 (±2.4), un 24.5 % (±3.3) de una entrada por torneo. Si la misma red
-  calcula la última ronda con el plan nuevo, sin la apuesta pequeña, él pierde 36.9 (±6.2): pasa de
-  ganar a perder. En esos finales, alguien que no fallara nunca le ganaría 48.7 (±5.5) en vez de
-  81.5 (±6.5). Falta la cifra que decide, con su propio rival, que se está entrenando.
+- **El bot de la app es, con mucho, el que más pierde.** Las cifras de antes, 19.2 y un 34.0 % de una
+  entrada por torneo, eran con la mitad de práctica. Con 75.6 millones su rival entra en el 59 % de
+  las manos y gana 86.5 (±2.2) con más de 50 ciegas, 31.3 (±1.6) con entre 25 y 50, 13.2 (±1.2) con
+  entre 10 y 25 y nada con menos. Con seis jugadores, 84.9 (±2.4); de a dos, 39.8 (±3.0). Y ya no
+  sube: 52.3, 51.5 y 52.8 en sus tres últimas cuentas. Es `entrenamiento/rival-bot-2/`.
+- **Al bot de la app calcular la última ronda le quita ese rival de encima.** Es la misma red, con el
+  plan nuevo y sin la apuesta pequeña. El suyo pierde 57.8 (±6.1) de los 54.9 que ganaba, todo; en
+  dinero, 59.1 (±6.8) de 69.8. El de la red sola, que también le ganaba 23.5 (±2.4), un 24.5 %
+  (±3.3) por torneo, pierde 36.9 (±6.2). A los dos les pasa lo mismo: viven de la última ronda.
+  **Pero ninguno practicó contra el cálculo.** Al de la versión 2, que sí lo hizo, calcular ya no lo
+  frena, y un rival así del bot de la app aún no se ha entrenado.
 - **Falta un rival más,** el que pide la norma: igual que el de la versión 2, pero sin la apuesta
   pequeña. Si gana 14.1 o menos, la apuesta se quita.
+
+**Con la gente, al bot de la app también le va mejor si calcula la última ronda.** Es la misma red,
+con el plan nuevo y sin la apuesta pequeña: lo que se le pregunta al dueño si quiere en su programa.
+Semilla 1 y 400 finales por fila, 800 con el tramposo y con los típicos. «De más» es lo que gana
+además de lo que ya gana la red sola:
+
+| Contra cinco… | La red sola, en ciegas por cada 100 manos | De más, si calcula | De más, en % de una entrada por torneo |
+|---|---:|---:|---:|
+| «normal» | +51.8 ±4.9 | **+5.2 ±0.9** | +7.3 ±1.5 |
+| «se rinde» | +42.0 ±4.0 | **+3.4 ±0.7** | +5.5 ±1.4 |
+| «solo paga» | +77.2 ±5.5 | **+6.3 ±0.9** | +7.8 ±1.4 |
+| «farolero» | +54.7 ±4.8 | **+3.7 ±1.2** | +6.2 ±2.4 |
+| «farolero sin faroles» | +53.2 ±4.7 | **+1.5 ±1.1** | +2.3 ±1.6 |
+| «cambia» | +70.2 ±5.9 | **+5.3 ±1.4** | +4.4 ±1.1 |
+| «no suelta una pareja» | +106.1 ±7.2 | **+8.2 ±4.0** | +7.8 ±3.3 |
+| «líder que aprieta» | +63.1 ±5.1 | **+2.2 ±0.7** | +2.8 ±0.7 |
+| «tramposo» | +47.2 ±4.3 | **+4.3 ±1.0** | +7.3 ±1.9 |
+| **las nueve, de media** | | **+4.5 ±0.6** | **+5.7 ±0.6** |
+| 30 desconocidos típicos | +78.8 ±4.6 | **+2.8 ±0.7** | +2.8 ±0.8 |
+| copias del bot | +0.2 ±2.6 | **+0.7 ±0.8** | +1.6 ±1.2 |
+
+- **No pierde con nadie.** Con la que menos gana es «farolero sin faroles».
+- **A esta red el cálculo le da más que a `autojuego-promedio`,** que gana +3.1 (±0.5) con las nueve
+  y +0.8 (±0.5) con los típicos: su red ya juega mejor esa ronda. Se midió con la apuesta pequeña.
+- **Lo que le ganaría ahí quien jugara perfecto,** en una mesa de copias: 27.1 (±2.5) a la red sola
+  y 5.9 (±1.1) si calcula. A `autojuego-promedio`, 14.8 (±1.4) y 3.1 (±0.5).
+- **Lo que falta saber:** cuánto le ganaría un rival que entrenara contra él ya calculando. Va en la
+  cola, detrás de los dos de la prueba de las 25 versiones.
 
 **Cómo se repite,** el Paso 1 y el Paso 2. El examen, con `--seed 101` y `--strangers tipico` o
 `--exam` en la primera orden, y `--strangers tipico` o `--person asustadizo` en la segunda:

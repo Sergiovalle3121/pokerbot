@@ -177,7 +177,7 @@ function card(source, i) {
   return SUIT[suit] * 13 + RANK[rank];
 }
 
-function use(which) {
+function see(which) {
   if (usedIn[which] === handsRead) skip("bad-cards");
   usedIn[which] = handsRead;
 }
@@ -188,8 +188,8 @@ function learn(who, source, i, end) {
   const a = card(source, i), b = card(source, i + 2);
   if (a === UNKNOWN || b === UNKNOWN) return;
   if (oneCard[who] === UNKNOWN) {
-    use(a);
-    use(b);
+    see(a);
+    see(b);
     oneCard[who] = a;
     otherCard[who] = b;
   } else if (Math.min(a, b) !== Math.min(oneCard[who], otherCard[who]) || Math.max(a, b) !== Math.max(oneCard[who], otherCard[who])) skip("bad-cards");
@@ -381,7 +381,7 @@ function read(file, index, site, folderBig) {
       for (let k = rest; k < close; k += 2) {
         const which = card(source, k);
         if (which === UNKNOWN) skip("bad-cards");
-        use(which);
+        see(which);
         board.push(which);
       }
       street++;

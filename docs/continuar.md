@@ -575,7 +575,8 @@ tardaría de 19 a 99 horas. En ciegas por cada 100 manos:
 | Lo que gana el rival | Con 37.8 millones de decisiones | Límite | Con 75.6 millones | Límite |
 |---|---:|---:|---:|---:|
 | **S**: al bot con la alumna, mientras aprende (al final) | 9.0 (9.6) | 8 | **18.1** (18.5) | **12** |
-| B: a la red sola con la apuesta pequeña, 10,000 torneos | 6.2 ±1.3 | | se está midiendo | |
+| B: a la red sola con la apuesta pequeña, 10,000 torneos | 6.2 ±1.3 | | 12.3 ±1.6 | |
+| A la red sola, sin nada más, 10,000 torneos | | | 8.4 ±1.7 | |
 | De más, si el bot calcula la última ronda, 800 finales | 1.3 ±0.7 | | se está midiendo | |
 | **L**: las dos juntas, lo que le gana al bot que calcula | 7.5 ±1.5 | 8 | | |
 
@@ -586,6 +587,8 @@ tardaría de 19 a 99 horas. En ciegas por cada 100 manos:
   el 36 %. Gana con muchas fichas y mucha gente: 31.4 (±2.0) con más de 50 ciegas, 13.5 (±1.4) con
   entre 25 y 50, 3.7 (±0.9) con entre 10 y 25 y nada con menos. Con seis jugadores, 23.1 (±1.6); de
   a dos, 10.3 (±2.6).
+- **La apuesta pequeña lo ayuda:** a la red que la hace le gana 3.9 (±2.3) más que a la que no. Y a
+  la alumna le saca otras 6: aprendió a aprovechar lo que ella imita mal.
 - **Lo que esa cifra no dice** es si a la red sola le pasa lo mismo: su rival le gana 8.3, pero
   nadie lo entrenó más de 37.8 millones. Se entrena ahora hasta 75.6 para compararlos. Y, como dice
   la norma, después otro rival igual que este, pero sin la apuesta pequeña: si gana 4 menos o más,

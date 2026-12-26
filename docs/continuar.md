@@ -817,6 +817,18 @@ cabe: con 4 núcleos, un segundo da unas 3,000 muestras por jugada posible.
 - **Vale si** un bot que busca les gana a cinco copias suyas que no buscan, con el margen
   por encima de cero, y si cinco que buscan dejan en la mitad lo que gana su rival.
 
+**Otra manera de seguir: calcular también el turn** (propuesta, sin medir). Con la última ronda
+calculada, lo que le queda al rival de la versión 2 sale por mitades del flop y del turn: jugando él
+hasta el flop, y la red el resto, gana 3.6 (±1.8); hasta el turn, 7.2 (±1.8), de 7.4 en total. Lo
+midió la otra sesión.
+
+- Contra un solo rival, el turn se resuelve como la última ronda. Por cada manera de llegar al final
+  hay hasta 48 cartas posibles, y cada una es un final como los que ya se calculan en 0.4 segundos
+  con un hilo.
+- A ojo, un turn tardaría cerca de un minuto. Habría que dejarlo en menos de diez segundos, con
+  todos los hilos de la computadora, menos tamaños de apuesta en la última ronda y sorteando cartas.
+- El flop no cabe así. Ahí hay que cortar y estimar lo que queda, como hace Pluribus.
+
 ## 6. Cambiar el bot de la app
 
 Cuando una versión cumpla lo demás de la sección 5, expórtala y juega el protocolo. **Lo pasa

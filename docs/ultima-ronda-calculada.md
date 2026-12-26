@@ -121,7 +121,7 @@ Las sigue ganando a todas, y por mucho: lo que se pierde es una parte. Pero es a
 ## El plan que copia a la gente, congelado antes de medirlo
 
 Escrito el 25 de diciembre de 2026 **antes de confirmarlo**, para no elegir después de ver el
-resultado. Aún no está en el código del bot: irá en su propia pull request.
+resultado. Su código llegó después y está apagado (más abajo, «En el código del bot»).
 
 Una parte del rival del cálculo ya no juega perfecto: hace lo que haría la gente, con sus errores.
 El bot no sabe a quién tiene delante. Se fija en lo que ese jugador ha hecho en el torneo y en la
@@ -226,7 +226,7 @@ cada 100 manos, sin la vigilancia; las tandas son las que hicieron falta para ll
   esto vale.
 - Contra copias suyas gana +3.5 (±0.3) y, si las dos calculan, +0.18 (±0.05): copiar a la gente no
   le regala nada a quien juega igual. El cálculo tarda 0.6 segundos en un hilo en el 5 % más lento.
-- El código que copia aún no está publicado: va en la pull request siguiente.
+- El código que copia ya está en el bot, apagado: más abajo, «En el código del bot».
 
 ## Lo que se probó
 
@@ -273,6 +273,19 @@ Unos siete minutos por rival con dos hilos. Con `--alone`, cada `--rival` juega 
 bots y se dice cuánto deja de ganar. `river_solve.py --help` explica los planes, y
 `crates/poker-river/src/solve.rs`, el cálculo.
 
+Para el plan que copia hay que saber antes lo que suele hacer cada persona contra ese bot:
+
+```bash
+python -m pokerlab_training.selfplay.recognise entrenamiento/autojuego-promedio/checkpoint.pt \
+  --person normal --person "se rinde" --person "solo paga" --person farolero --person cambia \
+  --crowd 300 --json habituales.json
+python -m pokerlab_training.selfplay.river_solve entrenamiento/autojuego-promedio/checkpoint.pt \
+  --plan "copia: known=0.075 copied=5.5/17 near=0.02 exit=0 least=0 plays=3-5-7-9 iterations=400 mixture=95/0/5 among=cualquiera+normal+se_rinde+solo_paga+farolero+cambia remembers=1 recognised=1" \
+  --known-person normal --known-person "se rinde" --known-person "solo paga" \
+  --known-person farolero --known-person cambia --crowd 300 --nearest 12 --usual habituales.json \
+  --tournaments 1536 --rivers 0 --rival-rivers 600 --person tramposo --json copiada.json
+```
+
 ## En el código del bot
 
 `crates/poker-river` hace en la app lo mismo que `river_solve.py` en las medidas. **Está apagado:**
@@ -318,6 +331,27 @@ del principio de la ronda, en los mismos 20 torneos:
 **No se cambia el árbol.** El límite, escrito antes de medirlo, era un 0.3 % de media. Por encima
 habría que darle al rival otra subida mediana, y todo costaría más. Algún final suelto sí le daría
 bastante más, pero para cobrarlo tendría que saber qué haría el bot con cada pareja.
+
+### El plan que copia a la gente
+
+También está en el código, y también apagado: falla una de sus normas y falta decidir si vale
+(arriba, «Lo que salió»). Es `river_plan.v2`, el mismo plan con un apartado más (`copies`), que dice
+cuánto copia a su red y cuánto a la gente.
+
+- **La gente va en un archivo junto al modelo,** `<bot>.people.json`. De cada persona guarda lo que
+  suele hacer; de las sorteadas, además, los catorce números que las distinguen. El manifiesto lleva
+  su hash: sin ese archivo exacto, el bot no se carga. Lo escribe `export --river-plan … --usual …`.
+- **Cada persona juega igual que en Python.** En 51,200 decisiones de torneos de verdad, con 45
+  personas, ninguna probabilidad se separa más de 6e-8.
+- **Y el bot juega lo que se midió.** En 14 torneos guardados, con tres copias suyas y tres
+  personas, hay 216 jugadas de la última ronda. La probabilidad que más cambia entre los dos
+  programas lo hace en 0.9 puntos de media, y en la mitad de las jugadas, en nada.
+- **Cuesta el triple de preguntas a la red,** que tiene que decir lo que harían los dos y no solo el
+  bot. En 324 finales de una prueba con `autojuego-promedio` hicieron falta 48,000 en la mitad de
+  ellos y 138,000 en el que más. Aquí el tope es 160,000.
+- **Y tarda más:** con la máquina ocupada, 1.6 segundos en la mitad de esos finales, 3 en el 5 % más
+  lento y 4.7 en el que más. El reloj de la app cortaría ahí cerca de uno de cada veinte, y esa
+  ronda la jugaría la red. Falta medirlo con la máquina libre.
 
 ## Qué cubre y qué no
 

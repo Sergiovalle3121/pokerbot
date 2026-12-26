@@ -120,6 +120,26 @@ test("the site is that of the folder, wherever it hangs from, and if there is no
   assert.equal(SITES.length, 6);
 });
 
+test("the big blind is that of the folder when nobody posts it whole: the hand only says the largest one that was posted", () => {
+  const of = (fields) => { const { hand, notes } = one({ winnings: null, ...fields }); return [hand.skipped, hand.bigBlind, hand.sb, hand.blinds, hand.acts?.map(({ adds }) => adds), Object.keys(notes)]; };
+  const missing = "nobody posts the whole big blind", calls = ["p2 cc", "p3 cbr 1.50", "p1 f", "p2 f"];
+  // Nobody is at that seat. To go on, one has to pay the whole big blind.
+  assert.deepEqual(of({ blinds_or_straddles: "[0.25, 0, 0]", min_bet: "0.25", ...actions(...calls) }), [null, 0.5, 0.5, [0.5, 0, 0], [1, 3, 0, 0], [missing, "calls a big blind that is short"]]);
+  // Whoever had to post it has less than that, or even less than the small one.
+  for (const has of ["0.40", "0.04"]) {
+    const short = of({ blinds_or_straddles: `[0.25, ${has}, 0]`, min_bet: has === "0.40" ? has : "0.25", starting_stacks: `[50, ${has}, 50]`, ...actions("p3 cbr 1.50", "p1 f", "d db 2c7d9h", "d db Js", "d db 3c", "p2 sm AcKd", "p3 sm QcQd") });
+    assert.deepEqual(short, [null, 0.5, 0.5, [0.5, Number(has) * 2, 0], [3, 0], [missing]], has);
+  }
+  // Whoever comes back pays a late one, that is written with a minus.
+  assert.deepEqual(of({ blinds_or_straddles: "[0.25, 0, -0.50]", min_bet: "0.25", ...actions("p2 f", "p3 cc", "p1 f") }), [null, 0.5, 0.5, [0.5, 0, 1], [0, 0, 0], [missing, "late: the big blind"]]);
+  // Between two the list of the blinds is backwards.
+  const two = { antes: "[0, 0]", players: `['${NAMES[0]}', '${NAMES[1]}']`, min_bet: "0.40", blinds_or_straddles: "[0.25, 0.40]", starting_stacks: "[0.40, 50]" };
+  assert.deepEqual(of({ ...two, actions: ["d dh p1 ????", "d dh p2 ????", "p2 f"] }), [null, 0.5, 0.5, [0.8, 0.5], [0], [missing]]);
+  // If the blinds are those of another table, the hand is the one that knows.
+  assert.deepEqual(of({ blinds_or_straddles: "[0.10, 0.25, 0]", min_bet: "0.25", ...actions("p3 f", "p1 f") }).slice(1, 3), [0.25, 0.4]);
+  assert.deepEqual(of({ blinds_or_straddles: "[0.50, 1, 0]", min_bet: "1", ...actions("p3 f", "p1 f") }).at(-1), ["another big blind than its folder"]);
+});
+
 test("between two, the button has the small blind and the lists of what they pay are backwards", () => {
   const names = `['${NAMES[0]}', '${NAMES[1]}']`, two = { antes: "[0, 0]", blinds_or_straddles: "[0.25, 0.50]", starting_stacks: "[50, 40]", players: names, winnings: null };
   const { hand } = one({ ...two, actions: ["d dh p1 ????", "d dh p2 ????", "p2 cbr 1.50", "p1 f"] });

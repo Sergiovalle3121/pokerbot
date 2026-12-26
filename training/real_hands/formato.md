@@ -13,7 +13,8 @@ No he bajado ningún archivo ni he guardado ninguna mano. He mirado en la web di
 ## 1. Lo imprescindible
 
 1. Es texto. Cada mano empieza con `[N]`, sigue con una línea por campo y termina en una línea vacía.
-2. El dinero va en dólares. Para pasarlo a ciegas grandes se divide entre `min_bet`.
+2. El dinero va en dólares. Para pasarlo a ciegas grandes se divide entre `min_bet`, salvo que nadie
+   haya puesto la ciega grande entera (apartado 9).
 3. `p1` es el primero después del botón (ciega pequeña), `p2` la ciega grande y **el último es el botón**.
 4. **Entre dos cambia**: `p1` es la grande y `p2` el botón con la pequeña. La lista de ciegas y la de antes se leen al revés.
 5. **`cbr X` es el total de esa persona en esa calle**, no lo que añade.
@@ -114,7 +115,7 @@ Son 16 GB de texto: lee solo los campos que hacen falta. De referencia, el lecto
 | `ante_trimming_status` | siempre `false` | nada |
 | `antes` | uno por jugador. Solo los he visto distintos de cero en algunas mesas de Absolute | van al bote; no cuentan para igualar |
 | `blinds_or_straddles` | uno por jugador; puede haber negativos | apartado 6 |
-| `min_bet` | la ciega grande, en dólares | es `bigBlind` |
+| `min_bet` | la mayor ciega que alguien puso, en dólares; casi siempre, la grande | es `bigBlind`, salvo lo del apartado 9 |
 | `starting_stacks` | fichas al empezar, **antes de poner nada** **[C]**; `inf` = no se sabe | es `stacks` |
 | `actions` | todo lo que pasa | apartado 7 |
 | `venue` | nombre del sitio; coincide siempre con la carpeta **[L3]** | sirve si no se conoce la carpeta |
@@ -306,6 +307,11 @@ Lo he comprobado a mano con 123 manos de cinco sitios y cuadran 121: 81 sin flop
 - **Otra prueba, si da tiempo.** Sirve en todos menos iPoker, y hace falta sobre todo en PokerStars, donde casi nunca hay premio: quien no ganó empieza su mano siguiente en la misma `table` con justo lo que le quedaba, o con más si repuso. Con menos, en 5 de cada 100 veces como mucho. Lo he visto cuadrar en PokerStars 600, archivo 334, manos 4, 14, 23 y 29 **[L29]**, y en Full Tilt 600, archivo 406, manos 6, 7, 11, 19 y 21 **[L16]**.
 - Estos límites los he puesto yo, antes de correr nada con los datos.
 
+**Lo que salió la primera vez** (26 de diciembre, 21.6 millones de manos). Fallaron dos, y ninguna por leer mal una mano:
+
+- **La b, en 3,885 manos de los seis sitios.** `min_bet` no es la ciega de la mesa, sino la mayor que alguien puso. Si nadie puso la grande entera, porque faltaba quien le tocaba o tenía menos, dice la pequeña o esas pocas fichas. En las 3,885 era eso. Ahora vale la de la subcarpeta, y para seguir hay que pagarla entera.
+- **La e en Ongame, entre dos: 165 de 5,522 (2.99 %).** De ellas, 161 son dos cosas que el archivo pierde. En los empates (22) `winnings` dice que nadie cobra. Y a quien empezó con 1,000 dólares o más (139) a veces le quita los miles: 1,060 dólares son 1, y al final tiene 1 y lo que ganó, o 0 si perdió. Esas manos ya no entran en la c: no hay con qué comparar. Se cuentan aparte.
+
 ## 10. Los nombres
 
 - Son 22 letras, números, `+` o `/`. Es una huella de 128 bits, así que la última es siempre `A`, `Q`, `g` o `w` (lo deduzco, y todos los que he visto cumplen).
@@ -320,7 +326,7 @@ Lo he comprobado a mano con 123 manos de cinco sitios y cuadran 121: 81 sin flop
 |---|---|
 | `file`, `index` | el archivo y el número de `[N]` |
 | `site` | `ABS`, `FTP`, `IPN`, `ONG`, `PS` o `PTY`: de la carpeta; si no se sabe, de `venue` |
-| `bigBlind` | `min_bet`, en dólares |
+| `bigBlind` | `min_bet`, en dólares; si nadie puso la grande entera, la de la subcarpeta |
 | `sb` | la pequeña de ese nivel, en ciegas grandes: 0.4 con ciega de 0.25 y 0.5 en los demás. Es la que se puso, si alguien la puso entera |
 | `antes` | lista, uno por jugador, en ciegas grandes |
 | `names`, `stacks` | en el orden `p1, p2…`; `inf` → `Infinity` |
@@ -405,7 +411,8 @@ Regla general: **si no estás seguro, salta la mano y cuéntala**. Si un motivo 
 | Negativo menor que una grande | muerto; contar. En Ongame las fichas finales dicen si contaba: si pasa en más de la mitad, leerlas allí como vivas |
 | Negativos en Absolute o Full Tilt | leerlos igual y avisar: no debería haber |
 | Ciega positiva menor que la suya | si es todo lo que tenía, va con todo; si no, aceptar y contar |
-| `min_bet` distinto de la subcarpeta | mandan los datos (`min_bet`); contar |
+| `min_bet` menor que la subcarpeta, y nadie puso la grande entera | manda la subcarpeta; contar (visto: apartado 9) |
+| `min_bet` distinto de la subcarpeta por otra cosa | mandan los datos (`min_bet`); contar |
 | Antes distintos de cero | aceptarlos; contar por sitio. Solo se esperan en Absolute |
 | Ciegas atrasadas perdidas | contarlas con las pruebas c y d del apartado 9 |
 | La ciega grande va corta y alguien solo la iguala | se cuenta que paga la grande entera; contar |

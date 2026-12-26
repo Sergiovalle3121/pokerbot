@@ -48,6 +48,7 @@ export const SPANISH = {
   "unreadable prizes": "premios que no se entienden", "an unusual name": "un nombre que no tiene 22 letras",
   "unknown stacks": "no dice las fichas de alguien", "stacks where they are not told": "dice las fichas donde no se suelen escribir",
   "another big blind than its folder": "otra ciega grande que la de su carpeta", "another venue than its folder": "otro sitio que el de su carpeta",
+  "nobody posts the whole big blind": "nadie pone la ciega grande entera",
   "a head that is not understood": "no se entiende dónde empieza la mano", "the same field twice": "un dato sale dos veces en la misma mano",
   "folds for free": "se retira pudiendo pasar gratis", "calls a big blind that is short": "iguala a una ciega grande que no llega a una entera",
   "a raise that may say what it adds": "una subida que quizá dice lo que añade y no el total",
@@ -58,6 +59,10 @@ export const SPANISH = {
 };
 /** The most that a site can take from a pot, in cents. */
 const MOST_RAKE = 350;
+/** A thousand dollars, in cents. */
+const THOUSAND = 100_000;
+/** What the hands of Ongame do not tell, though they seem to: seen in the data. */
+const TIE = "no se comprueba: nadie cobra", THOUSANDS = "no se comprueba: sin los miles";
 /** With fewer hands than these, a check says nothing. */
 const FEWEST = 100;
 const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
@@ -118,8 +123,15 @@ export class Reading {
 
     if (site === "ONG") {
       if (finishing === null || winnings === null) return;
-      const back = stacks.map((_, i) => (returned?.who === i ? cents(returned.amount) : 0));
-      const off = stacks.map((stack, i) => cents(stack) - cents(put[i]) + back[i] + cents(winnings[i]) - cents(finishing[i]));
+      // In a tie the file says that nobody takes anything, so there is nothing to compare the final chips with.
+      if (winnings.every((prize) => prize === 0)) return count(seen, TIE);
+      const net = stacks.map((_, i) => (returned?.who === i ? cents(returned.amount) : 0) + cents(winnings[i]) - cents(put[i]));
+      const off = stacks.map((stack, i) => cents(stack) + net[i] - cents(finishing[i]));
+      // And of some of those who began with a thousand dollars or more it only read the thousands: 1,060 dollars were 1, and at
+      // the end he has 1 and what he won, or 0 if he lost it.
+      const cut = (stack, i) => off[i] !== 0 && cents(stack) >= THOUSAND
+        && cents(finishing[i]) === Math.max(0, 100 * Math.floor(cents(stack) / THOUSAND) + net[i]);
+      if (stacks.some(cut)) return count(seen, THOUSANDS);
       see("c", off.every((x) => x === 0), off.every((x) => x === 0 || late.includes(x)));
       // A small blind that somebody pays late does not count to match, or so we read it. The chips tell: if it did
       // count, he has it left at the end.
@@ -239,6 +251,8 @@ export class Reading {
       if (blinds.length > 0) lines.push(`  en ciegas grandes: ${blinds.join("; ")}`);
       const late = of("c: ciega atrasada") + of("d: ciega atrasada");
       if (late > 0) lines.push(`  ciegas atrasadas que no están escritas: ${n(late)} de ${n(of("c") + of("d"))} manos en que se puede saber`);
+      if (of(TIE) > 0) lines.push(`  fichas finales que no se pueden comprobar, porque en los empates no dice lo que cobra nadie: ${n(of(TIE))}`);
+      if (of(THOUSANDS) > 0) lines.push(`  y porque a quien tenía 1,000 dólares o más le ha quitado los miles: ${n(of(THOUSANDS))}`);
       const small = Object.entries(seen).filter(([what]) => what.startsWith("pequeña atrasada"));
       if (small.length > 0) lines.push(`  ${list(Object.fromEntries(small))}`);
       const ends = of("enfrentamientos"), unknown = (100 * of("enfrentamientos: no se sabe quién gana")) / ends;

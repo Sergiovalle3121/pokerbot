@@ -61,6 +61,20 @@ test("at Ongame, the chips that everybody has at the end", () => {
   assert.deepEqual(c("99.50, 98, 101.50"), [false, true]);
 });
 
+test("at Ongame, what the file does not tell is not a mistake of the reader, and it is said", () => {
+  const c = (fields) => { const reading = look("ONG", many(120, "ONG", fields)); return [[...passes(reading, "c"), ...passes(reading, "e")], reading.text().match(/no se pueden comprobar|le ha quitado los miles/g)]; };
+  // A tie: each one loses half of what the house takes, and nobody seems to be paid.
+  const tie = ["p3 f", "p1 cc", "p2 cc", "d db 2c7d9h", "p1 cc", "p2 cc", "d db Js", "p1 cc", "p2 cc", "d db 3c", "p1 cc", "p2 cc", "p1 sm AcKd", "p2 sm AsKh"];
+  assert.deepEqual(c({ actions: tie, winnings: "[0, 0, 0]", finishing_stacks: "[99.95, 99.95, 100]" }), [[], ["no se pueden comprobar"]]);
+  // Whoever has 1,240 dollars ends with 1 and what he won, or with nothing if he lost.
+  const rich = (finishing, stacks = "100, 100, 1240") => c({ starting_stacks: `[${stacks}]`, winnings: "[0, 0, 2.5]", finishing_stacks: `[${finishing}]` });
+  assert.deepEqual(rich("99.50, 99, 2.50"), [[], ["le ha quitado los miles"]]);
+  assert.deepEqual(rich("0.50, 99, 101.50", "1240, 100, 100"), [[], ["le ha quitado los miles"]]);
+  assert.deepEqual(rich("99.50, 99, 1241.50"), [[true, true], null]);
+  assert.deepEqual(rich("99.50, 99, 3.50"), [[false, false], null]); // any other thing is a mistake
+  assert.deepEqual(rich("99.50, 99, 1.50", "100, 100, 990"), [[false, false], null]);
+});
+
 test("between two they are also looked at apart: a mistake there would be lost among the others", () => {
   const two = (much) => ({ antes: "[0, 0]", blinds_or_straddles: "[0.50, 1]", starting_stacks: "[100, 100]", players: `['${NAMES[0]}', '${NAMES[1]}']`, winnings: `[0, ${much}]` });
   const texts = (much) => [...many(2000, "PTY", { winnings: "[0, 0, 4.5]" }), ...Array.from({ length: 120 }, () => write("PTY", two(much)).replace("'d dh p3 ????', 'p3 cbr 3', 'p1 f', 'p2 f'", "'p2 cbr 3', 'p1 f'"))];

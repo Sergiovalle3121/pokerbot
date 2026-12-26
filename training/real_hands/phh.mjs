@@ -256,9 +256,24 @@ function open(pending, alive, able, n) {
   return false;
 }
 
+/** The small blind that goes with a big one, in cents. */
+const smallOf = (big) => (big === 25 ? 10 : big / 2);
+
+/**
+ * The big blind that was being played. `min_bet` is only the largest one that somebody posted: if nobody posts the big one whole,
+ * because whoever had to was not there or did not have that much, it falls short, and the one that counts is that of the folder.
+ */
+function bigBlind(told, folderBig, n) {
+  if (!(folderBig > 0) || told === folderBig) return told;
+  let missing = told < folderBig;
+  for (let i = 0; i < n; i++) if (blinds[i] > 0 && blinds[i] !== smallOf(folderBig) && blinds[i] < left[i]) missing = false;
+  note(missing ? "nobody posts the whole big blind" : "another big blind than its folder");
+  return missing ? folderBig : told;
+}
+
 /** Posts the blinds: leaves `on`, `left` and `dead` ready, and says how much the small one was. */
 function post(n, big, dead, late) {
-  const usual = big === 25 ? 10 : big / 2;
+  const usual = smallOf(big);
   let posted = 0, bigs = 0, small = 0;
   for (let i = 0; i < n; i++) {
     const written = blinds[i], paid = Math.min(Math.abs(written), left[i]), all = paid === left[i];
@@ -312,8 +327,8 @@ function read(file, index, site, folderBig) {
   const names = words(PLAYERS), n = names === null ? 0 : names.length;
   if (n < 2 || n > MOST_PLAYERS) skip("bad-fields");
   if (amounts(ANTES, antes) !== n || amounts(BLINDS, blinds) !== n || amounts(STACKS, stacks) !== n) skip("bad-fields");
-  const big = from[BIG] < 0 ? NaN : amount(text, from[BIG]);
-  if (!(big > 0 && big < Infinity) || next !== to[BIG] || !isList(ACTIONS)) skip("bad-fields");
+  const told = from[BIG] < 0 ? NaN : amount(text, from[BIG]);
+  if (!(told > 0 && told < Infinity) || next !== to[BIG] || !isList(ACTIONS)) skip("bad-fields");
   let unknown = 0, withAnte = false;
   for (let i = 0; i < n; i++) {
     if (!(stacks[i] > 0) || !(antes[i] >= 0 && antes[i] < Infinity) || Math.abs(blinds[i]) === Infinity) skip("bad-fields");
@@ -324,7 +339,6 @@ function read(file, index, site, folderBig) {
   }
   if (withAnte) note("antes");
   if (site === "IPN" ? unknown < n : unknown > 0) note(site === "IPN" ? "stacks where they are not told" : "unknown stacks");
-  if (folderBig > 0 && folderBig !== big) note("another big blind than its folder");
   if (VENUES.get(word(VENUE)) !== site) note("another venue than its folder");
 
   // The last one has the button. Between two he is the small blind, but the lists of what each one pays still go
@@ -341,7 +355,7 @@ function read(file, index, site, folderBig) {
     oneCard[i] = otherCard[i] = UNKNOWN;
   }
   handsRead++;
-  const small = post(n, big, dead, late);
+  const big = bigBlind(told, folderBig, n), small = post(n, big, dead, late);
   if (late.length > 0 && (site === "ABS" || site === "FTP")) note("late blinds where they are not told");
 
   // `able` have chips; `pending` have not answered the last bet yet. To go on before the flop one has to match the

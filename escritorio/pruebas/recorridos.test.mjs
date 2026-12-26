@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CINCO, PROGRAMA, Sesion, carpetaNueva } from "./aparato.mjs";
+import { DE_LA_APP } from "./comun.mjs";
 
 const RECORRIDOS = readFileSync(new URL("./recorridos.txt", import.meta.url), "utf8").split(/\r?\n(?=### )/).slice(1).map((trozo) => {
   const [titulo, ...lineas] = trozo.trimEnd().split(/\r?\n/), numero = Number(/\d+/.exec(titulo)[0]);
@@ -41,7 +42,7 @@ for (const semilla of [4, 9, 1]) test(`por el teclado del programa, con la semil
   }
   sesion.escribe(...(sesion.charla.partida?.ventana.fuera ? ["fin", "fin"] : ["fin"]));
   const { stdout, stderr, status } = spawnSync(process.execPath, [join(PROGRAMA, "motor.mjs")], {
-    input: sesion.tecleado.map((linea) => `${linea}\r\n`).join(""), encoding: "utf8", env: { ...process.env, BOT_DE_POKER_DATOS: carpetaNueva(), BOT_DE_POKER_SEMILLA: String(semilla) },
+    input: sesion.tecleado.map((linea) => `${linea}\r\n`).join(""), encoding: "utf8", env: { ...process.env, BOT_DE_POKER_BOT: DE_LA_APP, BOT_DE_POKER_DATOS: carpetaNueva(), BOT_DE_POKER_SEMILLA: String(semilla) },
   });
   assert.equal(stderr, "");
   assert.equal(status, 0);

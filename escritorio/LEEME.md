@@ -13,6 +13,8 @@ Una mesa dibujada en tu computadora: tocas lo que va pasando y te dice qué juga
 - **Deshacer** quita lo último, tantas veces como quieras.
 - **Toca a alguien en la mesa** para cambiar su nombre o sus fichas, o decir que se levantó, se fue o compró más.
 - **Ciegas**, arriba, es para cuando suben.
+- **En la última carta, si quedan dos**, piensa un par de segundos: hace la cuenta con todas las manos que puede traer el
+  otro. Mientras, dice «Pensando…».
 - Se guarda sola. Para acabar, cierra la ventana; al abrir te pregunta si sigues. Los nombres se quedan para la próxima.
 - Con el teclado, si quieres: `ac kp` son as de corazones y rey de picas (c, p, d, t), y Enter es «Hecho».
 

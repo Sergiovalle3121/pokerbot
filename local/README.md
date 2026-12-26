@@ -5,12 +5,14 @@ ausentes, la apuesta pequeña y la última ronda calculada. Decide lo mismo que 
 Rust, en un solo hilo y sin conexión. Vale con las dos redes: la del bot de la app y la de la
 versión 2.
 
-**Son dos bots en pruebas.** La app no los usa y nada los enciende: para eso hace falta que el dueño
-diga que sí. Los dos calculan la última ronda entre dos. Así le ganan más a la gente inventada que
-su red sola, y los rivales que más le ganaban a esa red se quedan sin nada. En contra: en su examen,
-la versión 2 le ganó un poco menos que su red a seis personas que no conocía, y un rival que entrenó
-solo contra ella le gana más de lo que se había puesto de límite (`docs/continuar.md`, «Reconocer a
-cada rival»). Ninguno de los dos hace ya la apuesta pequeña: con manos reales no valía la pena.
+**Son dos bots en pruebas.** La app no los usa: para eso hace falta que el dueño diga que sí. El
+programa de su computadora (`escritorio/`) trae `version_2/nuevo`: lo eligió el dueño el 26 de
+diciembre. Al de la app no lo enciende nada. Los dos calculan la última ronda entre dos. Así le
+ganan más a la gente inventada que su red sola, y los rivales que más le ganaban a esa red se quedan
+sin nada. En contra: en su examen, la versión 2 le ganó un poco menos que su red a seis personas que
+no conocía, y un rival que entrenó solo contra ella le gana más de lo que se había puesto de límite
+(`docs/continuar.md`, «Reconocer a cada rival»). Ninguno de los dos hace ya la apuesta pequeña: con
+manos reales no valía la pena.
 
 | Archivo | Qué es |
 |---|---|

@@ -191,7 +191,7 @@ models/                    modelos, manifiestos y resultados
 docs/                      contratos, límites y revisión
 browser/                   la misma mesa dentro de una página web, sin servidor
 escritorio/                el bot en tu computadora: una mesa dibujada y un chat, con Node y Edge
-local/                     dos bots en pruebas que calculan la última ronda, para Node
+local/                     dos bots que calculan la última ronda, para Node; `escritorio/` usa uno
 scripts/                   arranque en Windows y Linux, entrenamiento en Linux y pruebas
 ```
 

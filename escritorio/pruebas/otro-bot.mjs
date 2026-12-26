@@ -2,16 +2,16 @@
 // Prueba manifiestos cambiados, archivos rotos y redes inventadas con otros tamaños. Las escribe en una carpeta
 // al lado de esta prueba, y la borra al acabar.
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nuevaMesa } from "../nucleo.mjs";
 import { cargarBot } from "../nucleo/modelo.mjs";
-import { Cuenta, esElGuardado } from "./comun.mjs";
+import { Cuenta, DE_LA_APP, esElGuardado } from "./comun.mjs";
 import { dado } from "./personas.mjs";
 
-const cuenta = new Cuenta("Abrir otro bot"), aqui = ["../bot/", "../../models/"].map((c) => fileURLToPath(new URL(c, import.meta.url))).find((c) => existsSync(c)), temporal = mkdtempSync(fileURLToPath(new URL("temporal-", import.meta.url)));
-const original = cargarBot(), manifiesto = original.manifiesto, nombre = manifiesto.model_file.replace(".onnx", ""), red = readFileSync(join(aqui, manifiesto.model_file));
+const cuenta = new Cuenta("Abrir otro bot"), aqui = DE_LA_APP, temporal = mkdtempSync(fileURLToPath(new URL("temporal-", import.meta.url)));
+const original = cargarBot(aqui), manifiesto = original.manifiesto, nombre = manifiesto.model_file.replace(".onnx", ""), red = readFileSync(join(aqui, manifiesto.model_file));
 const huella = (datos) => createHash("sha256").update(datos).digest("hex");
 let carpetas = 0;
 /** Una carpeta con ese manifiesto y esa red. */
@@ -29,6 +29,11 @@ try {
   const igual = carpeta();
   cuenta.igual(cargarBot(igual).huella, original.huella, "el mismo bot en otra carpeta");
   cuenta.igual(cargarBot(join(igual, `${nombre}.manifest.json`)).nombre, original.nombre, "el mismo bot por su manifiesto");
+  // Dos manifiestos con una sola red, como en local/: cada uno abre la que dice.
+  writeFileSync(join(igual, "otro.manifest.json"), JSON.stringify({ ...manifiesto, agent_id: "otro" }));
+  const comparte = cargarBot(join(igual, "otro.manifest.json"));
+  cuenta.igual([comparte.nombre, comparte.huella], ["otro", original.huella], "otro manifiesto con la misma red");
+  rmSync(join(igual, "otro.manifest.json"));
   if (esElGuardado(original)) cuenta.igual(original.capas, [512, 512, 512, 10], "el bot que viene con el programa");
 
   // Lo que el programa no sabe hacer, o no conoce, se dice y no se juega.

@@ -6,8 +6,9 @@ import { after } from "node:test";
 import { Charla } from "../charla.mjs";
 import { Disco } from "../disco.mjs";
 import { cargarBot } from "../nucleo.mjs";
+import { DE_LA_APP } from "./comun.mjs";
 
-export const bot = cargarBot();
+export const bot = cargarBot(DE_LA_APP);
 export const PROGRAMA = fileURLToPath(new URL("..", import.meta.url));
 /** Las pruebas solo escriben aquí, y se borra al acabar. */
 export const TEMPORAL = join(PROGRAMA, "pruebas", `temporal-${process.pid}`);

@@ -147,10 +147,24 @@ function repartir(salidas, sePuede, minima) {
   return partes;
 }
 
-/** El bot que viene con el programa. En el repositorio no está repetido: es el de `models/`. */
+/**
+ * El bot que viene con el programa. En el repositorio no está repetido: es el que eligió el dueño, el de `local/`.
+ * BOT_DE_POKER_BOT pone otro, para las pruebas.
+ */
 function delPrograma() {
-  const [suya, delRepositorio] = ["../bot/", "../../models/"].map((c) => fileURLToPath(new URL(c, import.meta.url)));
+  if (process.env.BOT_DE_POKER_BOT) return process.env.BOT_DE_POKER_BOT;
+  const [suya, delRepositorio] = ["../bot/", "../../local/version_2/nuevo.manifest.json"].map((c) => fileURLToPath(new URL(c, import.meta.url)));
   return !existsSync(suya) && existsSync(delRepositorio) ? delRepositorio : suya;
+}
+
+/** La red de un manifiesto: la que se llama como él o, si varios comparten una (en `local/`), la que dice. */
+function redDe(ruta, datos) {
+  const suya = ruta.replace(/\.manifest\.json$/, ".onnx");
+  if (existsSync(suya)) return suya;
+  let dice;
+  try { dice = JSON.parse(datos.toString("utf8")).model_file; } catch { return suya; }
+  const otra = typeof dice === "string" && basename(dice) === dice ? join(dirname(ruta), dice) : suya;
+  return existsSync(otra) ? otra : suya;
 }
 
 /**
@@ -166,7 +180,7 @@ export function cargarBot(donde = delPrograma(), { espera } = {}) {
     if (hay.length !== 1) no(hay.length === 0 ? `No hay ningún bot en ${donde}` : `Hay ${hay.length} bots en ${donde}: deja solo uno, o di cuál.`);
     ruta = join(donde, hay[0]);
   }
-  const datos = readFileSync(ruta), rutaDeLaRed = ruta.replace(/\.manifest\.json$/, ".onnx");
+  const datos = readFileSync(ruta), rutaDeLaRed = redDe(ruta, datos);
   if (!existsSync(rutaDeLaRed)) no(`Falta la red del bot: ${basename(rutaDeLaRed)}, en ${dirname(ruta)}`);
   const manifiesto = leerManifiesto(datos, basename(rutaDeLaRed)), red = readFileSync(rutaDeLaRed);
   if (huella(red) !== manifiesto.model_sha256) no("La red del bot no es la que dice su manifiesto: el archivo está cambiado o a medio copiar.");

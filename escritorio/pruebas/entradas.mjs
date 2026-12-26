@@ -6,9 +6,9 @@ import { cargarBot, HUELLA_DE_LAS_ENTRADAS } from "../nucleo/modelo.mjs";
 import { repartir } from "../nucleo/mano.mjs";
 import { carta, fuerza } from "../nucleo/cartas.mjs";
 import { DONDE, mirar } from "../nucleo/vista.mjs";
-import { Barajas, Cuenta, leerBrotli } from "./comun.mjs";
+import { Barajas, Cuenta, DE_LA_APP, leerBrotli } from "./comun.mjs";
 
-const cuenta = new Cuenta("Las entradas de la red"), bot = cargarBot(), oficial = leerBrotli("observation.v2.bin.br"), nombres = [];
+const cuenta = new Cuenta("Las entradas de la red"), bot = cargarBot(DE_LA_APP), oficial = leerBrotli("observation.v2.bin.br"), nombres = [];
 const premios = [390, 210];
 
 // Los nombres, en su orden, y la huella de todo junto: es la que lleva el manifiesto del bot.

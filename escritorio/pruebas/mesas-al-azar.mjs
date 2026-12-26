@@ -6,10 +6,10 @@
 import { createHash } from "node:crypto";
 import { nuevaMesa } from "../nucleo.mjs";
 import { cargarBot } from "../nucleo/modelo.mjs";
-import { Cuenta, esElGuardado, leerBrotli } from "./comun.mjs";
+import { Cuenta, DE_LA_APP, esElGuardado, leerBrotli } from "./comun.mjs";
 import { LETRAS } from "./oficial-motor.mjs";
 
-const cuenta = new Cuenta("Mesas al azar"), bot = cargarBot(), mesas = JSON.parse(leerBrotli("mesas-al-azar.json.br").toString("utf8"));
+const cuenta = new Cuenta("Mesas al azar"), bot = cargarBot(DE_LA_APP), mesas = JSON.parse(leerBrotli("mesas-al-azar.json.br").toString("utf8"));
 const cartas = (texto) => [...texto].map((l) => LETRAS.indexOf(l)), segun = {};
 const mismo = esElGuardado(bot); // con otro bot, la red ve lo mismo pero contesta otra cosa
 let decisiones = 0, manos = 0, peor = 0;

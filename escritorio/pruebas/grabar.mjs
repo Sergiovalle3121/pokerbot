@@ -5,7 +5,7 @@
 import { writeFileSync } from "node:fs";
 import { brotliCompressSync, constants } from "node:zlib";
 import { cargarBot } from "../nucleo/modelo.mjs";
-import { Cuenta } from "./comun.mjs";
+import { Cuenta, DE_LA_APP } from "./comun.mjs";
 import { FORMATOS } from "./formatos.mjs";
 import { abrirMotor, grabar } from "./oficial-motor.mjs";
 import { dado, PERSONAS } from "./personas.mjs";
@@ -31,7 +31,7 @@ for (let n = 0; n < Number(cuantos); n++) {
 }
 const texto = partes.join(""), grabado = (performance.now() - empieza) / 1000;
 if (archivo) writeFileSync(archivo, brotliCompressSync(texto, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_LGWIN]: 22 } }));
-const cuenta = new Cuenta(`Torneos oficiales, semillas ${primera} a ${Number(primera) + Number(cuantos) - 1}`), medidas = new Medidas(), bot = cargarBot();
+const cuenta = new Cuenta(`Torneos oficiales, semillas ${primera} a ${Number(primera) + Number(cuantos) - 1}`), medidas = new Medidas(), bot = cargarBot(DE_LA_APP);
 for (const torneo of leerTorneos(texto)) repetir(torneo, bot, cuenta, medidas);
 cuenta.acabar(`Grabarlos tardó ${grabado.toFixed(1)} s.`);
 console.log(medidas.resumen());

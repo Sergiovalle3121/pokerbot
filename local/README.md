@@ -76,17 +76,18 @@ no estaba previsto. Mientras calcula, el programa que pregunta se queda esperand
 node local/check.mjs       # las 500, en las tres maneras; con un 25 detrás, una de cada 25
 ```
 
-En la máquina de las medidas (un Xeon a 2.1 GHz, con un solo hilo y otras dos medidas en marcha a la
-vez) las 500 salen iguales, y cada decisión tarda:
+En la máquina de las medidas (un Xeon a 2.1 GHz, con un solo hilo y sin nada más en marcha) las 500
+salen iguales, y cada decisión tarda:
 
 | Cómo juega | Última ronda, de media | El 5 % más lento | La que más | Todo lo demás, de media |
 |---|---|---|---|---|
 | Solo la red | – | – | – | 0.3 ms |
-| El plan congelado | 1.57 s | 3.50 s | 7.40 s | 0.5 ms |
-| El plan nuevo | 1.18 s | 2.24 s | 2.95 s | 0.6 ms |
+| El plan congelado | 1.44 s | 2.94 s | 4.27 s | 0.5 ms |
+| El plan nuevo | 0.90 s | 1.70 s | 2.05 s | 0.5 ms |
 
-Con `river_ms` se corta a tiempo: con un límite de 0.5 s, la que más tardó de 50 tardó 0.58 s. La
-que no acaba la juega la red.
+Con otros dos programas trabajando a la vez, el plan nuevo tardó 2.95 s la que más. Con `river_ms`
+se corta a tiempo: con un límite de 0.5 s, la que más tardó de 50 tardó 0.58 s. La que no acaba la
+juega la red.
 
 **Frente al servidor de Rust,** en esas mismas 500, la red y las dos reglas dan lo mismo hasta la
 sexta cifra. La última ronda calculada, no siempre: la mitad de las jugadas cambian menos de una

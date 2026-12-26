@@ -2,8 +2,10 @@
 
 It plays tournaments, sets aside the turns that two networks begin alone, and draws some of
 them. In each one it adds up what the two win when they play the turn as their networks and
-when the bot plays it as ``crates/poker-river/src/turn.rs`` says. The rivers are played well by
-both, because the bot already works them out: what is measured is only the turn.
+when the bot plays it as ``crates/poker-river/src/turn.rs`` says. The bot does not know how the
+other one plays: it works the turn out against the hands that a copy of itself would have. The
+rivers are played well by both, because the bot already works them out: what is measured is only
+the turn.
 
 The one that is measured is the opponent. The numbers are what it wins from the turn on, in big
 blinds per 100 hands that it is dealt: if it plays as its network, and if it knew what the bot
@@ -14,7 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,8 +31,6 @@ from .river_rule import Player
 from .simulator import LEARNER, Simulator, Table, Turn, TurnPlan, TurnSizes
 
 RIVAL = 1
-NETWORK: tuple[int, int | None] = (0, None)
-LEARNS: tuple[int, int | None] = (0, Turn.LEARNS)
 FIELDS = (
     *("red", "calculando", "red, lo más", "calculando, lo más"),
     *("bot con la red", "bot calculando", "sin acabar"),
@@ -50,22 +50,24 @@ class Found(Drawn):
 
 
 def play_well(
-    turn: Turn, players: Mapping[int, Player], me: int, plan: TurnPlan, rare: float
+    turn: Turn, ways: Sequence[Mapping[int, Player]], me: int, plan: TurnPlan, rare: float
 ) -> list[float]:
-    """What the opponent of ``me`` wins in one turn: the values of ``FIELDS``."""
+    """What the opponent of ``me`` wins in one turn: the values of ``FIELDS``. The first of the
+    ways to play is what the bot believes, and the last one is true."""
     while True:
         features, codes = turn.ask(rare)
         if len(codes) == 0:
             break
-        turn.put(chances([players], torch.from_numpy(features), codes))
-    other = 1 - me
+        turn.put(chances(ways, torch.from_numpy(features), codes))
+    other, true = 1 - me, len(ways) - 1
+    network, learns = (true, None), (true, Turn.LEARNS)
 
     def judge(mine: tuple[int, int | None], theirs: tuple[int, int | None]) -> np.ndarray:
         return turn.judge(plan, *((mine, theirs) if me == 0 else (theirs, mine)))
 
-    solved = (0, turn.solve(me, plan))
-    today, better = judge(NETWORK, NETWORK), judge(solved, NETWORK)
-    most, least = judge(NETWORK, LEARNS), judge(solved, LEARNS)
+    solved = (true, turn.solve(me, plan))
+    today, better = judge(network, network), judge(solved, network)
+    most, least = judge(network, learns), judge(solved, learns)
     return [
         today[0][other],
         better[0][other],
@@ -93,11 +95,13 @@ def work_out(
     """Works out so many turns, drawn by chance. The players with that code are measured."""
     turns = simulator.rivers()
     weight, draws = draw(turns, count, seed)
+    ways = [dict.fromkeys(players, players[LEARNER]), players]
+    ways = ways if len(players) > 1 else ways[:1]
 
     def solve(index: int) -> dict[int, list[float]]:
-        with simulator.turn(index, sizes) as turn:
+        with simulator.turn(index, sizes, ways=len(ways)) as turn:
             asked = [who for who in range(2) if turns[f"code/{who}"][index] == code]
-            return {who: play_well(turn, players, 1 - who, plan, rare) for who in asked}
+            return {who: play_well(turn, ways, 1 - who, plan, rare) for who in asked}
 
     left = list(dict.fromkeys(draws.tolist()))
     with ThreadPoolExecutor(threads) as pool:
@@ -193,9 +197,7 @@ def main() -> None:
     plan = TurnPlan(
         rounds=options.rounds, rivers=options.rivers, mixture=(options.own,), near=options.near
     )
-    sizes = TurnSizes(
-        options.bets_with, options.raises_with, options.rivers_with, options.all_in
-    )
+    sizes = TurnSizes(options.bets_with, options.raises_with, options.rivers_with, options.all_in)
     who = max(players)
     kind = Table(options.seats, options.cash)
     tables, each = shape(options.tournaments)

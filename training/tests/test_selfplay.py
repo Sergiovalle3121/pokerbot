@@ -1518,10 +1518,11 @@ class RiverTests(unittest.TestCase):
     def test_working_out_the_turn_leaves_less_to_win(self) -> None:
         players = {0: self.player(1), 1: self.player(2)}
         plan, sizes = TurnPlan(rounds=100), TurnSizes(bets=(5,), raises=(), rivers=(5,))
+        how = {"count": 8, "code": 1, "rare": 1e-6, "seed": 1, "threads": 2}
         with self.tables(players, lineup=(1, 0, 0, 0, 0, 0), code=1, turns=True) as simulator:
-            found = turn_solve.work_out(
-                simulator, players, plan, sizes, count=8, code=1, rare=1e-6, seed=1, threads=2
-            )
+            found = turn_solve.work_out(simulator, players, plan, sizes, **how)
+            copies = {0: players[0], 1: players[0]}
+            copied = turn_solve.work_out(simulator, copies, plan, sizes, **how)
             with simulator.turn(0, sizes) as turn:
                 with self.assertRaisesRegex(SimulatorError, "no such solution"):
                     turn.judge(plan, (0, 0), (0, None))
@@ -1529,14 +1530,16 @@ class RiverTests(unittest.TestCase):
                     turn.solve(0, dataclasses.replace(plan, rivers=7))
         text, output = turn_solve.report(found)
         self.assertEqual((found.draws.sum(), found.values.shape), (8, (8, len(turn_solve.FIELDS))))
-        left = found.of("sin acabar")
-        self.assertLess((left / found.about["pot"]).max(), 0.03)
-        # Nobody wins more than whoever knows what the bot does, and against a bot that works
-        # it out not even that one wins as much.
-        most, least = found.of("red, lo más"), found.of("calculando, lo más")
-        self.assertTrue(np.all(most >= found.of("red") - left))
-        self.assertTrue(np.all(least >= found.of("calculando") - left))
-        self.assertGreater(found.total(most - least), 0.0)
+        for against in (found, copied):
+            left = against.of("sin acabar")
+            self.assertLess((left / against.about["pot"]).max(), 0.03)
+            # Nobody wins more than whoever knows what the bot does, and against a bot that
+            # works it out not even that one wins as much.
+            most, least = against.of("red, lo más"), against.of("calculando, lo más")
+            self.assertTrue(np.all(most >= against.of("red") - left))
+            self.assertTrue(np.all(least >= against.of("calculando") - left))
+            self.assertGreater(against.total(most - least), 0.0)
+        self.assertFalse(np.array_equal(found.of("calculando"), copied.of("calculando")))
         self.assertGreater(output["results"]["gains"]["bb_per_100"], 0.0)
         self.assertIn("el otro deja de ganar, si el bot calcula el turn: +", text)
 

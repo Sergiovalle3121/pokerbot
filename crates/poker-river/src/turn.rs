@@ -86,7 +86,8 @@ pub enum Does<'a> {
 pub struct Judged {
     /// If both do what they have done on average.
     pub worth: [f64; 2],
-    /// If one of them knows that of the other one, and does the best that the tree has.
+    /// If one of them knows that of the other one, and does the best that the tree has. Whoever
+    /// does not learn the turn can only do better on the rivers.
     pub best: [f64; 2],
 }
 
@@ -913,6 +914,7 @@ impl<'a> Work<'a> {
                 }
             }
         }
+        let best = best && self.learns[me];
         self.solver.judge(&self.shape, &mut self.room, me, best);
         let own = self.begin[me].0.iter().zip(&self.room.values[0].0);
         own.map(|(own, worth)| f64::from(*own) * f64::from(*worth))
@@ -1357,6 +1359,9 @@ mod tests {
             judged.worth[0] < both.worth[0] - margin,
             "{judged:?} {both:?}"
         );
+        // It has learned the rivers, and that is all that it can do.
+        let missing = judged.best[0] - judged.worth[0];
+        assert!(missing > -1e-6 && missing < margin, "{judged:?}");
         // Whoever plays as it was worked out loses no more than who learns.
         let solved = turn.solve(&ranges, 0, &plan, || true).unwrap().unwrap();
         for me in 0..2 {

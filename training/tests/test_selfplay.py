@@ -1722,24 +1722,21 @@ class RiverSolveTests(unittest.TestCase):
         ]  # fmt: skip
         # Two of them with the same name would be one.
         plans = [each._replace(name=f"{each.name} {place}") for place, each in enumerate(plans)]
-        looks = []
+        looks, strong_in_front = [], reads.strong_in_front
 
         def reads_half(look: people.Look, without) -> torch.Tensor:
             looks.append(look)
-            self.assertEqual((len(reads.strong_in_front(look)), without), (1, ["normal"]))
+            self.assertEqual((len(strong_in_front(look)), without), (1, ["normal"]))
             return torch.tensor([0.5])
 
         with self.tables(players, lineup=(0, 1, 1, 1, 1, 1), tables=60) as simulator:
-            with mock.patch.object(river_solve, "strong_in_front", reads_half):
+            with mock.patch.object(reads, "strong_in_front", reads_half):
                 found = river_solve.work_out(
                     simulator, players, known, plans, count=8, without=["normal"], **self.SMALL
                 )
             # What they would bring is not exactly the same if they are not so well known.
             rough = [plans[1], plans[1]._replace(name="roughly", roughly=True)]
             two = river_solve.work_out(simulator, players, known, rough, count=8, **self.SMALL)
-            alone = {0: network}
-            with self.assertRaisesRegex(ValueError, "somebody else in front"):
-                river_solve.work_out(simulator, alone, known, plans[6:7], count=1, **self.SMALL)
         self.assertEqual(len(looks), len(set(found.about["river"].tolist())))
         self.assertTrue(all(int(look.street) == people.RIVER for look in looks))
         gains = [self.column(lines, "gain") for lines in found.plans.values()]
@@ -1749,6 +1746,41 @@ class RiverSolveTests(unittest.TestCase):
         exact, rough = (self.column(lines, "gain") for lines in two.plans.values())
         np.testing.assert_allclose(exact, gains[1], atol=1e-6)
         self.assertGreater(np.abs(exact - rough).max(), 1e-3)
+
+    def test_when_both_are_the_bot_each_one_reads_the_other(self) -> None:
+        network, normal = self.player(1), people.person("normal")
+        plan = Plan(iterations=50, known=0.6, copied=(0.0, 0.6), exit=0.0, mixture=(0.95, 0.0, 0.05))
+        plans = [
+            recognise.Named(name, plan, ("normal",), strong=strong, roughly=True)
+            for name, strong in (("reads", recognise.READ), ("0", 0.2), ("1", 0.9))
+        ]
+
+        def by_place(look: people.Look, without=()) -> torch.Tensor:
+            """Who speaks first seems to be a strong player, and the other one does not."""
+            slot = [bool(look.flag("rival_live", 0, slot)) for slot in range(5)].index(True)
+            first = look.flag("rival_in_position", 0, slot)
+            return torch.tensor([0.2 if first else 0.9], dtype=torch.float64)
+
+        known = {"normal": normal}
+        with self.tables({0: network}, lineup=(0,) * 6, tables=60) as simulator:
+            with mock.patch.object(reads, "strong_in_front", by_place):
+                found = river_solve.work_out(
+                    simulator, {0: network}, known, plans, count=8, **self.SMALL
+                )
+                habits = [
+                    river_habits.work_out(
+                        simulator, network, count=8, plan=each, known=known, **self.SMALL
+                    ).best
+                    for each in plans
+                ]
+        first = found.about["speaks first"].astype(bool)
+        self.assertEqual(len(first), 16)
+        read, *fixed = (self.column(found.plans[name], "gain") for name in ("reads", "0", "1"))
+        np.testing.assert_allclose(read, np.where(first, *fixed), atol=1e-9)
+        self.assertGreater(np.abs(fixed[0] - fixed[1]).max(), 1e-3)
+        # There a line is for whoever has the plan in front, which is the other one.
+        np.testing.assert_allclose(habits[0], np.where(first, habits[2], habits[1]), atol=1e-9)
+        self.assertGreater(np.abs(habits[1] - habits[2]).max(), 1e-3)
 
     def test_several_strangers_are_one_way_to_play(self) -> None:
         network, several = self.player(1), strangers.Strangers("flexible", 10, seed=3)

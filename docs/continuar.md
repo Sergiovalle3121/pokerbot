@@ -87,11 +87,12 @@ Al bot de la app, el rival guardado que más le gana es `rival-1`, 22.2 (±1.4),
 - `python -m pokerlab_training.selfplay.against_people X/checkpoint.pt`: lo que le gana a gente
   inventada, y lo que deja sin ganar.
 - `python -m pokerlab_training.selfplay.river_habits X/checkpoint.pt`: lo que le saca en la última
-  ronda quien sigue una costumbre sencilla.
+  ronda quien sigue una costumbre sencilla. Con `--plan`, si el bot calcula esa ronda, y con
+  `--small-bet`, si hace la apuesta pequeña.
 - `python training/tools/coin_tricks.py X/checkpoint.pt`: lo mismo, con trucos en las otras rondas.
   Con `--small-bet` el truco es la apuesta pequeña de `reads.py`, que solo se hace a quien parece
-  gente. Contra quién se dice con `--strangers flexible` (o `pesimista`, o `castigador`), `--people`,
-  `--raisers`, `--styles` o `--rival NOMBRE=RUTA`; sin nada, contra copias suyas.
+  gente. Contra quién se dice con `--strangers flexible` (o `pesimista`, o `castigador`),
+  `--people`, `--raisers`, `--styles` o `--rival NOMBRE=RUTA`; sin nada, contra copias suyas.
 
 `rival.sh` acepta además semilla, decisiones y opciones del entrenador. Con
 `--target-river-rule river_rule.v1` (o `v2`) el bot medido juega con esa regla de la última

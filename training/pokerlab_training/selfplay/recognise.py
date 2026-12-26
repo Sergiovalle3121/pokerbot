@@ -22,7 +22,7 @@ import numpy as np
 import torch
 
 from .evaluate import load_policy, play_out, shape
-from .people import CROWD, ODD_SIZES, crowd, person, somebody
+from .people import CROWD, ODD_SIZES, crowd, person, roughly, somebody
 from .river_rule import Player
 from .simulator import LEARNER, Lineup, Plan, Simulator
 
@@ -117,6 +117,18 @@ def complete(
             raise ValueError(f"nobody says how often {', '.join(sorted(missing))} does things")
         output.append(named._replace(among=among))
     return output
+
+
+def exact_and_rough(
+    plans: Sequence[Named], known: Mapping[str, Player]
+) -> tuple[dict[str, Player], dict[str, Player]]:
+    """The ``known`` ones that play just as they are, and those that some plan copies
+    ``roughly``. These do not bring the same hands, so they are other ways to play, and somebody
+    may be in both places."""
+    rough = {name: roughly(known[name]) for each in plans if each.roughly for name in each.among}
+    asked_for = {name for each in plans if not each.roughly for name in each.among}
+    exact = {name: way for name, way in known.items() if name in asked_for or name not in rough}
+    return exact, rough
 
 
 class Company:

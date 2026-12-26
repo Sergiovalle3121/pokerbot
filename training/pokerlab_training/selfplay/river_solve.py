@@ -17,7 +17,7 @@ import argparse
 import json
 import math
 import time
-from collections import deque
+from collections import defaultdict, deque
 from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
@@ -34,16 +34,13 @@ from .people import (
     CROWD,
     ODD_SIZES,
     SMALLEST,
-    Look,
     crowd,
     drawn,
     number,
     person,
-    roughly,
     somebody,
 )
-from .people import RIVER as LAST
-from .reads import OTHERS, STRONG, small_bet, strong_in_front
+from .reads import OTHERS, STRONG, looks_in_front, small_bet
 from .recognise import (
     BOT,
     HIMSELF,
@@ -54,6 +51,7 @@ from .recognise import (
     Named,
     Usual,
     complete,
+    exact_and_rough,
 )
 from .river import RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
@@ -245,8 +243,6 @@ def work_out(
     bot, crowd = players[LEARNER], crowd or {}
     plans = complete(plans, known, crowd, usual)
     reading = any(named.strong == READ for named in plans)
-    if reading and len(players) == 1:
-        raise ValueError("a plan that reads needs somebody else in front of the bot")
     playing: list[Player | None] = [*dict.fromkeys(players.values())]
     if len(players) > 2:
         # Several others are one way to play, in which each of them does what it does.
@@ -255,10 +251,7 @@ def work_out(
         if len(players) != 2:
             raise ValueError(f"only one player can be «{HIMSELF}»")
         known = {**known, HIMSELF: players[max(players)]}
-    # Those that are copied roughly do not bring the same hands, so they are other ways to play.
-    rough = {name: roughly(known[name]) for each in plans if each.roughly for name in each.among}
-    asked_for = {name for each in plans if not each.roughly for name in each.among}
-    exact = {name: way for name, way in known.items() if name in asked_for or name not in rough}
+    exact, rough = exact_and_rough(plans, known)
     others = dict.fromkeys(way for way in (*exact.values(), *rough.values()) if way not in playing)
     ways = [*playing, *others]
     parts = {way: in_parts(way) for way in (*players.values(), *others, *crowd.values())}
@@ -273,7 +266,7 @@ def work_out(
         usual=usual,
         nearest=nearest,
     )
-    strong: dict[int, float] = {}
+    strong: dict[int, dict[int, float]] = defaultdict(dict)
     results: dict[int, dict[int, tuple[Today, list[Line]]]] = {}
 
     def asked(
@@ -281,22 +274,17 @@ def work_out(
     ) -> River:
         """A river with the ways to play of some of them. Each one answers for everybody, but
         what it would do in the place of the bot only matters if the bot is its own rival."""
-
-        def reads(features: torch.Tensor) -> torch.Tensor:
-            """The bot, which looks at who is in front as soon as the river begins."""
-            if index not in strong:
-                there = Look(features[Look(features).street == LAST][:1])
-                if len(there.features):
-                    strong[index] = float(strong_in_front(there, without))
-            return parts[bot](features)
-
+        here = parts[bot]
+        if reading:
+            here = looks_in_front(here, strong[index], without)
         river = simulator.river(index, sizes=sizes, all_in=all_in, ways=len(some))
         answers = [
             {code: parts[player if way is None else way] for code, player in players.items()}
             for way in some
         ]
-        if len(players) > 1:
-            answers = [{**each, LEARNER: reads if reading else parts[bot]} for each in answers]
+        for way, each in zip(some, answers):
+            if len(players) > 1 or way is bot:
+                each[LEARNER] = here
         ask(pool, [river], answers, rare, whole=whole)
         return river
 
@@ -307,7 +295,7 @@ def work_out(
         with river:
             results[index] = solve_all(
                 river,
-                {me: company.shares(index, me, strong.get(index)) for me in measured},
+                {me: company.shares(index, me, strong[index].get(me)) for me in measured},
                 rival=ways.index(rival),
                 ways=count,
                 pot=float(rivers["pot"][index]),

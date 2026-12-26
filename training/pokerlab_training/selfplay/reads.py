@@ -120,6 +120,31 @@ def strong_in_front(look: Look, without: Collection[str] = ()) -> Tensor:
     return strong(seen_of_each(look)[live], without).clamp(LEAST, MOST)
 
 
+def looks_in_front(
+    player: Player, found: dict[int, float], without: Collection[str] = ()
+) -> Player:
+    """The same player in one river, which writes in ``found`` what ``strong_in_front`` says as
+    soon as it has something to decide there. If both players of the river are this one, there
+    is a number for each: that of the first to speak is 0."""
+
+    def looks(features: Tensor) -> Tensor:
+        if len(found) < 2:
+            look = Look(features)
+            river = look.street == RIVER
+            speaks_later = [
+                look.flag("rival_live", 0, slot) & look.flag("rival_in_position", 0, slot)
+                for slot in range(OPPONENTS)
+            ]
+            first = torch.stack(speaks_later).any(dim=0)
+            for me, mine in enumerate((river & first, river & ~first)):
+                if me not in found and mine.any():
+                    row = int(mine.int().argmax())
+                    found[me] = float(strong_in_front(Look(features[row : row + 1]), without))
+        return player(features)
+
+    return looks
+
+
 def like_people(look: Look, without: Collection[str] = ()) -> Tensor:
     """Which opponents seem to be like people, for each decision. Somebody who has not been
     seen yet does."""

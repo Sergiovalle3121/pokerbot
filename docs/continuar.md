@@ -429,9 +429,10 @@ entrenador todavía no sabe medirla ni seguirla, y las versiones de 512 no le si
 El bot ya recuerda ocho números de cada rival: cuánto entra, cuánto sube, cuánto se retira… Con
 ellos se calcula lo probable que es que sea un jugador fuerte. A quien parece gente se le cobran sus
 errores de dos maneras: con una apuesta pequeña en el flop y en el turn, y copiándolos más en el
-cálculo de la última ronda. El encargo, con los límites escritos antes de medir, está en la rama
-`claude/reconocer`; el código irá en su propia pull request. **Nada de esto está en el bot de la
-app.**
+cálculo de la última ronda. El encargo, con los límites escritos antes de medir, es
+`docs/encargo-reconocer-rivales.md`. El código está en `selfplay/`: `reads.py`, la lectura y la
+apuesta; `strangers.py`, los desconocidos, y `river_solve.py`, cuánto copiar. **Nada de esto está en
+el bot de la app.**
 
 **Paso 1, la apuesta pequeña: pasa.** Si nadie ha apostado y la red iba a pasar con una mano floja o
 media, apuesta lo mínimo, pero solo si todos los que quedan parecen gente y se retiran a menudo. Una
@@ -465,6 +466,22 @@ semilla 1, en ciegas por cada 100 manos:
 - Las filas de la lista, contadas otra vez aquí, se parecen a las del encargo, menos dos: `promedio`
   entra menos de lo que dice la suya (el 25 % de las manos, no el 34 %) y «solo paga», más (el 45 %,
   no el 32 %). No se cambian.
+
+**Paso 2, cuánto copiar en la última ronda: se está midiendo.** A quien parece fuerte, el cálculo lo
+trata como a alguien que juega perfecto; a quien parece gente le supone los errores de cuatro
+personas, de 3 a 51 de cada 100 veces según la lectura.
+
+**Cómo se repite,** el Paso 1 y el Paso 2:
+
+```bash
+X=entrenamiento/autojuego-promedio/checkpoint.pt
+python training/tools/coin_tricks.py $X --small-bet --strangers flexible --json flexibles.json
+python -m pokerlab_training.selfplay.river_solve $X --small-bet \
+  --plan "nuevo: known=0.6 copied=0/60 roughly=1 strong=read near=0.02 exit=0 least=0 plays=3-5-7-9 iterations=400 mixture=95/0/5 among=normal+loca+casi_no_se_retira+tramposo" \
+  --known-person normal --known-person loca --known-person "casi no se retira" \
+  --known-person tramposo --tournaments 1536 --rivers 0 --rival-rivers 400 \
+  --person "solo paga" --json nuevo.json
+```
 
 ### Más tipos de mesa (lo pidió el dueño)
 

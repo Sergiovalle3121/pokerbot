@@ -86,3 +86,31 @@ Si pasa: el plan nuevo (otra versión, o la misma con otra lista), `local/bot.wa
 dentro, y las pruebas en verde. Con eso se prepara aquí la copia para el programa del dueño, que decide él.
 Si aún no ha empezado el rival que practica contra la red de la app con el cálculo, que practique contra
 esta versión y no contra la de hoy.
+
+## El techo: como mucho, 0.50 de fuerte
+
+Añadido el mismo día. Hoy, cuando alguien parece fuerte, el plan lo cree hasta 0.95 (`MOST` en `reads.rs`), y
+en las manos reales parece fuerte el 28 % de la gente con 25 manos y el 53 % con 75. Aquí el otro parece
+fuerte siempre, y se le cree más o menos. Son los mismos finales (1,031, y 311 de copias de la red), con la gente
+real copiada cuatro veces, y en ciegas por cada 100 manos:
+
+| Se le cree fuerte | Ganado a la gente real | Ganado a la inventada | Ganado a copias de la red | Uno que no falla nos gana, con manos de gente | Lo mismo, con manos de la red |
+|---|---:|---:|---:|---:|---:|
+| (la red sola) | 0 | 0 | 0 | 54.6 | 24.7 |
+| 0.95 | −5.8 ±1.3 | −3.2 ±0.9 | +0.5 ±0.7 | 24.3 | 3.9 |
+| 0.70 | +0.5 ±0.9 | +0.1 ±0.8 | +0.4 ±0.7 | 25.3 | 4.6 |
+| **0.50** | **+4.0 ±0.8** | +1.8 ±0.8 | −0.1 ±0.6 | 26.8 | 5.8 |
+| 0.35 | +6.0 ±0.8 | +2.9 ±0.8 | −0.5 ±0.7 | 28.6 | 7.1 |
+| 0.15 | +7.6 ±0.9 | +3.8 ±0.8 | −1.2 ±0.7 | 32.8 | 9.7 |
+
+Con 0.95, calcular le gana **menos que la red** a la gente real que parece fuerte: el plan se defiende de alguien
+que no está. **Se elige 0.50:** de 0.95 a 0.50 se ganan 10 y se ceden 2 o 2.5; de 0.50 a 0.35 solo se ganan
+2 más y se ceden otros 1.3 a 1.8. A quien engaña a la lectura no le cambia nada: ya se le creía 0.15.
+
+**Lo que tiene que pasar,** escrito antes de medirlo con el programa oficial, 0.50 contra 0.95 en los mismos
+finales:
+1. Contra las nueve que juegan la última ronda con la tabla, solo cuando la lectura pasa de 0.50: gana 3 más, o mejor.
+2. Contra las nueve y los desconocidos, como son: de media no pierde más de 0.5.
+3. Contra los rivales entrenados: lo que ganan no sube más de 2.
+
+En el turn calculado vale la misma pregunta, medida aparte.

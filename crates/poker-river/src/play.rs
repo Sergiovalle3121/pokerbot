@@ -89,6 +89,9 @@ pub enum Why {
     NoTime,
     /// Some pair of the other one would win more than it wins from the network.
     TooMuch,
+    /// The other one does not seem a strong player, and the turn is only worked out against
+    /// those.
+    Weak,
     Failed(String),
 }
 
@@ -459,7 +462,7 @@ fn copies_the_network(river: &River, me: usize, plan: &Plan) -> bool {
 impl Rivers {
     fn count(&mut self, why: &Why) {
         let reason = match why {
-            Why::NotADuel => return,
+            Why::NotADuel | Why::Weak => return,
             Why::TooBig => &mut self.too_big,
             Why::NoTime => &mut self.no_time,
             Why::TooMuch => &mut self.too_much,

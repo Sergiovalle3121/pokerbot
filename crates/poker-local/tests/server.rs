@@ -224,7 +224,7 @@ fn questions(
         for (place, seen) in played.seen.iter().enumerate() {
             let (here, seen, after) = ((tournament, place), &seen.observation, seen.after);
             let memory = remember(&played.hands[..after]).unwrap();
-            if Spot::seen(seen, &memory, |_| false).unwrap().is_some() {
+            if Spot::<5>::seen(seen, &memory, |_| false).unwrap().is_some() {
                 duels.push(here);
             } else if tournament + 1 < tournaments.len() {
                 rest.push(here);

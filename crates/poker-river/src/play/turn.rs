@@ -12,6 +12,7 @@ use super::{consult, only, Asks, Help, Why};
 use crate::{turn, Next, Sizes, Solution, Spot, Turn, TurnPlan, ACTION_COUNT};
 use poker_engine::{Card, Observation, PlayerAction};
 use poker_policy::memory::TableMemory;
+use poker_policy::reads::strong_in_front;
 
 /// How a player works out its turns.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,6 +22,10 @@ pub struct Turns {
     /// How often the other one has the hands that the network of the bot would bring. The rest
     /// of the time it may have any two cards.
     pub own: f64,
+    /// How likely it has to be that the other one is a strong player: see [`strong_in_front`].
+    /// What is worked out does not lose to anybody, but the network wins more from whoever plays
+    /// badly.
+    pub strong: f64,
 }
 
 /// A turn that has been worked out, and how far it has been played.
@@ -62,6 +67,9 @@ impl Turns {
             return Err(Why::NoTime);
         }
         let me = usize::from(seen.acting_seat == spot.seats[1]);
+        if strong_in_front(&memory.seen(spot.seats[1 - me])) < self.strong {
+            return Err(Why::Weak);
+        }
         let strengths = |board: &[Card]| help.strengths(board);
         let mut turn = Turn::new(spot, &done, self.sizes, 1, strengths)?;
         let of = [0, 1].map(|player| self.plan.near > 0.0 && only(me)[player]);
@@ -177,6 +185,7 @@ mod tests {
                 threads: 1,
             },
             own: 0.95,
+            strong: 0.0,
         }
     }
 
@@ -347,7 +356,7 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_without_time_is_left_to_the_network() {
+    fn a_turn_without_time_or_against_a_weak_player_is_left_to_the_network() {
         let found = played_to::<4>(&[1_500; 6], 40, 1).remove(0);
         let (game, memory) = (found.game, found.spot.memory.clone());
         let seen = look(&game);
@@ -360,6 +369,14 @@ mod tests {
         assert_eq!(player.play(&seen, &memory, &mut help), Err(Why::NoTime));
         assert_eq!(player.turns().no_time, 1);
         assert!(player.turned(&seen).is_none());
+        // Nobody has been seen yet, and to whoever does not seem strong the network plays.
+        let picky = Turns {
+            strong: 0.31,
+            ..turns()
+        };
+        let mut player = Player::new(plan()).with_turns(picky);
+        assert_eq!(player.play(&seen, &memory, &mut help), Err(Why::Weak));
+        assert_eq!(player.turns(), Default::default());
         // And whoever only works out its rivers does not even look at the turn.
         let mut player = Player::new(plan());
         assert_eq!(player.play(&seen, &memory, &mut help), Err(Why::NotADuel));

@@ -210,9 +210,9 @@ function levelFigures({ level, main, counts: { real, tallies } }) {
 /**
  * Everything. `first` is what the first round gives, with the sites that were left `out`; `sums`, the second one; `rows`,
  * those of the last street; `bets`, the answers to the smallest bet one by one; `known`, what came out of the hands that go with the
- * program; and `least`, the hands of each thousand that are in the sample.
+ * program; `least`, the hands of each thousand that are in the sample; and `people`, which numbers the people have.
  */
-export function figuresOf({ first, sums, rows, bets, known, least, madeUp = false }) {
+export function figuresOf({ first, sums, rows, bets, known, least, people = "today", madeUp = false }) {
   const { players, reading: read, damaged, out } = first, limits = madeUp ? NO_LEAST : LIMITS;
   const inMain = ({ level }) => players.isMain(level), counts = sums.countsOf(inMain), foreseen = sums.foreseenIn();
   const sites = [...sums.sites.keys()].map((site) => {
@@ -259,7 +259,7 @@ export function figuresOf({ first, sums, rows, bets, known, least, madeUp = fals
       ...measured, distance: tidy(measured.distance), spreads,
       bySite: sites.map((one) => ({ site: one.site, ...far(boxesOf(one.foreseen), NINE_TOGETHER) })),
     },
-    read: told, people: TEN, folksAt25: told.people?.points,
+    read: told, people: TEN, numbers: people, folksAt25: told.people?.points,
     reading: bySite(({ read: { hands, skipped, repeated, antes, noChips, otherTables, counted } }) => (
       { hands, skipped, repeated, antes, noChips, otherTables, counted }
     )),

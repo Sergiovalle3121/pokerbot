@@ -4,24 +4,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DRAW, NOBODY, OWN, PAIRS, RANK, WORTH, FIRST, SECOND, boardTables, lookUpBoard, pairOf, valuesOf } from "../boards.mjs";
-import { looksOf } from "../look.mjs";
-import { FOUR, FOUR_TOGETHER, NINE, NINE_TOGETHER, PEOPLE, People, ROWS, TEN, boxOf, chancesOf, withSizes } from "../people.mjs";
+import { looksOf, sizeOf } from "../look.mjs";
+import { FOUR, FOUR_TOGETHER, NINE, NINE_TOGETHER, NUMBERS, PEOPLE, People, ROWS, TEN, boxOf, chancesOf, withSizes } from "../people.mjs";
 
 const { people: names, hands } = JSON.parse(readFileSync(new URL("people.json", import.meta.url), "utf8"));
 const card = (text) => 13 * "cdhs".indexOf(text[1]) + "23456789TJQKA".indexOf(text[0]), cards = (text) => text.split(" ").map(card);
 const tables = boardTables();
 const close = (a, b, what, room = 1e-9) => assert.ok(Math.abs(a - b) <= room, `${what}: ${a} and not ${b}`);
 const act = (who, street, kind, adds = 0) => ({ who, street, kind, adds });
+const { "73901f3": THEN, today: TODAY } = NUMBERS;
+/** The person that a name of those files is about, and if it has already turned wild: "cambia" does it from the hand 26 on. */
+const personOf = (name) => (name.startsWith("cambia,") ? { person: PEOPLE.cambia, wild: true } : { person: PEOPLE[name], wild: false });
 
-test("they do the same as people.py", () => {
+test("they do the same as people.py when the plan was written", () => {
   const used = new Map(names.map((name) => [name, new Set()]));
   for (const { hand, decisions } of hands) {
     looksOf(hand).forEach((look, i) => {
       const seen = decisions[i], mine = { worth: seen.worth, rank: seen.rank, beats: (seen.beats ?? 0) / 255, own: seen.own ?? false, draw: seen.draw ?? false };
       assert.deepEqual([WORTH[pairOf(...seen.cards)], RANK[pairOf(...seen.cards)]], [seen.worth, seen.rank]);
       for (const [wanted, who] of seen.chances) for (const k of who) {
-        const wild = names[k].startsWith("cambia,"), person = PEOPLE[wild ? "cambia" : names[k]]; // from the hand 26 on
-        chancesOf(person, { ...withSizes(look), wild }, mine).forEach((chance, action) => {
+        const { person, wild } = personOf(names[k]);
+        chancesOf(person, { ...withSizes(look), wild }, mine, THEN).forEach((chance, action) => {
           close(chance, wanted[action] ?? 0, `${names[k]}, action ${action}, decision ${i} of ${JSON.stringify(hand)}`, 1e-6);
           if (chance > 0) used.get(names[k]).add(action);
         });
@@ -29,6 +32,19 @@ test("they do the same as people.py", () => {
     });
   }
   for (const [name, actions] of used) assert.ok(actions.size > 5, `${name} only does ${[...actions]}`);
+});
+
+test("they do the same as people.py today", () => {
+  const { people, cases } = JSON.parse(readFileSync(new URL("people-today.json", import.meta.url), "utf8")), changed = new Set();
+  for (const { legal, chances, price, beats, ...where } of cases) {
+    const options = [...legal].map((yes) => (yes === "1" ? 1 : -1)), look = { ...where, price: price / 255, canFold: legal[0] === "1", size: (wanted) => sizeOf(options, wanted) };
+    for (const [wanted, who] of chances) for (const k of who) {
+      const { person, wild } = personOf(people[k]), of = (numbers) => [...chancesOf(person, { ...look, wild }, { ...where, beats: beats / 255 }, numbers)], mine = of(TODAY);
+      mine.forEach((chance, action) => close(chance, wanted[action] ?? 0, `${people[k]}, action ${action}, ${JSON.stringify({ legal, price, beats, ...where })}`, 1e-5));
+      if (of(THEN).some((chance, action) => Math.abs(chance - mine[action]) > 0.01)) changed.add(people[k]);
+    }
+  }
+  assert.deepEqual([...changed].sort(), [...people].sort()); // there is something new in what every one of them does
 });
 
 test("who they are", () => {
@@ -41,9 +57,9 @@ test("who they are", () => {
 
 // Any size is legal here, so the action that comes out is the one that is meant: 0, fold; 1, check or call; 4, half a
 // pot; 5, 0.75; 6, one; 7, 1.5; 9, everything.
-const anywhere = { street: 0, raises: 0, free: false, stack: 100, callShare: 2, chipShare: 43, most: true, bet: 0.5, leads: false, raised: false, canFold: true, size: (wanted) => wanted };
+const anywhere = { street: 0, raises: 0, free: false, stack: 100, put: 1, callShare: 2, chipShare: 43, most: true, bet: 0.5, price: 0.3, leads: false, raised: false, canFold: true, size: (wanted) => wanted };
 const nothing = { worth: 0, rank: 0, beats: 0, own: false, draw: false };
-const does = (name, where) => Object.fromEntries([...chancesOf(PEOPLE[name], { ...anywhere, ...where }, { ...nothing, ...where })].map((x, action) => [action, +x.toFixed(6)]).filter(([, x]) => x > 0));
+const does = (name, where, numbers = THEN) => Object.fromEntries([...chancesOf(PEOPLE[name], { ...anywhere, ...where }, { ...nothing, ...where }, numbers)].map((x, action) => [action, +x.toFixed(6)]).filter(([, x]) => x > 0));
 const flop = { street: 1 }, turn = { street: 2 }, river = { street: 3 }, free = { free: true, canFold: false }, bet = { raises: 1 }, own = { own: true }, push = { chipShare: 64 };
 
 test("every limit, at it and right beyond it", () => {
@@ -134,6 +150,32 @@ test("some rules by hand", () => {
   ]) assert.deepEqual(does(name, where), wanted, `${name} ${JSON.stringify(where)}`);
 });
 
+test("what is new in the people of today, by hand", () => {
+  for (const [name, where, wanted] of [
+    // Before the flop anybody calls what is at most 0.12 of the pot, and whoever has raised already, up to 0.25.
+    ["normal", { ...bet, price: 0.12 }, { 1: 1 }],
+    ["normal", { ...bet, price: 0.13 }, { 0: 1 }],
+    ["tramposo", { ...bet, price: 0.25, raised: true }, { 1: 1 }],
+    ["loca", { ...bet, price: 0.26, raised: true }, { 0: 1 }],
+    // With nothing they fold 62, 78 and 90 of each 100, and 80, 92 and 98 to a big bet or to one that costs half of the chips.
+    ["normal", { ...flop, ...bet }, { 1: 0.38, 0: 0.62 }],
+    ["normal", { ...turn, ...bet }, { 1: 0.22, 0: 0.78 }],
+    ["normal", { ...river, ...bet }, { 1: 0.1, 0: 0.9 }],
+    ["normal", { ...river, ...bet, bet: 0.9 }, { 1: 0.02, 0: 0.98 }],
+    ["normal", { ...turn, ...bet, callShare: 128 }, { 1: 0.08, 0: 0.92 }],
+    ["normal", { ...turn, ...bet, callShare: 127 }, { 1: 0.22, 0: 0.78 }],
+    ["loca", { ...river, ...bet }, { 1: 0.55, 0: 0.45 }], // half as often, but not to big bets
+    ["loca", { ...river, ...bet, bet: 1 }, { 1: 0.02, 0: 0.98 }],
+    ["casi no se retira", { ...river, ...bet }, { 1: 0.7, 0: 0.3 }],
+    ["normal", { ...turn, ...bet, ...own, callShare: 200, beats: 0.5 }, { 1: 0.75, 0: 0.25 }], // a pair of its own only looks at the size
+    ["solo paga", { worth: 410 }, { 1: 1 }], // the hands of the normal one
+    ["solo paga", { ...bet, worth: 429 }, { 0: 1 }],
+    ["loca", { stack: 10, worth: 394 }, { 9: 1 }],
+    ["loca", { raises: 2, stack: 20, put: 10 }, { 1: 1 }], // it does not leave a third of its chips there
+    ["loca", { raises: 2, stack: 20, put: 9.9 }, { 0: 1 }],
+  ]) assert.deepEqual(does(name, where, TODAY), wanted, `${name} ${JSON.stringify(where)}`);
+});
+
 // --- Whole hands -------------------------------------------------------------------------------------------------------
 
 test("the first decision of a hand, by hand", () => {
@@ -155,7 +197,7 @@ test("the first decision of a hand, by hand", () => {
 });
 
 /** Annex C of the plan as it is written, with all the pairs of cards one by one. */
-function slowly(hand) {
+function slowly(hand, numbers) {
   const looks = looksOf(hand).map(withSizes), beats = new Uint8Array(PAIRS), marks = new Uint8Array(PAIRS), out = [];
   const players = hand.stacks.map(() => ({ w: TEN.map(() => new Float64Array(PAIRS).fill(1)), v: TEN.map(() => 1), last: TEN.map(() => 1) }));
   hand.acts.forEach(({ who, kind, adds }, i) => {
@@ -170,7 +212,7 @@ function slowly(hand) {
         if (w[k][q] === 0) continue;
         const mine = { worth: WORTH[q], rank: RANK[q], beats: beats[q] / 255, own: (marks[q] & OWN) > 0, draw: (marks[q] & DRAW) > 0 }, key = look.street > 0 ? `${k} ${beats[q]} ${marks[q]}` : `${k} ${WORTH[q]} ${RANK[q]}`;
         if (!known.has(key)) {
-          const p = chancesOf(PEOPLE[name], look, mine), raises = p.slice(2).reduce((a, b) => a + b, 0), large = p.reduce((a, x, j) => a + (j > 1 && look.options[j] >= 0.9 * look.whole - 1e-6 ? x : 0), 0);
+          const p = chancesOf(PEOPLE[name], look, mine, numbers), raises = p.slice(2).reduce((a, b) => a + b, 0), large = p.reduce((a, x, j) => a + (j > 1 && look.options[j] >= 0.9 * look.whole - 1e-6 ? x : 0), 0);
           let s = 0.9 * [p[0], p[1], raises][did] + 0.1 / G;
           if (first && did === 2) s *= 0.9 * (raises === 0 ? 0.5 : (big ? large : raises - large) / raises) + 0.05;
           known.set(key, [p[0], p[1], raises, s, large]);
@@ -193,8 +235,8 @@ function slowly(hand) {
   return { out, players };
 }
 
-test("a whole hand, as if the pairs of cards were looked at one by one", () => {
-  const people = new People({ tables }), sizes = new Set();
+for (const [version, numbers] of Object.entries(NUMBERS)) test(`a whole hand, as if the pairs of cards were looked at one by one: ${version}`, () => {
+  const people = new People({ tables, numbers }), sizes = new Set();
   let checked = 0, shown = 0, hidden = 0;
   // One where the last street is bet, with several sizes: there are 19 big blinds in the pot, so 17.1 are exactly 0.9.
   const betting = (much, last = null) => ({ bigBlind: 0.5, stacks: [100, 60, 80], blinds: [0.4, 1, 0], board: cards("Kh 9h 4c 4s 2d"), shown: [null, cards("Kd 9d"), last], acts: [
@@ -203,7 +245,7 @@ test("a whole hand, as if the pairs of cards were looked at one by one", () => {
   // And those of the sample that have more to see at the end.
   const long = hands.map((x) => x.hand).sort((a, b) => b.acts.length * (b.board.length - 2) - a.acts.length * (a.board.length - 2)).slice(0, 7);
   for (const hand of [betting(18), betting(17.1), betting(16.5), betting(6, cards("As Kc")), ...long]) {
-    const seen = people.follow(hand), { out, players } = slowly(hand);
+    const seen = people.follow(hand), { out, players } = slowly(hand, numbers);
     assert.equal(seen.n, hand.acts.length);
     out.forEach((rows, i) => rows.forEach((row, r) => {
       const at = ROWS * i + r, mine = [seen.q[3 * at], seen.q[3 * at + 1], seen.q[3 * at + 2], seen.like[at], seen.bigPart[at]];

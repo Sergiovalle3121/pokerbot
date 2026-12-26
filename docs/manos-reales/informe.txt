@@ -5,7 +5,7 @@
 No cuentan (alguna tiene dos motivos): 7,669,333 de mesas de dos o de más de seis; 5,989,189 sin las fichas de
 todos; 102,815 en que todos ponen algo antes de empezar; 11,630 que no se entienden; 400 repetidas.
 Las personas inventadas han contestado en 1,999,637 de ellas (45.9 de cada 100, al azar) y en las 300,498 en
-que alguien contesta a una apuesta pequeña.
+que alguien contesta a una apuesta pequeña. Son las de hoy: las del examen del bot, y las que copia.
 Cada jugador pesa como mucho 300 manos. Los márgenes son del 95 %. «Distancia»: de cada 100 veces, cuántas más
 o menos se retira, paga o apuesta la gente que las personas, en promedio.
 
@@ -14,30 +14,28 @@ LAS CUATRO RESPUESTAS
 =====================
 
 1. LA APUESTA PEQUEÑA SE QUITA. (POR POCO: el límite cae dentro del margen)
-   Con las apuestas que hace el bot en el laboratorio da 0.44 ciegas cada 100 manos (±0.80), y hacía falta
-   1.00. Donde vale, cada una da 0.22.
+   Con las apuestas que hace el bot en el laboratorio da 0.56 ciegas cada 100 manos (±0.80), y hacía falta
+   1.00. Donde vale, cada una da 0.17.
    Esta gente da menos ocasiones de hacerla que las nueve: 11.7 de cada 100 manos, y no 15.9. Aquí serían unas
-   0.32 ciegas.
-   Ante las demás apuestas del flop y del turn se retira 6.3 puntos más que las nueve (±0.1). Eso no suma
+   0.41 ciegas.
+   Ante las demás apuestas del flop y del turn se retira 6.0 puntos más que las nueve (±0.1). Eso no suma
    nada.
 
-2. LA ÚLTIMA RONDA SE QUEDA COMO ESTÁ: copia a las cuatro personas por igual. (POR POCO: el límite cae dentro
-   del margen)
+2. LA ÚLTIMA RONDA SE QUEDA COMO ESTÁ: copia a las cuatro personas por igual.
    Sigue en el plan. Todavía no está en la app.
-   Con partes iguales, el peor de los cinco números falla en 16.8 puntos (±0.6). El límite es 17.
-   Otra mezcla quedaría 3.0 más cerca (normal 10 %, loca 20 %, casi no se retira 10 % y tramposo 60 %). No
+   Con partes iguales, el peor de los cinco números falla en 10.2 puntos (±0.6). El límite es 17.
+   Otra mezcla quedaría 2.3 más cerca (normal 30 %, loca 20 %, casi no se retira 10 % y tramposo 40 %). No
    hace falta: la que hay ya está medida.
-   Los faroles no deciden: faroles si apuesta menos de 0.9 botes, 22.8 de cada 100, y las cuatro, 25.5;
-   faroles si apuesta 0.9 o más, 22.0 de cada 100, y las cuatro, 39.9.
+   Los faroles no deciden: faroles si apuesta menos de 0.9 botes, 22.8 de cada 100, y las cuatro, 25.3;
+   faroles si apuesta 0.9 o más, 22.0 de cada 100, y las cuatro, 39.6.
 
 3. EN EL EXAMEN DEL BOT SE SIENTA TAMBIÉN GENTE MEDIDA, junto a las nueve personas.
-   La pide la pregunta 2 (sale por poco), y también lo que sigue.
    Cuántas veces de cada 100 hace la gente algo más o menos que las nueve, y cuánto cambia de un jugador a
    otro:
                                                            sale  margen   límite
-  después del flop, en todo                                 7.0    ±0.1   8 y 12
-  después del flop, ante una apuesta                       13.8    ±0.1  12 y 18  SE PASA
-  antes del flop                                           12.9    ±0.1       15
+  después del flop, en todo                                 6.8    ±0.1   8 y 12
+  después del flop, ante una apuesta                       13.3    ±0.1  12 y 18  SE PASA
+  antes del flop                                           14.3    ±0.1       15
   de un jugador a otro, lo que se retira ante una apuesta  10.0               15
   de un jugador a otro, las manos que juega                18.0               18  SE PASA
    Es la media de mucha gente: no dice que cada jugador juegue como ellas.
@@ -80,21 +78,21 @@ del bot cada 100 manos. De cada 100 respuestas: cuántas se retiran y cuántas s
 ahí. «Vale»: ciegas por apuesta, contado de las dos maneras.
 
   casilla                             se hace  respuestas       la gente    las nueve           vale  margen
-  flop, un rival, bote de menos de 3     1.99      45,086     45.1 / 8.9   49.2 / 1.8    0.28 / 0.22   ±0.01  encendida
-  flop, un rival, de 3 a 10              1.21      13,403    18.1 / 27.5   43.9 / 4.4  -0.03 / -0.08   ±0.04    apagada
-  flop, un rival, 10 o más               0.14       1,281     4.2 / 41.4   39.5 / 6.6  -1.43 / -1.61   ±0.20    apagada
-  turn, un rival, bote de menos de 5     0.15      27,873     34.6 / 9.4   41.4 / 5.4   0.44 / -0.05   ±0.02    apagada
-  turn, un rival, de 5 a 10              0.27      15,206    11.3 / 19.8  30.7 / 10.0  -0.12 / -0.21   ±0.03    apagada
-  turn, un rival, 10 o más               0.27       4,257     3.7 / 35.8  26.1 / 20.0  -1.06 / -0.39   ±0.10    apagada
-  flop, dos rivales, 10 o más            0.09       3,160    16.1 / 27.6   42.6 / 4.8  -0.68 / -0.72   ±0.22    apagada
-  turn, dos rivales, 10 o más            0.05       2,896    12.6 / 17.8  32.3 / 10.9  -0.43 / -0.70   ±0.15    apagada
+  flop, un rival, bote de menos de 3     1.99      45,086     45.1 / 8.9   45.6 / 1.8    0.28 / 0.26   ±0.01            encendida
+  flop, un rival, de 3 a 10              1.21      13,403    18.1 / 27.5   40.5 / 4.3   -0.03 / 0.02   ±0.04  encendida, por poco
+  flop, un rival, 10 o más               0.14       1,281     4.2 / 41.4   37.3 / 5.8  -1.43 / -1.51   ±0.20              apagada
+  turn, un rival, bote de menos de 5     0.15      27,873     34.6 / 9.4   44.7 / 5.3   0.44 / -0.11   ±0.02              apagada
+  turn, un rival, de 5 a 10              0.27      15,206    11.3 / 19.8   34.3 / 9.5  -0.12 / -0.33   ±0.03              apagada
+  turn, un rival, 10 o más               0.27       4,257     3.7 / 35.8  28.7 / 19.5  -1.06 / -0.64   ±0.10              apagada
+  flop, dos rivales, 10 o más            0.09       3,160    16.1 / 27.6   39.4 / 4.5  -0.68 / -0.57   ±0.22              apagada
+  turn, dos rivales, 10 o más            0.05       2,896    12.6 / 17.8  35.6 / 10.4  -0.43 / -0.86   ±0.15              apagada
 
 Contadas tal cual, las encendidas dan 0.62 (±0.02). Con lo que se separan de las nueve en las mismas
-situaciones, 0.44 (±0.02). Cuenta la peor: la segunda.
-Por sitio (cuentan los que tienen 400 respuestas): ABS, 0.47 (±0.06) con 7,796; FTP, 0.56 (±0.08) con 5,159;
-PS, 0.45 (±0.03) con 63,498; PTY, 0.39 (±0.04) con 36,709.
-La hacen 37,029 jugadores, y los 10 que más, el 1.0 %. Sin esos saldría 0.44; con la iniciativa repartida como
-contra el bot, 0.44; solo con quien tiene de 15 a 75 ciegas, 0.42.
+situaciones, 0.56 (±0.05). Cuenta la peor: la segunda.
+Por sitio (cuentan los que tienen 400 respuestas): ABS, 0.80 (±0.17) con 7,796; FTP, 0.66 (±0.19) con 5,159;
+PS, 0.53 (±0.06) con 63,498; PTY, 0.52 (±0.09) con 36,709.
+La hacen 37,029 jugadores, y los 10 que más, el 1.0 %. Sin esos saldría 0.56; con la iniciativa repartida como
+contra el bot, 0.53; solo con quien tiene de 15 a 75 ciegas, 0.56.
 Ocasiones de hacerla cada 100 manos, por casilla: 2.81, 2.70, 0.66, 1.62, 1.51, 1.80, 0.36, 0.23. Con las
 nueve son 1.53, 4.27, 1.09, 1.00, 1.91, 3.30, 1.60, 1.22.
 
@@ -132,30 +130,30 @@ Finales entre dos, de quien parece gente. De cada 100 veces, lo que hace la gent
 en esas mismas situaciones.
 
                                                       veces  la gente  las cuatro  falla en  margen  con la otra mezcla  falla en  las nueve
-  se retira ante una apuesta chica                   17,211      27.7        28.9       1.2    ±0.8                29.2       1.5       36.8
-  se retira ante una media                           30,118      51.0        34.2      16.8    ±0.6                37.6      13.4       43.4
-  se retira ante una grande                          10,443      67.5        51.6      15.8    ±0.9                66.3       1.1       62.0
-  apuesta si es gratis, llevando                     59,654      62.1        70.1       8.0    ±0.5                64.8       2.7       66.5
-  apuesta si es gratis, sin llevar                   89,770      34.7        37.8       3.2    ±0.4                32.2       2.5       29.1
-  faroles si apuesta menos de 0.9 botes (no decide)  22,296      22.8        25.5       2.6    ±0.8                24.2       1.4       18.6
-  faroles si apuesta 0.9 o más (no decide)            2,886      22.0        39.9      17.9    ±1.8                29.6       7.6       37.9
+  se retira ante una apuesta chica                   17,211      27.7        33.6       5.9    ±0.8                36.0       8.3       42.4
+  se retira ante una media                           30,118      51.0        40.8      10.2    ±0.6                44.4       6.6       50.5
+  se retira ante una grande                          10,443      67.5        74.6       7.2    ±0.9                77.9      10.4       72.9
+  apuesta si es gratis, llevando                     59,654      62.1        70.1       8.0    ±0.5                67.7       5.6       66.7
+  apuesta si es gratis, sin llevar                   89,770      34.7        38.0       3.4    ±0.4                34.6       0.0       29.4
+  faroles si apuesta menos de 0.9 botes (no decide)  22,296      22.8        25.3       2.4    ±0.8                24.3       1.5       19.1
+  faroles si apuesta 0.9 o más (no decide)            2,886      22.0        39.6      17.6    ±1.8                33.3      11.3       37.6
 
-De las 84 mezclas de las cuatro en décimas, la que más se acerca a los jugadores de ajuste: normal 10 %, loca
-20 %, casi no se retira 10 % y tramposo 60 %.
-  Las cuatro por igual: distancia 7.0; el peor número falla en 16.8.
-  Las cuatro con esa mezcla: distancia 4.0; el peor número falla en 13.4.
-  Las nueve: distancia 5.8; el peor número falla en 9.1.
-  Las diez con sus pesos (normal 3 %, se rinde 1 %, solo paga 35 %, farolero 3 %, farolero sin faroles 2 %,
-  loca 8 %, no suelta una pareja 6 %, líder que aprieta 19 % y tramposo 24 %): distancia 4.8; el peor número
-  falla en 9.7.
-  La mejor sola, «líder que aprieta»: distancia 5.3; el peor número falla en 16.4.
+De las 84 mezclas de las cuatro en décimas, la que más se acerca a los jugadores de ajuste: normal 30 %, loca
+20 %, casi no se retira 10 % y tramposo 40 %.
+  Las cuatro por igual: distancia 6.1; el peor número falla en 10.2.
+  Las cuatro con esa mezcla: distancia 3.8; el peor número falla en 10.4.
+  Las nueve: distancia 5.2; el peor número falla en 14.7.
+  Las diez con sus pesos (normal 1 %, solo paga 40 %, farolero 3 %, farolero sin faroles 2 %, loca 9 %, no
+  suelta una pareja 7 %, líder que aprieta 15 %, tramposo 24 % y casi no se retira 1 %): distancia 4.4; el
+  peor número falla en 14.5.
+  La mejor sola, «líder que aprieta»: distancia 6.9; el peor número falla en 24.0.
 
 Las cartas que se enseñan al final, según a cuántas de las otras ganan. De cada 100, las de la gente / las que
 tendrían las cuatro.
 
                                veces  menos de 0.50  de 0.50 a 0.75  de 0.75 a 0.90   0.90 o más
-  apuesta menos de 0.9 botes  44,609    22.6 / 25.4     23.7 / 27.3     28.1 / 24.6  25.5 / 22.7
-  apuesta 0.9 o más            5,904    22.5 / 39.7     11.8 / 15.9     19.5 / 21.6  46.2 / 22.7
+  apuesta menos de 0.9 botes  44,609    22.6 / 25.2     23.7 / 27.4     28.1 / 24.6  25.5 / 22.8
+  apuesta 0.9 o más            5,904    22.5 / 39.4     11.8 / 16.1     19.5 / 21.6  46.2 / 22.9
   paga menos de 0.9 botes          0              -               -               -            -
   paga 0.9 o más                   0              -               -               -            -
 
@@ -163,11 +161,11 @@ tendrían las cuatro.
 3. ¿CON QUIÉN SE MIDE AL BOT?
 =============================
 
-Se mira en 36 de las 36 casillas de después del flop, las que tienen 1,000 decisiones. En 29 de ellas la gente
+Se mira en 36 de las 36 casillas de después del flop, las que tienen 1,000 decisiones. En 30 de ellas la gente
 hace algo que no hace ninguna de las nueve.
-Por sitio: ABS, 7.5 (±0.2); FTP, 8.2 (±0.2); IPN, pocas; ONG, pocas; PS, 7.1 (±0.1); PTY, 6.7 (±0.1). Solo con
-los que parecen gente, 6.1 (±0.1).
-De quien empezó la mano con 15 a 75 ciegas, 6.6; con más, 8.0. Antes del flop, 12.9 (±0.1).
+Por sitio: ABS, 7.2 (±0.2); FTP, 8.0 (±0.2); IPN, pocas; ONG, pocas; PS, 6.9 (±0.1); PTY, 6.4 (±0.1). Solo con
+los que parecen gente, 5.9 (±0.1).
+De quien empezó la mano con 15 a 75 ciegas, 6.4; con más, 7.8. Antes del flop, 14.3 (±0.1).
 Quien ha contestado a 20 apuestas o más (43,787 jugadores) se retira ante 53.0 de cada 100; de uno a otro
 cambia 10.0. Con 30 manos o más (68,455), juega 27.3 de cada 100, y cambia 18.0. Lo que es solo azar ya está
 quitado.
@@ -175,62 +173,62 @@ quitado.
 Cada persona sola: su distancia después del flop, y cuántas de cada 100 decisiones de la gente no haría nunca.
 
                         distancia  no haría nunca
-  normal                      8.3             0.9
+  normal                      8.6             1.0
   se rinde                    8.3             1.1
-  solo paga                  10.8             8.4
-  farolero                    9.6             0.9
-  farolero sin faroles       10.0             1.1
-  loca                       35.8             7.3
-  no suelta una pareja       14.6             1.3
-  líder que aprieta           9.7             2.1
-  tramposo                   21.9            13.4
-  casi no se retira          17.9             0.9
-  las cuatro juntas          10.4
-  las nueve juntas            7.0
+  solo paga                  10.4             8.5
+  farolero                    9.7             1.0
+  farolero sin faroles       10.2             1.1
+  loca                       33.6             7.2
+  no suelta una pareja       14.3             1.3
+  líder que aprieta           9.9             2.1
+  tramposo                   21.9            13.5
+  casi no se retira          15.4             1.0
+  las cuatro juntas           9.5
+  las nueve juntas            6.8
 
 Las cuarenta casillas. De cada 100 veces: se retira / pasa o paga / apuesta o sube.
 
                                   decisiones      la gente     las nueve  distancia  margen
-  pre nadie ha subido              5,482,501  58 / 26 / 16  45 / 26 / 29       13.0    ±0.1  como ninguna
-  pre una subida                   2,820,660   66 / 30 / 4   55 / 37 / 8       11.3    ±0.1
-  pre dos o mas                      296,785   60 / 33 / 7   80 / 15 / 6       19.8    ±0.2  como ninguna
+  pre nadie ha subido              5,482,501  58 / 26 / 16  44 / 27 / 29       14.6    ±0.1  como ninguna
+  pre una subida                   2,820,660   66 / 30 / 4   52 / 40 / 8       13.7    ±0.1
+  pre dos o mas                      296,785   60 / 33 / 7   72 / 22 / 5       12.5    ±0.2  como ninguna
   pre ciega grande gratis            486,828   0 / 87 / 13   0 / 71 / 29       16.3    ±0.1  como ninguna
   flop gratis, lleva, uno            346,102   0 / 30 / 70   0 / 37 / 63        7.0    ±0.2  como ninguna
   flop gratis, lleva, varios          94,961   0 / 38 / 62   0 / 37 / 63        1.1    ±0.5  como ninguna
-  flop gratis, no lleva, uno         709,070   0 / 70 / 30   0 / 70 / 30        0.6    ±0.2  como ninguna
-  flop gratis, no lleva, varios      682,312   0 / 74 / 26   0 / 71 / 29        2.9    ±0.2  como ninguna
-  turn gratis, lleva, uno            308,234   0 / 37 / 63   0 / 28 / 72        8.3    ±0.2  como ninguna
+  flop gratis, no lleva, uno         709,070   0 / 70 / 30   0 / 70 / 30        0.7    ±0.2  como ninguna
+  flop gratis, no lleva, varios      682,312   0 / 74 / 26   0 / 71 / 29        3.0    ±0.2  como ninguna
+  turn gratis, lleva, uno            308,234   0 / 37 / 63   0 / 28 / 72        8.2    ±0.2  como ninguna
   turn gratis, lleva, varios          39,015   0 / 44 / 56   0 / 34 / 66       10.4    ±0.6  como ninguna
-  turn gratis, no lleva, uno         450,960   0 / 71 / 28   0 / 70 / 30        1.5    ±0.2  como ninguna
-  turn gratis, no lleva, varios      246,829   0 / 74 / 26   0 / 76 / 24        2.2    ±0.2  como ninguna
-  river gratis, lleva, uno           233,203   0 / 40 / 59   0 / 34 / 66        6.1    ±0.3  como ninguna
-  river gratis, lleva, varios         19,908   0 / 50 / 50   0 / 40 / 60       10.1    ±0.8  como ninguna
-  river gratis, no lleva, uno        315,579   0 / 66 / 34   0 / 71 / 29        4.9    ±0.2  como ninguna
-  river gratis, no lleva, varios     113,564   1 / 76 / 24   0 / 76 / 24        0.6    ±0.3  como ninguna
-  flop ante chica, uno                60,040  31 / 48 / 21   46 / 51 / 4       17.4    ±0.4  como ninguna
-  flop ante chica, varios            114,893  49 / 40 / 11   47 / 51 / 3       10.2    ±0.4  como ninguna
-  flop ante media, uno               393,765  51 / 38 / 12   49 / 49 / 3       10.9    ±0.2  como ninguna
-  flop ante media, varios            177,331   63 / 30 / 7   47 / 50 / 3       20.5    ±0.3  como ninguna
-  flop ante grande, uno              108,061   65 / 29 / 7   55 / 44 / 2       14.9    ±0.3  como ninguna
-  flop ante grande, varios            48,650   71 / 24 / 5   53 / 44 / 2       20.1    ±0.5  como ninguna
+  turn gratis, no lleva, uno         450,960   0 / 71 / 28   0 / 70 / 30        1.2    ±0.2  como ninguna
+  turn gratis, no lleva, varios      246,829   0 / 74 / 26   0 / 76 / 24        2.3    ±0.2  como ninguna
+  river gratis, lleva, uno           233,203   0 / 40 / 59   0 / 34 / 66        6.2    ±0.3  como ninguna
+  river gratis, lleva, varios         19,908   0 / 50 / 50   0 / 40 / 60       10.2    ±0.8  como ninguna
+  river gratis, no lleva, uno        315,579   0 / 66 / 34   0 / 71 / 29        4.7    ±0.2  como ninguna
+  river gratis, no lleva, varios     113,564   1 / 76 / 24   0 / 76 / 24        0.6    ±0.1  como ninguna
+  flop ante chica, uno                60,040  31 / 48 / 21   42 / 54 / 4       17.6    ±0.4  como ninguna
+  flop ante chica, varios            114,893  49 / 40 / 11   43 / 54 / 3       13.7    ±0.4  como ninguna
+  flop ante media, uno               393,765  51 / 38 / 12   45 / 52 / 3       14.5    ±0.2  como ninguna
+  flop ante media, varios            177,331   63 / 30 / 7   44 / 53 / 3       23.9    ±0.3  como ninguna
+  flop ante grande, uno              108,061   65 / 29 / 7   60 / 38 / 2        9.3    ±0.3  como ninguna
+  flop ante grande, varios            48,650   71 / 24 / 5   58 / 39 / 2       15.1    ±0.5  como ninguna
   flop ante otra vez, uno            100,397  29 / 57 / 14   24 / 76 / 0       18.9    ±0.4  como ninguna
-  flop ante otra vez, varios          41,609   66 / 28 / 6   41 / 59 / 0       31.6    ±0.5  como ninguna
-  turn ante chica, uno                86,600  19 / 63 / 18   32 / 58 / 9       12.8    ±0.3  como ninguna
-  turn ante chica, varios             52,480   42 / 49 / 9   39 / 55 / 7        6.0    ±0.5
-  turn ante media, uno               204,377  43 / 47 / 10   37 / 56 / 6        9.4    ±0.3  como ninguna
-  turn ante media, varios             53,094   64 / 31 / 5   43 / 51 / 6       21.4    ±0.5  como ninguna
-  turn ante grande, uno               49,801   61 / 33 / 6   51 / 44 / 5       11.8    ±0.6
-  turn ante grande, varios            13,681   74 / 22 / 4   55 / 39 / 6       19.4    ±1.0  como ninguna
-  turn ante otra vez, uno             49,783  25 / 62 / 12   22 / 78 / 0       16.0    ±0.5  como ninguna
-  turn ante otra vez, varios          10,771   59 / 35 / 5   33 / 67 / 0       31.3    ±1.0  como ninguna
-  river ante chica, uno               70,727  31 / 50 / 19  38 / 49 / 13        7.1    ±0.5
-  river ante chica, varios            17,907  58 / 31 / 11   46 / 45 / 9       13.7    ±0.8
-  river ante media, uno              124,030  53 / 36 / 10   44 / 46 / 9       10.0    ±0.3
-  river ante media, varios            16,980   75 / 18 / 7   51 / 40 / 8       23.4    ±0.8  como ninguna
-  river ante grande, uno              46,635   71 / 23 / 6   63 / 30 / 7        7.7    ±0.5
-  river ante grande, varios            7,903   83 / 12 / 5   69 / 24 / 7       13.7    ±1.0
-  river ante otra vez, uno            31,253   34 / 56 / 9   27 / 73 / 0       16.2    ±0.6  como ninguna
-  river ante otra vez, varios          4,004   74 / 21 / 6   47 / 53 / 0       32.6    ±1.5  como ninguna
+  flop ante otra vez, varios          41,609   66 / 28 / 6   41 / 59 / 0       31.0    ±0.5  como ninguna
+  turn ante chica, uno                86,600  19 / 63 / 18   36 / 55 / 9       16.3    ±0.3  como ninguna
+  turn ante chica, varios             52,480   42 / 49 / 9   42 / 52 / 6        2.8    ±0.5
+  turn ante media, uno               204,377  43 / 47 / 10   41 / 53 / 6        5.9    ±0.3  como ninguna
+  turn ante media, varios             53,094   64 / 31 / 5   46 / 48 / 6       18.0    ±0.5  como ninguna
+  turn ante grande, uno               49,801   61 / 33 / 6   59 / 36 / 5        3.7    ±0.6
+  turn ante grande, varios            13,681   74 / 22 / 4   63 / 31 / 5       11.0    ±1.0  como ninguna
+  turn ante otra vez, uno             49,783  25 / 62 / 12   24 / 76 / 0       13.7    ±0.5  como ninguna
+  turn ante otra vez, varios          10,771   59 / 35 / 5   37 / 63 / 0       27.6    ±1.0  como ninguna
+  river ante chica, uno               70,727  31 / 50 / 19  44 / 43 / 13       13.0    ±0.5  como ninguna
+  river ante chica, varios            17,907  58 / 31 / 11   54 / 37 / 9        6.4    ±0.8
+  river ante media, uno              124,030  53 / 36 / 10   52 / 39 / 9        2.7    ±0.3
+  river ante media, varios            16,980   75 / 18 / 7   60 / 32 / 8       15.2    ±0.8  como ninguna
+  river ante grande, uno              46,635   71 / 23 / 6   75 / 18 / 7        4.8    ±0.5
+  river ante grande, varios            7,903   83 / 12 / 5   81 / 12 / 7        1.9    ±0.7
+  river ante otra vez, uno            31,253   34 / 56 / 9   32 / 68 / 0       12.1    ±0.6  como ninguna
+  river ante otra vez, varios          4,004   74 / 21 / 6   54 / 46 / 0       25.5    ±1.5  como ninguna
 
 
 4. ¿RECONOCE LA LECTURA A LA GENTE?
@@ -275,9 +273,9 @@ tras el flop y contesta a una apuesta (la lectura supone 0.37, 0.95 y 0.35).
   decide tras el flop            0.78      0.68   0.63
   contesta a una apuesta         0.27      0.24   0.22
 
-A quién se parecen más los 19,340 jugadores con 75 manos miradas o más: solo paga (6,609), se rinde (4,925),
-normal (3,175), farolero sin faroles (2,438), farolero (770), tramposo (578), no suelta una pareja (520),
-líder que aprieta (216), casi no se retira (85) y loca (24).
+A quién se parecen más los 19,340 jugadores con 75 manos miradas o más: se rinde (5,945), normal (3,488), solo
+paga (3,447), farolero sin faroles (2,693), tramposo (1,789), farolero (808), no suelta una pareja (677),
+líder que aprieta (234), casi no se retira (231) y loca (28).
 
 
 CÓMO SE HAN LEÍDO LAS MANOS

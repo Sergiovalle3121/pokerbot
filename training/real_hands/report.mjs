@@ -410,13 +410,14 @@ function leftOut(reading) {
 }
 
 /** What the hands are, and what some words mean in all that comes after. */
-function beginning({ hands, players, main, sample, reading }) {
+function beginning({ hands, players, main, sample, reading, numbers }) {
   return [
     `${n(hands.read)} manos leídas. Cuentan ${n(hands.counted)}, de ${n(players)} jugadores. El grupo principal son las mesas `
       + `${list(main.map((level) => PRICES[level]))}: ${n(hands.main)} manos.`,
     ...leftOut(reading),
     `Las personas inventadas han contestado en ${n(hands.looked)} de ellas (${one(100 * sample)} de cada 100, al azar) y en las `
-      + `${n(hands.small)} en que alguien contesta a una apuesta pequeña.${hands.unasked > 0 ? ` En ${n(hands.unasked)} no han podido.` : ""}`,
+      + `${n(hands.small)} en que alguien contesta a una apuesta pequeña.${hands.unasked > 0 ? ` En ${n(hands.unasked)} no han podido.` : ""} `
+      + (numbers === "today" ? "Son las de hoy: las del examen del bot, y las que copia." : "Son las de antes: people.py en 73901f3."),
     "Cada jugador pesa como mucho 300 manos. Los márgenes son del 95 %. «Distancia»: de cada 100 veces, cuántas más o menos se retira, "
       + "paga o apuesta la gente que las personas, en promedio.",
   ];

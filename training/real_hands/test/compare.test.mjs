@@ -19,7 +19,8 @@ import { check } from "./truth.mjs";
 const FEW = fileURLToPath(new URL("few/hands.zip", import.meta.url)), truth = JSON.parse(readFileSync(new URL("few/truth.json", import.meta.url)));
 const place = mkdtempSync(path.join(tmpdir(), "compare-")), tables = boardTables(), quiet = () => {};
 test.after(() => rmSync(place, { recursive: true, force: true }));
-const run = (out, more = {}) => compare({ zip: FEW, out: path.join(place, out), threads: 2, madeUp: true, say: quiet, tables, ...more });
+/** The hands were made by the first people, and what has to be found in them is what those would do. */
+const run = (out, more = {}) => compare({ zip: FEW, out: path.join(place, out), threads: 2, people: "73901f3", madeUp: true, say: quiet, tables, ...more });
 /** Everything that a run leaves, by the name of the file. */
 const left = (out) => Object.fromEntries(readdirSync(path.join(place, out)).sort().map((name) => [name, readFileSync(path.join(place, out, name))]));
 const report = (out) => readFileSync(path.join(place, out, "informe.txt"), "utf8");

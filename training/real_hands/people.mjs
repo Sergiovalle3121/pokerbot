@@ -16,9 +16,10 @@ import { ALL_IN, CALL, FOLD, HALF, HALF_MORE, MOST_OF_IT, POT, SMALLEST, looksOf
 
 /**
  * All the numbers of the rules, by what they are compared with: those of
- * training/pokerlab_training/selfplay/people.py at 73901f3. Other people are another object like this one.
+ * training/pokerlab_training/selfplay/people.py at 73901f3. The plan was written with them, and so were the hands that
+ * go with the program. With -1, null or infinity, a rule that they did not have yet is about nobody.
  */
-export const NUMBERS = {
+const FIRST = {
   worth: { // of a starting hand, from 0 to 1,020
     enters: 410, raises: 480, again: 610, answers: 430, shortPushes: 496, dearPushes: 543,
     callerEnters: 450, callerAnswers: 496, callerGoesOn: 610,
@@ -31,14 +32,26 @@ export const NUMBERS = {
     strong: 0.85, leading: 0.6, following: 0.65, best: 0.9, good: 0.75, worst: 0.4,
     wild: 0.5, keeper: 0.7, leader: 0.55, trapWaits: 0.7, trapRaises: 0.8, trapCalls: 0.5,
   },
-  stack: { short: 10, caller: 12, trapShort: 8 }, // in big blinds
-  bet: { big: 0.9, trapCalls: 0.75 + 0.02 }, // in pots
-  share: { dear: 0.35 * 255, leader: 64 }, // of its chips and of all the chips, in 255 parts
+  stack: { short: 10, caller: 12, trapShort: 8, wildShort: -1 }, // in big blinds
+  bet: { big: 0.9, trapCalls: 0.75 + 0.02, cheap: -1, cheapForRaiser: -1 }, // in pots; the last two, in what there is after calling
+  share: { dear: 0.35 * 255, half: Infinity, leader: 64 }, // of its chips and of all the chips, in 255 parts
   often: {
-    folds: [0, 0.1, 0.25, 0.35], givesUp: 0.7, leading: 0.35, following: 0.12,
+    folds: [0, 0.1, 0.25, 0.35], givesUp: [0, 0.7, 0.7, 0.7], givesUpToBig: null, leading: 0.35, following: 0.12,
     bluffs: 0.8, neverBluffs: 0, wildBluffs: 0.6, wildFolds: 0.5, leaderBluffs: 0.5, seldomFolds: 1 / 3,
   },
+  wildStays: null, // if what it has put in is at least one of so many parts of what it has left
 };
+/** Those of people.py today, that the bot is measured with and that it copies. */
+const TODAY = {
+  ...FIRST,
+  worth: { ...FIRST.worth, callerEnters: FIRST.worth.enters, callerAnswers: FIRST.worth.answers },
+  stack: { ...FIRST.stack, wildShort: 10 },
+  bet: { ...FIRST.bet, cheap: 0.12, cheapForRaiser: 0.25 },
+  share: { ...FIRST.share, half: 0.5 * 255 },
+  often: { ...FIRST.often, givesUp: [0, 0.62, 0.78, 0.9], givesUpToBig: [0, 0.8, 0.92, 0.98] },
+  wildStays: 2,
+};
+export const NUMBERS = { "73901f3": FIRST, today: TODAY };
 
 // --- The rules, in the order and with the names of people.py ---------------------------------------------------
 
@@ -65,19 +78,26 @@ class Rules {
   }
 }
 
+/** Nobody folds what costs next to nothing. */
+function foldsBeforeTheFlop(rules, where) {
+  const { look, numbers: { bet } } = rules;
+  rules.when(where && (look.price <= bet.cheap || (look.raised && look.price <= bet.cheapForRaiser)), CALL);
+  rules.when(where, FOLD);
+}
+
 function betsBeforeTheFlop(rules) {
   const { look, cards: { worth }, numbers: { worth: W, stack, share } } = rules;
   const start = look.street === 0, unraised = look.raises === 0, short = look.stack <= stack.short, dear = look.callShare >= share.dear;
   rules.when(start && short && unraised && worth >= W.shortPushes, ALL_IN);
-  rules.when(start && short && unraised, FOLD);
+  foldsBeforeTheFlop(rules, start && short && unraised);
   rules.when(start && !unraised && dear && worth >= W.dearPushes, ALL_IN);
-  rules.when(start && !unraised && dear, FOLD);
+  foldsBeforeTheFlop(rules, start && !unraised && dear);
   rules.when(start && unraised && worth >= W.raises, MOST_OF_IT);
   rules.when(start && unraised && worth >= W.enters, CALL);
   rules.when(start && look.raises === 1 && worth >= W.again, POT);
   rules.when(start && look.raises === 1 && worth >= W.answers, CALL);
   rules.when(start && worth >= W.again, CALL);
-  rules.when(start, FOLD);
+  foldsBeforeTheFlop(rules, start);
 }
 
 function betsFirst(rules) {
@@ -89,16 +109,17 @@ function betsFirst(rules) {
   rules.when(free, CALL);
 }
 
-/** `folds` makes it fold more or less often than a normal player. */
+/** `folds` makes it fold more or less often than a normal player; but with nothing, big bets are the same for both. */
 function answersBets(rules, folds = 1) {
-  const { look, cards: { beats, own, draw }, numbers: { beats: B, bet, often } } = rules, faced = look.street >= FLOP && !look.free;
+  const { look, cards: { beats, own, draw }, numbers: { beats: B, bet, share, often } } = rules, faced = look.street >= FLOP && !look.free;
   rules.when(faced && beats >= B.strong && !look.raised && look.raises === 1, POT);
   rules.when(faced && beats >= B.strong, CALL);
   const doubt = often.folds[look.street] * (look.bet >= bet.big ? 2 : 1) * folds;
   rules.when(faced && own, CALL, 1 - doubt);
   rules.when(faced && own, FOLD);
   rules.when(faced && draw && look.street < RIVER, CALL);
-  rules.when(faced, CALL, 1 - often.givesUp * folds);
+  const big = often.givesUpToBig !== null && (look.bet >= bet.big || look.callShare >= share.half);
+  rules.when(faced, CALL, 1 - (big ? often.givesUpToBig[look.street] : often.givesUp[look.street] * folds));
 }
 
 function normal(rules) {
@@ -120,7 +141,7 @@ function onlyCalls(rules) {
   rules.when(start && look.raises === 0 && worth >= W.callerEnters, CALL);
   rules.when(start && look.raises === 1 && worth >= W.callerAnswers, CALL);
   rules.when(start && look.raises >= 2 && worth >= W.callerGoesOn, CALL);
-  rules.when(start, FOLD);
+  foldsBeforeTheFlop(rules, start);
   normal(rules);
 }
 
@@ -135,12 +156,14 @@ function bigOnTheRiver(rules, bluffs) {
 
 /** A normal player and, from some hand on, a wild one. */
 function changes(rules, wild = rules.look.wild === true) {
-  const { look, cards: { worth, beats }, numbers: { worth: W, beats: B, often } } = rules, start = wild && look.street === 0;
+  const { look, cards: { worth, beats }, numbers: { worth: W, beats: B, stack, often, wildStays } } = rules, start = wild && look.street === 0;
+  rules.when(start && look.stack <= stack.wildShort && worth >= W.wildRaises, ALL_IN);
   rules.when(start && look.raises === 0 && worth >= W.wildRaises, POT);
   rules.when(start && look.raises === 1 && worth >= W.wildRaisesAgain, POT);
   rules.when(start && look.raises === 1 && worth >= W.wildAnswers, CALL);
   rules.when(start && look.raises >= 2 && worth >= W.wildPushes, ALL_IN);
-  rules.when(start, FOLD);
+  rules.when(start && look.raises >= 2 && wildStays !== null && wildStays * look.put >= look.stack, CALL);
+  foldsBeforeTheFlop(rules, start);
   const later = wild && look.street >= FLOP, free = later && look.free;
   rules.when(free && beats >= B.wild, POT);
   rules.when(free, POT, often.wildBluffs);
@@ -179,11 +202,11 @@ function traps(rules) {
   const { look, cards: { rank, beats, draw }, numbers: { rank: R, beats: B, stack, bet } } = rules;
   const start = look.street === 0, short = look.stack <= stack.trapShort, later = look.street > FLOP;
   rules.when(start && short && rank >= R.trapPushes, ALL_IN);
-  rules.when(start && short, FOLD);
+  foldsBeforeTheFlop(rules, start && short);
   rules.when(start && look.raises === 0 && rank >= R.trapEnters, CALL);
   rules.when(start && look.raises === 1 && rank >= R.trapAnswers, CALL);
   rules.when(start && look.raises >= 2 && rank >= R.trapGoesOn, CALL);
-  rules.when(start, FOLD);
+  foldsBeforeTheFlop(rules, start);
   rules.when(look.street === FLOP && beats >= B.trapWaits, CALL);
   rules.when(later && beats >= B.trapRaises && look.raises < 2, POT);
   rules.when(later && beats >= B.trapRaises, CALL);
@@ -219,7 +242,7 @@ export const NINE = [0, 1, 2, 3, 4, 5, 6, 7, 8], FOUR = [0, 5, 9, 8];
 export const ROWS = 12, FOUR_TOGETHER = 10, NINE_TOGETHER = 11;
 
 /** How often somebody does each of the ten actions of the bot, if `look` comes with `size`. For a single hand of cards. */
-export function chancesOf(person, look, cards, numbers = NUMBERS) {
+export function chancesOf(person, look, cards, numbers = TODAY) {
   const rules = new Rules(look, cards, numbers);
   person(rules);
   rules.when(true, FOLD); // whatever no rule is about is folded, or checked if that is free
@@ -256,7 +279,7 @@ export class People {
    * `tables` are those of `boardTables`, to share them among threads. The first time that a flop comes out it takes
    * some hundredths of a second, so the first thousands of hands are slow.
    */
-  constructor({ tables = boardTables(), numbers = NUMBERS } = {}) {
+  constructor({ tables = boardTables(), numbers = TODAY } = {}) {
     this.tables = tables;
     this.numbers = numbers;
     // The rules only look at whether a hand passes some limits. All those that pass the same ones are of one kind, and
@@ -307,12 +330,15 @@ export class People {
 
   /** What each of the ten answers in a situation with each kind of hand. It is worked out once for all the alike ones. */
   #answersTo(look) {
-    const { stack, bet, share } = this.numbers, first = look.street === RIVER && look.current === 0;
+    const { stack, bet, share, wildStays } = this.numbers, first = look.street === RIVER && look.current === 0;
     let key = look.street + 4 * look.raises + 16 * look.free + 32 * look.canFold + 64 * look.canRaise + 128 * (look.most && look.chipShare >= share.leader);
     // Only what matters on that street, so that there are few different ones.
-    if (look.street === 0) key += 256 * (look.callShare >= share.dear) + 512 * (look.stack > stack.short) + 1024 * (look.stack > stack.caller) + 2048 * (look.stack > stack.trapShort);
-    else if (look.free) key += 256 * look.leads;
-    else key += 256 * look.raised + 512 * (look.bet >= bet.big) + 1024 * (look.bet <= bet.trapCalls);
+    if (look.street === 0) {
+      key += 256 * (look.callShare >= share.dear) + 512 * (look.stack > stack.short) + 1024 * (look.stack > stack.caller) + 2048 * (look.stack > stack.trapShort);
+      key += 2 ** 17 * (look.price <= bet.cheap || (look.raised && look.price <= bet.cheapForRaiser)) + 2 ** 18 * (look.stack > stack.wildShort);
+      key += 2 ** 19 * (wildStays !== null && wildStays * look.put >= look.stack);
+    } else if (look.free) key += 256 * look.leads;
+    else key += 256 * look.raised + 512 * (look.bet >= bet.big) + 1024 * (look.bet <= bet.trapCalls) + 2048 * (look.callShare >= share.half);
     let large = null;
     if (first && look.canRaise) { // of each size, if it is a big bet
       const options = optionsOf(look);

@@ -401,13 +401,18 @@ ciegas por cada 100 manos (256 torneos y 160 finales con cada una):
   12 % según la persona, gana 2.1 (±0.5) más con la red de la app y 1.9 (±0.5) con la otra; el límite
   era 3. Ayuda, pero menos de lo que se pidió. Se mide con `river_solve --strong-over 0.5`, y el
   código la tiene (`reads.most`), apagada.
-- **Con la red de la app, cuatro veces no pasa.** `rival-bot-2`, el que más le gana, le gana 4.8
-  (±3.0) ciegas más por cada 100 manos que al plan de antes; el límite era 1. Con la otra red, su
-  rival gana lo mismo: 0.0 (±0.6). Son 800 finales con cada uno.
-- **Se mide ahora si con una sola vez pasa** con la red de la app. Es un segundo intento, y la norma
-  se escribió antes de empezarlo: si no pasa los cinco puntos, esa red se queda con el plan de antes,
-  y no se prueban más listas.
-- **Falta** medir a las nueve como son y a los desconocidos. Mientras, no cambia nada.
+- **Con la red de la app no pasa, y se queda con el plan de antes.** `rival-bot-2`, el que más le
+  gana, le gana 4.8 (±3.0) ciegas más por cada 100 manos que a ese plan; el límite era 1. Con una
+  sola vez, que fue un segundo intento, 3.5 (±1.9) más: tampoco. No se prueban más listas. Son los
+  mismos 800 finales.
+- **Con `autojuego-promedio` su rival gana lo mismo:** 0.0 (±0.6). Falta medir a las nueve como son y
+  a los desconocidos. Mientras, no cambia nada.
+- **Lo que se deja con la red de la app.** Ese rival, solo entre cinco bots, gana 54.8 (±6.3). Con el
+  plan de antes pierde 58.1 (±5.6) de eso; con la gente real una vez, 53.5 (±5.8), y cuatro veces,
+  50.4 (±5.9). Son 8 ciegas más contra quien juega la última ronda como la gente real y 5 menos
+  contra ese rival. A quien no fallara nunca, en cambio, la gente real no le ayuda: en esos finales
+  le ganaría al bot 40.4 (±4.6) con el plan de antes, 34.6 (±4.1) con ella una vez y 31.1 (±3.8) con
+  cuatro.
 
 ## Qué cubre y qué no
 

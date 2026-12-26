@@ -226,9 +226,11 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   (`docs/ultima-ronda-calculada.md`): lo que se le puede ganar ahí a `promedio` baja de 19.9 a 1.4
   ciegas por cada 100 manos, y gana más que su red contra los cuatro rivales guardados. **Pero
   contra gente que juega mal gana menos:** de 3.3 a 24.7 menos por cada 100 manos contra las nueve
-  personas inventadas. Lo siguiente: que en el cálculo una parte del rival juegue como la gente, con
-  sus errores, sin quitar el límite que protege de los demás. El código ya está en el bot de la app,
-  apagado (`crates/poker-river`): lo enciende su manifiesto, cuando mida bien. Después, el turn.
+  personas inventadas. **Si copia sus errores, gana más que la red contra las nueve,** 2.3 (±0.2) de
+  media, y se le pueden ganar 3.7 (±0.4). Falla por poco una de sus normas, con un rival guardado:
+  falta decidir si vale, y el examen con seis personas nuevas. El cálculo que no copia ya está en el
+  bot de la app, apagado (`crates/poker-river`): lo enciende su manifiesto, cuando mida bien.
+  Después, el turn.
 - **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
   (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas

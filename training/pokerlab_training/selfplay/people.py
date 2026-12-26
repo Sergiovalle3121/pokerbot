@@ -579,8 +579,10 @@ def number(name: str) -> int | None:
 
 
 def person(name: str) -> Player:
-    """One of them, to sit at a table instead of a network."""
-    several = {**PEOPLE, **TO_COPY}
+    """One of them, to sit at a table instead of a network. Those of the exam are there too."""
+    from .exam import EXAM  # its rules are written with what there is here
+
+    several = {**PEOPLE, **TO_COPY, **EXAM}
     if (seed := number(name)) is not None:
         rules_of = anyone(seed)
     elif name in several:

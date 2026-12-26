@@ -295,7 +295,7 @@ def lines(
         hands=hands,
         weights=np.bincount(table, weight, minlength=len(hands)),
         draws=np.bincount(table[draws], minlength=len(hands)).astype(float),
-        entries=simulator.tally(simulator.tallies(), 0, code)["tournaments"],
+        entries=simulator.everywhere(code)["tournaments"],
     )
     return drawn, [(line[1], line[2]) for line in each]
 

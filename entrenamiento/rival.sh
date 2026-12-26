@@ -3,10 +3,11 @@
 # Mide cuánto se le puede ganar a un bot: una copia suya entrena solo contra él, 37.8 M de
 # decisiones (20 a 35 minutos), y al final se imprime cuánto le gana. Si se corta, repite el
 # mismo comando y sigue donde se quedó. Las opciones son del entrenador y dicen cómo juega el
-# bot que se mide: --target-river-rule river_rule.v2 le añade esa regla de la última ronda, y
-# --target-river-policy <checkpoint.pt>, otra red para la última ronda contra un solo rival.
+# bot que se mide: --target-river-rule river_rule.v2 le añade esa regla de la última ronda;
+# --target-river-policy <checkpoint.pt>, otra red para la última ronda contra un solo rival, y
+# --target-small-bet, la apuesta pequeña de reads.py.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n '2,7s/^# //p' "$0" >&2; exit 2; }
+[ $# -ge 2 ] || { sed -n '2,8s/^# //p' "$0" >&2; exit 2; }
 run=$2 start=(--against "$1" --seed "${3:-2}" "${@:5}")
 [ ! -e "$run/checkpoint.pt" ] || start=(--resume)
 python -m pokerlab_training.selfplay.train --run-directory "$run" "${start[@]}" \

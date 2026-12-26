@@ -47,6 +47,7 @@ from pokerlab_training.selfplay import (  # noqa: E402
     reads,
     recognise,
     river_habits,
+    river_lessons,
     river_solve,
     strangers,
     turn_lessons,
@@ -203,7 +204,8 @@ class HelpTests(unittest.TestCase):
         tools = (absent_players, bot_habits, coin_tricks, cross_table, old_friends, pluribus_habits)
         tools += (river_answers, river_bets_and_raises, river_cases, river_rule_raises, same_people)
         measures = (against_people, evaluate, river_habits, river_module, river_solve, turn_solve)
-        for module in (*tools, *measures, distill, publish, train_module, turn_lessons):
+        lessons = river_lessons, turn_lessons
+        for module in (*tools, *measures, distill, publish, train_module, *lessons):
             with self.subTest(module.__name__), self.assertRaises(SystemExit) as ended:
                 call(module, "--help")
             self.assertEqual(ended.exception.code, 0)
@@ -1543,6 +1545,42 @@ class RiverTests(unittest.TestCase):
         self.assertFalse(np.array_equal(found.of("calculando"), copied.of("calculando")))
         self.assertGreater(output["results"]["gains"]["bb_per_100"], 0.0)
         self.assertIn("el otro deja de ganar, si el bot calcula el turn: +", text)
+
+    def test_a_network_learns_the_rivers_that_are_worked_out(self) -> None:
+        network, spec = self.network()
+        names = feature_names()
+        plan = "x: known=0.6 copied=0/60 roughly=1 exit=0 iterations=40 plays=3-7 mixture=95/0/5 "
+        plan += "strong=read among=normal+loca+loca"
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, folder = Path(name, "checkpoint.pt"), Path(name, "new")
+            about = {"spec": spec.to_json(), "layout_sha256": layout_sha256(), "config": {}}
+            torch.save({**about, "average": network.state_dict()}, checkpoint)
+            small = ("--plan", plan, "--each", 8, "--tournaments", 40, "--decisions", 400)
+            small += ("--threads", 2, "--rival", f"copia={checkpoint}", "--strangers", "tipico")
+            printed = call(river_lessons, checkpoint, folder, "--rivers", 24, *small)
+            lessons = sorted((folder / "lessons").glob("*.npz"))
+            before = [path.stat().st_mtime_ns for path in lessons]
+            again = call(river_lessons, checkpoint, folder, "--rivers", 32, *small)
+            self.assertEqual([path.stat().st_mtime_ns for path in lessons], before)
+            learned = torch.load(folder / "checkpoint.pt", weights_only=True)
+            features, does = turn_lessons.read(sorted((folder / "lessons").glob("*.npz")))
+            measured = call(
+                river_module, checkpoint, "--river-policy", folder / "checkpoint.pt",
+                "--tournaments", 40, "--rivers", 4, "--threads", 2,
+            )  # fmt: skip
+        for who in ("él mismo", "copia", "desconocidos (tipico)"):
+            self.assertIn(f"finales calculados; los últimos, contra {who}", printed)
+        self.assertIn("la distancia al cálculo baja", again)
+        self.assertEqual(learned["spec"], spec.to_json())
+        self.assertIn("ciegas por cada 100 manos", measured)
+        self.assertEqual((len(features), len(does)), (32 * 400,) * 2)
+        self.assertTrue(torch.all(features[:, names.index("street[3]")] > 0))
+        torch.testing.assert_close(does.sum(dim=-1), torch.ones(len(does)))
+        self.assertTrue(torch.all((does == 0) | train_module.legal_mask(features)))
+        # Of all the sizes the plan only has two, and the network plays where that would cost it.
+        others = does[:, [action for action in range(2, 10) if action not in (3, 7)]]
+        self.assertGreater((others.sum(dim=-1) == 0).float().mean(), 0.8)
+        self.assertGreater((does[:, [3, 7]].sum(dim=-1) > 0).float().mean(), 0.1)
 
     def test_a_network_learns_the_turns_that_are_worked_out(self) -> None:
         torch.manual_seed(3)

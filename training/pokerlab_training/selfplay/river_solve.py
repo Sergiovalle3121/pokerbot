@@ -18,7 +18,7 @@ import json
 import math
 import time
 from collections import defaultdict, deque
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -217,31 +217,39 @@ class Solved(Drawn):
         return values[order][np.minimum(at, len(values) - 1)].tolist()
 
 
-def work_out(
+@dataclass(frozen=True)
+class Asked[Found]:
+    """Some rivers whose networks were asked about everything, and what was found in each."""
+
+    rivers: dict[str, np.ndarray]
+    weight: np.ndarray
+    draws: np.ndarray
+    plans: Sequence[Named]
+    found: dict[int, Found]
+
+
+def ask_all[Found](
     simulator: Simulator,
     players: Mapping[int, Player],
     known: Mapping[str, Player],
     plans: Sequence[Named],
+    then: Callable[[int, River, Mapping[int, Sequence[Plan]], int, int], Found],
     *,
     count: int,
     crowd: Mapping[str, Player] | None = None,
     usual: Usual | None = None,
     nearest: int = NEAREST,
-    changes: bool = False,
     seed: int = 1,
     sizes: int = 2,
     all_in: int = 3,
     rare: float = RARE,
     helpers: int = 3,
-    code: int = LEARNER,
     without: Collection[str] = (),
-) -> Solved:
-    """Works out ``count`` rivers of a simulator that has finished, for the player with code
-    zero. ``known`` are those that a plan may know, and it may know too the ``nearest`` of the
-    ``crowd`` to the one in front. ``usual`` is what ``recognise.py`` says of all of them. With
-    ``changes`` each line says what is done instead of what the network would do. The totals
-    are for the hands of whoever has ``code``. ``without`` leaves out some of those that
-    ``reads.py`` compares everybody with."""
+) -> Asked[Found]:
+    """Draws ``count`` rivers of a simulator that has finished and asks the networks of each one
+    all that they may have to decide. ``then`` gets the number of the river, the river, the plans
+    of those of the two that are the bot, which of its ways to play is the other one, and how
+    many it has. Several threads call it at once. For the rest, see ``work_out``."""
     rivers = simulator.rivers()
     weight, draws = draw(rivers, count, seed)
     left = list(dict.fromkeys(draws.tolist()))
@@ -272,7 +280,7 @@ def work_out(
         nearest=nearest,
     )
     strong: dict[int, dict[int, float]] = defaultdict(dict)
-    results: dict[int, dict[int, tuple[Today, list[Line]]]] = {}
+    found: dict[int, Found] = {}
 
     def asked(
         pool: ThreadPoolExecutor, index: int, some: Sequence[Player | None], whole: bool
@@ -297,15 +305,9 @@ def work_out(
         codes = [int(rivers[f"code/{me}"][index]) for me in range(2)]
         measured = [me for me in range(2) if codes[me] == LEARNER]
         rival = None if len(players) > 2 else players[codes[1 - measured[0]]]
+        shares = {me: company.shares(index, me, strong[index].get(me)) for me in measured}
         with river:
-            results[index] = solve_all(
-                river,
-                {me: company.shares(index, me, strong[index].get(me)) for me in measured},
-                rival=ways.index(rival),
-                ways=count,
-                pot=float(rivers["pot"][index]),
-                changes=changes,
-            )
+            found[index] = then(index, river, shares, ways.index(rival), count)
 
     with ThreadPoolExecutor(helpers) as pool:
         finishing: deque[Future[None]] = deque()
@@ -321,14 +323,43 @@ def work_out(
             finishing.append(pool.submit(finish, index, river, len(playing) + len(more)))
         for future in finishing:
             future.result()
+    return Asked(rivers, weight, draws, plans, found)
+
+
+def work_out(
+    simulator: Simulator,
+    players: Mapping[int, Player],
+    known: Mapping[str, Player],
+    plans: Sequence[Named],
+    *,
+    changes: bool = False,
+    code: int = LEARNER,
+    **how: Any,
+) -> Solved:
+    """Works out some rivers of a simulator that has finished, for the player with code zero.
+    ``known`` are those that a plan may know, and it may know too the ``nearest`` of the
+    ``crowd`` to the one in front. ``usual`` is what ``recognise.py`` says of all of them. With
+    ``changes`` each line says what is done instead of what the network would do. The totals
+    are for the hands of whoever has ``code``. ``without`` leaves out some of those that
+    ``reads.py`` compares everybody with. The rest of ``how`` is of ``ask_all``."""
+    pots = simulator.rivers()["pot"]
+
+    def solve(
+        index: int, river: River, shares: Mapping[int, Sequence[Plan]], rival: int, ways: int
+    ) -> dict[int, tuple[Today, list[Line]]]:
+        pot = float(pots[index])
+        return solve_all(river, shares, rival=rival, ways=ways, pot=pot, changes=changes)
+
+    asked = ask_all(simulator, players, known, plans, solve, **how)
+    results = asked.found
     solved = {index: list(found) for index, found in results.items()}
-    drawn, each = lines(simulator, rivers, weight, draws, solved, code)
+    drawn, each = lines(simulator, asked.rivers, asked.weight, asked.draws, solved, code)
     return Solved(
         **vars(drawn),
         today=[results[index][me][0] for index, me in each],
         plans={
             named.name: [results[index][me][1][place] for index, me in each]
-            for place, named in enumerate(plans)
+            for place, named in enumerate(asked.plans)
         },
     )
 

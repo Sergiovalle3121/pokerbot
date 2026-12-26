@@ -15,6 +15,8 @@ pub mod icm;
 pub mod memory;
 pub mod pots;
 mod preflop_table;
+pub mod reads;
 pub mod river_rule;
+pub mod small_bet;
 pub mod strength;
 pub mod styles;

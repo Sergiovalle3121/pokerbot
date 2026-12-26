@@ -52,6 +52,8 @@ GOOD = 0.65
 POT_OF_TWO = 100
 """With two opponents it needs a pot of ten big blinds, as ``pot_log`` says it: in a small one
 whoever hides its good hands wins too much."""
+SMALL_BET = "small_bet.v1"
+"""How the manifest of a bot names it: see ``crates/poker-policy/src/small_bet.rs``."""
 RAISES_TO_STOP = 2
 """It is over for this tournament when so many of those bets have been raised."""
 

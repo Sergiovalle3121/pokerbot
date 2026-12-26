@@ -63,6 +63,9 @@ STRANGERS = 30
 """How many of them the bot plays against, five at each table."""
 LIMIT = 0.01
 """If some pair of the other player wins so many pots more than today, the network plays."""
+LIMIT_OF_READING = 0.2
+"""The same for a plan of the app that reads who is in front: it trusts in what it copies less,
+and this is only there in case something goes very wrong."""
 LIKELY = 0.01
 """A pair is likely if somebody brings it so often, where one is as often as all the others."""
 PLANS = (
@@ -73,7 +76,9 @@ PLANS = (
     "20 % con salida: known=0.2 exit=0",
     "solo la mezcla: known=1",
 )
-APP_PLAN, APP_PLAN_THAT_COPIES = "river_plan.v1", "river_plan.v2"
+APP_PLAN, APP_PLAN_THAT_COPIES, APP_PLAN_THAT_READS = (
+    f"river_plan.v{version}" for version in (1, 2, 3)
+)
 """How the app names what it does with a plan: see ``crates/poker-river/src/play.rs``."""
 DONE = ("se retira", "pasa", "paga", "apuesta hasta medio bote", "apuesta más", "sube")
 """What can be done on the river, as ``River.changes`` tells it apart."""
@@ -557,26 +562,32 @@ def for_the_app(
     those of whom it speaks that were drawn at random are the crowd."""
     plan = named.plan
     own, others, _ = plan.mixture or MIXTURE
-    if named.strong is not None or named.roughly:
-        raise ValueError("the app does not know how strong somebody seems")
+    reads = named.strong == READ
+    if named.strong is not None and not reads:
+        raise ValueError("the app reads how strong somebody seems, and nobody tells it")
+    if reads != named.roughly:
+        raise ValueError("in the app whoever reads who is in front copies roughly, and nobody else")
     if others:
         raise ValueError("the app brings no hands but those of its own network")
     # As RiverPlan::is_valid says, or the bot would not even be loaded.
     shares = (own, plan.known, plan.any, plan.near, *plan.copied)
+    # Whoever is strong for sure is not copied, and the other way round.
+    parts = (plan.known, sum(plan.copied)) if reads else (sum((plan.known, *plan.copied)),)
     if not (
         1 <= plan.iterations <= 2_000
         and plan.plays
         and all(SMALLEST <= play <= ALL_IN for play in plan.plays)
         and all(0.0 <= share <= 1.0 for share in shares)
-        and sum((plan.known, *plan.copied)) <= 1.0
+        and max(parts) <= 1.0
         and (not plan.copied or plan.copied[1] > 0.0)
         and plan.least >= 0.0
         and (plan.exit is None or math.isfinite(plan.exit))
         and nearest > 0
     ):
         raise ValueError(f"the app refuses a plan like that: {plan}")
-    asked = {
-        "version": APP_PLAN_THAT_COPIES if plan.copied else APP_PLAN,
+    version = APP_PLAN_THAT_COPIES if plan.copied else APP_PLAN
+    asked: dict[str, Any] = {
+        "version": APP_PLAN_THAT_READS if reads else version,
         "iterations": plan.iterations,
         "plays": list(plan.plays),
         "own_hands": own,
@@ -585,9 +596,25 @@ def for_the_app(
         "least": plan.least,
         "exit": plan.exit,
     }
+    if reads and not (plan.copied and named.among):
+        raise ValueError("a plan that reads who is in front has to copy somebody")
     if not plan.copied:
         if plan.near:
             raise ValueError("in the app only a plan that copies pays for leaving its network")
+        return asked, None
+    if reads:
+        if plan.copied[0] or named.remembers or plan.recognised or CROWD in named.among:
+            raise ValueError(
+                "in the app whoever reads who is in front copies some people, all as much"
+            )
+        for name in named.among:
+            person(name)
+        asked["reads"] = {
+            "others": plan.copied[1],
+            "people": list(named.among),
+            "near": plan.near,
+            "limit": LIMIT_OF_READING,
+        }
         return asked, None
     if not (usual and named.remembers and plan.recognised):
         raise ValueError(

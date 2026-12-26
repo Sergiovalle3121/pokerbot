@@ -324,6 +324,8 @@ def main() -> None:
     manifest = arguments.model.with_name(arguments.model.name + ".manifest.json")
     about = json.loads(manifest.read_text(encoding="utf-8"))
     training = about["training"]
+    if about.get("small_bet"):
+        raise SystemExit("evaluate.py does not play yet with the small bet of this bot")
     bot = describe(
         training["checkpoint_sha256"],
         training["weights"],

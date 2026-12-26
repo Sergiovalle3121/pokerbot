@@ -228,17 +228,18 @@ Para no volver a gastar tiempo en ello:
 
 Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sale mal.
 
-**Dónde estamos** (25 de diciembre de 2026):
+**Dónde estamos** (26 de diciembre de 2026):
 
 - **Calcular la última ronda en vez de preguntarle a la red cierra el hueco**
   (`docs/ultima-ronda-calculada.md`): lo que se le puede ganar ahí a `promedio` baja de 19.9 a 1.4
   ciegas por cada 100 manos, y gana más que su red contra los cuatro rivales guardados. **Pero
   contra gente que juega mal gana menos:** de 3.3 a 24.7 menos por cada 100 manos contra las nueve
-  personas inventadas. **Si copia sus errores, gana más que la red contra las nueve,** 2.3 (±0.2) de
-  media, y se le pueden ganar 3.7 (±0.4). Falla por poco una de sus normas, con un rival guardado:
-  falta decidir si vale, y el examen con seis personas nuevas. Los dos cálculos, el que copia y el
-  que no, ya están en el código del bot de la app, apagados (`crates/poker-river`): los enciende su
-  manifiesto, cuando midan bien. Después, el turn.
+  personas inventadas. **Si copia sus errores, gana más que la red contra las nueve.** El primer
+  plan que los copia ganaba 2.3 (±0.2) más, pero falló por poco una de sus normas. El que se queda
+  mira además lo fuerte que parece cada rival, y pasa las suyas: más abajo, «Reconocer a cada
+  rival». Falta el examen con seis personas nuevas. Los dos primeros cálculos ya están en el código
+  del bot de la app, apagados (`crates/poker-river`): los enciende su manifiesto, cuando midan bien.
+  Después, el turn.
 - **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
   (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
@@ -286,27 +287,27 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
 - **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
   manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
 - **Si alguien se va de la mesa, una regla le quita siempre las ciegas.** Cuando solo quedan por
-  hablar jugadores ausentes, subir las gana gratis, y la red solo lo hace el 74 % de las veces si se
+  hablar jugadores ausentes, subir las gana gratis, y la red solo lo hace el 75 % de las veces si se
   ha ido uno y el 44 % si se han ido los cinco. No hizo falta entrenar. La regla
   (`crates/poker-policy/src/absent_rule.rs`): si nadie ha entrado y todos los que faltan por hablar
   llevan 12 manos seguidas o más sin hacer nada, sube al mínimo. El bot de la app contra copias
-  suyas que se van tras la mano 25, en % de una entrada:
+  suyas que se van tras la mano 25, de cualquier sitio de la mesa, en 20,000 torneos por casilla
+  y en % de una entrada:
 
-  | Se van | Gana más cada vez que la usa | Por torneo, sin la regla | Con la regla |
-  |---:|---:|---:|---:|
-  | 1 | +2.27 (±0.15) | +26.9 (±4.1) | +26.7 (±4.1) |
-  | 2 | +3.96 (±0.09) | +48.0 (±4.3) | **+65.8 (±4.3)** |
-  | 3 | +4.87 (±0.07) | +82.9 (±4.5) | **+116.0 (±4.3)** |
-  | 4 | +5.45 (±0.05) | +124.5 (±4.6) | **+175.3 (±4.1)** |
-  | 5 | +5.56 (±0.03) | +259.8 (±2.6) | +258.0 (±2.7) |
+  | Se van | Gana más cada vez que la usa | Por torneo, sin la regla | De más, si solo la lleva él | De más, si la llevan también las copias |
+  |---:|---:|---:|---:|---:|
+  | 1 | +1.71 (±0.32) | +16.9 (±2.2) | +0.9 (±0.9) | −0.1 (±1.5) |
+  | 2 | +2.90 (±0.16) | +38.9 (±2.3) | **+5.0 (±1.3)** | **+2.9 (±2.0)** |
+  | 3 | +3.82 (±0.10) | +72.0 (±2.4) | **+11.4 (±1.6)** | **+6.6 (±2.3)** |
+  | 4 | +4.72 (±0.06) | +128.3 (±2.4) | **+22.1 (±2.0)** | **+13.3 (±2.4)** |
+  | 5 | +5.56 (±0.03) | +260.0 (±1.4) | +0.1 (±0.1) | +0.1 (±0.1) |
 
-  Con uno la usa dos veces por torneo: unos 4 puntos más, que no se notan en 6,000 torneos. Con
-  cinco ya les ganaba a todos; solo acaba antes.
+  Con un solo ausente la usa menos de una vez por torneo, y casi no se nota. Con cinco ya les ganaba
+  a todos; solo acaba antes.
 
-  **La tabla promete de más:** los ausentes estaban siempre justo a la izquierda del bot, el mejor
-  sitio para la regla, y solo la llevaba él. Si están en cualquier sitio, cada vez que la usa gana
-  +2.90 (±0.16) si se van dos, +3.82 (±0.10) si se van tres, +4.72 (±0.06) si se van cuatro y lo
-  mismo si se van los cinco. La tabla entera se está midiendo otra vez así.
+  **La primera tabla prometía de más:** hasta 51 puntos, con cuatro ausentes. Allí estaban siempre
+  justo a la izquierda del bot, el mejor sitio para la regla. En una mesa de amigos nadie más la
+  lleva: vale la columna en que solo la lleva él.
 
   **Fingirse ausente cuesta más de lo que da.** Se puede repetir cada 12 manos, y al bot le cuesta
   cada vez 0.63 (±0.07) ciegas, un 2.2 % de una entrada, solo si esa persona va con todo con
@@ -320,9 +321,9 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   app ya juega con ella**: la enciende una línea de su manifiesto, y su red es la misma, byte a
   byte. A cinco copias de `rival-1`, el que más le gana, la regla no les da nada: +0.87 (±2.47) % de
   una entrada cada vez que la usa, 0.04 veces por cada 100 manos. Se mide con
-  `training/tools/absent_players.py --rule` y `coin_tricks.py --absent N`; lo de `rival-1`, con
-  `coin_tricks.py entrenamiento/bot/checkpoint.pt --absent 0 --tournaments 40000 --rival
-  entrenamiento/rival-1/snapshots/000144.pt`.
+  `training/tools/absent_players.py --rule --tournaments 20000` y `coin_tricks.py --absent N`; lo de
+  `rival-1`, con `coin_tricks.py entrenamiento/bot/checkpoint.pt --absent 0 --tournaments 40000
+  --rival entrenamiento/rival-1/snapshots/000144.pt`.
 
 La idea que une los tres primeros experimentos: frenar las vueltas del autojuego.
 
@@ -470,9 +471,60 @@ semilla 1, en ciegas por cada 100 manos:
   entra menos de lo que dice la suya (el 25 % de las manos, no el 34 %) y «solo paga», más (el 45 %,
   no el 32 %). No se cambian.
 
-**Paso 2, cuánto copiar en la última ronda: se está midiendo.** A quien parece fuerte, el cálculo lo
-trata como a alguien que juega perfecto; a quien parece gente le supone los errores de cuatro
-personas, de 3 a 51 de cada 100 veces según la lectura.
+**Paso 2, cuánto copiar en la última ronda: pasa.** El plan nuevo hace caso a la lectura: a quien
+parece fuerte lo trata como a alguien que juega perfecto, y a quien parece gente le supone los
+errores de cuatro personas, de 3 a 51 de cada 100 veces. El congelado, el de antes, los supone
+siempre 17 de cada 100, sea quien sea. Lo que gana cada uno **además de lo que gana la red**, en
+ciegas por cada 100 manos, con la apuesta pequeña puesta, la semilla 1 y 400 finales por fila (800
+con el tramposo y con los desconocidos):
+
+| Contra cinco… | Lo que gana la red | De más, el nuevo | De más, el congelado | Nuevo menos congelado |
+|---|---:|---:|---:|---:|
+| «normal» | +57.0 ±4.5 | **+3.8 ±0.8** | +2.8 ±0.7 | +1.1 ±0.4 |
+| «se rinde» | +46.3 ±3.8 | **+3.0 ±0.7** | +2.1 ±0.6 | +0.9 ±0.4 |
+| «solo paga» | +89.2 ±5.6 | **+5.6 ±1.0** | +4.9 ±1.1 | +0.8 ±0.6 |
+| «farolero» | +56.7 ±4.5 | **+2.0 ±0.9** | +2.7 ±0.9 | −0.8 ±0.6 |
+| «farolero sin faroles» | +59.1 ±4.4 | **+0.7 ±0.6** | +0.4 ±0.6 | +0.4 ±0.4 |
+| «cambia» | +67.8 ±5.4 | **+3.8 ±0.9** | +3.7 ±0.9 | +0.1 ±0.5 |
+| «no suelta una pareja» | +109.2 ±7.1 | **+2.1 ±3.6** | +1.0 ±3.3 | +1.2 ±2.2 |
+| «líder que aprieta» | +66.7 ±4.5 | **+2.2 ±0.6** | +1.7 ±0.5 | +0.5 ±0.4 |
+| «tramposo» | +51.0 ±4.8 | **+4.9 ±0.9** | +0.0 ±0.9 | +4.8 ±0.9 |
+| **las nueve, de media** | | **+3.1 ±0.5** | +2.1 ±0.5 | +1.0 ±0.3 |
+| 30 desconocidos, cada uno con sus costumbres | +86.5 ±4.4 | **+0.3 ±0.9** | +0.5 ±0.8 | −0.2 ±0.6 |
+| copias del bot | +2.0 ±2.6 | **+0.1 ±0.4** | +3.2 ±0.5 | −3.1 ±0.4 |
+| `rival-autojuego-promedio` | −4.4 ±4.1 | **+10.7 ±2.1** | +13.1 ±2.4 | −2.4 ±1.6 |
+
+Los límites del nuevo: con las nueve, +3 de media, el margen por encima de 0 y ninguna por debajo de
+−0.5; con los desconocidos, −0.5, y con el rival guardado, −1.
+
+- **La media de las nueve pasa por muy poco:** +3.13 (±0.47), con el límite en +3. «Normal» y
+  «tramposo» son dos de las cuatro personas que copia; con las otras siete gana +2.8 (±0.6).
+- **Con los desconocidos no aporta nada claro:** +0.3 (±0.9). Se esperaba +1.5.
+- **Copiar da para más.** Si el bot supiera a quién tiene delante y copiara solo a esa persona,
+  ganaría +11.0 (±0.7) más que su red, de media con «normal», «solo paga» y «tramposo». Hacía falta
+  +5 para seguir.
+- **Lo que le ganaría quien jugara perfecto la última ronda,** contra copias que no calculan: 3.1
+  (±0.5) al nuevo, con el límite en 6; 5.4 (±0.7) si la lectura se equivocara siempre y tomara al
+  otro por gente, con el límite en 10; 7.5 (±0.8) al congelado, y 14.8 (±1.4) a la red.
+- **Ese 7.5 y el 3.7 de su confirmación son dos cuentas del mismo plan.** Aquí el otro jugador sigue
+  con su red, y lo que pierde por eso se suma; en la confirmación, él también calcula. Con la cuenta
+  de aquí, la confirmación daría 7.4. Los límites de este paso se pusieron para la de aquí.
+- **Contra copias, el nuevo solo empata con la red** y el congelado le gana 3.2: suponerle menos
+  errores a quien parece fuerte es también ganarle menos si es una copia que no calcula.
+- **`rival-autojuego-largo`, el que más le gana a la red,** se midió como si nadie lo conociera. Él
+  solo entre cinco bots gana 16.2 (±3.8); si calculan con el plan nuevo, deja de ganar 21.7 (±2.6),
+  y con el congelado, 24.0 (±2.9). El límite era 8.
+- **Tarda** de 0.5 a 0.6 segundos en el 5 % de finales más lento; el límite era 1.5.
+- **La vigilancia del 1 %** aquí se cuenta y no decide: alguna pareja pasa de ahí en el 0.4 al 2.7 %
+  de los finales, y con el congelado, en el 0.9 % como mucho. En esos juega la red.
+
+**Cuál se queda: el nuevo.** La regla se escribió antes de medir: si el congelado falló su
+confirmación, el nuevo se juzga solo con sus límites, y los pasa todos. **Si el congelado la hubiera
+pasado, se habría quedado él:** para cambiarlo, el nuevo tenía que ganarle por +1 en la media de las
+nueve y los desconocidos, y le gana +0.4 (±0.4). Con las nueve le gana +1.0 (±0.3), y más de la
+mitad sale de una sola persona, el tramposo, que el congelado no conoce. Lo que da el nuevo es
+seguridad: quien jugara perfecto le ganaría menos de la mitad que al congelado. Faltan el examen con
+seis personas secretas y el Paso 3.
 
 **Cómo se repite,** el Paso 1 y el Paso 2:
 

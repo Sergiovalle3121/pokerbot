@@ -12,7 +12,9 @@ límite era 0.5: no se pone en el bot sin arreglar eso.
 
 **Si copia a la gente, se arregla:** con `autojuego-promedio` gana más que la red contra las nueve,
 2.3 (±0.2) de media, y se le pueden ganar 3.7 (±0.4). De las normas que se escribieron antes de
-medirlo falla una, por poco (más abajo, «Lo que salió»). Falta decidir si vale.
+medirlo falla una, por poco (más abajo, «Lo que salió»). **Por eso se queda otro plan,** que además
+mira lo fuerte que parece cada rival y pasa todas las suyas: «Reconocer a cada rival», en
+`docs/continuar.md`.
 
 ## Cómo calcula
 
@@ -222,8 +224,8 @@ cada 100 manos, sin la vigilancia; las tandas son las que hicieron falta para ll
   los finales, y el máximo era el 1 %. Son 4 finales de 600, pocos para saber si de verdad pasa del
   1 %. En esos juega la red, y nadie se lleva nada: con la vigilancia gana +6.3, lo mismo. Contra
   los demás pasa en el 0.54 % como mucho.
-- **La norma se escribió antes y no se cambia.** Tampoco se prueba otro plan: falta decidir si con
-  esto vale.
+- **La norma se escribió antes y no se cambia.** Después se midió otro plan, con sus propios límites
+  escritos antes, y es el que se queda («Reconocer a cada rival», en `docs/continuar.md`).
 - Contra copias suyas gana +3.5 (±0.3) y, si las dos calculan, +0.18 (±0.05): copiar a la gente no
   le regala nada a quien juega igual. El cálculo tarda 0.6 segundos en un hilo en el 5 % más lento.
 - El código que copia ya está en el bot, apagado: más abajo, «En el código del bot».
@@ -334,9 +336,9 @@ bastante más, pero para cobrarlo tendría que saber qué haría el bot con cada
 
 ### El plan que copia a la gente
 
-También está en el código, y también apagado: falla una de sus normas y falta decidir si vale
-(arriba, «Lo que salió»). Es `river_plan.v2`, el mismo plan con un apartado más (`copies`), que dice
-cuánto copia a su red y cuánto a la gente.
+También está en el código, y también apagado: falló una de sus normas (arriba, «Lo que salió»). Es
+`river_plan.v2`, el mismo plan con un apartado más (`copies`), que dice cuánto copia a su red y
+cuánto a la gente.
 
 - **La gente va en un archivo junto al modelo,** `<bot>.people.json`. De cada persona guarda lo que
   suele hacer; de las sorteadas, además, los catorce números que las distinguen. El manifiesto lleva

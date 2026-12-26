@@ -12,6 +12,9 @@
 //! hand: see [`Company`]. Or it copies the same few of them the more, the less the other one
 //! seems a strong player: see [`poker_policy::reads`].
 //!
+//! If it also works out the turn, see [`Turns`], the hands that the two bring to the river are
+//! those that would have played that turn like this.
+//!
 //! The network plays the whole river as always if it is not one between two players, if it
 //! takes too much work, or if some pair would win more than it wins from the network. None of
 //! that depends on how fast the computer is: only where somebody waits there is a clock as well.
@@ -19,6 +22,7 @@
 //! is enough to move a chance here by a hundredth, sometimes more.
 
 mod sizes;
+mod turn;
 
 use super::{
     scale, Company, Limits, Next, Person, Plan, Plays, River, Solution, Spot, ACTION_COUNT,
@@ -31,6 +35,9 @@ use poker_policy::memory::TableMemory;
 use poker_policy::reads::strong_in_front;
 use poker_policy::strength::{every_strength, Strength};
 use std::sync::Arc;
+use turn::Turning;
+
+pub use turn::Turns;
 
 /// How a manifest names the way of playing the river that is in this file, the same for one
 /// that copies people, and for one that reads first how strong the other one is.
@@ -121,16 +128,37 @@ pub struct Player {
     /// How much more than from the network a pair of the other one may win, in pots.
     limit: f64,
     most_asked: usize,
-    last: Option<Last>,
+    last: Option<Last<Worked>>,
     rivers: Rivers,
+    /// How it works out the turn, if it does.
+    works: Option<Turns>,
+    before: Option<Last<Turning>>,
+    turns: Rivers,
 }
 
-/// The river that was looked at last, and all that had been done in its hand.
-struct Last {
+/// The river or the turn that was looked at last, and all that had been done in its hand.
+struct Last<T> {
     hand: u64,
     board: Vec<Card>,
     history: Vec<(usize, PlayerAction)>,
-    worked: Result<Worked, Why>,
+    worked: Result<T, Why>,
+}
+
+impl<T> Last<T> {
+    /// Whether what somebody sees comes after it, or is the same.
+    fn is_of(&self, seen: &Observation, history: &[(usize, PlayerAction)]) -> bool {
+        self.hand == seen.hand_number
+            && seen.board.starts_with(&self.board)
+            && history.starts_with(&self.history)
+    }
+}
+
+/// All that has been done in the hand, and how much of it before the last street.
+fn history(seen: &Observation) -> (Vec<(usize, PlayerAction)>, usize) {
+    let past = seen.action_history.iter();
+    let earlier = past.clone().filter(|past| past.street != seen.street);
+    let earlier = earlier.count();
+    (past.map(|past| (past.seat, past.action)).collect(), earlier)
 }
 
 /// A river that has been worked out, and how far it has been played.
@@ -171,6 +199,9 @@ impl Player {
             most_asked: MOST_ASKED,
             last: None,
             rivers: Rivers::default(),
+            works: None,
+            before: None,
+            turns: Rivers::default(),
         }
     }
 
@@ -200,14 +231,28 @@ impl Player {
         }
     }
 
+    /// The same for one that works out its turns too.
+    pub fn with_turns(self, turns: Turns) -> Self {
+        Self {
+            works: Some(turns),
+            ..self
+        }
+    }
+
     /// What has become of its rivers until now.
     pub fn rivers(&self) -> Rivers {
         self.rivers
     }
 
-    /// The hand is over, and the river that it kept takes a lot of room.
+    /// The same of its turns.
+    pub fn turns(&self) -> Rivers {
+        self.turns
+    }
+
+    /// The hand is over, and what it kept takes a lot of room.
     pub fn hand_completed(&mut self) {
         self.last = None;
+        self.before = None;
     }
 
     /// What the one who has to act does, as how likely each of the actions of a network is.
@@ -218,19 +263,17 @@ impl Player {
         help: &mut impl Help,
     ) -> Result<[f32; ACTION_COUNT], Why> {
         let last = self.last.take();
-        if seen.street != Street::River {
+        if seen.street == Street::Turn {
+            return self.play_turn(seen, memory, help);
+        } else if seen.street != Street::River {
             return Err(Why::NotADuel);
         }
-        let last = last.filter(|last| last.hand == seen.hand_number && last.board == seen.board);
-        let history = seen.action_history.iter();
-        let earlier = history.filter(|past| past.street != Street::River).count();
-        let history = seen.action_history.iter();
-        let history: Vec<_> = history.map(|past| (past.seat, past.action)).collect();
+        let (history, earlier) = history(seen);
         let done: Vec<_> = history[earlier..]
             .iter()
             .map(|(_, action)| *action)
             .collect();
-        let last = last.filter(|last| history.starts_with(&last.history));
+        let last = last.filter(|last| last.is_of(seen, &history));
         let begins = last.is_none();
         let worked = match last {
             Some(last) => last.worked,
@@ -267,6 +310,66 @@ impl Player {
         chances
     }
 
+    /// The same on the turn, if it works that out.
+    fn play_turn(
+        &mut self,
+        seen: &Observation,
+        memory: &TableMemory,
+        help: &mut impl Help,
+    ) -> Result<[f32; ACTION_COUNT], Why> {
+        let last = self.before.take();
+        let Some(works) = self.works else {
+            return Err(Why::NotADuel);
+        };
+        let (history, earlier) = history(seen);
+        let done: Vec<_> = history[earlier..]
+            .iter()
+            .map(|(_, action)| *action)
+            .collect();
+        let last = last.filter(|last| last.is_of(seen, &history));
+        let begins = last.is_none();
+        let worked = match last {
+            Some(last) => last.worked,
+            None => works.begin(seen, memory, self.most_asked, help),
+        };
+        let ready = worked.is_ok();
+        self.turns.worked_out += u32::from(begins && ready);
+        let found = worked.and_then(|worked| {
+            let (worked, again) = works.follow(worked, &done, self.most_asked, help)?;
+            self.turns.again += u32::from(again);
+            let chances = worked.chances(seen.hero_hole_cards)?;
+            Ok((worked, chances))
+        });
+        let (worked, chances) = match found {
+            Ok((worked, chances)) => (Ok(worked), Ok(chances)),
+            Err(why) => {
+                if begins || ready {
+                    self.turns.count(&why);
+                }
+                (Err(why.clone()), Err(why))
+            }
+        };
+        self.before = Some(Last {
+            hand: seen.hand_number,
+            board: seen.board.clone(),
+            history,
+            worked,
+        });
+        chances
+    }
+
+    /// How often each of the two did what it did on the turn with each two cards, if that turn
+    /// was worked out and nobody did there anything else.
+    fn turned(&self, seen: &Observation) -> Option<[Vec<f64>; 2]> {
+        let (history, _) = history(seen);
+        let last = self.before.as_ref();
+        let last = last.filter(|last| last.is_of(seen, &history))?;
+        let done = seen.action_history.iter();
+        let done = done.filter(|past| past.street == Street::Turn);
+        let done: Vec<_> = done.map(|past| past.action).collect();
+        last.worked.as_ref().ok()?.did(&done)
+    }
+
     /// Works out the river of the one who has to act now for the first time in it.
     fn begin(
         &self,
@@ -285,6 +388,9 @@ impl Player {
         let (limits, roles) = (Limits::OFFICIAL, only(1 - me));
         let strengths = |board: &[Card]| help.strengths(board);
         let mut river = River::new(spot, first, limits, roles, 1, strengths)?;
+        if let Some(did) = self.turned(seen) {
+            river = river.after_turn(&did);
+        }
         let plan = self.against_this_one(&mut river, me)?;
         let of = if copies_the_network(&river, me, &plan) {
             [true; 2]
@@ -367,16 +473,39 @@ fn only(player: usize) -> [bool; 2] {
     [player == 0, player == 1]
 }
 
-/// Asks the network what it does in the river, in the decisions `of` each of the two.
+/// A river or a turn that a network has to say something about.
+trait Asks {
+    /// How many decisions it asks for now, and none in the end. First come those before it and
+    /// then its own, `of` each of the two, with the hands that are at least so likely.
+    fn ask(&mut self, least: f64, of: [bool; 2]) -> Result<usize, String>;
+    fn write_wanted(&self, features: &mut [u8], players: &mut [usize]);
+    fn put(&mut self, answers: &[f32]) -> Result<(), String>;
+}
+
+impl Asks for River {
+    fn ask(&mut self, least: f64, of: [bool; 2]) -> Result<usize, String> {
+        self.ask_only(least, of)
+    }
+
+    fn write_wanted(&self, features: &mut [u8], players: &mut [usize]) {
+        Self::write_wanted(self, features, players);
+    }
+
+    fn put(&mut self, answers: &[f32]) -> Result<(), String> {
+        Self::put(self, answers)
+    }
+}
+
+/// Asks the network what it does in the decisions `of` each of the two.
 fn consult(
-    river: &mut River,
+    round: &mut impl Asks,
     of: [bool; 2],
     most_asked: usize,
     help: &mut impl Help,
 ) -> Result<(), Why> {
     let mut asked = 0;
     loop {
-        let count = river.ask_only(RARE, of)?;
+        let count = round.ask(RARE, of)?;
         asked += count;
         if count == 0 {
             return Ok(());
@@ -384,7 +513,7 @@ fn consult(
             return Err(Why::TooBig);
         }
         let mut features = vec![0; count * FEATURE_COUNT];
-        river.write_wanted(&mut features, &mut vec![0; count]);
+        round.write_wanted(&mut features, &mut vec![0; count]);
         let mut answers = Vec::with_capacity(count * ACTION_COUNT);
         for rows in features.chunks(ROWS * FEATURE_COUNT) {
             answers.extend(help.answer(rows)?);
@@ -392,7 +521,7 @@ fn consult(
                 return Err(Why::NoTime);
             }
         }
-        river.put(&answers)?;
+        round.put(&answers)?;
     }
 }
 
@@ -554,15 +683,15 @@ mod tests {
     use poker_policy::styles::SplitMix64;
 
     /// A network that says whatever comes to its mind, and some rounds to think.
-    struct Whims {
+    pub(super) struct Whims {
         asked: usize,
-        rounds: usize,
+        pub(super) rounds: usize,
         /// Whether a rule does all that comes before the river.
         ruled: bool,
     }
 
     impl Whims {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             Self {
                 asked: 0,
                 rounds: usize::MAX,
@@ -592,7 +721,7 @@ mod tests {
         }
     }
 
-    fn plan() -> Plan {
+    pub(super) fn plan() -> Plan {
         Plan {
             iterations: 100,
             plays: std::array::from_fn(|action| [3, 5, 7, 9].contains(&action)),
@@ -668,7 +797,7 @@ mod tests {
         }
     }
 
-    fn look(game: &Tournament) -> Observation {
+    pub(super) fn look(game: &Tournament) -> Observation {
         game.observation(game.current_actor().unwrap()).unwrap()
     }
 

@@ -22,7 +22,7 @@ use super::{
 use poker_engine::{Card, EngineError, Observation, PlayerAction, Street, Tournament};
 use poker_policy::eval::{card_mask, cards_mask, evaluate, CardMask};
 use poker_policy::features::{action_at, encode_with_strength, CARD_FEATURES};
-use poker_policy::strength::{Strength, STRENGTH_LEN};
+use poker_policy::strength::{Strength, COMBO_COUNT, STRENGTH_LEN};
 use poker_policy::styles::SplitMix64;
 
 /// Cards that are not on the board on the turn, and the pairs that a player may have.
@@ -149,6 +149,8 @@ pub struct Turn {
     /// hand, and then the nodes. And which of them they are being asked for.
     policies: Vec<Vec<f32>>,
     wanted: Vec<usize>,
+    /// What they have been asked for: nothing, what came before the turn, or that and the turn.
+    asked: usize,
 }
 
 impl Tree for Turn {
@@ -247,6 +249,7 @@ impl Turn {
             later: Later::default(),
             policies: Vec::new(),
             wanted: Vec::new(),
+            asked: 0,
             spot,
         };
         let game = turn.spot.game.clone();
@@ -257,6 +260,28 @@ impl Turn {
         calm[CHECK_OR_CALL] = 1.0;
         turn.policies = vec![calm.repeat(turn.rows()); ways];
         Ok(turn)
+    }
+
+    /// The same turn when this is what was really done. What the networks have said of the
+    /// earlier decisions is kept.
+    pub fn again(mut self, done: &[PlayerAction]) -> Result<Self, String> {
+        let past = self.past() * ACTION_COUNT;
+        self.nodes.clear();
+        self.ends.clear();
+        self.later = Later::default();
+        self.wanted.clear();
+        self.asked = self.asked.min(1);
+        let game = self.spot.game.clone();
+        self.grow(game, done)
+            .map_err(|error| format!("the turn does not go on: {error}"))?;
+        let mut calm = [0.0; ACTION_COUNT];
+        calm[CHECK_OR_CALL] = 1.0;
+        let new = calm.repeat(self.nodes.len() * self.hands(4).inputs.len());
+        for policy in &mut self.policies {
+            policy.truncate(past);
+            policy.extend(&new);
+        }
+        Ok(self)
     }
 
     /// Adds what may come after `game`, where all of `done` was done.
@@ -404,13 +429,13 @@ impl Turn {
     /// these players, with the hands that are at least so likely, and then none.
     pub fn ask(&mut self, least: f64, of: [bool; 2]) -> usize {
         let past = self.past();
-        if self.wanted.is_empty() && past > 0 {
-            self.wanted = (0..past).collect();
-            return past;
-        }
-        let first = self.wanted.first().is_none_or(|row| *row < past);
         self.wanted.clear();
-        if first {
+        if self.asked == 0 {
+            self.asked = 1;
+            self.wanted.extend(0..past);
+        }
+        if self.asked == 1 && self.wanted.is_empty() {
+            self.asked = 2;
             let hands = self.hands(4);
             let width = hands.inputs.len();
             let mut there = [vec![false; width], vec![false; width]];
@@ -554,7 +579,23 @@ impl Turn {
         plan: &TurnPlan,
         goes_on: impl FnMut() -> bool,
     ) -> Result<Option<[Solution; 2]>, String> {
+        self.solve_from(ranges, me, plan, &[], goes_on)
+    }
+
+    /// The same when `me` has already decided something. It did it as `before` says, so there it
+    /// has nothing more to learn: those are nodes of this tree, with what it did in each of them
+    /// with each pair.
+    pub(super) fn solve_from(
+        &self,
+        ranges: &[Vec<f64>; 2],
+        me: usize,
+        plan: &TurnPlan,
+        before: &[(usize, Settled)],
+        goes_on: impl FnMut() -> bool,
+    ) -> Result<Option<[Solution; 2]>, String> {
         let mut work = Work::new(self, ranges, [Does::Learns; 2], plan, false)?;
+        work.settled = before.to_vec();
+        work.settle(me);
         if plan.near > 0.0 {
             let near = plan.near * self.spot.pot();
             let does = |node, action| self.chances(0, node, action);
@@ -578,6 +619,59 @@ impl Turn {
         let mut work = Work::new(self, ranges, plays, plan, true)?;
         work.play(|| true);
         Ok(work.judged())
+    }
+
+    /// Where the hand is when all this has been done, and the nodes and the actions that lead
+    /// there. `None` if something of it is not in the tree.
+    pub(super) fn follow(&self, done: &[PlayerAction]) -> Option<(Next, Vec<(usize, usize)>)> {
+        let mut at = Next::Node(0);
+        let mut path = Vec::with_capacity(done.len());
+        for action in done {
+            let Next::Node(node) = at else {
+                return None;
+            };
+            let plays = &self.nodes[node].plays;
+            let place = plays.iter().position(|play| *play == Some(*action))?;
+            path.push((node, place));
+            at = self.nodes[node].next[place]?;
+        }
+        Some((at, path))
+    }
+
+    /// What somebody does in a node if it plays as this solution.
+    pub(super) fn settled(&self, solution: &Solution, node: usize) -> Settled {
+        std::array::from_fn(|action| {
+            let chances = solution.chances(node, action);
+            let there = self.nodes[node].next[action].is_some();
+            let chances = chances.filter(|_| there)?;
+            Some(chances.iter().map(|chance| f64::from(*chance)).collect())
+        })
+    }
+
+    /// Who decides in a node.
+    pub(super) fn player(&self, node: usize) -> usize {
+        self.nodes[node].player
+    }
+
+    /// How often each of the two does all that is in a path with each two cards, by their
+    /// [`place`](super::place).
+    pub(super) fn did(
+        &self,
+        solutions: &[Solution; 2],
+        path: &[(usize, usize)],
+    ) -> Option<[Vec<f64>; 2]> {
+        let mut did = [0, 1].map(|_| vec![0.0; COMBO_COUNT]);
+        for pair in &self.pairs {
+            did.iter_mut().for_each(|did| did[super::place(pair)] = 1.0);
+        }
+        for (node, action) in path {
+            let player = self.nodes[*node].player;
+            let chances = solutions[player].chances(*node, *action)?;
+            for (pair, chance) in self.pairs.iter().zip(chances) {
+                did[player][super::place(pair)] *= f64::from(*chance);
+            }
+        }
+        Some(did)
     }
 
     /// What somebody does in a node with two cards.
@@ -615,10 +709,15 @@ struct Known {
     worth: [Vec<Line<WIDE>>; 2],
 }
 
+/// How often somebody does each thing in a node with each pair.
+pub(super) type Settled = [Option<Vec<f64>>; ACTION_COUNT];
+
 /// Two players who learn a turn and its rivers.
 struct Work<'a> {
     turn: &'a Turn,
     plan: TurnPlan,
+    /// What has already been decided in some nodes, and nobody learns there.
+    settled: Vec<(usize, Settled)>,
     /// With what hands each of them begins.
     begin: [Line<WIDE>; 2],
     /// Whether each of the two learns the turn.
@@ -762,9 +861,18 @@ impl<'a> Work<'a> {
             batches,
             shape,
             picks: Picks::new(turn, plan.rivers),
+            settled: Vec::new(),
             plan: *plan,
             turn,
         })
+    }
+
+    /// Has a player do again what it has already done.
+    fn settle(&mut self, player: usize) {
+        for (place, does) in &self.settled {
+            let does = |node, action: usize| does[action].clone().filter(|_| node == *place);
+            self.solver.fix(&self.shape, &self.turn.all, player, does);
+        }
     }
 
     /// Lets the two play. Before each round it asks whether it goes on, and says if it did until
@@ -807,6 +915,7 @@ impl<'a> Work<'a> {
         if self.learns[learner] {
             self.solver
                 .learn(order, &self.shape, &mut self.room, learner, round, true);
+            self.settle(learner);
         }
     }
 

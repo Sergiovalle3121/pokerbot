@@ -183,6 +183,9 @@ pub struct River {
     /// How likely each of the two is to have each pair of cards before the first of the earlier
     /// decisions, if that is known. It does not have to add up to one.
     began: Option<[Vec<f64>; 2]>,
+    /// How often each of the two did all that it did on the turn with each pair, if it plays as
+    /// the networks but that turn was worked out. Then the networks do not have to say it.
+    turned: Option<[Vec<f64>; 2]>,
     /// What has been worked out for one of the two, to play it instead of its network.
     solutions: Vec<Solution>,
     /// The level of the decisions that are being asked for, and which ones they are.
@@ -258,6 +261,7 @@ impl River {
             policies: Vec::new(),
             people: Vec::new(),
             began: None,
+            turned: None,
             solutions: Vec::new(),
             level: 0,
             wanted: Vec::new(),
@@ -283,6 +287,19 @@ impl River {
 
     pub fn spot(&self) -> &Spot {
         &self.spot
+    }
+
+    /// The same river after a turn that was worked out: `did` is how often each of the two did
+    /// all that it did there with each two cards, by their [`place`].
+    fn after_turn(mut self, did: &[Vec<f64>; 2]) -> Self {
+        let of = |did: &Vec<f64>| self.pairs.iter().map(|pair| did[place(pair)]).collect();
+        self.turned = Some(did.each_ref().map(of));
+        self
+    }
+
+    /// Whether the networks do not have to say what somebody did in this decision.
+    fn is_known(&self, past: &Decision) -> bool {
+        self.turned.is_some() && past.shown == 4
     }
 
     /// What a player does with two cards in the decision that comes after all of `path`, whose
@@ -437,7 +454,14 @@ impl River {
     /// The same, but of the decisions of the river it asks only for those of these players.
     fn ask_only(&mut self, least: f64, of: [bool; 2]) -> Result<usize, String> {
         if self.level == 0 && self.wanted.is_empty() {
-            self.wanted = (0..self.past()).collect();
+            let mut first = 0;
+            for past in &self.spot.decisions {
+                let next = first + self.hands(past.shown).inputs.len();
+                if !self.is_known(past) {
+                    self.wanted.extend(first..next);
+                }
+                first = next;
+            }
             if !self.wanted.is_empty() {
                 return Ok(self.wanted.len());
             }
@@ -545,12 +569,22 @@ impl River {
         for past in &self.spot.decisions {
             let hands = self.hands(past.shown);
             let player = usize::from(past.seat == self.spot.seats[1]);
-            for (weight, hand) in ranges[player].iter_mut().zip(&hands.of_pair) {
-                let row = first + usize::from(*hand);
-                *weight *= f64::from(policy[row * ACTION_COUNT + usize::from(past.action)]);
+            if !self.is_known(past) {
+                for (weight, hand) in ranges[player].iter_mut().zip(&hands.of_pair) {
+                    let row = first + usize::from(*hand);
+                    *weight *= f64::from(policy[row * ACTION_COUNT + usize::from(past.action)]);
+                }
+                often[player] *= scale(&mut ranges[player]);
             }
-            often[player] *= scale(&mut ranges[player]);
             first += hands.inputs.len();
+        }
+        if let Some(turned) = &self.turned {
+            for ((range, often), did) in ranges.iter_mut().zip(&mut often).zip(turned) {
+                for (weight, did) in range.iter_mut().zip(did) {
+                    *weight *= did;
+                }
+                *often *= scale(range);
+            }
         }
         (ranges, often)
     }

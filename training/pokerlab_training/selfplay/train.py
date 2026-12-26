@@ -29,6 +29,11 @@ With ``--river-rule`` every copy of the network plays with that rule for the riv
 the one that learns: a fold that the bot's code would not let through is not there to be
 chosen, nor to be learned from.
 
+With ``--river-policy`` another policy plays the river against one opponent for every copy of the
+network, past or present, as the code of a bot that works the river out does. There the one that
+learns copies it, instead of learning from what it wins, so that before the river it plays as
+somebody who will play it that well. ``--turn-policy`` does the same on the turn.
+
 With ``--league a.pt,b.pt,c.pt`` a quarter of the tables of self-play are for those rivals, which
 other runs saved and which do not learn: one of them with five learners, or three of them with
 three. Three sit at a time, and all of them play as much. The log says what each one wins.
@@ -55,6 +60,7 @@ import torch
 from torch import Tensor, nn
 
 from .network import (
+    ACTION_COUNT,
     Critic,
     NetworkSpec,
     Policy,
@@ -65,7 +71,7 @@ from .network import (
 )
 from .people import ODD_SIZES
 from .reads import bets_small
-from .river_rule import RULES, Player, forbidden_folds, seated
+from .river_rule import RIVER, RULES, TURN, Player, forbidden_folds, river_duels, seated
 from .simulator import (
     BASELINES,
     LEARNER,
@@ -205,6 +211,11 @@ class TrainConfig:
     autocast: bool = True
     river_rule: str = ""
     """In self-play, all copies of the network play with this rule of ``river_rule``."""
+    river_policy: str = ""
+    """In self-play, the file of a policy that plays the river against one opponent for all copies
+    of the network, and that the one that learns copies there."""
+    turn_policy: str = ""
+    """The same on the turn."""
     league: str = ""
     """In self-play, the files of the rivals that have tables of their own, with commas: snapshots
     or checkpoints of other runs, whose averaged policy plays."""
@@ -248,6 +259,10 @@ class TrainConfig:
             raise ValueError("snapshot_every must be at least 1 and snapshot_limit at least 3")
         if self.league and self.against:
             raise ValueError("a league is for self-play, not for a rival of one policy")
+        if self.against and (self.river_policy or self.turn_policy):
+            raise ValueError("the other networks of a target are not those of self-play")
+        if self.river_rule and self.river_policy:
+            raise ValueError("on the river there is a rule or another network, but not both")
         if self.league and len(set(self.league_files())) < len(LEAGUE_SLOTS):
             raise ValueError(f"a league needs at least {len(LEAGUE_SLOTS)} different rivals")
         if not set(self.players()) <= set(range(2, SEATS + 1)):
@@ -362,8 +377,12 @@ class Trainer:
         self.pool: list[Path] = sorted(self.snapshots.glob("*.pt"))
         names, rule = self.simulator.feature_names, config.river_rule
         self.forbidden = forbidden_folds(names, rule) if rule else None
+        # On which street each of them plays for the network.
+        late = {RIVER: config.river_policy, TURN: config.turn_policy}
+        self.teachers = {street: self._saved_policy(name) for street, name in late.items() if name}
+        others = [self.teachers.get(street) for street in late]
         self.players: dict[int, Player] = {
-            slot: seated(network, names, rule)
+            slot: seated(network, names, rule, *others)
             for slot, network in {LEARNER: self.policy, **self.rivals}.items()
         }
         self.hands_by_group = HandsByGroup(names)
@@ -443,6 +462,11 @@ class Trainer:
             self._check(state)
             state = state["average"]
         return state
+
+    def _saved_policy(self, name: str) -> Policy:
+        policy = Policy(self.spec)
+        policy.load_state_dict(self._saved_average(name))
+        return policy
 
     @staticmethod
     def _write(state: Mapping[str, Any], path: Path) -> None:
@@ -618,6 +642,26 @@ class Trainer:
             ]
         return torch.cat(parts).clone()
 
+    def _taught(self, features: Tensor) -> tuple[Tensor, Tensor]:
+        """Which of these decisions another network made for the one that learns, and the
+        logarithm of how often it plays each action in every one of them."""
+        names = self.simulator.feature_names
+        there = {street: river_duels(names, street)(features) for street in self.teachers}
+        answers = torch.zeros(len(features), ACTION_COUNT)
+        with torch.inference_mode(), self._autocast():
+            for street, teacher in self.teachers.items():
+                for index in there[street].nonzero()[:, 0].split(32_768):
+                    answers[index] = teacher(features[index]).log_softmax(dim=-1)
+        taught = torch.stack(tuple(there.values())).any(dim=0)
+        return taught, answers[taught].clone()
+
+    def _distance(self, features: Tensor, answers: Tensor) -> Tensor:
+        """How far the policy is, in these decisions, from what others play in them."""
+        with self._autocast():
+            log_policy = self.policy(features).log_softmax(dim=-1)
+        distance = answers.exp() * (answers - log_policy)
+        return distance.masked_fill(~legal_mask(features), 0.0).sum(-1).mean()
+
     def _improve_policy(self, rows: Rows, weights: np.ndarray) -> dict[str, float]:
         config, share = self.config, self._progress_share()
         learning_rate = config.learning_rate * self.progress.caution
@@ -629,14 +673,22 @@ class Trainer:
         action = torch.from_numpy(rows.action.astype(np.int64))
         old_log_probability = torch.from_numpy(rows.log_probability)
         weight_of = torch.from_numpy(weights)
+        lessons = 0
+        if self.teachers:
+            # What was won there says nothing of the network: it was another one that played.
+            taught, answers = self._taught(features)
+            lessons, lesson = len(answers), features[taught]
+            features, action, old_log_probability, weight_of = (
+                column[~taught] for column in (features, action, old_log_probability, weight_of)
+            )
         anchor = self._log_average(features) if config.magnet > 0.0 else None
 
-        planned = config.epochs * round(len(rows) / config.minibatch)
+        planned = config.epochs * round(len(features) / config.minibatch)
         earlier = self.progress.iteration * planned
         totals = np.zeros(4)
-        updates, kl = 0, 0.0
+        updates, kl, distances = 0, 0.0, 0.0
         for index in itertools.chain.from_iterable(
-            self._minibatches(len(rows), config.minibatch) for _ in range(config.epochs)
+            self._minibatches(len(features), config.minibatch) for _ in range(config.epochs)
         ):
             batch = features[index]
             no_fold = self._no_fold(batch)
@@ -657,6 +709,14 @@ class Trainer:
                 distance = log_policy.exp() * (log_policy - anchor[index])
                 distance = distance.masked_fill(illegal, 0.0).sum(-1).mean()
                 loss = loss + config.magnet * distance
+            if lessons:
+                # Each of them counts as much as one of its own decisions.
+                each = lessons / len(features)
+                some = self.random.integers(lessons, size=math.ceil(each * len(index)))
+                some = torch.from_numpy(some)
+                distance = self._distance(lesson[some], answers[some])
+                loss = loss + each * distance
+                distances += float(distance.detach())
             self.policy_optimizer.zero_grad(set_to_none=True)
             loss.backward()
             nn.utils.clip_grad_norm_(self.policy.parameters(), config.max_gradient_norm)
@@ -681,10 +741,12 @@ class Trainer:
         elif kl < 0.6 * config.target_kl:
             self.progress.caution = min(1.0, 1.05 * self.progress.caution)
         names = ("policy", "entropy", "kl", "clipped")
+        apart = {"from_teachers": distances / updates} if self.teachers else {}
         return dict(zip(names, (totals / updates).tolist())) | {
             "policy_updates": updates / planned,
             "learning_rate": learning_rate,
             "entropy_weight": entropy_weight,
+            **apart,
         }
 
     def _improve_critic(self, rows: Rows, targets: np.ndarray) -> dict[str, float]:

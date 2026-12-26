@@ -518,9 +518,13 @@ elige: cuenta un rival nuevo, con la semilla 3. Los límites son los de arriba, 
 - a las personas inventadas, no ganarles 1 menos que `autojuego-promedio`.
 
 Si pasa los cuatro, es la red de la versión 2, y con ella se repite lo que dependía de la de hoy: la
-alumna, el examen con el cálculo puesto y el protocolo. Si falla uno, no se cambia nada. La liga sale
-después, porque esa semilla dice también desde qué red parte y cuánto cambia esta medida de una
-semilla a otra.
+alumna, el examen con el cálculo puesto y el protocolo. Si falla uno, no se cambia nada.
+
+**La red de 25 no pasa: C 15.2 (±0.6).** El límite era 14, y la de hoy tiene 13.0 (±0.5). Con las
+versiones más antiguas se le gana menos antes de la última ronda y más en ella: las doce solas
+tienen 17.2. Eso lo taparía el cálculo, pero el límite estaba escrito así y no se mueve. Lo demás ya
+no decidía nada y no se midió. El rival de la semilla 3 se acabará solo para saber cuánto cambia
+esta medida de una semilla a otra.
 
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:

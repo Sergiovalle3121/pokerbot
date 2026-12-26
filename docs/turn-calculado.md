@@ -93,7 +93,9 @@ son gente al azar, tampoco: lo que cambia es poco para tan pocos turns.
    que tarda segundos en cada una. Como en la última ronda, una red aprende a imitar el cálculo del
    turn (`turn_lessons.py`) y el rival se entrena contra ella (`train --target-turn-policy`). Con
    75.6 millones, más de 12 ciegas por cada 100 manos es no pasar, como en
-   `docs/encargo-rival-con-alumna.md`.
+   `docs/encargo-rival-con-alumna.md`. La alumna ya aprendió, y el rival está entrenando. **Escrito
+   antes de medirla:** vale para esto si quien jugara perfecto desde el turn le ganaría de más 13.7
+   ciegas o menos por cada 100 manos, la mitad del camino entre el cálculo (6.6) y la red (20.9).
 2. **Gente de verdad con la que probarlo.** La gente medida, sacada de manos reales, no pasó sus
    límites (`docs/encargo-gente-medida.md`, sección 13). Lo de arriba es con gente inventada, así
    que el turn no entra en la app.

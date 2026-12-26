@@ -4253,6 +4253,55 @@ class TrainerTests(unittest.TestCase):
                     self.assertTrue(torch.equal(logits[turns], turn.average(features[turns])))
                     self.assertTrue(torch.equal(logits[others], bot.average(features[others])))
 
+    def test_in_self_play_others_can_play_the_river_and_the_turn_and_teach_them(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            river = self.train(directory / "river", self.CONFIG)
+            # One of them nearly always calls, and the other one hardly ever folds.
+            turn = Policy(river.spec)
+            with torch.no_grad():
+                river.average.tower[-1].bias[people.CALL] += 4.0
+                turn.tower[-1].bias[people.FOLD] -= 4.0
+            river.save_checkpoint()
+            torch.save(turn.state_dict(), directory / "turn.pt")
+            config = dataclasses.replace(
+                self.CONFIG,
+                river_policy=str(directory / "river" / "checkpoint.pt"),
+                turn_policy=str(directory / "turn.pt"),
+            )
+            trainer, twin = (Trainer(config, directory / title, resume=False) for title in "ab")
+            rows = trainer.collect()
+            features = torch.from_numpy(rows.features)
+            names = list(trainer.simulator.feature_names)
+            alone = features[:, names.index("live_opponents[0]")] > 0
+            turns, duels = (
+                alone & (features[:, names.index(f"street[{street}]")] > 0) for street in (2, 3)
+            )
+            others = ~(turns | duels)
+            self.assertTrue(turns.any() and duels.any() and others.any())
+            # All copies of the network play as they do there, and as themselves elsewhere.
+            with torch.inference_mode():
+                for slot, network in {LEARNER: trainer.policy, **trainer.rivals}.items():
+                    logits = trainer.players[slot](features)
+                    self.assertTrue(torch.equal(logits[duels], river.average(features[duels])))
+                    self.assertTrue(torch.equal(logits[turns], turn(features[turns])))
+                    self.assertTrue(torch.equal(logits[others], network(features[others])))
+            # What was won where they played changes nothing in what it learns.
+            weights = np.random.default_rng(1).normal(size=len(rows)).astype(np.float32)
+            elsewhere = np.where((turns | duels).numpy(), 5.0 - weights, weights)
+            trainer._improve_policy(rows, weights)
+            twin.random = np.random.default_rng(config.seed)
+            twin._improve_policy(rows, elsewhere.astype(np.float32))
+            self.assertTrue(self.same(trainer.policy, twin.policy))
+            # There it copies them, and it is the only thing that it does.
+            quick = dataclasses.replace(config, learning_rate=3e-3, final_learning_rate=3e-3)
+            pupil = Trainer(quick, directory / "pupil", resume=False)
+            with contextlib.redirect_stdout(io.StringIO()):
+                pupil.run(until_rows=20 * config.rows_per_iteration)
+            log = (directory / "pupil" / "metrics.jsonl").read_text(encoding="utf-8")
+            apart = [json.loads(line)["from_teachers"] for line in log.splitlines()]
+            self.assertLess(np.mean(apart[-5:]), 0.6 * apart[0])
+
     def test_a_rival_logs_every_hand_that_it_decided_something_in(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
@@ -4435,6 +4484,11 @@ class TrainerTests(unittest.TestCase):
                 TrainConfig(against="x.pt", strangers="flexible", **setting)
         with self.assertRaisesRegex(ValueError, "is for self-play"):
             TrainConfig(against="x.pt", league="a.pt,b.pt,c.pt")
+        for street in ("river", "turn"):
+            with self.assertRaisesRegex(ValueError, "not those of self-play"):
+                TrainConfig(against="x.pt", **{f"{street}_policy": "a.pt"})
+        with self.assertRaisesRegex(ValueError, "a rule or another network"):
+            TrainConfig(river_rule=RULES[0], river_policy="a.pt")
         with self.assertRaisesRegex(ValueError, "at least 3 different rivals"):
             TrainConfig(league="a.pt,b.pt,a.pt")
 

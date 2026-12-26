@@ -31,12 +31,13 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   ganaría el 84 % de las veces que pagara con ellas. `rival-1` vive de eso: le gana un 34 %
   por torneo, y perdería un 43 % si el bot solo dejara de retirarse ahí con manos decentes.
   Antes del flop juega parecido a Pluribus y a los profesionales.
-- **La versión 2, en pruebas,** es `autojuego-promedio` con la apuesta pequeña y la última ronda
-  calculada. Está en `local/`, entera y en un módulo que abre Node en cualquier computadora, sin
-  servidor. La app no la usa y nada la enciende. La apuesta pequeña pasó su examen y el cálculo, no.
-  Y un rival entrenado el doble de tiempo contra las dos cosas juntas les gana más de lo que se
-  había puesto de límite (sección 5): por la regla, el cálculo se queda fuera. **Con gente de verdad
-  la apuesta pequeña no vale, y se quita** (26 de diciembre, sección 5).
+- **Dos bots en pruebas calculan la última ronda:** el de la app y la versión 2, que es
+  `autojuego-promedio` y copia además a la gente real. Están en `local/`, enteros y en un módulo que
+  abre Node en cualquier computadora, sin servidor. La app no los usa y nada los enciende: lo decide
+  el dueño. En contra: el cálculo de la versión 2 no pasó su examen, y un rival entrenado el doble
+  de tiempo contra ella le gana más de lo que se había puesto de límite. A favor: a las dos redes
+  solas se les gana mucho más (sección 5). La apuesta pequeña que hacía la versión 2 se quitó:
+  contra gente de verdad no vale.
 
 ## 2. Preparar la máquina
 
@@ -792,10 +793,17 @@ que la segunda ya no sale por poco (antes fallaba en 16.8) y se parece más a la
 - **Lo que no dice:** cómo juegan los amigos del dueño, ni cómo se juega un torneo. Es gente que
   jugaba con dinero, por internet, en 2009.
 
+**La última ronda ya copia a la gente real,** a toda junta en una tabla, si la red es
+`autojuego-promedio`: contra quien juegue esa ronda como ella gana 5.3 (±0.7) más, y contra las
+nueve, lo mismo. Con la red de la app no pasó, porque el rival que entrenó contra ella le gana más
+así (`docs/ultima-ronda-calculada.md`, «Copiar también a la gente real»).
+
 **Qué se hace ahora,** por ese orden (`docs/encargo-manos-reales.md`, sección 7 y anexo H): se hace
-la gente medida, de cuatro a seis personas con sus números sacados de estas manos (la programa la
-otra sesión); se comprueba que vale; se repite con ella el Paso 2, cuánto copiar, y lo que no gane
-contra ella se quita. **Mientras tanto no entra nada en la app.**
+la gente medida, de una a seis clases de personas con sus tablas sacadas de estas manos; se
+comprueba que vale; se repite con ella el Paso 2, cuánto copiar, y lo que no gane contra ella se
+quita. El programa que la hace ya está probado, con el plan y los límites en
+`docs/encargo-gente-medida.md`; falta correrlo con las manos de verdad. **Mientras tanto no entra
+nada en la app.**
 
 La primera lectura falló en dos comprobaciones, y ninguna era una mano mal leída: están en
 `training/real_hands/formato.md`, sección 9. **Cómo se repite** (7 minutos aquí; el zip se queda

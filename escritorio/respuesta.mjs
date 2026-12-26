@@ -46,14 +46,18 @@ export function lineasDelConsejo({ elegida, jugadas, porque }, situacion) {
   return [primera, `   ${como}: ${veces(mia.veces)}. Las demás, ${juntaConO(otras.slice(0, 3).map((f) => enPrimera(f.jugada, situacion)))}.`];
 }
 
+/** Con quién se juega la última ronda, cuando el bot la calcula. */
+export const elOtro = ({ asientos, yo }) => asientos.find((a) => vivo(a) && a.asiento !== yo)?.nombre ?? "el otro";
+
 /** De dónde sale el consejo: lo que enseña «porque». */
-export function porQue({ fuerza, precio, bote, igualar, jugadas }, situacion) {
+export function porQue({ fuerza, precio, bote, igualar, jugadas, porque }, situacion) {
   const cien = (p) => Math.round(100 * p), lineas = [`Contra una mano cualquiera, la tuya gana ${cien(fuerza.final)} de cada 100 veces.`];
   if (precio) {
     const premios = situacion.torneo && cien(precio.premios) - cien(precio.fichas) >= 2 ? ` (por los premios, ${cien(precio.premios)})` : "";
     lineas.push(`Pones ${miles(igualar)} para ganar ${miles(bote)}: te sale a cuenta si ganas ${cien(precio.fichas)} de cada 100${premios}.`);
   }
   const hago = jugadas.filter((j) => j.probabilidad >= POCO).map((j) => `${enPrimera(j, situacion)}, ${cien(j.probabilidad)}`);
+  if (porque === "calculo") lineas.push(`Es la última carta y quedan dos: lo calculé con todas las manos que puede tener ${elOtro(situacion)}.`);
   return [...lineas, `De cada 100 veces: ${hago.join(" · ")}.`];
 }
 
@@ -65,16 +69,19 @@ const tenia = (a) => a.fichas + a.enElBote;
 /**
  * El aviso de este momento, o null: { codigo, texto, corto }. Uno como mucho, el más serio. `corto` es lo que se dice
  * después de la primera vez: null es nada, y si no lo hay sale siempre entero. Los límites están medidos: ver diseno.md, 8.
+ * Son de cuando juega la red. Si la última ronda está calculada, solo queda el de las fichas que nunca practicó.
  */
-export function avisoDe(situacion, elegida) {
+export function avisoDe(situacion, elegida, porque = "red") {
+  if (porque === "ausentes") return null;
   const { asientos, yo, ciegas, calle, igualar } = situacion, mio = asientos[yo];
   const rivales = asientos.filter((a) => vivo(a) && a.asiento !== yo), juegan = asientos.filter((a) => vivo(a) || a?.estado === "retirado").length;
   const hondo = Math.round(Math.min(tenia(mio), Math.max(...rivales.map(tenia))) / ciegas[1]);
   if (hondo > 200) {
     const mucho = elegida.todoDentro || (igualar > 0 && igualar + mio.enLaRonda >= 0.5 * tenia(mio));
-    if (calle === "river" && mucho) return { codigo: "muy_hondo_ultima", texto: `CUIDADO: aquí se juegan ${hondo} ciegas a una carta, y con tantas fichas pago y voy con todo de más. Decide tú.` };
+    if (calle === "river" && mucho && porque !== "calculo") return { codigo: "muy_hondo_ultima", texto: `CUIDADO: aquí se juegan ${hondo} ciegas a una carta, y con tantas fichas pago y voy con todo de más. Decide tú.` };
     return { codigo: "muy_hondo", texto: `CUIDADO: ${hondo} ciegas. Nunca practiqué con más de 200: tómalo como una idea.`, corto: `(cuidado: ${hondo} ciegas)` };
   }
+  if (porque === "calculo") return null;
   if (juegan === 2 && hondo > 25) return { codigo: "entre_dos", texto: "Ojo: entre dos es donde más flojo juego. A gente normal le gano; un experto me ganaría.", corto: "(ojo: entre dos)" };
   if (hondo > 100) return { codigo: "hondo", texto: `Ojo: ${hondo} ciegas es más de lo que practiqué. A gente normal le gano; un experto me ganaría.`, corto: `(ojo: ${hondo} ciegas)` };
   if (juegan === 3 && calle === "river" && rivales.length === 1) return { codigo: "ultima_de_tres", texto: "Ojo: la última carta entre tres es donde más me equivoco.", corto: null };

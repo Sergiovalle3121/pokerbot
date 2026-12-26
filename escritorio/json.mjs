@@ -14,7 +14,7 @@ const redondo = (n) => Math.round(n * 1e4) / 1e4;
 
 /** El consejo, con números. `a` es lo que habrá delante de mí en esta ronda: la jugada vale tal cual como un paso. */
 function consejoDe(mesa) {
-  const c = mesa.consejo(), s = mesa.situacion(), delante = s.asientos[s.yo].enLaRonda, aviso = avisoDe(s, c.elegida);
+  const c = mesa.consejo(), s = mesa.situacion(), delante = s.asientos[s.yo].enLaRonda, aviso = avisoDe(s, c.elegida, c.porque);
   const jugada = ({ tipo, pone, probabilidad, todoDentro }) => ({ tipo, a: delante + pone, pone, frecuencia: redondo(probabilidad), ...(todoDentro ? { todoDentro } : {}) });
   return {
     jugada: jugada(c.elegida), otras: c.jugadas.filter((j) => j !== c.elegida && j.probabilidad >= POCO).map(jugada), porque: c.porque, bote: c.bote, igualar: c.igualar, ganaria: redondo(c.fuerza.final),

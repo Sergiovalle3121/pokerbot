@@ -3,6 +3,7 @@
 import { fuerza } from "../nucleo/cartas.mjs";
 import { desconocido } from "../nucleo/memoria.mjs";
 import { abrirMesa, carta } from "../nucleo.mjs";
+import { elOtro } from "../respuesta.mjs";
 import { junta, juntaConO } from "../texto.mjs";
 import { cada, deJugada, ganaV, familia, familias, forma, mayuscula, miles, v10 } from "./decir.mjs";
 import { CATEGORIAS, conPalo, describir, dosCartas, mejoras, palo, porUna, rango, sola, una, varias } from "./mano.mjs";
@@ -102,6 +103,9 @@ export function influye(mesa, s, c, bot) {
   return quien.cambia >= CAMBIA ? { quien: quien.i, antes: quien.antes, ahora } : null;
 }
 
+/** De dónde sale una última ronda calculada. */
+const CALCULADA = (s) => `es la última carta y quedan dos, así que hice la cuenta con todas las manos que puede tener ${elOtro(s)}`;
+
 /** Las razones de un consejo, de la que más importa a la que menos. Las tres primeras son la respuesta; las demás, «dime más». */
 function razones({ di, bot }, mesa, s, c, { deSubir = false } = {}) {
   const [mias, tablero] = cartasDe(s), lista = familias(c), [mas] = lista, elegida = c.elegida, hace = familia(elegida), mia = lista.find((f) => f.cual === hace);
@@ -121,6 +125,9 @@ function razones({ di, bot }, mesa, s, c, { deSubir = false } = {}) {
 
   if (tablero.length === 5 && (hace === "subir" || hace === "todo") && c.fuerza.final < 0.35) salen.push("Es un farol: con esto casi solo ganas si los demás se retiran.");
   if (hace !== mas.cual && mas.veces > mia.veces) salen.push(`Esta vez toca lo menos habitual, a propósito, para que no te lean: lo normal con esta mano es ${forma(mas.cual, s, mas.jugada).tu}.`);
+  const otras = lista.filter((x) => x !== mia && x.veces >= 0.05), veces = `Con esta mano ${forma(hace, s).yo} ${v10(mia.veces)}${otras.length > 0 ? `; las demás, ${juntaConO(otras.map((x) => forma(x.cual, s).yo))}` : ""}.`;
+  // Calculada, no se compara con otras cartas ni con otra memoria: habría que calcular cada una.
+  if (c.porque === "calculo") return [...salen, `${mayuscula(CALCULADA(s))}.`, ...despues, veces];
   const memoria = influye(mesa, s, c, bot);
   if (memoria) {
     const { nombre } = s.asientos[memoria.quien], [a, b] = [v10(memoria.antes), v10(memoria.ahora.veces)];
@@ -132,8 +139,7 @@ function razones({ di, bot }, mesa, s, c, { deSubir = false } = {}) {
     const que = tablero.length > 0 ? describir(otra.cartas, tablero) : null, son = que?.mia && que.cat > 0 && que.corto !== dosCartas(otra.cartas) ? ` (${que.corto})` : "";
     salen.push(`${di("Con", "En cambio, con")} ${comoLlamarlas(mesa, otra.cartas, otra.familia.cual, tablero)}${son}, lo normal sería ${forma(otra.familia.cual, s, otra.familia.jugada).tu}.`);
   }
-  const otras = lista.filter((x) => x !== mia && x.veces >= 0.05);
-  despues.push(otras.length > 0 ? `Con esta mano ${forma(hace, s).yo} ${v10(mia.veces)}; las demás, ${juntaConO(otras.map((x) => forma(x.cual, s).yo))}.` : `Con esta mano ${forma(hace, s).yo} ${v10(mia.veces)}.`);
+  despues.push(veces);
   if (!memoria) despues.push("Lo que recuerdo de los demás aquí no cambia nada.");
   return [...salen, ...despues];
 }
@@ -153,6 +159,7 @@ function laDeAntes({ t, bot }) {
 function facil(mesa, s, c) {
   const hace = familia(c.elegida), f = c.fuerza.final, contraUna = `esta mano ${ganaV(f)} contra una cualquiera`, entra = porQueSoloIgualo(mesa, s, c);
   if (c.porque === "ausentes") return "Más fácil: los demás no están jugando, y subiendo lo mínimo te quedas con las ciegas.";
+  if (c.porque === "calculo") return `Más fácil: ${CALCULADA(s)}. A la larga, esto es lo que mejor sale.`;
   if (hace === "retirarse") return `Más fácil: seguir te cuesta ${miles(s.igualar)}, y con esta mano a la larga se pierde más de lo que se gana. Retirarte ahora sale más barato.`;
   if (entra) return `Más fácil: con esta mano igualo para que nadie sepa que es buena. ${entra[1]}`;
   if (hace === "igualar") return s.igualar === 0 ? "Más fácil: pasar no cuesta nada. Ves qué hacen los demás sin poner más fichas." : `Más fácil: pones ${miles(s.igualar)} y puedes ganar ${miles(alcanzable(s))}. Con que ganes ${cada(Math.max(c.precio.fichas, s.torneo ? c.precio.premios : 0))} ya sale a cuenta, y ${contraUna}.`;
@@ -346,7 +353,7 @@ export function otrasCartas(con, { cartas, una: sola1, cambia, limpio = "" }) {
   s = copia.situacion();
   const tablero = s.tablero.map(carta), estas = elegirCartas(cartas, tablero);
   if (!estas) return { texto: "Esas dos cartas no pueden ser: alguna ya está en la mesa." };
-  const c = copia.consejo({ cartas: estas }), [mas, ...otras] = familias(c), que = tablero.length > 0 ? describir(estas, tablero) : null, tambien = otras.filter((f) => f.veces >= 0.05);
+  const c = copia.consejo({ cartas: estas, calcula: true }), [mas, ...otras] = familias(c), que = tablero.length > 0 ? describir(estas, tablero) : null, tambien = otras.filter((f) => f.veces >= 0.05);
   const con1 = `con ${dosCartas(estas, { palos: cartas.mismo === true })}${que?.mia && que.cat > 0 && que.corto !== dosCartas(estas) ? ` (${que.corto})` : ""}`, haria = forma(mas.cual, s).haria;
   let compara = "";
   if (con.s.meToca) {
@@ -355,7 +362,7 @@ export function otrasCartas(con, { cartas, una: sola1, cambia, limpio = "" }) {
   }
   // Sin decir palos se supone que son distintos: si con el mismo cambia, se dice.
   if (cartas.mismo === null && cartas.cartas.every((x) => x.p === null) && cartas.cartas[0].r !== cartas.cartas[1].r) {
-    const juntas = elegirCartas({ ...cartas, mismo: true }, tablero), [otra] = juntas ? familias(copia.consejo({ cartas: juntas })) : [mas];
+    const juntas = elegirCartas({ ...cartas, mismo: true }, tablero), [otra] = juntas ? familias(copia.consejo({ cartas: juntas, calcula: true })) : [mas];
     if (otra.cual !== mas.cual) compara += ` Si fueran del mismo palo, lo normal sería ${forma(otra.cual, s, otra.jugada).tu}.`;
   }
   if (sinSubir(s) && s.igualar > 0 && mas.cual === "igualar" && mejorQue(estas) >= BUENA && entraIgualando(copia) >= 0.6) compara += ` Antes del flop entro igualando también con buenas, para que no se note. ${SUBE_TU}`;

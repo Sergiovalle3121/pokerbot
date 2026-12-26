@@ -170,7 +170,7 @@ export function decisiones({ t, bot }) {
     const { mano, yo, numero } = fotos[k].mesa;
     if (!mano || mano.acabada || mano.turno !== yo || !mano.misCartas || !/^· T[uú]: /.test(fotos[k].linea) || mano.tablero.length !== [0, 3, 4, 5][mano.ronda]) continue;
     if (!repasadas.has(fotos[k])) {
-      const mesa = abrirMesa(fotos[k].mesa, { bot }), s = mesa.situacion(), c = mesa.consejo(), despues = estados[k + 1].mano, linea = fotos[k].linea;
+      const mesa = abrirMesa(fotos[k].mesa, { bot }), s = mesa.situacion(), c = mesa.consejo({ calcula: "recordado" }), despues = estados[k + 1].mano, linea = fotos[k].linea;
       const h = despues && estados[k + 1].numero === numero ? despues.historia[mano.historia.length] : null, e = fotos[k].mesa.escala;
       const tipo = h ? h.tipo : /retira/.test(linea) ? "retirarse" : /todo/.test(linea) ? "subir" : /iguala/.test(linea) ? "igualar" : /pasa/.test(linea) ? "pasar" : "subir";
       const cifra = /(\d[\d,]*)\D*$/.exec(linea)?.[1], a = h ? h.hasta / e : cifra ? Number(cifra.replace(/,/g, "")) : /todo/.test(linea) ? s.maximo : 0;

@@ -105,6 +105,7 @@ input[type="number"] { appearance: textfield; } input::-webkit-inner-spin-button
 .baraja .card:hover:enabled { background: #fff; box-shadow: 0 0 0 .18rem var(--lime); }
 .baraja .card:disabled { opacity: .16; } .baraja .card.puesta { background: var(--lime); }
 
+.pensando .cuerpo { opacity: .35; }
 .consejo { text-align: center; }
 .consejo .titular { color: var(--lime); font-size: 5.2rem; font-weight: 800; line-height: 1.02; letter-spacing: -.03em; }
 .consejo .titular.largo { font-size: 3.7rem; }

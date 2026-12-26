@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { abrirCalculo } from "./calculo.mjs";
 import { ErrorDeMesa } from "./error.mjs";
 
 const JUGADAS = 10;
@@ -35,7 +36,6 @@ function leerManifiesto(datos, archivoDeLaRed) {
   for (const campo of Object.keys(m)) {
     if (!(campo in TIENE_QUE_SER) && !DEMAS_CAMPOS.includes(campo)) no(`El bot pide algo que este programa no conoce («${campo}»). Hace falta una versión nueva del programa.`);
   }
-  if (m.river_plan != null) no("El bot pide calcular la última ronda («river_plan»), y este programa todavía no sabe hacerlo.");
   if (m.river_rule != null) no(`El bot pide la regla de la última ronda («${m.river_rule}»), y este programa todavía no la tiene.`);
   if (m.absent_rule != null && m.absent_rule !== "absent_rule.v1") no(`El bot pide otra regla para los ausentes («${m.absent_rule}»), y este programa solo tiene «absent_rule.v1».`);
   const bien = {
@@ -169,7 +169,8 @@ export function cargarBot(donde = delPrograma()) {
   if (!existsSync(rutaDeLaRed)) no(`Falta la red del bot: ${basename(rutaDeLaRed)}, en ${dirname(ruta)}`);
   const manifiesto = leerManifiesto(datos, basename(rutaDeLaRed)), red = readFileSync(rutaDeLaRed);
   if (huella(red) !== manifiesto.model_sha256) no("La red del bot no es la que dice su manifiesto: el archivo está cambiado o a medio copiar.");
-  const leida = leerRed(red);
+  const leida = leerRed(red), copia = manifiesto.river_plan?.copies?.people_file;
+  if (copia !== undefined && (typeof copia !== "string" || basename(copia) !== copia || !existsSync(join(dirname(ruta), copia)))) no(`Falta la gente que copia el bot: ${copia}, en ${dirname(ruta)}`);
   if (leida.pesos !== manifiesto.parameter_count) no(`La red del bot tiene ${leida.pesos} pesos y su manifiesto dice ${manifiesto.parameter_count}.`);
   return {
     nombre: manifiesto.agent_id, descripcion: manifiesto.description, manifiesto,
@@ -177,5 +178,7 @@ export function cargarBot(donde = delPrograma()) {
     ausentes: manifiesto.absent_rule === "absent_rule.v1",
     /** Las probabilidades de las diez jugadas. Las diez últimas entradas dicen cuáles se pueden. */
     probabilidades: (fila) => repartir(calcular(leida, fila), fila.subarray(-JUGADAS), manifiesto.minimum_probability),
+    /** La última ronda entre dos, calculada, si el bot lo pide: ver calculo.mjs. Null si no lo pide. */
+    calculo: manifiesto.river_plan == null ? null : abrirCalculo({ manifiesto: datos, red, gente: copia === undefined ? undefined : readFileSync(join(dirname(ruta), copia)) }),
   };
 }

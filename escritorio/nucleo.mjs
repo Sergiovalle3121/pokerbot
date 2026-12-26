@@ -379,11 +379,15 @@ export class Mesa {
   /**
    * Qué jugaría el bot ahora: todas sus jugadas con su probabilidad, y la que le ha salido esta vez. Si se
    * pregunta otra vez lo mismo, sale lo mismo. Con `asiento` y `cartas`, lo que haría en el lugar de otro.
+   * Si el bot calcula la última ronda entre dos, `calcula` dice qué hacer ahí: true, la calcula, y puede tardar
+   * un par de segundos; false, contesta la red, que es lo normal si se pregunta por muchas cartas seguidas;
+   * "recordado", lo calculado si ya se calculó y, si no, la red.
    */
-  consejo({ asiento, cartas } = {}) {
-    const empieza = performance.now(), { fila, i } = this.#mirar(asiento, cartas), e = this.#e, { mano } = e;
+  consejo({ asiento, cartas, calcula = !cartas } = {}) {
+    const empieza = performance.now(), { fila, i, mias } = this.#mirar(asiento, cartas), e = this.#e, { mano } = e;
     const regla = this.#bot.ausentes ? contraAusentes(mano, e.personas) : -1;
-    const partes = regla >= 0 ? Float32Array.from({ length: 10 }, (_, k) => (k === regla ? 1 : 0)) : this.#bot.probabilidades(fila);
+    const calculado = regla >= 0 || !calcula || !this.#bot.calculo ? null : this.#bot.calculo(mano, mias, e, { soloSiYaEsta: calcula === "recordado" });
+    const partes = regla >= 0 ? Float32Array.from({ length: 10 }, (_, k) => (k === regla ? 1 : 0)) : calculado ?? this.#bot.probabilidades(fila);
     // Un sorteo por decisión: se guarda para que al preguntar dos veces salga lo mismo.
     if (mano.sorteo?.jugada !== mano.historia.length) mano.sorteo = { jugada: mano.historia.length, numero: sortear(e) };
     const sale = elegir(partes, mano.sorteo.numero), jugadas = [];
@@ -399,7 +403,7 @@ export class Mesa {
     }
     return {
       asiento: i, nombre: e.personas[i].nombre, calle: CALLES[mano.ronda], elegida, jugadas: jugadas.sort((a, b) => b.probabilidad - a.probabilidad),
-      porque: regla >= 0 ? "ausentes" : "red", avisos: avisosDe(e, regla >= 0), bote: bote(mano) / e.escala, igualar: paraIgualar(mano) / e.escala,
+      porque: regla >= 0 ? "ausentes" : calculado ? "calculo" : "red", avisos: avisosDe(e, regla >= 0, calculado !== null), bote: bote(mano) / e.escala, igualar: paraIgualar(mano) / e.escala,
       ...datosDe(fila, tieneQueIgualar(mano)), milisegundos: performance.now() - empieza,
     };
   }
@@ -421,7 +425,7 @@ export class Mesa {
     if (mano.tablero.length !== hacen) no("cartas", `En ${LA_CALLE[mano.ronda]} hay ${hacen} cartas en la mesa y me has dicho ${mano.tablero.length}.`, { faltan: "mesa" });
     sinRepetir([...mias, ...mano.tablero]);
     const mesa = { premios: e.premios, avance: mano.avance, siguiente: mano.siguiente, personas: e.personas.map((p) => p?.sabe) };
-    return { i, fila: mirar(mano, mias, mano.tablero, this.#fuerza(mias, mano.tablero), mesa) };
+    return { i, mias, fila: mirar(mano, mias, mano.tablero, this.#fuerza(mias, mano.tablero), mesa) };
   }
 
   #fuerza(mias, tablero) {
@@ -632,12 +636,12 @@ function quienGana(e, ganadores, manos) {
 // --- Los avisos -----------------------------------------------------------------------------------
 
 /** Lo que conviene saber de este consejo. Solo lo que está medido, o lo que falta por medir. */
-function avisosDe(e, regla) {
+function avisosDe(e, regla, calculado) {
   const { mano } = e, yo = mano.turno, avisos = [], di = (codigo_, texto) => avisos.push({ codigo: codigo_, texto });
   const tenia = (i) => mano.fichas[i] + mano.total[i], juegan = todos.filter((i) => mano.estado[i] !== FUERA), otros = juegan.filter((i) => i !== yo && sigueVivo(mano, i));
   const hondo = Math.min(tenia(yo), Math.max(...otros.map(tenia))) / mano.bb;
   if (regla) di("ausentes", "Los que quedan llevan 12 manos o más sin jugar: sube lo mínimo para llevarse las ciegas.");
-  if (!regla && mano.ronda === 3 && otros.length === 1 && juegan.length <= 3) di("ultima_ronda", "Última carta entre pocos jugadores: es donde más se equivoca este bot.");
+  if (!regla && !calculado && mano.ronda === 3 && otros.length === 1 && juegan.length <= 3) di("ultima_ronda", "Última carta entre pocos jugadores: es donde más se equivoca este bot.");
   if (hondo > 100) di("muchas_fichas", `Hay ${Math.round(hondo)} ciegas grandes en juego. Con más de 100 se equivoca más en la última carta.`);
   if (!e.torneo) di("sin_torneo", "Este bot aprendió en torneos. Sin torneo no está medido cuánto gana.");
   if (e.torneo && !e.niveles) di("ciegas", "No sé cuándo suben las ciegas. Supongo que cada 12 manos; casi nunca cambia la jugada.");

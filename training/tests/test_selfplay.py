@@ -2644,7 +2644,7 @@ class StrangersTests(unittest.TestCase):
         usual = {
             "street": 0, "raises": 0, "free": False, "stack": 40.0, "dear": False, "worse": 0.6,
             "beats": 0.0, "several": False, "leads": False, "draw": False, "own": False,
-            "bet": 0.0,
+            "bet": 0.0, "raised": False,
         } | known  # fmt: skip
         return strangers.Turn(**{name: torch.tensor([value]) for name, value in usual.items()})
 
@@ -2681,8 +2681,40 @@ class StrangersTests(unittest.TestCase):
             turn = self.turn(**pair | other)
             torch.testing.assert_close(does(turn, dials), strangers.flexible(turn, dials))
 
+    def test_a_typical_one_plays_by_the_book(self) -> None:
+        dials = torch.zeros(1, len(strangers.SPREADS), dtype=torch.float64)
+        folds_more = dials.clone()
+        # It gives up, and the price matters to it half as much again.
+        folds_more[0, [2, 5]] = torch.tensor([1.0, 2 * math.log(1.5)], dtype=torch.float64)
+        flop, river = {"street": 1, "raises": 1, "bet": 0.25}, {"street": 3, "raises": 1, "bet": 1.0}
+        for known, who, expected in (
+            ({}, dials, (0, 1, 0, 0, 0)),
+            ({"raises": 1, "bet": 1.5}, dials, (0, 1, 0, 0, 0)),
+            ({"worse": 0.7}, dials, (0, 0, 1, 0, 0)),
+            ({"raises": 1, "bet": 1.5, "worse": 0.95}, dials, (0, 0, 0, 1, 0)),
+            ({"raises": 2, "bet": 1.5, "worse": 0.95}, dials, (0, 1, 0, 0, 0)),
+            ({"stack": 8.0, "worse": 0.7}, dials, (1, 0, 0, 0, 0)),
+            ({"stack": 8.0, "worse": 0.8}, dials, (0, 0, 0, 0, 1)),
+            (
+                {"street": 1, "free": True, "leads": True, "beats": 0.5},
+                dials,
+                (0, 0.65, 0.35, 0, 0),
+            ),
+            (flop | {"own": True, "beats": 0.55}, dials, (0.053, 0.947, 0, 0, 0)),
+            (flop | {"beats": 0.9}, dials, (0, 0.5, 0, 0.5, 0)),
+            (flop | {"beats": 0.9, "raised": True}, dials, (0, 1, 0, 0, 0)),
+            (river | {"beats": 0.3}, folds_more, (0.969, 0.031, 0, 0, 0)),
+        ):
+            with self.subTest(known):
+                self.assert_does(strangers.typical(self.turn(**known), who), *expected)
+
     def test_a_number_is_always_the_same_one_and_plays_what_is_legal(self) -> None:
-        few, many = (strangers.Strangers("flexible", count, seed=5) for count in (4, 50))
+        for kind in ("flexible", "tipico"):
+            with self.subTest(kind):
+                self.assert_numbers(kind)
+
+    def assert_numbers(self, kind: str) -> None:
+        few, many = (strangers.Strangers(kind, count, seed=5) for count in (4, 50))
         features = torch.cat([
             ReadsTests.decision(ReadsTests.FOLDS, street=street, legal=legal)
             for street in range(4) for legal in ([1, 2, 5, 9], [0, 1, 2, 4, 6, 9], [0, 1])

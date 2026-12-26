@@ -680,6 +680,11 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   que a la red sola se le ganaba 8.3. Las dos lo fallan, y la versión 2 por mucho menos, así que
   decide el dueño, con la cifra del bot de la app al lado. El examen también cuenta: calculando gana
   0.5 (±0.2) menos a las seis personas.
+- **Al bot de la app también le sirve calcular.** Es otra red, y ese rival nunca había jugado contra
+  ella, pero le gana 23.5 (±2.4), un 24.5 % (±3.3) de una entrada por torneo. Si la misma red
+  calcula la última ronda con el plan nuevo, sin la apuesta pequeña, él pierde 36.9 (±6.2): pasa de
+  ganar a perder. En esos finales, alguien que no fallara nunca le ganaría 48.7 (±5.5) en vez de
+  81.5 (±6.5). Falta la cifra que decide, con su propio rival, que se está entrenando.
 - **Falta un rival más,** el que pide la norma: igual que el de la versión 2, pero sin la apuesta
   pequeña. Si gana 14.1 o menos, la apuesta se quita.
 

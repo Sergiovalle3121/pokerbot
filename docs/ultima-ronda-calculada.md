@@ -372,6 +372,38 @@ cada 100 de media, y menos de una milésima de punto en la mitad de las jugadas.
 
 **Y también corre sin servidor,** en cualquier computadora con Node: `local/README.md`.
 
+### Copiar también a la gente real (midiéndose)
+
+Las cuatro personas que copia ese plan son inventadas. En las manos de verdad (`docs/manos-reales/`)
+la gente juega la última ronda de otra manera, y contra alguien así el plan casi no le gana nada a la
+red sola. Por eso puede copiar además a la «gente real»: una tabla con lo que hace la gente según lo
+que tiene que pagar y a cuántas manos gana (`crates/poker-river/src/people/tables.json`; la leen los
+dos programas). El encargo, con los límites escritos antes de medir, es
+`docs/encargo-copiar-gente-real.md`.
+
+**Contra quien juega la última ronda como la gente real, pasa.** Son las nueve personas, que en esa
+ronda hacen lo que dice la tabla. Lo que gana cada plan además de lo que gana la red, de media, en
+ciegas por cada 100 manos (256 torneos y 160 finales con cada una):
+
+| Red | El plan de antes | Con la gente real, una vez | Cuatro veces | Cuatro veces menos el de antes | Límite |
+|---|---:|---:|---:|---:|---:|
+| la de la app | +1.5 ±0.8 | +7.4 ±1.0 | **+9.6 ±1.2** | +8.1 ±1.1 | +2 |
+| `autojuego-promedio` | +1.5 ±0.6 | +5.4 ±0.8 | **+6.9 ±0.8** | +5.3 ±0.7 | +2 |
+
+- **Con ninguna pierde:** la que menos gana de más es +4.5 con la red de la app y +2.6 con la otra.
+  El límite era no perder más de 1 con ninguna.
+- **Cuatro veces, y no una.** Así la mitad de lo que copia es la gente real. La norma era quedarse
+  con una sola vez, salvo que la de cuatro ganara 1 más: gana 2.2 y 1.4 más. Y tarda lo mismo, 1.02
+  veces el plan de antes, porque los nombres repetidos se juntan en uno con más peso.
+- **Creer menos lo fuerte que parece alguien no pasa su límite, y se queda como estaba.** Cuando
+  alguien parece fuerte, el plan lo cree hasta 0.95. La idea era creerlo como mucho 0.50, porque a la
+  gente que parece fuerte se le gana menos. En los finales en que eso cambia algo, que son del 1 al
+  12 % según la persona, gana 2.1 (±0.5) más con la red de la app y 1.9 (±0.5) con la otra; el límite
+  era 3. Ayuda, pero menos de lo que se pidió. Se mide con `river_solve --strong-over 0.5`, y el
+  código la tiene (`reads.most`), apagada.
+- **Falta** medir a las nueve como son, a los desconocidos y a los rivales entrenados. Mientras, no
+  cambia nada.
+
 ## Qué cubre y qué no
 
 - Solo la última ronda, entre dos jugadores con fichas por detrás. Lo de antes sigue igual, y si

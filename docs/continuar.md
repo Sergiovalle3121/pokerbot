@@ -423,7 +423,8 @@ A `autojuego-promedio` un rival con bastante práctica le gana 33.2 ciegas por c
 abajo, «Reconocer a cada rival»). Casi todo sale de la última ronda, y eso lo cierra el cálculo. Con
 el cálculo puesto le ganan 18.1, en el flop y en el turn: es lo que hay que tapar entrenando, o
 calculando también el turn (más abajo, «Buscar antes de decidir»). Para entrenar hay dos maneras, y
-las dos son largas. **Una prueba decidió que va la primera, y ya está en marcha:**
+las dos son largas. **Una prueba decidió que fuera la primera. Ya se hizo y no mejoró: va la
+segunda** (más abajo, «La corrida larga no mejoró»).
 
 1. **La corrida larga.** `autojuego-largo` sigue 320 millones de decisiones más con su misma receta,
    con el azar (0.012) y el ritmo (1.5e-4) fijos, y otra red aprende el promedio de las versiones de
@@ -483,9 +484,9 @@ un 37 %. En ciegas por cada 100 manos, los dos con la alumna y la semilla 2:
   menos los dos pierden.
 - **Con la mitad de práctica no se habría visto igual de claro:** 9.9 y 7.4 no llegan a las 4 que se
   pedían. Es una sola semilla.
-- **La corrida larga** salió a las 18:57 UTC del 26 de diciembre, de 663 a 983 millones de
-  decisiones. Después se promedian las 55 versiones de las tres épocas y entrena contra esa red un
-  rival nuevo, con la misma alumna y la misma semilla.
+- **La corrida larga** fue de 663 a 983 millones de decisiones, el 26 de diciembre. Después se
+  promediaron las 55 versiones de las tres épocas y entrenó contra esa red un rival nuevo, con la
+  misma alumna y la misma semilla.
 
 **La norma de la red nueva, escrita antes de medirla.** Cuenta otra vez lo que gana su rival entre
 71.4 y 75.6 millones:
@@ -497,6 +498,29 @@ un 37 %. En ciegas por cada 100 manos, los dos con la alumna y la semilla 2:
 Para ser la candidata, además: 12 o menos con la semilla 3 (el límite que ya tenía la versión 2), C
 no pasa de 14, no pierde más de un 3.2 % por torneo contra cinco bots de la app, como
 `autojuego-promedio`, y a las personas inventadas no les gana 1 menos que él.
+
+**La corrida larga no mejoró: va la liga.** A la red de las 55 versiones su rival le gana **16.6**
+ciegas por cada 100 manos, lo mismo que a la de hoy (16.3) y bastante más que a la de 25 (10.3). Con
+la mitad de práctica parecía tan buena como la de 25: 7.7 y 7.4.
+
+- **Al final su rival seguía subiendo:** 13.8 hacia los 58 millones, 15.8 hacia los 68 y 16.4 hacia
+  los 73. El de la red de 25 no pasó de 11 desde los 55 millones.
+- **Donde más gana, otra vez, es con muchas fichas:** 26.4 (±2.0) con más de 50 ciegas, y a la de
+  25, 17.5 (±1.8).
+
+**La red de 25 pasa a ser la candidata. Escrito antes de medir lo que le falta.** Era una prueba,
+pero de las tres es la que menos se deja ganar. Su 10.3 no cuenta como examen, porque por él se la
+elige: cuenta un rival nuevo, con la semilla 3. Los límites son los de arriba, sin mover ninguno:
+
+- su rival de la semilla 3, 12 o menos con 75.6 millones;
+- C, 14 o menos;
+- entre cinco bots de la app, no perder más de un 3.2 % por torneo, en 80,000 torneos;
+- a las personas inventadas, no ganarles 1 menos que `autojuego-promedio`.
+
+Si pasa los cuatro, es la red de la versión 2, y con ella se repite lo que dependía de la de hoy: la
+alumna, el examen con el cálculo puesto y el protocolo. Si falla uno, no se cambia nada. La liga sale
+después, porque esa semilla dice también desde qué red parte y cuánto cambia esta medida de una
+semilla a otra.
 
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:

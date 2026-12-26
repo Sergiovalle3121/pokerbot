@@ -22,22 +22,26 @@ async function enEdge(direccion, carpeta) {
   const mas = (process.env.BOT_DE_POKER_EDGE ?? "").split(" ").filter(Boolean); // en las pruebas
   return suelto(edge, [
     `--app=${direccion}`, ...(carpeta ? [`--user-data-dir=${join(carpeta, "navegador")}`] : []), "--start-maximized", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
-    "--disable-background-mode", "--disable-background-networking", "--disable-component-update", "--disable-features=Translate,msImplicitSignin",
+    "--disable-background-mode", "--disable-background-networking", "--disable-component-update", "--disable-features=Translate,msImplicitSignin,MediaRouter",
     // Sin esto, Edge abre 15 procesos y gasta tres veces más memoria.
-    "--disable-component-extensions-with-background-pages", "--disable-default-apps", "--disable-gpu", "--in-process-gpu", "--renderer-process-limit=1", ...mas,
+    "--disable-component-extensions-with-background-pages", "--disable-default-apps", "--disable-gpu", "--in-process-gpu", "--renderer-process-limit=1",
+    // Para que tampoco Edge salga a internet: todo lo que no sea esta computadora va a una puerta que no existe.
+    "--proxy-server=127.0.0.1:9", "--disable-quic", ...mas,
   ]);
 }
 const enElDeSiempre = (direccion) => (process.env.BOT_DE_POKER_SIN_NAVEGADOR ? false : suelto(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "rundll32.exe"), ["url.dll,FileProtocolHandler", direccion]));
 
 try {
-  const { Disco } = await import("./disco.mjs"), { servir, yaAbierto } = await import("./servidor.mjs"), disco = new Disco(), otra = await yaAbierto(disco);
+  // La puerta, antes que nada: cargar el bot tarda, y mientras tanto pueden abrirlo otra vez.
+  const { Disco } = await import("./disco.mjs"), { entrar } = await import("./puerta.mjs"), disco = new Disco(), { direccion: otra, recien, soltar } = await entrar(disco);
   if (otra) {
-    // Ya estaba abierto: otra ventana con la misma partida, y nada más.
-    if (!(await enEdge(otra, disco.carpeta))) await enElDeSiempre(otra);
-    await decir({ listo: true });
+    // Ya estaba abierto: otra ventana con la misma partida, y nada más. Si fueron dos dobles clics seguidos, basta con una.
+    if (!recien && !(await enEdge(otra, disco.carpeta))) await enElDeSiempre(otra);
+    await decir({ listo: true, direccion: otra });
     process.exit(0);
   }
-  const servidor = await servir({ disco });
+  process.on("exit", soltar);
+  const { servir } = await import("./servidor.mjs"), servidor = await servir({ disco });
   servidor.alCerrar = () => process.exit(0);
   let vista = false;
   servidor.alVerla = () => { vista = true; };

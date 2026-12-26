@@ -10,11 +10,26 @@ const SALEN = { flop: ["¿Qué tres cartas salieron?", 3], turn: ["¿Qué carta 
 /** Las cartas de la mesa solo hacen falta si todavía tengo algo que decidir. */
 export const necesitaMesa = (s) => s.falta in SALEN && s.asientos[s.yo].estado === "juega";
 
+/** Acabó una mano que no vi entera: quién pudo perder ahí todas sus fichas y quién la ganó. Null si no hay nada que preguntar. */
+export function sinFichasDe(t) {
+  const { v, s } = t, hay = v.sinFichas;
+  if (!hay || s.falta !== "mano" || hay.mano !== s.numero) return null;
+  const donde = (nombre) => s.asientos.findIndex((a) => a?.nombre === nombre && a.fichas > 0), estan = (nombres) => nombres.map(donde).filter((i) => i >= 0);
+  const ganan = estan(hay.ganan), pueden = estan(hay.pueden).filter((i) => i !== s.yo && !ganan.includes(i) && !t.ausente(i));
+  // Si ganó alguien, basta con uno que pudiera perder. Si no se sabe quién ganó, uno de ellos se quedó con las fichas.
+  return pueden.length > (hay.ganan.length > 0 ? 0 : 1) ? { ganan, pueden, supone: estan([hay.supone])[0] ?? null } : null;
+}
+/** Entre manos se pinta ya la que viene, con sus ciegas puestas; mientras se pregunta por la de antes, no. */
+export const laQueSePinta = (t) => (t.s.falta === "mano" && !sinFichasDe(t) ? t.laQueViene() : null);
+
 /** Qué hay que preguntar ahora: `tipo` y lo justo para comprobar la respuesta. */
-export function quePregunta({ partida: { ventana: t }, apuntando }) {
-  const s = t.s;
+export function quePregunta({ partida: { ventana: t } }) {
+  const s = t.s, apuntando = t.v.apuntando === s.numero;
   if (t.v.pregunta) return { tipo: "tenia" };
+  const quiebran = sinFichasDe(t);
+  if (quiebran) return { tipo: "sinFichas", opciones: quiebran.pueden };
   if (t.acabo()) return { tipo: "fin" };
+  if (s.falta === "mano" && !t.laQueViene()) return { tipo: "falta" };
   if (s.falta === "mano" || s.falta === "mis cartas" || (s.calle === "preflop" && !s.misCartas && t.sigo())) return { tipo: "cartas", cuales: "mias" };
   if (s.falta === "resultado") {
     const { quienes } = t.porPagar()[0];
@@ -56,6 +71,25 @@ function jugadas(t, s, mio) {
 
 const calma = (texto) => mayuscula(texto.replace(/^(?:Ojo|CUIDADO): /, ""));
 
+// Los avisos, dichos para la ventana: qué pasa y ya está, sin prometer nada. Salen una vez por partida.
+const AVISOS = {
+  entre_dos: "Entre dos es donde más me equivoco.", hondo: "Hay más fichas de las que practiqué: aquí me equivoco más.", ultima_de_tres: "En la última carta entre tres me equivoco más.",
+  sin_torneo: "Aprendí jugando torneos: sin torneo me puedo equivocar más.", ante: "Nunca practiqué con ante: entro en menos manos de las que debería.",
+};
+function avisosDe(t, s, elegida, porque) {
+  const antes = t.fotos.at(-1)?.v.dichos ?? {}, uno = porque === "ausentes" ? null : avisoDe(s, elegida);
+  // Los de demasiadas fichas salen siempre: ahí el consejo vale poco.
+  return [...(uno ? [uno] : []), ...avisosDeMesa(s)].filter(({ codigo }) => !(codigo in AVISOS) || !antes[codigo]).map(({ codigo, texto }) => AVISOS[codigo] ?? calma(texto));
+}
+
+/** «Siempre» y, debajo, dos cantidades con sus veces parece una contradicción: lo que cambia es la cantidad. */
+function vecesYPorque(c, s, veces) {
+  const porque = porQue(c, s);
+  if (veces !== "Con esta mano, siempre.") return { veces, porque };
+  if (c.jugadas.filter((j) => j.probabilidad >= 0.005).length < 2) return { veces, porque: porque.slice(0, -1) };
+  return { veces: `Con esta mano, siempre ${s.apuesta === 0 ? "apuesto" : "subo"}. Lo que cambio es la cantidad.`, porque };
+}
+
 function consejoDe(t, s) {
   const c = t.mesa.consejo(), { tipo, cantidad, pone, todoDentro } = c.elegida, [, veces] = lineasDelConsejo(c, s), mas = s.asientos[s.yo].enLaRonda > 0 ? " más" : "";
   const [titular, pon] = {
@@ -63,9 +97,8 @@ function consejoDe(t, s) {
     igualar: () => [todoDentro ? "IGUALA CON TODO" : "IGUALA", `Pon ${cuantos(pone, "ficha", "fichas")}${mas}.`], apostar: () => [`APUESTA ${miles(cantidad)}`, `Pon ${cuantos(pone, "ficha", "fichas")}.`],
     subir: () => [`SUBE A ${miles(cantidad)}`, `Pon ${cuantos(pone, "ficha", "fichas")}${mas}.`], todo: () => ["VE CON TODO", `Pon todas tus fichas: ${miles(pone)}.`],
   }[tipo]();
-  const aviso = c.porque === "ausentes" ? null : avisoDe(s, c.elegida);
   return {
-    titular, pon, veces: veces.trim(), porque: porQue(c, s), avisos: [...(aviso ? [aviso] : []), ...avisosDeMesa(s)].map((a) => calma(a.texto)),
+    titular, pon, ...vecesYPorque(c, s, veces.trim()), avisos: avisosDe(t, s, c.elegida, c.porque),
     jugada: { tipo, pone, a: s.asientos[s.yo].enLaRonda + pone, frecuencia: c.elegida.probabilidad },
   };
 }
@@ -77,8 +110,10 @@ function preguntaDe(juego, s) {
   switch (que.tipo) {
     case "tenia": {
       const { a } = t.v.pregunta, { nombre } = asientos[turno];
-      return { ...que, titulo: `¿${nombre} fue con todo?`, detalle: `Puso ${miles(a)}, y yo creía que tenía ${miles(s.maximo)}.` };
+      return { ...que, titulo: `¿${nombre} fue con todo?`, detalle: `Escribiste ${miles(a)}, y yo creía que tenía ${miles(s.maximo)}.${s.torneo && a > t.v.total ? ` En toda la mesa hay ${miles(t.v.total)}.` : ""}`, si: `Sí, tenía ${miles(a)}` };
     }
+    case "sinFichas": return { ...que, opciones: que.opciones.map((i) => ({ asiento: i, nombre: dicho(i) })), titulo: t.v.sinFichas.van ? "¿Alguien más se quedó sin fichas?" : "¿Alguien se quedó sin fichas?", detalle: "Yo no vi cómo acabó esa mano." };
+    case "falta": return { ...que, titulo: "Falta gente para jugar", detalle: "Cuando alguien vuelva, toca su sitio en la mesa y pulsa «Ya volvió»." };
     case "fin": {
       const cual = t.acabo(), { torneo } = s;
       if (cual === "solo") return { ...que, titulo: torneo ? "¡Ganaste tú!" : "Los demás se quedaron sin fichas", detalle: torneo ? "Te quedaste con todas las fichas." : "Si alguien recompra, toca su sitio en la mesa.", recompra: false };
@@ -137,7 +172,7 @@ function loUltimo(s, a) {
 }
 
 function mesaDe(t, pregunta) {
-  const deVerdad = t.s, [empieza, viene] = (deVerdad.falta === "mano" ? t.laQueViene() : null) ?? [], s = viene ?? deVerdad, { torneo, yo } = deVerdad;
+  const deVerdad = t.s, [empieza, viene] = laQueSePinta(t) ?? [], s = viene ?? deVerdad, { torneo, yo } = deVerdad;
   const brillan = pregunta.tipo === "ganador" ? pregunta.opciones.map((o) => o.asiento) : pregunta.tipo === "accion" || pregunta.tipo === "tenia" ? [s.turno] : pregunta.tipo === "consejo" || pregunta.cuales === "mias" ? [yo] : [];
   const sinJugadas = !t.hayJugadas(), entreManos = deVerdad.falta === "mano", juegan = deVerdad.asientos.filter((a) => a && (a.fichas > 0 || a.enElBote > 0));
   return {
@@ -145,15 +180,15 @@ function mesaDe(t, pregunta) {
     asientos: t.enOrden().map((i) => {
       const a = s.asientos[i], ausente = t.ausente(i), jugando = vivo(a);
       return {
-        asiento: i, yo: i === yo, nombre: i === yo ? "Tú" : a.nombre, fichas: a.fichas, aOjo: t.v.aprox.includes(a.nombre), delante: a.enLaRonda ?? 0, estado: a.estado, reparte: i === s.boton,
+        asiento: i, yo: i === yo, nombre: i === yo ? "Tú" : a.nombre, fichas: a.fichas, cuenta: entreManos ? deVerdad.asientos[i].fichas : null, aOjo: t.v.aprox.includes(a.nombre), delante: a.enLaRonda ?? 0, estado: a.estado, reparte: i === s.boton,
         brilla: brillan.includes(i), dice: ausente && a.estado !== "todo dentro" ? "No está" : loUltimo(s, a), ausente, cartas: jugando && i !== yo,
         puede: {
           reparte: sinJugadas && i !== s.boton && t.puedeJugar(i), irse: entreManos && i !== yo, recompra: !jugando || entreManos,
-          fichas: entreManos || a.estado !== "todo dentro", hasta: pregunta.tipo === "accion" && i !== s.turno && Boolean(a.porHablar) && i !== yo && llega(s, i),
+          fichas: entreManos || a.estado !== "todo dentro", hasta: pregunta.tipo === "accion" && i !== s.turno && Boolean(a.porHablar) && i !== yo && !ausente && llega(s, i),
         },
       };
     }),
-    caben: juegan.length < 6, entreManos, sube: Boolean(empieza?.subieron && !t.v.proximas),
+    caben: juegan.length < 6, entreManos, falta: torneo ? t.v.total - t.suma() : 0, total: t.v.total, deSalida: t.v.deSalida?.todas ?? 1500, sube: Boolean(empieza?.subieron && !t.v.proximas),
   };
 }
 /** ¿Está ese antes que yo, empezando por aquel a quien le toca? */
@@ -184,7 +219,7 @@ export function mirar(juego) {
       const { s } = oferta.partida.ventana, gente = s.asientos.filter((a) => a && a.asiento !== s.yo && (a.fichas > 0 || a.enElBote > 0));
       return { ...comun, pantalla: "oferta", oferta: { fecha: oferta.fecha, mano: s.falta === "mano" ? s.numero + 1 : s.numero, gente: junta(gente.map((a) => a.nombre)) } };
     }
-    return { ...comun, pantalla: "empezar", hayOtra: Boolean(oferta) };
+    return { ...comun, pantalla: "empezar", hayOtra: Boolean(oferta), antes: juego.antes };
   }
   const { ventana: t } = partida, s = t.s, pregunta = preguntaDe(juego, s), ultima = t.fotos.at(-1);
   return {

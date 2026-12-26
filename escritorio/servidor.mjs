@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { Disco } from "./disco.mjs";
 import { Juego } from "./juego.mjs";
 
+export { yaAbierto } from "./puerta.mjs";
+
 const PAGINA = {
   "": ["index.html", "text/html; charset=utf-8"], "pagina.js": ["pagina.js", "text/javascript; charset=utf-8"],
   "estilo.css": ["estilo.css", "text/css; charset=utf-8"], "icono.svg": ["icono.svg", "image/svg+xml"],
@@ -94,16 +96,4 @@ export async function servir({ disco = new Disco(), semilla, bot, ahora, espera 
   }
   esperar(primera);
   return { direccion, juego, cerrar, set alCerrar(haz) { alCerrar = haz; }, set alVerla(haz) { alVerla = haz; if (vista) haz(); } };
-}
-
-/** La dirección del bot que ya esté abierto, o null. */
-export async function yaAbierto(disco) {
-  try {
-    const { direccion } = JSON.parse(readFileSync(join(disco.carpeta, "abierto.json"), "utf8"));
-    if (!/^http:\/\/127\.0\.0\.1:\d+\/[\w-]+\/$/.test(direccion)) return null;
-    const contesta = await fetch(`${direccion}espera`, { signal: AbortSignal.timeout(1500) });
-    return contesta.ok && (await contesta.json()).sigue ? direccion : null;
-  } catch {
-    return null;
-  }
 }

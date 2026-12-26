@@ -16,10 +16,12 @@ pub use batch::{
     BatchEvaluationPlan, BatchGateAssessment, BatchProtocolError, BatchRotationAudit,
     CandidateBackend, CandidatePlan, LineupDefinition, PairedBaselinePlan,
     PrecommittedEvaluationPlan, BATCH_PLAN_SCHEMA_VERSION, FROZEN_BATCH_PROTOCOL_ID,
-    REQUIRED_BATCH_LINEUPS, REQUIRED_TOURNAMENTS_PER_LINEUP,
+    REQUIRED_BATCH_LINEUPS, REQUIRED_TOURNAMENTS_PER_LINEUP, REQUIRED_WHOLE_BOT_ROI,
+    WHOLE_BOT_SEED_BLOCKS,
 };
 pub use metrics::{
-    bootstrap_mean_ci, build_evaluation_report, BootstrapConfig, EvaluationError, PromotionRules,
+    bootstrap_mean_ci, build_evaluation_report, fingerprint_samples, BootstrapConfig,
+    EvaluationError, PromotionRules,
 };
 pub use model::{
     AgentManifest, BaselineComparison, ConfidenceInterval, EvaluationMetadata, EvaluationReport,

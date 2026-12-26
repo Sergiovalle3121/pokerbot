@@ -582,22 +582,28 @@ tardaría de 19 a 99 horas. En ciegas por cada 100 manos:
 | **S**: al bot con la alumna, mientras aprende (al final) | 9.0 (9.6) | 8 | **18.1** (18.5) | **12** |
 | B: a la red sola con la apuesta pequeña, 10,000 torneos | 6.2 ±1.3 | | 12.3 ±1.6 | |
 | A la red sola, sin nada más, 10,000 torneos | | | 8.4 ±1.7 | |
-| De más, si el bot calcula la última ronda, 800 finales | 1.3 ±0.7 | | se está midiendo | |
-| **L**: las dos juntas, lo que le gana al bot que calcula | 7.5 ±1.5 | 8 | | |
+| De más, si el bot calcula la última ronda, 800 finales | 1.3 ±0.7 | | 2.3 ±1.3 | |
+| **L**: las dos juntas, lo que le gana al bot que calcula | 7.5 ±1.5 | 8 | **14.5 ±2.1** | **12** |
 
 - **La norma** (`docs/encargo-rival-con-alumna.md`): con la primera mitad no se sabía (S entre 8 y
-  12 y L hasta 8); con el doble de entrenamiento, más de 12 es no pasar. Cuenta la media de sus
-  últimos 4.2 millones de decisiones, el mismo ancho que siempre.
+  12 y L hasta 8); con el doble de entrenamiento, más de 12 es no pasar, y se pasan las dos. En S
+  cuenta la media de sus últimos 4.2 millones de decisiones, el mismo ancho que siempre.
 - **Aprendió a entrar en más manos:** juega el 48 % de las suyas, y con la mitad de entrenamiento,
   el 36 %. Gana con muchas fichas y mucha gente: 31.4 (±2.0) con más de 50 ciegas, 13.5 (±1.4) con
   entre 25 y 50, 3.7 (±0.9) con entre 10 y 25 y nada con menos. Con seis jugadores, 23.1 (±1.6); de
   a dos, 10.3 (±2.6).
 - **La apuesta pequeña lo ayuda:** a la red que la hace le gana 3.9 (±2.3) más que a la que no. Y a
   la alumna le saca otras 6: aprendió a aprovechar lo que ella imita mal.
+- **Calcular la última ronda no lo frena:** al bot que calcula le gana 2.3 (±1.3) más que al que no.
+  Practicó contra la alumna, que imita al cálculo, y aprendió a ganarle a eso. En dinero, le gana a
+  la versión 2 un 19.4 % (±3.5) de una entrada por torneo.
 - **Lo que esa cifra no dice** es si a la red sola le pasa lo mismo: su rival le gana 8.3, pero
-  nadie lo entrenó más de 37.8 millones. Se entrena ahora hasta 75.6 para compararlos. Y, como dice
-  la norma, después otro rival igual que este, pero sin la apuesta pequeña: si gana 4 menos o más,
-  la culpa es de ella y se quita.
+  nadie lo entrenó más de 37.8 millones. Tampoco al del bot de la app.
+- **Se entrenan ahora otros tres,** con la misma semilla y hasta 75.6 millones: contra la red sola,
+  contra la red con la apuesta pequeña y contra el bot de la app. La norma pedía repetir este sin la
+  apuesta. Como el cálculo se queda fuera por ahora, la comparación se hace sin la alumna en los
+  dos, con la misma regla: si el segundo gana 4 más que el primero, o más, la apuesta pequeña se
+  quita.
 - **Lo que el cálculo cierra** es el agujero que había: `rival-autojuego-largo`, el que más le gana
   a la red sola, pasa de ganar 16.3 a perder unas 5. Un rival entrenado contra el bot que calcula
   gana antes de la última ronda.

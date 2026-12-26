@@ -17,9 +17,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -28,91 +27,52 @@ from torch import Tensor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from absent_players import GROUPS, TABLES, Luck  # noqa: E402
+from absent_players import TABLES  # noqa: E402
 from coin_tricks import NINE  # noqa: E402
-from pokerlab_training.selfplay.evaluate import load_policy, play_out  # noqa: E402
-from pokerlab_training.selfplay.network import half_precision  # noqa: E402
+from pokerlab_training.selfplay.evaluate import load_policy  # noqa: E402
 from pokerlab_training.selfplay.people import (  # noqa: E402
-    ODD_SIZES,
     PEOPLE,
     UNKNOWN,
     Look,
-    person,
     remembering,
 )
-from pokerlab_training.selfplay.reads import bets_small, seen_of_each  # noqa: E402
+from pokerlab_training.selfplay.reads import seen_of_each  # noqa: E402
 from pokerlab_training.selfplay.river_rule import Player  # noqa: E402
-from pokerlab_training.selfplay.simulator import (  # noqa: E402
-    IDLE,
-    LEARNER,
-    TALLY_FIELDS,
-    Lineup,
-    Simulator,
+from same_people import (  # noqa: E402
+    APART,
+    MEASURES,
+    Number,
+    betting_small,
+    more,
+    table,
+    together,
 )
+from same_people import play as play_with  # noqa: E402
 
-OTHER = 1
 LONG = 75
 """A tournament is long after so many hands. The bot plays 55 in a usual one."""
 OWN, NONE, KEPT = "la suya", "ninguna", "de otras noches"
-APART = 1_000_003
-"""Between the seeds of two sets of tournaments that have nothing to do with each other."""
 
 Memory = Callable[[Tensor], Tensor]
 """What the bot sees, from what a network does."""
 
 
-@torch.inference_mode()
 def play(
     bot: Player,
     name: str,
     memory: Memory | None,
     *,
-    tournaments: int,
-    threads: int,
-    seed: int,
     watch: Callable[[Look], None] | None = None,
+    **options: int,
 ) -> np.ndarray:
     """What the bot does in each group of tables, as in ``TALLY_FIELDS``, against five of them.
     ``watch`` sees all its decisions as they are."""
-    other = person(name)
+    answers = betting_small(bot)
 
-    def answers(features: Tensor, punished: Tensor) -> Tensor:
-        """The bot's own."""
-        if watch is not None:
-            watch(Look(features))
-        if memory is not None:
-            features = memory(features)
-        return bets_small(features, bot(features), punished)
+    def with_memory(features: Tensor, punished: Tensor) -> Tensor:
+        return answers(memory(features) if memory is not None else features, punished)
 
-    def part(tables: int, seed: int) -> list[list[float]]:
-        luck = Luck(tables)
-
-        def decide(simulator: Simulator, actions: np.ndarray) -> None:
-            asked = np.flatnonzero(simulator.policy != IDLE)
-            draws, its = luck(simulator, asked), simulator.policy[asked] == LEARNER
-            for where, own in ((its, True), (~its, False)):
-                if not where.any():
-                    continue
-                rows = asked[where]
-                features = torch.from_numpy(simulator.features[rows])
-                punished = torch.from_numpy(simulator.punished[rows])
-                with half_precision():
-                    logits = answers(features, punished) if own else other(features)
-                actions[rows] = (logits.float() + draws[where]).argmax(dim=-1).numpy()
-
-        lineups = [Lineup((LEARNER, *(OTHER,) * 5))] * min(GROUPS, tables)
-        options = {"tables": tables, "threads": threads, "seed": seed, "odd_sizes": ODD_SIZES}
-        with Simulator(lineups, quota=1, collect=False, **options) as simulator:
-            play_out(simulator, {}, change=decide)
-            tallies = simulator.tallies()
-            groups = [simulator.tally(tallies, group, LEARNER) for group in range(len(lineups))]
-        return [list(group.values()) for group in groups]
-
-    parts = [
-        part(min(TABLES, tournaments - begun), seed + begun)
-        for begun in range(0, tournaments, TABLES)
-    ]
-    return np.concatenate(parts)
+    return play_with(with_memory, (name,), watch=watch, **options)
 
 
 def usual(bot: Player, name: str, **options: int) -> tuple[int, ...]:
@@ -131,46 +91,6 @@ def usual(bot: Player, name: str, **options: int) -> tuple[int, ...]:
     return tuple(round(number) for number in total / times)
 
 
-def more(after: np.ndarray, before: np.ndarray | None = None) -> tuple[float, float]:
-    """What it wins in 100 hands, or how much more than before, and the margin of 95 %. Each
-    group has the same tournaments in both."""
-    hands, gain = (TALLY_FIELDS.index(name) for name in ("hands", "gain"))
-    found, apart = 0.0, np.zeros(len(after))
-    for sign, groups in ((1, after), (-1, before)):
-        if groups is not None:
-            mean = groups[:, gain].sum() / groups[:, hands].sum()
-            apart += sign * (groups[:, gain] - mean * groups[:, hands]) / groups[:, hands].sum()
-            found += sign * mean
-    return 100 * float(found), 196 * math.sqrt((apart**2).sum())
-
-
-def together(parts: Sequence[tuple[float, float]]) -> tuple[float, float]:
-    """The mean of some numbers that have nothing to do with each other, and its margin."""
-    means, margins = zip(*parts)
-    return sum(means) / len(parts), math.sqrt(sum(part**2 for part in margins)) / len(parts)
-
-
-def shown(number: tuple[float, float]) -> str:
-    return f"{number[0]:+.2f} ±{number[1]:.2f}"
-
-
-def report(found: Mapping[str, Mapping[str, tuple[float, float]]]) -> str:
-    """The table, with a last row for all of them."""
-    rows = dict(found)
-    if len(found) > 1:
-        columns = next(iter(found.values()))
-        rows["la media"] = {
-            column: together([row[column] for row in found.values()]) for column in columns
-        }
-    lines = [
-        f"{'ciegas por cada 100 manos':>28}  "
-        + "  ".join(f"{one:>18}" for one in (OWN, NONE, KEPT))
-    ]
-    for name, row in rows.items():
-        lines.append(f"{name:>28}  " + "  ".join(f"{shown(number):>18}" for number in row.values()))
-    return "\n".join(lines)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("policy", type=Path, help="checkpoint or snapshot of the bot")
@@ -182,21 +102,33 @@ def main() -> None:
     options = parser.parse_args()
     torch.set_num_threads(options.threads)
     bot, digest = load_policy(options.policy)
-    found, kept = {}, {}
+    found: dict[str, dict[str, dict[str, Number]]] = {}
+    kept = {}
     for number, name in enumerate(options.person or NINE):
         seed = options.seed + 2 * number * APART
         sizes = {"tournaments": options.tournaments, "threads": options.threads, "seed": seed}
         few = {"tournaments": min(TABLES, options.tournaments), "seed": seed + APART}
         kept[name] = usual(bot, name, **sizes | few)
         own = play(bot, name, None, **sizes)
+        others = {
+            column: play(bot, name, remembering(reads), **sizes)
+            for column, reads in ((NONE, UNKNOWN), (KEPT, kept[name]))
+        }
         found[name] = {
-            OWN: more(own),
-            NONE: more(play(bot, name, remembering(UNKNOWN), **sizes), own),
-            KEPT: more(play(bot, name, remembering(kept[name]), **sizes), own),
+            measure: {OWN: more(own, None, measure)}
+            | {column: more(groups, own, measure) for column, groups in others.items()}
+            for measure in MEASURES
         }
         print(f"{name}: {found[name]}; recuerda {kept[name]}", file=sys.stderr, flush=True)
     print("Lo que gana con su memoria, y cuánto más o menos con las otras dos:")
-    print(report(found))
+    for measure in MEASURES:
+        rows = {name: row[measure] for name, row in found.items()}
+        if len(rows) > 1:
+            rows["la media"] = {
+                column: together([row[measure][column] for row in found.values()])
+                for column in (OWN, NONE, KEPT)
+            }
+        print(table(measure, rows))
     if options.json:
         about = {"options": json.loads(json.dumps(vars(options), default=str)), "sha256": digest}
         text = json.dumps(about | {"reads": kept, "against": found}, indent=2, ensure_ascii=False)

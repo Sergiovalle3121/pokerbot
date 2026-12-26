@@ -101,6 +101,9 @@ Al bot de la app, el rival guardado que más le gana es `rival-1`, 22.2 (±1.4),
   Con `--small-bet` el truco es la apuesta pequeña de `reads.py`, que solo se hace a quien parece
   gente. Contra quién se dice con `--strangers flexible` (o `pesimista`, o `castigador`),
   `--people`, `--raisers`, `--styles` o `--rival NOMBRE=RUTA`; sin nada, contra copias suyas.
+- `python training/tools/same_people.py X/checkpoint.pt --other nueva=Y/checkpoint.pt`: dos redes
+  contra la misma gente inventada, en los mismos torneos: cuánto más gana la segunda, en ciegas y en
+  parte de una entrada. `old_friends.py` compara igual una red consigo misma, con otra memoria.
 
 **En todas ellas el bot de la app juega solo con su red**, sea el medido o el rival, sin la regla de
 los ausentes que lleva en la app (sección 4). Con todos sentados casi no cambia nada: un +0.1 %
@@ -113,6 +116,8 @@ ronda contra un solo rival la juega otra red; con `--target-small-bet`, hace la 
 (`cross_table.py` mide a un bot que la hace con `--small-bet`):
 `bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x 2 3.78e7 --target-river-rule river_rule.v1`.
 `medida.py` enseña además cuánto gana el rival según cuántos juegan y con cuántas fichas.
+Con `--strangers flexible` no entrena contra el bot, que solo es por donde empieza, sino contra
+desconocidos de `strangers.py`, siempre los mismos cinco en cada mesa.
 
 **Cuánto cambia por azar.** El bot mide 19.2 con una semilla (la 20261224) y 17.2 con otra
 (la 3): unas 2 ciegas. `promedio` y sus variantes se midieron con la semilla 2. Compara
@@ -577,22 +582,28 @@ tardaría de 19 a 99 horas. En ciegas por cada 100 manos:
 | **S**: al bot con la alumna, mientras aprende (al final) | 9.0 (9.6) | 8 | **18.1** (18.5) | **12** |
 | B: a la red sola con la apuesta pequeña, 10,000 torneos | 6.2 ±1.3 | | 12.3 ±1.6 | |
 | A la red sola, sin nada más, 10,000 torneos | | | 8.4 ±1.7 | |
-| De más, si el bot calcula la última ronda, 800 finales | 1.3 ±0.7 | | se está midiendo | |
-| **L**: las dos juntas, lo que le gana al bot que calcula | 7.5 ±1.5 | 8 | | |
+| De más, si el bot calcula la última ronda, 800 finales | 1.3 ±0.7 | | 2.3 ±1.3 | |
+| **L**: las dos juntas, lo que le gana al bot que calcula | 7.5 ±1.5 | 8 | **14.5 ±2.1** | **12** |
 
 - **La norma** (`docs/encargo-rival-con-alumna.md`): con la primera mitad no se sabía (S entre 8 y
-  12 y L hasta 8); con el doble de entrenamiento, más de 12 es no pasar. Cuenta la media de sus
-  últimos 4.2 millones de decisiones, el mismo ancho que siempre.
+  12 y L hasta 8); con el doble de entrenamiento, más de 12 es no pasar, y se pasan las dos. En S
+  cuenta la media de sus últimos 4.2 millones de decisiones, el mismo ancho que siempre.
 - **Aprendió a entrar en más manos:** juega el 48 % de las suyas, y con la mitad de entrenamiento,
   el 36 %. Gana con muchas fichas y mucha gente: 31.4 (±2.0) con más de 50 ciegas, 13.5 (±1.4) con
   entre 25 y 50, 3.7 (±0.9) con entre 10 y 25 y nada con menos. Con seis jugadores, 23.1 (±1.6); de
   a dos, 10.3 (±2.6).
 - **La apuesta pequeña lo ayuda:** a la red que la hace le gana 3.9 (±2.3) más que a la que no. Y a
   la alumna le saca otras 6: aprendió a aprovechar lo que ella imita mal.
+- **Calcular la última ronda no lo frena:** al bot que calcula le gana 2.3 (±1.3) más que al que no.
+  Practicó contra la alumna, que imita al cálculo, y aprendió a ganarle a eso. En dinero, le gana a
+  la versión 2 un 19.4 % (±3.5) de una entrada por torneo.
 - **Lo que esa cifra no dice** es si a la red sola le pasa lo mismo: su rival le gana 8.3, pero
-  nadie lo entrenó más de 37.8 millones. Se entrena ahora hasta 75.6 para compararlos. Y, como dice
-  la norma, después otro rival igual que este, pero sin la apuesta pequeña: si gana 4 menos o más,
-  la culpa es de ella y se quita.
+  nadie lo entrenó más de 37.8 millones. Tampoco al del bot de la app.
+- **Se entrenan ahora otros tres,** con la misma semilla y hasta 75.6 millones: contra la red sola,
+  contra la red con la apuesta pequeña y contra el bot de la app. La norma pedía repetir este sin la
+  apuesta. Como el cálculo se queda fuera por ahora, la comparación se hace sin la alumna en los
+  dos, con la misma regla: si el segundo gana 4 más que el primero, o más, la apuesta pequeña se
+  quita.
 - **Lo que el cálculo cierra** es el agujero que había: `rival-autojuego-largo`, el que más le gana
   a la red sola, pasa de ganar 16.3 a perder unas 5. Un rival entrenado contra el bot que calcula
   gana antes de la última ronda.
@@ -611,6 +622,64 @@ python -m pokerlab_training.selfplay.river_solve $X --small-bet \
   --known-person tramposo --tournaments 1536 --rivers 0 --rival-rivers 400 \
   --person "solo paga" --json nuevo.json
 ```
+
+### La memoria del bot, y una red que solo aprende de la gente (en marcha)
+
+**Recordar a cada amigo de una noche a otra no vale la pena: el bot perdería.** Lleva unas cuentas
+de cada persona (cuánto entra, sube y se retira) y las borra al acabar la noche. `old_friends.py` lo
+sienta con cinco copias de cada una de las nueve personas y con tres memorias: la de hoy, ninguna, y
+una que ya los conocía de otras noches. Son 20,000 torneos por persona, los mismos para las tres,
+con la apuesta pequeña. La primera columna es lo que gana, en ciegas por cada 100 manos; las demás,
+cuánto más o menos:
+
+| Contra cinco copias de | Gana con la memoria de hoy | Sin recordar nada | Como si los conociera de otras noches | Sin recordar nada, en % por torneo | De otras noches, en % por torneo |
+|---|---:|---:|---:|---:|---:|
+| normal | +56.6 ±1.2 | +8.4 ±1.0 | −1.3 ±1.1 | se está midiendo | se está midiendo |
+| se rinde | +46.3 ±1.0 | +7.0 ±0.9 | −3.1 ±0.9 | se está midiendo | se está midiendo |
+| solo paga | +83.6 ±1.5 | +7.7 ±1.3 | −4.3 ±1.4 | se está midiendo | se está midiendo |
+| farolero | +56.7 ±1.3 | +8.5 ±1.1 | −2.3 ±1.2 | se está midiendo | se está midiendo |
+| farolero sin faroles | +57.7 ±1.2 | +7.2 ±1.0 | −2.3 ±1.1 | +9.4 ±2.6 | +2.6 ±2.7 |
+| cambia | +70.6 ±1.5 | +5.1 ±1.3 | −5.9 ±1.5 | +4.7 ±2.3 | −4.1 ±2.4 |
+| no suelta una pareja | +98.6 ±2.1 | +4.5 ±1.5 | −6.5 ±1.7 | +7.7 ±2.4 | +2.2 ±2.5 |
+| líder que aprieta | +62.9 ±1.2 | +6.5 ±1.1 | −0.0 ±1.2 | +6.1 ±2.5 | +3.1 ±2.6 |
+| tramposo | +47.6 ±1.2 | −0.6 ±0.9 | −0.7 ±1.0 | −6.9 ±2.6 | +1.3 ±2.6 |
+| **De media** | **+64.5 ±0.5** | **+6.0 ±0.4** | **−2.9 ±0.4** | **se está midiendo** | **se está midiendo** |
+
+- **La norma,** escrita antes de medir: se construye si gana 1 ciega más con su margen por encima de
+  0. Pierde 2.9 (±0.4) de media y no gana con ninguna: no se construye.
+- **Sin recordar nada le va mejor** con ocho de las nueve: 6.0 (±0.4) de media. Lo que ve de cada
+  persona lo aprendió a usar contra otras redes, y con la gente suelta lo engaña: cuanto más cree
+  conocerla, peor juega.
+- **Pero quitarle la memoria no es la solución,** porque ayuda contra quien juega bien. Sin ella,
+  `rival-autojuego-largo` gana 8.4 (±6.4) más por cada 100 manos y `rival-autojuego-promedio`, 5.4
+  (±4.1) más. Lo midió la otra sesión en la computadora del dueño, con su propio simulador.
+
+**Olvidar solo a quien seguro es gente** (`same_people.py --forget-people`). La idea que sale de
+ahí: a quien la lectura da por gente casi seguro (0.15 o menos), tratarlo como a alguien nuevo, y de
+los demás seguir recordando todo. Las normas, escritas antes de medir, con 20,000 torneos por grupo
+y por rival y los mismos torneos con y sin la idea:
+
+- **Se queda si** gana al menos 1 ciega más por cada 100 manos de media con los tres grupos que no
+  dieron la idea (las seis personas del examen, los desconocidos típicos y los flexibles), con su
+  margen por encima de 0, y ninguno de ellos pierde más que su margen, ni en ciegas ni en % por
+  torneo. Las nueve personas se miran, pero no cuentan: de ellas salió la idea.
+- **Y si quien juega bien no lo aprovecha:** solo entre cinco copias del bot,
+  `rival-autojuego-largo` (sin su fila en la lectura), `rival-autojuego-promedio` y
+  `rival-apuesta-minima` (que no la tienen) ganan como mucho 1 ciega más por cada 100 manos de
+  media, y ninguno más de 2.
+
+**Una red entrenada solo contra gente** (`train --strangers flexible`). Parte de la red de siempre y
+juega 37.8 millones de decisiones contra desconocidos, sin otras redes en la mesa. Se compara con la
+de siempre en los mismos torneos, 20,000 por grupo. Las normas, escritas antes de medir:
+
+- **Sigue solo si** gana al menos 5 ciegas más por cada 100 manos de media con los tres grupos que
+  no vio (las nueve, las seis y los típicos), con su margen por encima de 0, y ninguno pierde, ni en
+  ciegas ni en % por torneo.
+- **Aunque pase, no juega sola.** El paso siguiente sería usarla solo cuando todos los que quedan
+  parecen gente con pruebas, y medirlo también contra `rival-autojuego-largo` sin su fila y contra
+  un rival nuevo que lo sepa. Si no pasa, se anota y ya.
+- Lo que se le puede ganar a ella (la última ronda y cada rival guardado) se mide solo para saber el
+  peligro.
 
 ### Más tipos de mesa (lo pidió el dueño)
 

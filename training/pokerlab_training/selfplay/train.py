@@ -21,6 +21,10 @@ target makes the small bet of ``reads.py``. With ``--seats 2,3`` half of
 the tables begin with two players and half with three, instead of six, and with ``--cash``
 they do not play tournaments: see ``Lineup`` in ``simulator``.
 
+With ``--strangers flexible`` those seats belong to people of ``strangers.py``, always the same
+five at each table, and the policy of ``--against`` is only what the learner begins as. What it
+wins shows how much there is to win from people like them.
+
 With ``--river-rule`` every copy of the network plays with that rule for the river, also
 the one that learns: a fold that the bot's code would not let through is not there to be
 chosen, nor to be learned from.
@@ -55,6 +59,7 @@ from .network import (
     legal_mask,
     parameter_count,
 )
+from .people import ODD_SIZES
 from .reads import bets_small
 from .river_rule import RULES, Player, forbidden_folds, seated
 from .simulator import (
@@ -68,12 +73,22 @@ from .simulator import (
     Simulator,
     Table,
 )
+from .strangers import KINDS, Strangers
 
 SNAPSHOT_SLOTS = (1, 2, 3)
 STACKS = {"up to 10": 10.0, "10 to 25": 25.0, "25 to 50": 50.0, "over 50": math.inf}
 """Groups of the big blinds that a player starts a hand with, and the most in each."""
 LOG_STEP = math.log(451.0) / 255
 """Between two values of the inputs that end in ``_log``; see ``log_bb`` in Rust."""
+ABOUT_TARGET = (
+    "target_minimum_probability",
+    "target_river_rule",
+    "target_river_policy",
+    "target_small_bet",
+    "seats",
+    "cash",
+)
+"""What ``TrainConfig`` says of how the target plays, and of the tables."""
 
 
 class HandsByGroup:
@@ -198,6 +213,9 @@ class TrainConfig:
     frequent as each other."""
     cash: bool = False
     """Nor are they tournaments: the blinds are fixed and there are no prizes."""
+    strangers: str = ""
+    """Five people of this kind of ``strangers.py`` take the seats of the target, always the same
+    ones at each table, and the learner only begins as ``against``."""
 
     def __post_init__(self) -> None:
         if isinstance(self.target_river_rule, bool):
@@ -205,9 +223,9 @@ class TrainConfig:
             rule = RULES[0] if self.target_river_rule else ""
             object.__setattr__(self, "target_river_rule", rule)
         if self.against:
-            # The target has to bet exactly the sizes it chooses, and a rival that
-            # knows as much must not explore as if it knew nothing.
-            object.__setattr__(self, "odd_sizes", 0.0)
+            # The target has to bet exactly the sizes it chooses, but people do not. And a
+            # rival that knows as much must not explore as if it knew nothing.
+            object.__setattr__(self, "odd_sizes", ODD_SIZES if self.strangers else 0.0)
             object.__setattr__(self, "entropy", self.final_entropy)
         # They decay by a constant factor, which can approach zero but not hold it.
         for name in ("learning_rate", "final_learning_rate", "entropy", "final_entropy"):
@@ -217,6 +235,12 @@ class TrainConfig:
             raise ValueError("snapshot_every must be at least 1 and snapshot_limit at least 3")
         if not set(self.players()) <= set(range(2, SEATS + 1)):
             raise ValueError(f"the tables begin with 2 to {SEATS} players, not with {self.seats}")
+        if self.strangers:
+            if self.strangers not in KINDS:
+                raise ValueError(f"the strangers are {', '.join(KINDS)}, not {self.strangers}")
+            usual = {item.name: item.default for item in fields(self)}
+            if any(getattr(self, name) != usual[name] for name in ABOUT_TARGET):
+                raise ValueError("nobody plays as the target with strangers, nor at other tables")
 
     def players(self) -> list[int]:
         """With how many players the tables of ``against`` may begin."""
@@ -228,6 +252,8 @@ def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
     me, style = LEARNER, RANDOM_STYLE
     one, two, three = SNAPSHOT_SLOTS
     named = BASELINES
+    if config.strangers:
+        return {"target": Lineup((me, *range(1, SEATS)))}
     if config.against:
         tables = [Table(seats, config.cash) for seats in config.players()]
         return {table.named("target"): table.one_among(me, one) for table in tables}
@@ -308,6 +334,12 @@ class Trainer:
         self.hands_by_group = HandsByGroup(names)
         if config.against:
             self._seat_target(new=not resume)
+        self.strangers: Strangers | None = None
+        if config.strangers:
+            # The same ones when the run goes on.
+            count = (SEATS - 1) * config.tables
+            self.strangers = Strangers(config.strangers, count, config.seed)
+            self.players = {LEARNER: self.players[LEARNER]}
         if state:
             self._restore(state)
         self._refresh_rivals()
@@ -433,14 +465,24 @@ class Trainer:
                     if self.config.target_small_bet and slot != LEARNER:
                         punished = torch.from_numpy(simulator.punished[selected])
                         logits = bets_small(here, logits, punished)
-                noise = torch.empty_like(logits).exponential_().log_()
-                choice = (logits - noise).argmax(dim=-1)
+                choice = self._drawn(logits)
                 actions[selected] = choice.numpy()
                 if slot == LEARNER:
                     chosen = logits.log_softmax(dim=-1).gather(1, choice[:, None])[:, 0]
                     log_probabilities[selected] = chosen.numpy()
+            if self.strangers:
+                table = np.flatnonzero(simulator.policy != LEARNER)
+                who = (SEATS - 1) * table + simulator.policy[table] - 1
+                here = features[torch.from_numpy(table)]
+                logits = self.strangers.answer(here, torch.from_numpy(who))
+                actions[table] = self._drawn(logits).numpy()
             simulator.step(actions, log_probabilities)
         return simulator.take_rows()
+
+    @staticmethod
+    def _drawn(logits: Tensor) -> Tensor:
+        """An action of each row, as often as it says."""
+        return (logits - torch.empty_like(logits).exponential_().log_()).argmax(dim=-1)
 
     # -- Learning --------------------------------------------------------------
 
@@ -686,16 +728,6 @@ class Trainer:
             self.save_checkpoint()
 
 
-ABOUT_TARGET = (
-    "target_minimum_probability",
-    "target_river_rule",
-    "target_river_policy",
-    "target_small_bet",
-    "seats",
-    "cash",
-)
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run-directory", type=Path, required=True)
@@ -727,7 +759,7 @@ def main() -> None:
     if resume:
         if not started:
             raise SystemExit(f"there is no run to continue in {run_directory}")
-        if given.keys() & {"against", *ABOUT_TARGET}:
+        if given.keys() & {"against", "strangers", *ABOUT_TARGET}:
             raise SystemExit("a run keeps its target; start another one with --against")
         config = json.loads((run_directory / "run.json").read_text())["config"]
     elif started:
@@ -739,7 +771,7 @@ def main() -> None:
         if config.get("river_rule"):
             raise SystemExit("--river-rule is for self-play; --target-river-rule, for a target")
     else:
-        for name in ABOUT_TARGET:
+        for name in ("strangers", *ABOUT_TARGET):
             if name in given:
                 raise SystemExit(f"--{name.replace('_', '-')} needs --against")
     trainer = Trainer(TrainConfig(**config), run_directory, resume=resume)

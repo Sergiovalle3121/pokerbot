@@ -773,7 +773,7 @@ python -m pokerlab_training.selfplay.river_solve $X --small-bet \
   --person "solo paga" --json nuevo.json
 ```
 
-### ¿La gente inventada se parece a la de verdad? (respondido; falta la gente medida)
+### ¿La gente inventada se parece a la de verdad? (respondido)
 
 Hasta aquí el bot se ha medido con personas que nos inventamos. El 26 de diciembre se compararon con
 21.6 millones de manos reales: mesas de dinero, por internet, julio de 2009. Deciden 4.4 millones,

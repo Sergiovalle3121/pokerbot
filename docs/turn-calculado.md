@@ -94,8 +94,9 @@ son gente al azar, tampoco: lo que cambia es poco para tan pocos turns.
    turn (`turn_lessons.py`) y el rival se entrena contra ella (`train --target-turn-policy`). Con
    75.6 millones, más de 12 ciegas por cada 100 manos es no pasar, como en
    `docs/encargo-rival-con-alumna.md`.
-2. **La gente medida** (`docs/encargo-manos-reales.md`). Hasta que esté no entra nada en la app, y
-   el turn tampoco.
+2. **Gente de verdad con la que probarlo.** La gente medida, sacada de manos reales, no pasó sus
+   límites (`docs/encargo-gente-medida.md`, sección 13). Lo de arriba es con gente inventada, así
+   que el turn no entra en la app.
 3. **El flop.** Faltan dos cartas por salir y así no cabe en una computadora: hay que cortar y
    estimar lo que queda.
 

@@ -245,6 +245,10 @@ El informe acaba con la lista que toque, en este orden:
    los desconocidos flexibles.
 5. Lo que no gane contra la gente medida se quita, aunque gane contra las nueve.
 
+**Cómo va (26 de diciembre).** La gente medida se hizo y no pasó sus límites (`docs/encargo-gente-medida.md`, sección
+13), así que los puntos 3, 4 y 5 no se pueden hacer con ella. Lo único sacado de estas manos que usa el bot es la
+«gente real» de la última ronda, una sola tabla (`docs/ultima-ronda-calculada.md`). Sigue sin entrar nada en la app.
+
 **La gente medida.** No se programa ahora. Si alguna pregunta la pide, se hacen de cuatro a seis personas
 nuevas: las reglas de la normal, con unos 25 números sacados de los datos y el peso que le toque a cada una.
 Se ajustan con la mitad de los jugadores de PokerStars y PartyPoker, y se prueban con la otra mitad, con

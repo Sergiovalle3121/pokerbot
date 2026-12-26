@@ -31,7 +31,8 @@ pub use changes::{Changes, DEEDS};
 pub use company::{habits, Company, Done, Usual, HABITS};
 pub use people::{Drawn, Look, Person};
 pub use play::{
-    Help, Player, Rivers, Why, COPYING_PLAN_VERSION, READING_PLAN_VERSION, RIVER_PLAN_VERSION,
+    Help, Player, Rivers, Turns, Why, COPYING_PLAN_VERSION, READING_PLAN_VERSION,
+    RIVER_PLAN_VERSION, TURNING_PLAN_VERSION,
 };
 pub use solve::{Plan, Solution};
 pub use spot::{duel, Decision, Spot};

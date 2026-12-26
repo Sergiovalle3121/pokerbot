@@ -44,6 +44,8 @@ pub use turn::Turns;
 pub const RIVER_PLAN_VERSION: &str = "river_plan.v1";
 pub const COPYING_PLAN_VERSION: &str = "river_plan.v2";
 pub const READING_PLAN_VERSION: &str = "river_plan.v3";
+/// The last of them, for one that works out the turn as well.
+pub const TURNING_PLAN_VERSION: &str = "river_plan.v4";
 
 /// How much more than from the network a pair of the other one may win, in pots.
 const LIMIT: f64 = 0.01;

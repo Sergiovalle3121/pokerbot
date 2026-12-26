@@ -1,14 +1,15 @@
-//! What a manifest says about how to work out the rivers between two players.
+//! What a manifest says about how to work out the rivers between two players, and their turns.
 
 use std::path::Path;
 use std::sync::Arc;
 
+use poker_engine::Street;
 use poker_policy::features::ACTION_COUNT;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Company, Drawn, Person, Plan, Player, Usual, COPYING_PLAN_VERSION, READING_PLAN_VERSION,
-    RIVER_PLAN_VERSION,
+    Company, Drawn, Person, Plan, Player, Sizes, TurnPlan, Turns, Usual, COPYING_PLAN_VERSION,
+    READING_PLAN_VERSION, RIVER_PLAN_VERSION, TURNING_PLAN_VERSION,
 };
 
 /// See [`Plan`].
@@ -33,6 +34,28 @@ pub struct RiverPlan {
     /// And this is what the third one has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reads: Option<Reads>,
+    /// The fourth one is the third one with this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<TurnWork>,
+}
+
+/// How to work out the turn as well: see [`Turns`]. The hands and the people are those of the
+/// rivers.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnWork {
+    pub rounds: usize,
+    /// How many of the 48 rivers are played in each round.
+    pub rivers: usize,
+    /// The sizes of the first bet of the turn, of the one that answers it, and of the first bet
+    /// of the rivers: see [`Sizes`].
+    pub bets: Vec<usize>,
+    pub raises: Vec<usize>,
+    pub later: Vec<usize>,
+    pub all_in: f64,
+    /// How often somebody who is not strong at all does as one of the people.
+    pub others: f64,
+    pub near: f64,
 }
 
 /// How strong the other player seems says how much of it plays as well as it can, up to
@@ -68,11 +91,12 @@ pub struct Copies {
 impl RiverPlan {
     pub fn is_valid(&self) -> bool {
         let share = 0.0..=1.0;
-        let version = match (&self.copies, &self.reads) {
-            (None, None) => RIVER_PLAN_VERSION,
-            (Some(_), None) => COPYING_PLAN_VERSION,
-            (None, Some(_)) => READING_PLAN_VERSION,
-            (Some(_), Some(_)) => return false,
+        let version = match (&self.copies, &self.reads, &self.turns) {
+            (None, None, None) => RIVER_PLAN_VERSION,
+            (Some(_), None, None) => COPYING_PLAN_VERSION,
+            (None, Some(_), None) => READING_PLAN_VERSION,
+            (None, Some(_), Some(_)) => TURNING_PLAN_VERSION,
+            _ => return false,
         };
         self.version == version
             && (1..=2_000).contains(&self.iterations)
@@ -85,15 +109,25 @@ impl RiverPlan {
             && self.exit.is_none_or(f64::is_finite)
             && (self.copies.as_ref()).is_none_or(|copies| copies.are_valid(self.known))
             && self.reads.as_ref().is_none_or(Reads::are_valid)
+            && self.turns.as_ref().is_none_or(TurnWork::is_valid)
+    }
+
+    /// Whether what is done on a street is worked out when there are only two players left.
+    pub fn works_out(&self, street: Street) -> bool {
+        street == Street::River || street == Street::Turn && self.turns.is_some()
     }
 
     /// Who works out the rivers like this. `company` are the people of the second version.
     pub fn player(&self, company: Option<&Arc<Company>>) -> Player {
         let plan = self.plan();
-        match (&self.reads, company) {
+        let player = match (&self.reads, company) {
             (Some(reads), _) => Player::reading(plan, reads.people(), reads.limit),
             (None, Some(company)) => Player::knowing(plan, company.clone()),
             (None, None) => Player::new(plan),
+        };
+        match &self.turns {
+            Some(turns) => player.with_turns(turns.turns(self.own_hands)),
+            None => player,
         }
     }
 
@@ -118,6 +152,48 @@ impl RiverPlan {
             least: self.least,
             exit: self.exit,
             near,
+        }
+    }
+}
+
+impl TurnWork {
+    fn is_valid(&self) -> bool {
+        let mut sizes = [&self.bets, &self.raises, &self.later]
+            .into_iter()
+            .flatten();
+        (1..=1_000).contains(&self.rounds)
+            && self.rivers > 0
+            && 48usize.is_multiple_of(self.rivers)
+            && !self.bets.is_empty()
+            && !self.later.is_empty()
+            && sizes.all(|size| (2..ACTION_COUNT - 1).contains(size))
+            && self.all_in.is_finite()
+            && self.all_in > 0.0
+            && [self.others, self.near]
+                .iter()
+                .all(|part| (0.0..=1.0).contains(part))
+    }
+
+    /// `own` is how often the other one has the hands that the network of the bot would bring.
+    fn turns(&self, own: f64) -> Turns {
+        let [bets, raises, rivers] = [&self.bets, &self.raises, &self.later]
+            .map(|sizes| std::array::from_fn(|action| sizes.contains(&action)));
+        Turns {
+            sizes: Sizes {
+                bets,
+                raises,
+                rivers,
+                all_in: self.all_in,
+            },
+            plan: TurnPlan {
+                rounds: self.rounds,
+                rivers: self.rivers,
+                near: self.near,
+                // Whoever plays has other things to do at the same time.
+                threads: 1,
+            },
+            own,
+            copied: self.others,
         }
     }
 }

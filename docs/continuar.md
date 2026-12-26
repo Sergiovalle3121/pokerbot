@@ -417,8 +417,9 @@ un rival nuevo. Dos horas por tanda: repite el comando hasta que imprima las dos
 ### 3. Promediar más versiones, o una liga (en marcha)
 
 A `autojuego-promedio` un rival con bastante práctica le gana 33.2 ciegas por cada 100 manos (más
-abajo, «Reconocer a cada rival»). Hay dos maneras de tapar eso entrenando, y las dos son largas. Una
-prueba de dos horas decide cuál va:
+abajo, «Reconocer a cada rival»). Casi todo sale de la última ronda, y eso lo cierra el cálculo. Con
+el cálculo puesto le ganan 18.1, en el flop y en el turn: es lo que hay que tapar entrenando. Hay
+dos maneras, y las dos son largas. Una prueba decide cuál va:
 
 1. **La corrida larga.** `autojuego-largo` sigue 320 millones de decisiones más con su misma receta,
    con el azar (0.012) y el ritmo (1.5e-4) fijos, y otra red aprende el promedio de las versiones de
@@ -441,25 +442,32 @@ al promedio de 13, 8.3.
 entonces más de lo mismo lo afianza. Un rival fijo no lo ve: hace falta uno que se adapte.
 
 **La prueba.** Otra red aprende el promedio de 25 versiones que ya están guardadas, repartidas como
-una baraja para que todas cuenten igual: las 12 de antes y las 13 de `autojuego-largo`. Luego un
-rival nuevo entrena solo contra ella:
+una baraja para que todas cuenten igual: las 12 de antes y las 13 de `autojuego-largo`. Un rival
+nuevo entrena solo contra ella, y otro igual solo contra `autojuego-promedio`. En los dos, la última
+ronda la juega la alumna, que imita al cálculo (`docs/encargo-rival-con-alumna.md` dice cómo
+prepararla):
 
 ```bash
-E=entrenamiento
+E=entrenamiento; A="--target-river-policy alumna/checkpoint.pt"
 python -m pokerlab_training.selfplay.distill $E/autojuego-promedio/checkpoint.pt \
   $(ls $E/bot/snapshots/*.pt | head -12) $E/autojuego-largo/snapshots/*.pt \
   --output ~/ejecuciones/promedio-25
-bash $E/rival.sh ~/ejecuciones/promedio-25/checkpoint.pt ~/ejecuciones/rival-25 2 7.56e7
+bash $E/rival.sh ~/ejecuciones/promedio-25/checkpoint.pt ~/ejecuciones/rival-25 2 7.56e7 $A
+bash $E/rival.sh $E/autojuego-promedio/checkpoint.pt ~/ejecuciones/rival-de-hoy 2 7.56e7 $A
 ```
 
-**La norma, escrita antes de medir.** Con la semilla 2 y 75.6 millones de decisiones, si le gana 25
-o menos, una cuarta parte menos que a `autojuego-promedio`, los errores se compensan y va la corrida
-larga. Si le gana más de 25, va la liga. Lo demás se anota y no decide: esta red es una prueba, no
-una candidata.
+**La norma, escrita antes de medir.** Cuenta lo que gana cada rival entre 71.4 y 75.6 millones de
+decisiones, con la semilla 2. Si a la red de 25 le gana al menos una cuarta parte menos que a
+`autojuego-promedio`, y al menos 4 ciegas menos, los errores se compensan y va la corrida larga. Si
+no, va la liga. Lo demás se anota y no decide: esta red es una prueba, no una candidata.
 
-La otra sesión había propuesto decidir con 37.8 millones, o con que bajara 3. Esta lo cambió al ver
-la cifra nueva, antes de hacer el promedio: con 37.8 no se distinguían una red a la que se le gana
-33.2 y otra a la que se le gana 18.1, y 3 de 33 cabe en el ruido.
+**Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
+millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:
+
+- Con 37.8 millones no se distinguían una red a la que se le gana 33.2 y otra a la que se le gana
+  18.1. Y 3 de 33 cabe en el ruido.
+- Con la red sola se mediría sobre todo la última ronda, que ya se sabe cerrar. Solo si el dueño no
+  quiere el cálculo hay que medirla así: entonces el límite es 25, una cuarta parte menos que 33.2.
 
 **Lo que se pierde al imitar.** Sortear en cada mano una de las 13 versiones aguanta algo mejor que
 la red que las imita: `rival-autojuego-largo` le gana 11.1 (±3.2) y no 16.3 (±2.2), y contra cinco
@@ -468,11 +476,13 @@ sesión.
 
 **Para cambiar la red del bot de la app,** la que salga de aquí:
 
-- **Reemplaza al bot de la app si mide 8 o menos**, 10 o menos con otra semilla, los rivales
-  guardados ya no le ganan, no pierde más del 2 % contra el bot de la app y pasa el protocolo
-  congelado. En las dos medidas nuevas (sección 3) tiene que quedar por debajo del bot de la app:
-  22.2 y 24.9. Y si calcula la última ronda, no puede ganarle a ninguna persona inventada más de 0.5
-  por cada 100 manos menos que su propia red.
+- **Reemplaza al bot de la app si mide 8 o menos con 37.8 millones de decisiones**, 10 o menos con
+  otra semilla, los rivales guardados ya no le ganan, no pierde más del 2 % contra el bot de la app
+  y pasa el protocolo congelado. En las dos medidas nuevas (sección 3) tiene que quedar por debajo
+  del bot de la app: 22.2 y 24.9. Y si calcula la última ronda, no puede ganarle a ninguna persona
+  inventada más de 0.5 por cada 100 manos menos que su propia red.
+- Con esa práctica no basta: falta el límite con 75.6. Se escribirá cuando se sepa la cifra del bot
+  de la app, y antes de medir la red nueva.
 - Si no llega, no se cambia el bot de la app. Se anotan los números y ya.
 
 Una red más grande es otra idea sin probar. `selfplay.distill --width 1024` la crea, pero el
@@ -653,9 +663,12 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
 | la red sola | 8.3 | **33.2** | 34.5 ±2.3 | 37.3 % ±3.3 |
 | el bot de la app | 19.2, con otra semilla | se está entrenando | | |
 
-- **Calcular la última ronda protege, y mucho.** Tiene que ser eso, porque la apuesta pequeña ayuda
-  al rival. En el entrenamiento calcula la alumna, que lo imita; el partido de la versión 2 lleva el
-  cálculo de verdad.
+- **Ese rival vive de la última ronda, y calcularla lo deja sin nada.** Con el bot calculando pierde
+  33.8 (±3.4) de lo que ganaba, casi todo; en dinero, un 33.3 % (±4.0) de una entrada por torneo. Al
+  que practicó contra la versión 2 solo le queda el flop y el turn, y de ahí saca sus 14.5.
+- **Calcular no hace al bot perfecto en esa ronda.** En los finales que juega contra este rival,
+  alguien que no fallara nunca le ganaría 26.5 (±2.7) ciegas por cada 100 manos en vez de 40.4
+  (±2.9).
 - **Con 37.8 millones no se veía:** las dos parecían iguales. Las cifras de esta guía con esa
   práctica dicen lo deprisa que empieza a aprender un rival, no cuánto se le puede ganar a una red.
   Desde ahora se decide con 75.6. Y al de la red sola le quedaba por aprender: 31.0, 33.6 y 35.1 en

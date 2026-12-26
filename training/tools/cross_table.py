@@ -23,7 +23,7 @@ A player is a checkpoint or a snapshot, with ``+v1`` if it plays with that rule 
 
 With ``--seats`` the tournaments begin with fewer players: the rival and as many copies of the
 bot as there is room for. With ``--cash`` they are not tournaments, and what a session leaves is
-in parts of 100 big blinds.
+in parts of 100 big blinds. With ``--small-bet`` all the bots make the one of ``reads.py``.
 """
 
 from __future__ import annotations
@@ -141,6 +141,9 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument(
+        "--small-bet", action="store_true", help="the bots make the one of reads.py"
+    )
+    parser.add_argument(
         "--parts",
         action="store_true",
         help="also how much of what the rival wins, in %% of an entry and in big blinds per 100 "
@@ -155,7 +158,7 @@ def main() -> None:
     names = feature_names()
     about: dict[str, Any] = {"tournaments": options.tournaments, "seed": options.seed}
     kind = Table(options.seats, options.cash)
-    all_about = {**about, **kind.about()}
+    all_about = {**about, **kind.about(), **({"small_bet": True} if options.small_bet else {})}
     table: dict[str, Any] = {**all_about, "matches": {}}
     if options.json and options.json.exists():
         table = json.loads(options.json.read_text(encoding="utf-8"))
@@ -186,6 +189,7 @@ def main() -> None:
                 {rival: lineup},
                 **about,
                 threads=options.threads,
+                small_bets=(BOT,) if options.small_bet else (),
                 rows=(lambda rows, seen=seen: seen.append(hands.note(rows)))
                 if options.parts
                 else None,

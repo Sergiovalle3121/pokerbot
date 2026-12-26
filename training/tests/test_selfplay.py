@@ -966,7 +966,10 @@ class ToolTests(unittest.TestCase):
                     "one 13.0 ±13.0 12.0 11.0 ±11.0 13.0 ±13.0",
                     "other 14.0 ±14.0 13.0 12.0 ±12.0 14.0 ±14.0",
                 ])  # fmt: skip
-                for other in (("--seed", 5), ("--seed", 4, "--seats", 2), ("--seed", 4, "--cash")):
+                for other in (
+                    ("--seed", 5), ("--seed", 4, "--seats", 2), ("--seed", 4, "--cash"),
+                    ("--seed", 4, "--small-bet"),
+                ):  # fmt: skip
                     with self.assertRaises(SystemExit):
                         call(cross_table, *bots, *rivals, "--json", output, *other)
                 # The same files, but not the same player: it has a rule, or another place.
@@ -979,6 +982,10 @@ class ToolTests(unittest.TestCase):
                 self.assertEqual(printed.count("without --parts"), 4)
                 self.assertEqual(len(played), 5)
                 self.assertFalse(any(options["rows"] for options in asked))
+                call(cross_table, *bots[:2], *rivals[:2], "--small-bet")
+                # Only the bots make it, and nobody if it is not asked for.
+                small = [options["small_bets"] for options in asked]
+                self.assertEqual(small, [()] * 5 + [(cross_table.BOT,)])
                 with self.assertRaisesRegex(ValueError, "is not a place"):
                     call(cross_table, "--bot", f"mix={paths[0]}@{paths[1]}", *rivals)
                 torch.save({**about, "average": Policy(SPEC).state_dict()}, paths[2])
@@ -2440,6 +2447,39 @@ class ReadsTests(unittest.TestCase):
         moved[:, people.CALL] = 0
         torch.testing.assert_close(after[changed], moved)
         self.assertEqual(float(after[legal == 0].sum()), 0.0)
+
+    def test_somebody_may_make_the_small_bet_in_a_match(self) -> None:
+        def nobody_likes_bets(features: torch.Tensor) -> torch.Tensor:
+            """After the flop, it checks, or it answers to a bet with a raise or not at all."""
+            look, rows = people.Look(features), torch.arange(len(features))
+            logits = torch.full((len(rows), ACTION_COUNT), ILLEGAL_LOGIT)
+            logits[:, people.CALL] = 0.0
+            bet = (look.street >= people.FLOP) & ~look.free & look.legal[:, FOLD]
+            logits[bet, people.CALL] = ILLEGAL_LOGIT
+            logits[rows[bet], look.size(people.HALF)[bet]] = 0.0
+            logits[bet, FOLD] = 0.0
+            return logits
+
+        checks = []
+
+        def seen(simulator: Simulator, actions: np.ndarray) -> None:
+            features = torch.from_numpy(simulator.features)
+            where = reads.worth_a_small_bet(people.Look(features)).numpy()
+            stopped = simulator.punished >= reads.RAISES_TO_STOP
+            for row in np.flatnonzero(where & (simulator.policy != IDLE)):
+                who = (int(simulator.policy[row]), bool(stopped[row]))
+                checks.append((*who, bool(actions[row] == people.CALL)))
+
+        evaluate.play(
+            {0: nobody_likes_bets, 1: nobody_likes_bets}, {"": Lineup((0, 0, 1, 1, EMPTY, EMPTY))},
+            tournaments=64, threads=2, change=seen, small_bets=(1,),
+        )  # fmt: skip
+        for makes_it, stopped in itertools.product((False, True), repeat=2):
+            there = [check for *who, check in checks if who == [int(makes_it), stopped]]
+            if makes_it or not stopped:
+                self.assertGreater(len(there), 20)
+            self.assertEqual(all(there), stopped or not makes_it)
+            self.assertEqual(any(there), bool(there) and (stopped or not makes_it))
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")

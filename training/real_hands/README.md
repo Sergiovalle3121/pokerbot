@@ -90,13 +90,34 @@ the data are.
 | `answers.mjs` | the four questions and their limits |
 | `figures.mjs`, `report.mjs` | the figures, and the report that is written with them |
 
+## Measured people
+
+`measured/` makes from one to six classes of people out of the same hands: tables of what each one does in each
+situation with each kind of hand. They are to train the bot, to examine it, and to be copied on the river. The plan,
+the limits and what each file does are in [encargo-gente-medida.md](../../docs/encargo-gente-medida.md).
+
+```bash
+node training/real_hands/measured/measured.mjs --zip work/poker-hand-histories.zip --out outputs/gente-medida
+```
+
+`--threads` are 3 and `--hands`, for each fit, 300000, if they are not given. `--made-up` is for hands that are not real.
+It first tries itself with people that are known, and stops if it does not find them. If it is stopped, the same command
+goes on. It should take about an hour and less than 2 GB (worked out from 57,000 made-up hands).
+
+| File | |
+|---|---|
+| `gente-medida.txt` | whether they are good enough, and how each class plays, in Spanish |
+| `gente-medida.json` | the classes; it becomes `pokerlab_training/selfplay/measured.json`, whose numbers are invented until then |
+| `tabla-del-river.json` | the last street, with the shape of `crates/poker-river/src/people/tables.json` |
+| `hojas/` | what it needs to go on. It is of real players, and stays where the data are |
+
 ## How it is tested
 
 ```bash
 node --test training/real_hands/test/*.test.mjs
 ```
 
-It takes a minute or two. `test/fake.mjs` makes hands of invented people, in files like the real ones,
+It takes about ten minutes, and most of it is for `measured/`. `test/fake.mjs` makes hands of invented people, in files like the real ones,
 and `test/truth.mjs` says what has to be found in them. To try the whole program with one of its sets:
 
 ```bash

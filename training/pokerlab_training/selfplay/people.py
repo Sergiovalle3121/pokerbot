@@ -651,12 +651,15 @@ def number(name: str) -> int | None:
 def person(name: str) -> Player:
     """One of them, to sit at a table instead of a network. Those of the exam are there too."""
     from .exam import EXAM  # its rules are written with what there is here
+    from .measured import measured  # and so are those of the people measured in real hands
 
     if name.endswith(UNTIL_THE_TURN):
         return until_the_turn(person(name.removesuffix(UNTIL_THE_TURN)), person(REAL))
     several = {**PEOPLE, **TO_COPY, **EXAM}
     if (seed := number(name)) is not None:
         rules_of = anyone(seed)
+    elif (found := measured(name)) is not None:
+        rules_of = found
     elif name in several:
         rules_of = several[name]
     else:

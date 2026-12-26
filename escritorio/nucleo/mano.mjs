@@ -106,6 +106,17 @@ export const paraIgualar = (mano) => Math.min(Math.max(0, mano.apuesta - mano.ca
 const abierta = (mano) => mano.actuo[mano.turno] < 0 || mano.apuesta - mano.actuo[mano.turno] >= mano.subida;
 const alguienPuedeIgualar = (mano) => cada((i) => i).some((i) => i !== mano.turno && mano.estado[i] === JUEGA && mano.calle[i] + mano.fichas[i] > mano.apuesta);
 
+/** Los seis tamaños del bote, sin mirar si alcanzan las fichas. */
+const deTamano = (mano) => {
+  const alIgualar = bote(mano) + paraIgualar(mano);
+  return TAMANOS.map((parte) => Math.max(mano.apuesta + Math.floor((alIgualar * parte + 9999) / 10000), minimo(mano)));
+};
+/** Cuando ir con todo es también otra de las jugadas, cuál: el bot oficial la llama por ese nombre. */
+export const comoTodo = (mano) => {
+  const tope = maximo(mano), cual = tope < minimo(mano) ? -1 : [minimo(mano), ...deTamano(mano)].findIndex((hasta) => hasta >= tope);
+  return cual < 0 ? TODO : 2 + cual;
+};
+
 /** De cada jugada de la red, a cuánto llega en esta ronda; -1 si ahora no se puede. */
 export function opciones(mano) {
   const i = mano.turno, tope = maximo(mano), menos = minimo(mano), salida = new Array(10).fill(-1), dichas = new Set();
@@ -120,8 +131,7 @@ export function opciones(mano) {
   };
   if (tope >= menos) {
     apuntar(2, menos);
-    const alIgualar = bote(mano) + paraIgualar(mano);
-    TAMANOS.forEach((parte, k) => apuntar(3 + k, Math.max(mano.apuesta + Math.floor((alIgualar * parte + 9999) / 10000), menos)));
+    deTamano(mano).forEach((hasta, k) => apuntar(3 + k, hasta));
   }
   apuntar(TODO, tope);
   return salida;

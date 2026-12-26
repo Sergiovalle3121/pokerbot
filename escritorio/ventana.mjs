@@ -840,7 +840,7 @@ export class Ventana {
   // --- El consejo -----------------------------------------------------------------------------------
 
   aconsejar() {
-    const consejo = this.mesa.consejo(), s = this.s, hay = consejo.porque === "ausentes" ? null : avisoDe(s, consejo.elegida), { dichos } = this.v;
+    const consejo = this.mesa.consejo(), s = this.s, hay = avisoDe(s, consejo.elegida, consejo.porque), { dichos } = this.v;
     Object.assign(this.v, { dije: momento(s), porque: porQue(consejo, s) });
     this.di(...lineasDelConsejo(consejo, s));
     if (!hay) return;

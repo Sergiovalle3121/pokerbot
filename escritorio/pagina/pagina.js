@@ -38,9 +38,27 @@ const guardarBorrador = () => sessionStorage.setItem(GUARDADO, JSON.stringify(bo
 
 // --- Hablar con el servidor ---------------------------------------------------------------------------
 
+/** Si la respuesta tarda, se dice: la última ronda entre dos la calcula, y son un par de segundos. */
+function pensando() {
+  let titulo, decia;
+  const tarda = setTimeout(() => {
+    titulo = $(".panel h2");
+    if (!titulo) return;
+    decia = titulo.textContent;
+    titulo.textContent = "Pensando…";
+    titulo.parentNode.classList.add("pensando");
+  }, 300);
+  return () => {
+    clearTimeout(tarda);
+    if (!titulo?.isConnected) return; // ya se ha pintado lo nuevo
+    titulo.textContent = decia;
+    titulo.parentNode.classList.remove("pensando");
+  };
+}
 async function pedir(peticion) {
   if (mandando) return null;
   mandando = true;
+  const listo = pensando();
   try {
     const contesta = await fetch("haz", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n: vista?.n, ...peticion }) });
     const sale = await contesta.json();
@@ -50,6 +68,7 @@ async function pedir(peticion) {
     comprobar();
     return null;
   } finally {
+    listo();
     mandando = false;
   }
 }

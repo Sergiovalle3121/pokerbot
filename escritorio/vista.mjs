@@ -77,7 +77,7 @@ const AVISOS = {
   sin_torneo: "Aprendí jugando torneos: sin torneo me puedo equivocar más.", ante: "Nunca practiqué con ante: entro en menos manos de las que debería.",
 };
 function avisosDe(t, s, elegida, porque) {
-  const antes = t.fotos.at(-1)?.v.dichos ?? {}, uno = porque === "ausentes" ? null : avisoDe(s, elegida);
+  const antes = t.fotos.at(-1)?.v.dichos ?? {}, uno = avisoDe(s, elegida, porque);
   // Los de demasiadas fichas salen siempre: ahí el consejo vale poco.
   return [...(uno ? [uno] : []), ...avisosDeMesa(s)].filter(({ codigo }) => !(codigo in AVISOS) || !antes[codigo]).map(({ codigo, texto }) => AVISOS[codigo] ?? calma(texto));
 }

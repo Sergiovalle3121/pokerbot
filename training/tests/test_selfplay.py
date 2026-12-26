@@ -111,6 +111,7 @@ import absent_players  # noqa: E402
 import bot_habits  # noqa: E402
 import coin_tricks  # noqa: E402
 import cross_table  # noqa: E402
+import old_friends  # noqa: E402
 import pluribus_habits  # noqa: E402
 import river_answers  # noqa: E402
 import river_bets_and_raises  # noqa: E402
@@ -193,7 +194,7 @@ def call(module: object, *arguments: object) -> str:
 
 class HelpTests(unittest.TestCase):
     def test_every_command_explains_itself(self) -> None:
-        tools = (absent_players, bot_habits, coin_tricks, cross_table, pluribus_habits)
+        tools = (absent_players, bot_habits, coin_tricks, cross_table, old_friends, pluribus_habits)
         tools += (river_answers, river_bets_and_raises, river_cases, river_rule_raises)
         measures = (against_people, evaluate, river_habits, river_module, river_solve)
         for module in (*tools, *measures, distill, publish, train_module):
@@ -2497,6 +2498,12 @@ class PeopleTests(unittest.TestCase):
         people.forgetful(remembers, people.RIVER)(features)
         self.assertEqual(seen["inputs"][3, memory[:8]].tolist(), list(people.UNKNOWN))
         torch.testing.assert_close(seen["inputs"][4:], features[4:])
+        # It may also remember something else of everybody.
+        kept = people.remembering(range(8))(features)
+        self.assertEqual(kept[0, memory[:8]].tolist(), list(range(8)))
+        self.assertEqual(kept[0, memory[16:24]].tolist(), [0] * 8)
+        others = [index for index in range(len(names)) if index not in memory]
+        torch.testing.assert_close(kept[:, others], features[:, others])
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -2977,6 +2984,76 @@ class AbsentPlayersTests(unittest.TestCase):
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class OldFriendsTests(unittest.TestCase):
+    """What it would be worth to remember people from one night to the next."""
+
+    OPTIONS = {"tournaments": 96, "threads": 2, "seed": 5}
+
+    @staticmethod
+    def knows_them(features: torch.Tensor) -> torch.Tensor:
+        """It goes all in with anything if it seems that nobody enters, and if not, never."""
+        look = people.Look(features)
+        logits = evaluate.never_bets(features).float()
+        logits[look.legal[:, -1] & (look.seen("rival_read", 0) < 60), -1] = 50.0
+        return logits
+
+    def test_only_what_it_remembers_changes(self) -> None:
+        own = old_friends.play(self.knows_them, "se rinde", None, **self.OPTIONS)
+        self.assertEqual(own[:, old_friends.TALLY_FIELDS.index("tournaments")].sum(), 96)
+        again = old_friends.play(self.knows_them, "se rinde", None, **self.OPTIONS)
+        np.testing.assert_array_equal(own, again)
+        self.assertEqual(old_friends.more(again, own), (0.0, 0.0))
+        found = {}
+        for enters in (40, 200):
+            memory = people.remembering((enters, *people.UNKNOWN[1:]))
+            other = old_friends.play(self.knows_them, "se rinde", memory, **self.OPTIONS)
+            found[enters], _ = old_friends.more(other)
+        # Somebody who seems to enter always is never raised, and then it only loses its blinds.
+        self.assertLess(found[200], 0)
+        self.assertGreater(found[40], found[200])
+        self.assertNotEqual(old_friends.more(own)[0], found[40])
+
+    def test_what_it_remembers_is_that_of_a_long_tournament(self) -> None:
+        reads = old_friends.usual(evaluate.never_bets, "solo paga", **self.OPTIONS)
+        self.assertEqual(len(reads), 8)
+        self.assertGreaterEqual(reads[7], round(255 * old_friends.LONG / (old_friends.LONG + 15)))
+        # That one hardly ever raises, and enters often.
+        self.assertLess(reads[1], people.UNKNOWN[1])
+        self.assertGreater(reads[0], people.UNKNOWN[0])
+        with mock.patch.object(old_friends, "LONG", 5000), self.assertRaises(ValueError):
+            old_friends.usual(evaluate.never_bets, "solo paga", **self.OPTIONS)
+
+    def test_the_margin_is_that_of_the_same_tournaments(self) -> None:
+        hands, gain = (old_friends.TALLY_FIELDS.index(name) for name in ("hands", "gain"))
+        before, after = np.zeros((2, 4, len(old_friends.TALLY_FIELDS)))
+        before[:, hands] = after[:, hands] = 100
+        before[:, gain] = 10, -10, 30, -30
+        after[:, gain] = before[:, gain] + (1, 3, 1, 3)
+        self.assertEqual(old_friends.more(before)[0], 0.0)
+        mean, margin = old_friends.more(after, before)
+        self.assertAlmostEqual(mean, 2.0)
+        self.assertAlmostEqual(margin, 196 * math.sqrt(4 * (1 / 400) ** 2))
+        self.assertGreater(old_friends.more(before)[1], margin)
+        mean, margin = old_friends.together([(1.0, 3.0), (3.0, 4.0)])
+        self.assertEqual((mean, margin), (2.0, 2.5))
+
+    def test_the_command_says_what_each_memory_wins(self) -> None:
+        network, spec = RiverTests.network()
+        about = {"spec": spec.to_json(), "layout_sha256": layout_sha256()}
+        with tempfile.TemporaryDirectory() as name, mock.patch.object(old_friends, "LONG", 5):
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "friends.json")
+            torch.save({**about, "average": network.state_dict()}, checkpoint)
+            printed = call(
+                old_friends, checkpoint, "--person", "normal", "--person", "cambia",
+                "--tournaments", 16, "--threads", 1, "--json", output,
+            )  # fmt: skip
+            results = json.loads(output.read_text(encoding="utf-8"))
+        for title in ("normal", "cambia", "la media", "de otras noches"):
+            self.assertIn(title, printed)
+        self.assertEqual(set(results["against"]), set(results["reads"]), {"normal", "cambia"})
+        self.assertEqual(len(results["reads"]["cambia"]), 8)
+
+
 class CoinTricksTests(unittest.TestCase):
     """A trick against the network that everybody else has."""
 

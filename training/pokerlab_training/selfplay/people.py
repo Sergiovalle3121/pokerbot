@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import math
 import random
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from functools import cached_property, lru_cache
 from typing import NamedTuple
 
@@ -638,21 +638,28 @@ def roughly(player: Player) -> Player:
     return play
 
 
-def forgetful(player: Player, since: int = 0) -> Player:
-    """The same player if, from that street on, it had never seen the others before."""
+def remembering(reads: Sequence[int], since: int = 0) -> Callable[[Tensor], Tensor]:
+    """What somebody sees if, from that street on, those eight numbers are all that it remembers
+    of each opponent."""
     places = [
         [_places()[f"rival_read[{index}]"][slot] for index in range(len(UNKNOWN))]
         for slot in range(OPPONENTS)
     ]
     dealt = [_places()["rival_dealt[0]"][slot] for slot in range(OPPONENTS)]
 
-    def play(features: Tensor) -> Tensor:
-        forgets = (Look(features).street >= since)[:, None]
+    def change(features: Tensor) -> Tensor:
+        there = (Look(features).street >= since)[:, None]
         features = features.clone()
-        unknown = torch.tensor(UNKNOWN, dtype=features.dtype)
+        numbers = torch.tensor(reads, dtype=features.dtype)
         for where, here in zip(places, dealt):
-            fresh = (features[:, here] > 0)[:, None] * unknown
-            features[:, where] = torch.where(forgets, fresh, features[:, where])
-        return player(features)
+            fresh = (features[:, here] > 0)[:, None] * numbers
+            features[:, where] = torch.where(there, fresh, features[:, where])
+        return features
 
-    return play
+    return change
+
+
+def forgetful(player: Player, since: int = 0) -> Player:
+    """The same player if, from that street on, it had never seen the others before."""
+    forgets = remembering(UNKNOWN, since)
+    return lambda features: player(forgets(features))

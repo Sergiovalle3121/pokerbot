@@ -7,6 +7,7 @@
 <title>Bot de póker</title>
 <link rel="icon" href="icono.svg" type="image/svg+xml">
 <link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="hablar.css">
 </head>
 <body>
 <header class="barra">
@@ -14,9 +15,17 @@
   <h1>Bot de póker</h1>
   <p id="aviso" class="aviso" role="status" hidden></p>
   <div id="datos" class="datos"></div>
+  <button id="hablar" class="hablar" type="button" aria-expanded="false" aria-controls="charla">Hablar</button>
 </header>
 <main id="todo"></main>
 <dialog id="ventanita"></dialog>
+<aside id="charla" class="charla" aria-label="Hablar con el bot" hidden>
+  <div id="dichos" class="dichos" aria-live="polite"></div>
+  <p id="estado-ia" class="estado-ia"></p>
+  <div id="ideas" class="ideas"></div>
+  <form><input id="charla-texto" type="text" maxlength="300" autocomplete="off" placeholder="Escribe tu pregunta" aria-label="Escribe tu pregunta"><button type="submit">Enviar</button></form>
+</aside>
 <script src="pagina.js" type="module"></script>
+<script src="hablar.js" type="module"></script>
 </body>
 </html>

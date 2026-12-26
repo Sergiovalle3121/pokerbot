@@ -11,7 +11,7 @@ export const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function abrirOjo({ ancho = 1366, alto = 735 } = {}) {
   const perfil = join(AQUI, `perfil-${process.pid}`);
   mkdirSync(perfil, { recursive: true });
-  const edge = spawn(EDGE, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${perfil}`, "--no-first-run", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-features=Translate,msImplicitSignin", "--mute-audio", "about:blank"], { stdio: "ignore", windowsHide: true });
+  const edge = spawn(EDGE, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${perfil}`, "--no-first-run", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-features=Translate,msImplicitSignin", "--no-default-browser-check", "--mute-audio", "about:blank"], { stdio: "ignore", windowsHide: true });
   let puerto;
   for (let k = 0; k < 150 && !puerto; k++) { await dormir(200); try { puerto = readFileSync(join(perfil, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { /* aún no */ } }
   const [hoja] = (await (await fetch(`http://127.0.0.1:${puerto}/json`)).json()).filter((t) => t.type === "page");
@@ -34,7 +34,9 @@ export async function abrirOjo({ ancho = 1366, alto = 735 } = {}) {
     async foto(archivo) { const r = await cdp("Page.captureScreenshot", { format: "png" }); writeFileSync(archivo, Buffer.from(r.result.data, "base64")); },
     /** Pulsa en el centro de lo que tenga ese selector o ese texto, si está a la vista y nada lo tapa. */
     async clic(que, { espera: ms = 420 } = {}) {
-      const donde = await ojo.js(`(() => { const q = ${JSON.stringify(que)}; let e = null; try { e = document.querySelector(q); } catch {} e ??= [...document.querySelectorAll("dialog[open] button, button, summary")].find((b) => b.textContent.replace(/\\s+/g, " ").trim().startsWith(q)); if (!e) return null; const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, t = document.elementFromPoint(x, y); return { x, y, bien: Boolean(t) && (e.contains(t) || t.contains(e)) }; })()`);
+      const busca = () => ojo.js(`(() => { const q = ${JSON.stringify(que)}; let e = null; try { e = document.querySelector(q); } catch {} e ??= [...document.querySelectorAll("dialog[open] button, button, summary")].find((b) => b.textContent.replace(/\\s+/g, " ").trim().startsWith(q)); if (!e) return null; const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, t = document.elementFromPoint(x, y); return { x, y, bien: Boolean(t) && (e.contains(t) || t.contains(e)) }; })()`);
+      let donde = await busca(); // con la computadora cargada, la página tarda en pintarse
+      for (let k = 0; k < 25 && !donde; k++) { await dormir(120); donde = await busca(); }
       if (!donde) throw new Error(`No encuentro «${que}»`);
       if (!donde.bien) throw new Error(`Algo tapa «${que}» en ${donde.x},${donde.y}`);
       for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x: donde.x, y: donde.y, button: "left", clickCount: 1 });

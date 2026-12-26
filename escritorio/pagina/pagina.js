@@ -94,6 +94,7 @@ function poner(nueva, error) {
   if (error && ventanita.open) $("#ventanita .error").textContent = error;
   else mio.error = error ?? "";
   pintar();
+  document.dispatchEvent(new Event("mesa-cambia")); // para el chat: hablar.js
 }
 /** Lo que está mal escrito se dice junto a la casilla, sin tapar la pregunta. */
 function falla(texto, donde) {

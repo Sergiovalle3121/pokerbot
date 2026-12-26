@@ -13,9 +13,10 @@ export const carpetasDeSiempre = () => [
 function sePuedeEscribir(carpeta) {
   try {
     mkdirSync(join(carpeta, "partidas"), { recursive: true });
-    const prueba = join(carpeta, "partidas", "prueba.tmp");
+    // Cada programa, con su nombre: con el mismo, dos abiertos a la vez se estorbaban y uno se iba a la carpeta de repuesto.
+    const prueba = join(carpeta, "partidas", `prueba-${process.pid}.tmp`);
     writeFileSync(prueba, "");
-    rmSync(prueba);
+    try { rmSync(prueba); } catch { /* la tiene cogida el antivirus: escribir, se puede */ }
     return true;
   } catch {
     return false;

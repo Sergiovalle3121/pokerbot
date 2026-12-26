@@ -1,0 +1,23 @@
+/* El chat ocupa la derecha y la mesa entera se encoge en lo demás: nada se tapa ni hay que desplazarse. */
+.hablar { flex: none; min-height: 2.1rem; padding: 0 1.1rem; border: 1px solid var(--lime); border-radius: .6rem; color: var(--lime); background: transparent; font-size: .95rem; font-weight: 700; }
+.hablar:hover { background: rgba(201, 242, 111, .12); } .hablar[aria-expanded="true"] { color: var(--lime-ink); background: var(--lime); }
+.charla { --c: clamp(13px, 1.15vw, 19px); position: fixed; right: 0; top: 0; bottom: 0; width: 25vw; display: flex; flex-direction: column; gap: calc(var(--c) * .6); padding: calc(var(--c) * .8); border-left: 1px solid var(--line); background: #0f1411; font-size: var(--c); }
+body.hablando { padding-right: 25vw; }
+html:has(body.hablando) { font-size: clamp(9px, min(.9375vw, 2.5vh), 26px); }
+.dichos { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(var(--c) * .55); overflow-y: auto; scrollbar-width: thin; user-select: text; }
+.dichos > :first-child { margin-top: auto; }
+.dichos p { max-width: 92%; padding: .5em .8em; border-radius: .9em; line-height: 1.35; overflow-wrap: anywhere; }
+.dichos .suyo { align-self: flex-start; border-bottom-left-radius: .25em; background: #232b26; } .dichos .mio { align-self: flex-end; border-bottom-right-radius: .25em; color: var(--lime-ink); background: var(--lime); } .dichos .piensa { opacity: .6; }
+.ideas, .opciones { flex: none; display: flex; flex-wrap: wrap; gap: .4em; }
+.ideas button, .opciones button { padding: .35em .75em; border: 1px solid rgba(255, 255, 255, .28); border-radius: 1em; background: transparent; font-size: .95em; text-align: left; } .ideas button:hover, .opciones button:hover { background: rgba(255, 255, 255, .08); }
+.opciones button { border-color: var(--lime); }
+.charla form { flex: none; display: flex; gap: .4em; }
+.charla input { flex: 1; min-width: 0; padding: .6em .8em; border: 1px solid rgba(255, 255, 255, .35); border-radius: .7em; background: var(--surface-2); user-select: text; } .charla input::placeholder { color: #a3ada6; }
+.charla form button { flex: none; padding: 0 .9em; border: 0; border-radius: .7em; color: var(--lime-ink); background: var(--lime); font-weight: 700; }
+.estado-ia { flex: none; color: var(--muted); font-size: .85em; } .estado-ia:empty { display: none; }
+.charla:focus { outline: none; } .charla :focus-visible { outline-width: 2px; outline-offset: 1px; }
+/* Más alta que ancha: el chat, abajo. */
+@media (max-aspect-ratio: 11/10) {
+  .charla { --c: clamp(12px, 2vw, 18px); left: 0; top: auto; width: auto; height: 30vh; border-left: 0; border-top: 1px solid var(--line); } body.hablando { padding: 0 0 30vh; }
+  html:has(body.hablando) { font-size: clamp(7px, min(2.35vw, .93vh), 26px); }
+}

@@ -5,6 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { Disco } from "./disco.mjs";
+import { Hablador } from "./hablar/hablar.mjs";
 import { Juego } from "./juego.mjs";
 
 export { yaAbierto } from "./puerta.mjs";
@@ -12,6 +13,7 @@ export { yaAbierto } from "./puerta.mjs";
 const PAGINA = {
   "": ["index.html", "text/html; charset=utf-8"], "pagina.js": ["pagina.js", "text/javascript; charset=utf-8"],
   "estilo.css": ["estilo.css", "text/css; charset=utf-8"], "icono.svg": ["icono.svg", "image/svg+xml"],
+  "hablar.js": ["hablar.js", "text/javascript; charset=utf-8"], "hablar.css": ["hablar.css", "text/css; charset=utf-8"],
 };
 const SEGURO = {
   "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin",
@@ -23,8 +25,8 @@ const LO_MAS_LARGO = 20_000; // letras de una petición: ninguna de las nuestras
  * Empieza a servir. `espera`: cuánto aguanta sin ninguna ventana abierta antes de cerrarse; `primera`, cuánto espera a que
  * se abra la primera. Devuelve { direccion, juego, cerrar, alCerrar, alVerla }.
  */
-export async function servir({ disco = new Disco(), semilla, bot, ahora, espera = 5000, primera = 120_000 } = {}) {
-  const juego = new Juego({ disco, semilla, ...(bot ? { bot } : {}), ...(ahora ? { ahora } : {}) }), clave = randomBytes(18).toString("base64url"), ventanas = new Set();
+export async function servir({ disco = new Disco(), semilla, bot, ahora, espera = 5000, primera = 120_000, ia } = {}) {
+  const juego = new Juego({ disco, semilla, ...(bot ? { bot } : {}), ...(ahora ? { ahora } : {}) }), clave = randomBytes(18).toString("base64url"), ventanas = new Set(), hablador = new Hablador({ juego, ...(ia ? { ia } : {}) });
   let plazo = null, vista = false, alCerrar = () => {}, alVerla = () => {};
 
   const servidor = createServer((pide, da) => {
@@ -45,7 +47,7 @@ export async function servir({ disco = new Disco(), semilla, bot, ahora, espera 
       const [archivo, tipo] = PAGINA[que];
       return responde(200, tipo, readFileSync(new URL(`./pagina/${archivo}`, import.meta.url)));
     }
-    if (pide.method !== "POST" || que !== "haz") return nada(405);
+    if (pide.method !== "POST" || (que !== "haz" && que !== "hablar")) return nada(405);
     if ((pide.headers.origin ?? origen) !== origen || !/^application\/json\b/.test(pide.headers["content-type"] ?? "")) return nada(403);
     let texto = "";
     pide.setEncoding("utf8").on("data", (trozo) => {
@@ -55,12 +57,18 @@ export async function servir({ disco = new Disco(), semilla, bot, ahora, espera 
       let peticion;
       try { peticion = JSON.parse(texto); } catch { return nada(400); }
       if (peticion === null || typeof peticion !== "object" || Array.isArray(peticion)) return nada(400);
+      if (que === "hablar") return void hablar(peticion).then(json, () => nada(500));
       const { n } = juego, sale = juego.pedir(peticion);
       json(sale);
       if (juego.n !== n) for (const otra of ventanas) otra.write(`data: ${juego.n}\n\n`);
     });
   });
 
+  /** El chat: lo que se escribe, abrirlo, o solo mirar cómo está. */
+  async function hablar({ texto, abre }) {
+    const sale = typeof texto === "string" ? await hablador.pide(texto) : abre === true ? hablador.abrir() : {};
+    return { ...sale, sugerencias: hablador.sugerencias(), ...hablador.estado() };
+  }
   /** Una ventana abierta deja esta respuesta sin acabar: cuando se corta, es que se cerró. */
   function seguirla(pide, da) {
     da.writeHead(200, { ...SEGURO, "Content-Type": "text/event-stream" }).write(`retry: 400\ndata: ${juego.n}\n\n`);
@@ -88,6 +96,7 @@ export async function servir({ disco = new Disco(), semilla, bot, ahora, espera 
     if (cerrado) return;
     cerrado = true;
     clearTimeout(plazo);
+    hablador.cerrar();
     try { if (seña && JSON.parse(readFileSync(seña, "utf8")).direccion === direccion) rmSync(seña); } catch { /* ya no estaba */ }
     for (const una of ventanas) una.end();
     servidor.close();

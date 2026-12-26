@@ -17,8 +17,8 @@ import argparse
 import json
 import math
 import time
-from collections import deque
-from collections.abc import Mapping, Sequence
+from collections import defaultdict, deque
+from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -40,14 +40,32 @@ from .people import (
     person,
     somebody,
 )
-from .recognise import BOT, MIXTURE, NEAREST, Company, Named, Usual, complete
+from .reads import OTHERS, STRONG, looks_in_front, small_bet
+from .recognise import (
+    BOT,
+    HIMSELF,
+    MIXTURE,
+    NEAREST,
+    READ,
+    Company,
+    Named,
+    Usual,
+    complete,
+    exact_and_rough,
+)
 from .river import RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
-from .simulator import DEEDS, LEARNER, Plan, River, Simulator, Table
+from .simulator import DEEDS, LEARNER, Lineup, Plan, River, Simulator, Table
+from .strangers import KINDS, Strangers
 
 RIVAL = 1
+STRANGERS = 30
+"""How many of them the bot plays against, five at each table."""
 LIMIT = 0.01
 """If some pair of the other player wins so many pots more than today, the network plays."""
+LIMIT_OF_READING = 0.2
+"""The same for a plan of the app that reads who is in front: it trusts in what it copies less,
+and this is only there in case something goes very wrong."""
 LIKELY = 0.01
 """A pair is likely if somebody brings it so often, where one is as often as all the others."""
 PLANS = (
@@ -58,7 +76,9 @@ PLANS = (
     "20 % con salida: known=0.2 exit=0",
     "solo la mezcla: known=1",
 )
-APP_PLAN, APP_PLAN_THAT_COPIES = "river_plan.v1", "river_plan.v2"
+APP_PLAN, APP_PLAN_THAT_COPIES, APP_PLAN_THAT_READS = (
+    f"river_plan.v{version}" for version in (1, 2, 3)
+)
 """How the app names what it does with a plan: see ``crates/poker-river/src/play.rs``."""
 DONE = ("se retira", "pasa", "paga", "apuesta hasta medio bote", "apuesta más", "sube")
 """What can be done on the river, as ``River.changes`` tells it apart."""
@@ -214,50 +234,74 @@ def work_out(
     rare: float = RARE,
     helpers: int = 3,
     code: int = LEARNER,
+    without: Collection[str] = (),
 ) -> Solved:
     """Works out ``count`` rivers of a simulator that has finished, for the player with code
     zero. ``known`` are those that a plan may know, and it may know too the ``nearest`` of the
     ``crowd`` to the one in front. ``usual`` is what ``recognise.py`` says of all of them. With
     ``changes`` each line says what is done instead of what the network would do. The totals
-    are for the hands of whoever has ``code``."""
+    are for the hands of whoever has ``code``. ``without`` leaves out some of those that
+    ``reads.py`` compares everybody with."""
     rivers = simulator.rivers()
     weight, draws = draw(rivers, count, seed)
     left = list(dict.fromkeys(draws.tolist()))
     bot, crowd = players[LEARNER], crowd or {}
-    playing = list(dict.fromkeys(players.values()))
-    others = [way for way in dict.fromkeys(known.values()) if way not in playing]
+    plans = complete(plans, known, crowd, usual)
+    reading = any(named.strong == READ for named in plans)
+    playing: list[Player | None] = [*dict.fromkeys(players.values())]
+    if len(players) > 2:
+        # Several others are one way to play, in which each of them does what it does.
+        playing = [bot, None]
+    if any(HIMSELF in named.among for named in plans):
+        if len(players) != 2:
+            raise ValueError(f"only one player can be «{HIMSELF}»")
+        known = {**known, HIMSELF: players[max(players)]}
+    exact, rough = exact_and_rough(plans, known)
+    others = dict.fromkeys(way for way in (*exact.values(), *rough.values()) if way not in playing)
     ways = [*playing, *others]
-    parts = {way: in_parts(way) for way in (*ways, *crowd.values())}
+    parts = {way: in_parts(way) for way in (*players.values(), *others, *crowd.values())}
     copying = any(named.plan.copied for named in plans)
     company = Company(
         rivers,
         plans,
-        {name: ways.index(way) for name, way in known.items()},
+        {name: ways.index(way) for name, way in exact.items()},
         len(ways),
+        rough={name: ways.index(way) for name, way in rough.items()},
         crowd=list(crowd),
         usual=usual,
         nearest=nearest,
     )
+    strong: dict[int, dict[int, float]] = defaultdict(dict)
     results: dict[int, dict[int, tuple[Today, list[Line]]]] = {}
 
-    def asked(pool: ThreadPoolExecutor, index: int, some: Sequence[Player], whole: bool) -> River:
+    def asked(
+        pool: ThreadPoolExecutor, index: int, some: Sequence[Player | None], whole: bool
+    ) -> River:
         """A river with the ways to play of some of them. Each one answers for everybody, but
         what it would do in the place of the bot only matters if the bot is its own rival."""
+        here = parts[bot]
+        if reading:
+            here = looks_in_front(here, strong[index], without)
         river = simulator.river(index, sizes=sizes, all_in=all_in, ways=len(some))
-        answers = [dict.fromkeys(players, parts[way]) for way in some]
-        if len(players) > 1:
-            answers = [{**each, LEARNER: parts[bot]} for each in answers]
+        answers = [
+            {code: parts[player if way is None else way] for code, player in players.items()}
+            for way in some
+        ]
+        for way, each in zip(some, answers):
+            if len(players) > 1 or way is bot:
+                each[LEARNER] = here
         ask(pool, [river], answers, rare, whole=whole)
         return river
 
     def finish(index: int, river: River, count: int) -> None:
         codes = [int(rivers[f"code/{me}"][index]) for me in range(2)]
         measured = [me for me in range(2) if codes[me] == LEARNER]
+        rival = None if len(players) > 2 else players[codes[1 - measured[0]]]
         with river:
             results[index] = solve_all(
                 river,
-                {me: company.shares(index, me) for me in measured},
-                rival=ways.index(players[codes[1 - measured[0]]]),
+                {me: company.shares(index, me, strong[index].get(me)) for me in measured},
+                rival=ways.index(rival),
                 ways=count,
                 pot=float(rivers["pot"][index]),
                 changes=changes,
@@ -477,17 +521,19 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
 
 def read_plan(text: str, default: Plan) -> Named:
     """From «name: known=0.1 exit=0 plays=3-5-9 mixture=60/30/10 copied=5/15 recognised=1
-    among=v1+se_rinde remembers=1»."""
+    among=v1+se_rinde remembers=1», or «name: known=0.6 copied=0/60 strong=read roughly=1
+    among=normal+loca»."""
     name, _, rest = text.partition(":")
     changes: dict[str, Any] = {}
-    among: tuple[str, ...] = ()
-    remembers = False
+    about: dict[str, Any] = {}
     for part in rest.split():
         key, _, value = part.partition("=")
         if key == "among":
-            among = tuple(other.replace("_", " ") for other in value.split("+"))
-        elif key == "remembers":
-            remembers = value == "1"
+            about[key] = tuple(other.replace("_", " ") for other in value.split("+"))
+        elif key in ("remembers", "roughly"):
+            about[key] = value == "1"
+        elif key == "strong":
+            about[key] = value if value == READ else float(value)
         elif key == "plays":
             changes[key] = tuple(int(play) for play in value.split("-"))
         elif key in ("mixture", "copied"):
@@ -498,9 +544,14 @@ def read_plan(text: str, default: Plan) -> Named:
     plan = replace(default, **changes)
     if plan.mixture and (len(plan.mixture) != 3 or not math.isclose(sum(plan.mixture), 1.0)):
         raise ValueError("a mixture has three shares, and they add up to 100")
-    if plan.copied and (len(plan.copied) != 2 or plan.known + sum(plan.copied) > 1.0 + 1e-9):
+    strong, copied = about.get("strong"), sum(plan.copied)
+    # Whoever is strong for sure is not copied, and the other way round.
+    most = plan.known + copied if strong is None else max(plan.known, copied)
+    if plan.copied and (len(plan.copied) != 2 or most > 1.0 + 1e-9):
         raise ValueError("two shares are copied, and with the known one they are at most 100")
-    return Named(name.strip(), plan, among, remembers)
+    if isinstance(strong, float) and not 0.0 <= strong <= 1.0:
+        raise ValueError("somebody is strong between 0 and 1")
+    return Named(name.strip(), plan, **about)
 
 
 def for_the_app(
@@ -511,24 +562,32 @@ def for_the_app(
     those of whom it speaks that were drawn at random are the crowd."""
     plan = named.plan
     own, others, _ = plan.mixture or MIXTURE
+    reads = named.strong == READ
+    if named.strong is not None and not reads:
+        raise ValueError("the app reads how strong somebody seems, and nobody tells it")
+    if reads != named.roughly:
+        raise ValueError("in the app whoever reads who is in front copies roughly, and nobody else")
     if others:
         raise ValueError("the app brings no hands but those of its own network")
     # As RiverPlan::is_valid says, or the bot would not even be loaded.
     shares = (own, plan.known, plan.any, plan.near, *plan.copied)
+    # Whoever is strong for sure is not copied, and the other way round.
+    parts = (plan.known, sum(plan.copied)) if reads else (sum((plan.known, *plan.copied)),)
     if not (
         1 <= plan.iterations <= 2_000
         and plan.plays
         and all(SMALLEST <= play <= ALL_IN for play in plan.plays)
         and all(0.0 <= share <= 1.0 for share in shares)
-        and sum((plan.known, *plan.copied)) <= 1.0
+        and max(parts) <= 1.0
         and (not plan.copied or plan.copied[1] > 0.0)
         and plan.least >= 0.0
         and (plan.exit is None or math.isfinite(plan.exit))
         and nearest > 0
     ):
         raise ValueError(f"the app refuses a plan like that: {plan}")
-    asked = {
-        "version": APP_PLAN_THAT_COPIES if plan.copied else APP_PLAN,
+    version = APP_PLAN_THAT_COPIES if plan.copied else APP_PLAN
+    asked: dict[str, Any] = {
+        "version": APP_PLAN_THAT_READS if reads else version,
         "iterations": plan.iterations,
         "plays": list(plan.plays),
         "own_hands": own,
@@ -537,9 +596,25 @@ def for_the_app(
         "least": plan.least,
         "exit": plan.exit,
     }
+    if reads and not (plan.copied and named.among):
+        raise ValueError("a plan that reads who is in front has to copy somebody")
     if not plan.copied:
         if plan.near:
             raise ValueError("in the app only a plan that copies pays for leaving its network")
+        return asked, None
+    if reads:
+        if plan.copied[0] or named.remembers or plan.recognised or CROWD in named.among:
+            raise ValueError(
+                "in the app whoever reads who is in front copies some people, all as much"
+            )
+        for name in named.among:
+            person(name)
+        asked["reads"] = {
+            "others": plan.copied[1],
+            "people": list(named.among),
+            "near": plan.near,
+            "limit": LIMIT_OF_READING,
+        }
         return asked, None
     if not (usual and named.remembers and plan.recognised):
         raise ValueError(
@@ -590,6 +665,11 @@ def main() -> None:
         "sizes of the bot",
     )
     parser.add_argument(
+        "--strangers",
+        choices=KINDS,
+        help=f"{STRANGERS} rivals of strangers.py, five at each table, as if they were one",
+    )
+    parser.add_argument(
         "--known", **several, help="plans may bring its hands and copy it. It may be a rival too"
     )
     parser.add_argument(
@@ -614,9 +694,12 @@ def main() -> None:
         help="«name: key=value ...» with the fields of a Plan: iterations, known, any, least, "
         "exit, near, recognised=1, plays=2-5-9, mixture=60/30/10 (the bot, the known ones and any "
         "pair) and copied=5/15 (the bot and the known ones, in %% of all the time); "
-        f"among=v1+se_rinde, the ones that it knows, where «{CROWD}» is all those drawn at random; "
-        "and remembers=1, to believe more in those who are like the other one so far, by what "
-        "--usual says. Without any, " + "; ".join(PLANS).replace("%", "%%"),
+        f"among=v1+se_rinde, the ones that it knows, where «{CROWD}» is all those drawn at random "
+        f"and «{HIMSELF}» the one who is there; remembers=1, to believe more in those who are "
+        "like the other one so far, by what --usual says; strong=0.15, or strong=read for what "
+        "reads.py says, to believe so much in what is known and the rest in what is copied; and "
+        "roughly=1, not to trust so much what those who are copied did before. Without any, "
+        + "; ".join(PLANS).replace("%", "%%"),
     )
     parser.add_argument(
         "--usual", type=Path, metavar="FILE", help="what recognise.py says of all of them"
@@ -641,6 +724,18 @@ def main() -> None:
     parser.add_argument(
         "--absent-rule", choices=(RULE,), help="the bot plays with this rule, as with evaluate.py"
     )
+    parser.add_argument(
+        "--small-bet",
+        action="store_true",
+        help="the bot makes that of reads.py, also after somebody has raised it",
+    )
+    parser.add_argument(
+        "--without",
+        action="append",
+        choices=(*STRONG, *OTHERS),
+        default=[],
+        help="reads.py compares nobody with that one: to play against it as if it were new",
+    )
     Table.options(parser)
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")
     parser.add_argument("--all-in", type=int, default=3)
@@ -653,6 +748,8 @@ def main() -> None:
     drawn = crowd(arguments.crowd)
     usual = json.loads(arguments.usual.read_text("utf-8")) if arguments.usual else None
     names = [*(name for name, _ in arguments.known), *arguments.known_person]
+    if arguments.strangers and (arguments.alone or arguments.seats != 6 or arguments.cash):
+        parser.error("the strangers only play as five opponents of the bot in a tournament")
     try:
         plans = [read_plan(text, default) for text in arguments.plan or PLANS]
         plans = complete(plans, names, drawn, usual)
@@ -669,9 +766,16 @@ def main() -> None:
         return loaded[path.resolve()]
 
     bot = load(arguments.policy)
+    if arguments.small_bet:
+        bot = small_bet(bot, arguments.without)
     people = {name: person(name) for name in {*arguments.person, *arguments.known_person, *drawn}}
-    rivals = {name: load(path) for name, path in arguments.rival}
-    rivals |= {name: people[name] for name in arguments.person}
+    rivals = {name: {RIVAL: load(path)} for name, path in arguments.rival}
+    rivals |= {name: {RIVAL: people[name]} for name in arguments.person}
+    if arguments.strangers:
+        several = Strangers(arguments.strangers, STRANGERS, arguments.seed)
+        codes = range(RIVAL, RIVAL + STRANGERS)
+        name = f"{STRANGERS} desconocidos ({arguments.strangers})"
+        rivals[name] = {code: several.one(code - RIVAL) for code in codes}
     known = {name: load(path) for name, path in arguments.known}
     known |= {name: people[name] for name in arguments.known_person}
     options = json.loads(json.dumps(vars(arguments), default=str))
@@ -680,8 +784,7 @@ def main() -> None:
         "plans": {
             named.name: {
                 **asdict(named.plan),
-                "among": list(named.among),
-                "remembers": named.remembers,
+                **{key: value for key, value in named._asdict().items() if key != "plan"},
             }
             for named in plans
         },
@@ -692,28 +795,30 @@ def main() -> None:
     change = takes_the_blinds if arguments.absent_rule else None
     kind = Table(arguments.seats, arguments.cash)
     bots = ("un bot", "dos bots", "tres bots", "cuatro bots", "cinco bots")[kind.seats - 2]
-    for name, rival in (("él mismo", None), *rivals.items()):
+    for name, rival in (("él mismo", {}), *rivals.items()):
         count = arguments.rival_rivers if rival else arguments.rivers
         if count == 0:
             continue
-        players = {LEARNER: bot} if rival is None else {LEARNER: bot, RIVAL: rival}
-        alone = arguments.alone and rival is not None
-        who, others = (RIVAL, LEARNER) if alone else (LEARNER, RIVAL)
-        lineup = kind.one_among(who, LEARNER if rival is None else others)
+        players = {LEARNER: bot, **rival}
+        alone = arguments.alone and bool(rival)
+        who, others = (RIVAL, LEARNER) if alone else (LEARNER, max(players))
+        lineups = [kind.one_among(who, others)]
+        if len(rival) > 1:
+            lineups = [Lineup((LEARNER, *range(first, first + 5))) for first in list(rival)[::5]]
         with Simulator(
-            [lineup],
+            lineups,
             tables=tables,
             threads=arguments.threads,
             seed=arguments.seed,
             collect=False,
-            odd_sizes=ODD_SIZES if name in arguments.person else 0.0,
+            odd_sizes=ODD_SIZES if name in arguments.person or len(rival) > 1 else 0.0,
             quota=each,
         ) as simulator:
             simulator.watch_rivers(
                 1.0, seed=arguments.seed, code=who, absent_rule=change is not None
             )
             play_out(simulator, players, seed=arguments.seed, change=change)
-            match = summarise(simulator.tally(simulator.tallies(), 0, who))
+            match = summarise(simulator.everywhere(who))
             with torch.inference_mode():
                 found = work_out(
                     simulator,
@@ -731,8 +836,9 @@ def main() -> None:
                     rare=arguments.rare,
                     helpers=arguments.threads,
                     code=who,
+                    without=arguments.without,
                 )
-        text, output = report(found, itself=rival is None)
+        text, output = report(found, itself=not rival)
         print(
             f"contra {name}: {output['drawn']} finales sorteados de {tables * each} "
             f"{kind.played()}, en los que {f'él, solo contra {bots},' if alone else 'el bot'} gana "

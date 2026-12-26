@@ -78,6 +78,44 @@ Los planes de humo por debajo de 100,000 torneos por lineup son válidos para
 probar código, pero quedan cerrados a promoción aun si su ROI observado fuera
 positivo.
 
+## El bot que calcula la última ronda
+
+**Regla del 25 de diciembre de 2026. La aprobó el dueño antes de que hubiera ningún resultado.**
+Vale solo para un bot con `river_plan` en su manifiesto. Lo demás del protocolo no cambia.
+
+Un bot así tarda unos 3 segundos por torneo: el protocolo entero le llevaría muchos días. Por eso
+lo juegan entre los dos, su red y él:
+
+1. **Su red sola, sin calcular, juega el protocolo entero:** 700,014 torneos. Tiene que ganar un
+   +158.6 % o más y sacar la etiqueta `strong`, como siempre.
+2. **El bot completo, con el código de la app, juega los primeros 500 bloques del mismo plan:**
+   21,000 torneos. Cada uno se compara con el de su red en el mismo lineup, con la misma semilla y
+   en el mismo asiento. Ese ya está en el registro del punto 1 y no se repite.
+3. **Pasa** si lo que gana la red en el punto 1, más la diferencia media del punto 2, menos el
+   margen del 95 %, llega a +158.6 %.
+4. **Si el margen cruza el +158.6 %, se amplía una sola vez,** a 2,000 bloques (84,000 torneos), con
+   la misma cuenta. Si todavía lo cruza, no pasa, y decide el dueño. No hay ninguna otra parada ni
+   repetición.
+
+**El margen.** Los 42 torneos de un bloque comparten semilla, así que cada bloque cuenta como un
+solo dato. Si `x` es lo que gana la red en un bloque (hay `N`) y `d` lo que cambia al calcular (hay
+`n`), la varianza de la suma es `s²(x)/N + s²(d)/n + 2·cov(x, d)/N`, y el margen, 1.96 veces su
+raíz. El último término está porque los `n` bloques entran en las dos cuentas. Con `n = N` sale el
+margen de siempre, el de los resultados del bot completo.
+
+**Que se pueda repetir.** El evaluador no pone reloj: una ronda la juega la red por la vigilancia
+del 1 % o por un tope de trabajo, que es el mismo en cualquier computadora. En otro tipo de
+procesador, el redondeo de la red puede cambiar alguna jugada suelta. Si una ronda no se puede
+calcular por un error, se para y no hay informe.
+
+`plan-onnx --network-alone` congela que ese plan lo juega la red, y `run-whole-bot` juega después la
+parte del bot completo en la misma carpeta. Su informe, `whole-bot-report.json`, dice por separado y
+con su margen lo que gana la red sola, la diferencia y la suma, en total y por lineup; en cuántos
+torneos calculó, y cuántas rondas jugó la red por la vigilancia del 1 % o por el tope.
+
+`publish` pide los dos informes, del mismo plan, y la pestaña Evaluación dice quién jugó cada parte.
+La app no enseña `strong` si falta alguna de las dos.
+
 ## Candidato ONNX
 
 `CandidateBackend::Onnx` congela rutas absolutas canónicas y SHA-256 tanto del

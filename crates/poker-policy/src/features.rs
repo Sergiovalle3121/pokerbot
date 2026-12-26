@@ -157,7 +157,7 @@ impl Sink for Names {
 
 /// Nearest byte for a share; out-of-range shares saturate.
 #[inline(always)]
-fn quantise(share: f32) -> u8 {
+pub(crate) fn quantise(share: f32) -> u8 {
     (share * 255.0 + 0.5) as u8
 }
 

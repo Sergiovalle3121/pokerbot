@@ -43,7 +43,8 @@ const MET: f64 = 1e-5;
 
 /// How much of what each play regretted is left after a round, if it is above and below zero.
 fn remembered(round: usize) -> [f32; 2] {
-    let power = (round as f32).powf(1.5);
+    // The square root is the same number on every computer, and other powers are not.
+    let power = (round as f64 * (round as f64).sqrt()) as f32;
     [power / (power + 1.0), 0.5]
 }
 
@@ -191,6 +192,16 @@ impl Sums {
 }
 
 type Wide = [[f32; LANES]; WIDTH];
+
+/// The same as `max(0.0)`, which WebAssembly only does one by one.
+#[inline(always)]
+fn positive(value: f32) -> f32 {
+    if value > 0.0 {
+        value
+    } else {
+        0.0
+    }
+}
 
 /// Two players who learn to play a river against each other.
 pub(super) struct Solver {
@@ -379,7 +390,7 @@ impl Solver {
         let mut costs = vec![Line::ZERO; self.plays.len()];
         for moment in self.moments.iter().filter(|moment| moment.player == player) {
             for (play, chances) in moment.plays.clone().zip(self.does(river, moment, plays)) {
-                let cost = |chance: &f64| near * chance.max(HARDLY).ln();
+                let cost = |chance: &f64| near * libm::log(chance.max(HARDLY));
                 let of_pair: Vec<f64> = chances.iter().map(cost).collect();
                 costs[play] = Line::read(&river.order, &of_pair);
             }
@@ -539,7 +550,7 @@ impl Solver {
                 for (((regret, sum), value), total) in regrets.zip(worth(play)).zip(&*total) {
                     let left = if *regret > 0.0 { above } else { below };
                     *regret = *regret * left + value - total;
-                    *sum += regret.max(0.0);
+                    *sum += positive(*regret);
                 }
             }
             let alike = 1.0 / moment.plays.len() as f32;
@@ -547,7 +558,7 @@ impl Solver {
                 let regrets = self.regrets[play].0.iter().zip(&sum.0);
                 for (chance, (regret, sum)) in self.chances[play].0.iter_mut().zip(regrets) {
                     *chance = if *sum > 0.0 {
-                        regret.max(0.0) / sum
+                        positive(*regret) / sum
                     } else {
                         alike
                     };
@@ -892,7 +903,7 @@ impl River {
             if !goes_on() {
                 return Ok(None);
             }
-            let least = LEAST[0] * (LEAST[1] / LEAST[0]).powf(round as f64 / rounds);
+            let least = LEAST[0] * libm::pow(LEAST[1] / LEAST[0], round as f64 / rounds);
             let hands = Line::read(&self.order, &bring(&choice));
             solver.spread(other, &hands, least as f32, counted(round));
             solver.finish(me);
@@ -1374,6 +1385,44 @@ pub(super) mod tests {
         assert!(cautious < 0.7 && always > 0.99, "{wins:?}");
         assert!((all - 1.0).abs() < 0.01 && some < all - 0.1, "{wins:?}");
         assert!(cautious < half && some < most, "{wins:?}");
+    }
+
+    #[test]
+    fn who_is_copied_alone_pays_all_that_there_is_to_win() {
+        // It calls or checks most of the time, whatever it has.
+        let calls = |row: &[u8]| {
+            let whims = whims(row);
+            std::array::from_fn(|action| {
+                0.3 * whims[action] + if action == CHECK_OR_CALL { 0.7 } else { 0.0 }
+            })
+        };
+        let mut most = 0.0_f64;
+        for spot in rivers(&[1_500; 2], 70, 6) {
+            let mut river = whole(spot.clone());
+            play(&mut river, 0.0, whims);
+            let mut other = whole(spot);
+            play(&mut other, 0.0, calls);
+            river.take(&mut other).unwrap();
+            for me in 0..2 {
+                let plan = Plan {
+                    known: 0.0,
+                    copied: vec![0.0, 1.0],
+                    exit: Some(0.0),
+                    ..against(400)
+                };
+                let solution = Some(river.solve(me, &plan).unwrap());
+                let mut sides = [Side::of(1); 2];
+                sides[me] = Side::of(0);
+                let best = river.compare(sides, me).unwrap();
+                sides[me].solution = solution;
+                let found = river.values(sides).unwrap().worth[me];
+                let pot = river.spot.pot();
+                let missed = (best.best - found) / pot;
+                assert!(missed.abs() < 0.01, "{missed} of {best:?}");
+                most = most.max((best.best - best.usual) / pot);
+            }
+        }
+        assert!(most > 0.1, "{most}");
     }
 
     #[test]

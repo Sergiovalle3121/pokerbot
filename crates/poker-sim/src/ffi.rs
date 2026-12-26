@@ -12,8 +12,10 @@ use crate::sim::{
 use poker_policy::eval::CardMask;
 use poker_policy::features::{feature_names, layout_sha256, ACTION_COUNT, FEATURE_COUNT};
 use poker_policy::icm::MAX_SEATS;
+use poker_policy::memory::READ_LEN;
 use poker_policy::river_rule::forbids_fold;
 use poker_policy::strength::StrengthTable;
+use poker_policy::{reads, small_bet};
 use poker_river::{
     Answer, Changes, Drawn, Limits, Look, Person, Plan, River, Side, CELLS, DEEDS, GRADES, PAIRS,
 };
@@ -40,7 +42,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 9;
+const INTERFACE_VERSION: usize = 11;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -93,7 +95,8 @@ pub unsafe extern "C" fn sim_forbids_fold(features: *const u8, rows: u64, forbid
 
 /// What somebody that the app may copy does in these encoded decisions, for the test that
 /// compares it with the one of Python. It has a name, or the numbers of somebody drawn, in the
-/// order of [`Drawn`]. Returns zero, or -1 if there is nobody like that.
+/// order of [`Drawn`], and it may be copied `roughly`. Returns zero, or -1 if there is nobody
+/// like that.
 ///
 /// # Safety
 /// `name` is a text, `numbers` is null or holds the fourteen, `features` holds `rows` encoded
@@ -102,11 +105,12 @@ pub unsafe extern "C" fn sim_forbids_fold(features: *const u8, rows: u64, forbid
 pub unsafe extern "C" fn person_answers(
     name: *const c_char,
     numbers: *const f64,
+    roughly: u8,
     features: *const u8,
     rows: u64,
     output: *mut f32,
 ) -> i32 {
-    let person = if numbers.is_null() {
+    let mut person = if numbers.is_null() {
         let name = CStr::from_ptr(name).to_string_lossy();
         let Some(person) = Person::named(&name) else {
             return fail(format!("the app knows nobody called {name}"), -1);
@@ -119,6 +123,9 @@ pub unsafe extern "C" fn person_answers(
         };
         Person::Drawn(drawn)
     };
+    if roughly != 0 {
+        person = Person::Roughly(Box::new(person));
+    }
     let rows = rows as usize;
     let decisions = std::slice::from_raw_parts(features, rows * FEATURE_COUNT);
     let output = std::slice::from_raw_parts_mut(output, rows * ACTION_COUNT);
@@ -128,6 +135,39 @@ pub unsafe extern "C" fn person_answers(
         answer.copy_from_slice(&person.answer(&look));
     }
     0
+}
+
+/// How likely the app thinks that each opponent is to be a strong player in these encoded
+/// decisions, and whether it would make its small bet there, for the test that compares both
+/// with `reads.py`.
+///
+/// # Safety
+/// `features` holds `rows` encoded decisions, `strong` the numbers of the five opponents of each
+/// one and `small` one byte for each.
+#[no_mangle]
+pub unsafe extern "C" fn sim_reads(
+    features: *const u8,
+    rows: u64,
+    strong: *mut f64,
+    small: *mut u8,
+) {
+    let rows = rows as usize;
+    let decisions = std::slice::from_raw_parts(features, rows * FEATURE_COUNT);
+    let strong = std::slice::from_raw_parts_mut(strong, rows * (MAX_SEATS - 1));
+    let small = std::slice::from_raw_parts_mut(small, rows);
+    let all = feature_names().iter().enumerate();
+    let reads = all.filter(|(_, name)| *name == "rival_read[0]");
+    let reads: Vec<usize> = reads.map(|(place, _)| place).collect();
+    let answers = strong.chunks_exact_mut(MAX_SEATS - 1).zip(small);
+    for (decision, (strong, small)) in decisions.chunks_exact(FEATURE_COUNT).zip(answers) {
+        for (strong, read) in strong.iter_mut().zip(&reads) {
+            let read = decision[*read..][..READ_LEN].try_into();
+            *strong = reads::strong(read.expect("the eight of them"));
+        }
+        *small = u8::from(small_bet::is_worth_it(
+            decision.try_into().expect("a whole decision"),
+        ));
+    }
 }
 
 /// Simulators in one process share the 290 MB strength table.
@@ -256,6 +296,16 @@ pub unsafe extern "C" fn sim_policy(simulator: *const Simulator) -> *const i8 {
 #[no_mangle]
 pub unsafe extern "C" fn sim_blinds(simulator: *const Simulator) -> *const u8 {
     (*simulator).blinds.as_ptr()
+}
+
+/// For each table, how many times somebody has raised the smallest bet of whoever decides in
+/// this tournament; see [`Simulator::punished`].
+///
+/// # Safety
+/// `simulator` is live.
+#[no_mangle]
+pub unsafe extern "C" fn sim_punished(simulator: *const Simulator) -> *const u8 {
+    (*simulator).punished.as_ptr()
 }
 
 /// # Safety

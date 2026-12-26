@@ -1,10 +1,13 @@
 //! What a careful player remembers about the others: public betting only.
 
+use crate::features::quantise;
 use crate::icm::MAX_SEATS;
 use poker_engine::{CompletedBetting, PlayerAction, Street};
+use serde::{Deserialize, Serialize};
 
 /// Betting tallies of one seat across the hands completed in a tournament.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SeatTally {
     pub hands: u16,
     /// Hands with voluntary money before the flop.
@@ -25,6 +28,10 @@ pub struct SeatTally {
     /// Hands in a row, up to the last one, in which all that it did was to check or to fold.
     /// The network does not see it: it is for [`crate::absent_rule`].
     pub idle: u16,
+    /// Times that it opened the flop or the turn with the smallest bet and somebody raised it on
+    /// that street. The network does not see it either: whoever makes that bet with nothing, as
+    /// `reads.py` does, has to stop when they notice.
+    pub punished: u16,
 }
 
 /// Opponent model shared by every policy at a table.
@@ -39,6 +46,14 @@ pub const READ_LEN: usize = 8;
 impl TableMemory {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// For whoever has counted all that on its own, with one for each seat.
+    pub fn counted(seats: [SeatTally; MAX_SEATS]) -> Self {
+        Self {
+            seats,
+            last_hand: 0,
+        }
     }
 
     pub fn seat(&self, seat: usize) -> &SeatTally {
@@ -71,12 +86,25 @@ impl TableMemory {
         let mut jammed = [false; MAX_SEATS];
         let mut street = Street::Preflop;
         let mut raises = 0u32;
+        // Who opened this street with the smallest bet, until somebody raises it.
+        let mut small: Option<usize> = None;
         for record in hand.actions {
             if record.street != street {
                 street = record.street;
                 raises = 0;
+                small = None;
             }
             let seat = record.seat;
+            if let PlayerAction::RaiseTo(amount) = record.action {
+                if let Some(first) = small.take() {
+                    self.seats[first].punished += 1;
+                } else if raises == 0
+                    && matches!(street, Street::Flop | Street::Turn)
+                    && amount <= hand.big_blind
+                {
+                    small = Some(seat);
+                }
+            }
             let tally = &mut self.seats[seat];
             let is_raise = matches!(record.action, PlayerAction::RaiseTo(_));
             let plays = !matches!(record.action, PlayerAction::Fold | PlayerAction::Check);
@@ -137,6 +165,11 @@ impl TableMemory {
             rate(tally.jammed, tally.hands, 0.08),
             hands / (hands + 15.0),
         ]
+    }
+
+    /// The same as a network sees it.
+    pub fn seen(&self, seat: usize) -> [u8; READ_LEN] {
+        self.read(seat).map(quantise)
     }
 }
 
@@ -233,6 +266,61 @@ mod tests {
         assert_eq!(idle(3, &[folds(0), bets], [900; 3]), [3, 1, 0]);
         // Who has no chips left is not dealt in.
         assert_eq!(idle(4, &[folds(0)], [900, 0, 900]), [4, 1, 1]);
+    }
+
+    #[test]
+    fn a_small_bet_is_punished_when_somebody_raises_it_on_its_street() {
+        let bets =
+            |street, seat, amount| record(street, seat, PlayerAction::RaiseTo(amount), amount);
+        let calls = |street, seat| record(street, seat, PlayerAction::Call, 20);
+        let checks = |street, seat| record(street, seat, PlayerAction::Check, 0);
+        let mut memory = TableMemory::new();
+        let mut punished = |hand_number, actions: &[ActionRecord]| {
+            memory.record(&CompletedBetting {
+                hand_number,
+                small_blind_seat: 1,
+                big_blind_seat: 2,
+                small_blind: 10,
+                big_blind: 20,
+                starting_stacks: vec![900; 3],
+                actions,
+            });
+            [0, 1, 2].map(|seat| memory.seat(seat).punished)
+        };
+        use Street::{Flop, Preflop, River, Turn};
+        // On the flop, once, whatever happens afterwards.
+        let flop = [
+            checks(Flop, 1),
+            bets(Flop, 0, 20),
+            bets(Flop, 1, 80),
+            bets(Flop, 0, 200),
+            bets(Flop, 1, 500),
+        ];
+        assert_eq!(punished(1, &flop), [1, 0, 0]);
+        // And on the turn, although whoever raises has called one on the flop.
+        let turn = [
+            bets(Flop, 0, 20),
+            calls(Flop, 2),
+            checks(Turn, 2),
+            bets(Turn, 0, 20),
+            bets(Turn, 2, 100),
+        ];
+        assert_eq!(punished(2, &turn), [2, 0, 0]);
+        // Not a larger bet, nor before the flop or on the river, nor on the next street.
+        let others: [&[ActionRecord]; 4] = [
+            &[bets(Flop, 0, 40), bets(Flop, 1, 120)],
+            &[bets(Preflop, 0, 20), bets(Preflop, 1, 60)],
+            &[bets(River, 0, 20), bets(River, 1, 60)],
+            &[
+                bets(Flop, 0, 20),
+                calls(Flop, 1),
+                bets(Turn, 1, 60),
+                bets(Turn, 0, 180),
+            ],
+        ];
+        for (hand, actions) in (3..).zip(others) {
+            assert_eq!(punished(hand, actions), [2, 0, 0], "{hand}");
+        }
     }
 
     #[test]

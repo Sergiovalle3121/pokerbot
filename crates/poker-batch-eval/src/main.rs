@@ -1,8 +1,10 @@
 use std::fs::File;
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand, ValueEnum};
-use poker_batch_eval::{execute_plan, finalize_existing, freeze_onnx_candidate, RunOptions};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use poker_batch_eval::{
+    execute_plan, execute_whole_bot, finalize_existing, freeze_onnx_candidate, Measured, RunOptions,
+};
 use poker_eval::{
     BatchEvaluationPlan, CandidateBackend, CandidatePlan, PrecommittedEvaluationPlan,
 };
@@ -44,6 +46,9 @@ enum Command {
         manifest_path: PathBuf,
         #[arg(long, default_value_t = 16_667)]
         seed_blocks: u64,
+        /// For a bot that works out its rivers: its network plays them. See run-whole-bot.
+        #[arg(long)]
+        network_alone: bool,
     },
     /// Show and verify a plan without running tournaments.
     Inspect {
@@ -51,24 +56,10 @@ enum Command {
         plan: PathBuf,
     },
     /// Run or resume the deterministic job prefix.
-    Run {
-        #[arg(long)]
-        plan: PathBuf,
-        #[arg(long)]
-        approve_plan_hash: String,
-        #[arg(long)]
-        output_dir: PathBuf,
-        #[arg(long)]
-        resume: bool,
-        #[arg(long)]
-        max_additional_jobs: Option<u64>,
-        /// Tournaments played at the same time (default: one per processor).
-        #[arg(long)]
-        threads: Option<usize>,
-        /// File that keeps precomputed hand strengths; created when missing.
-        #[arg(long, env = "POKERLAB_STRENGTH_TABLE")]
-        strength_table: Option<PathBuf>,
-    },
+    Run(RunArgs),
+    /// Once the network alone has finished its plan, play the first seed blocks with the whole
+    /// bot, which works out its rivers, and tell what it wins.
+    RunWholeBot(RunArgs),
     /// Finalize an already complete sample log without playing more games.
     Finalize {
         #[arg(long)]
@@ -78,6 +69,40 @@ enum Command {
         #[arg(long)]
         output_dir: PathBuf,
     },
+}
+
+#[derive(Debug, Args)]
+struct RunArgs {
+    #[arg(long)]
+    plan: PathBuf,
+    #[arg(long)]
+    approve_plan_hash: String,
+    #[arg(long)]
+    output_dir: PathBuf,
+    #[arg(long)]
+    resume: bool,
+    #[arg(long)]
+    max_additional_jobs: Option<u64>,
+    /// Tournaments played at the same time (default: one per processor).
+    #[arg(long)]
+    threads: Option<usize>,
+    /// File that keeps precomputed hand strengths; created when missing.
+    #[arg(long, env = "POKERLAB_STRENGTH_TABLE")]
+    strength_table: Option<PathBuf>,
+}
+
+impl RunArgs {
+    fn options(self) -> RunOptions {
+        RunOptions {
+            output_dir: self.output_dir,
+            resume: self.resume,
+            max_additional_jobs: self.max_additional_jobs,
+            threads: self.threads.unwrap_or_else(|| {
+                std::thread::available_parallelism().map_or(1, |count| count.get())
+            }),
+            strength_table: self.strength_table,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -128,9 +153,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             model_path,
             manifest_path,
             seed_blocks,
+            network_alone,
         } => {
-            let candidate =
-                freeze_onnx_candidate(candidate_id.as_deref(), &model_path, &manifest_path)?;
+            let candidate = freeze_onnx_candidate(
+                candidate_id.as_deref(),
+                &model_path,
+                &manifest_path,
+                network_alone,
+            )?;
             let plan = BatchEvaluationPlan::with_seed_blocks(plan_id, candidate, seed_blocks);
             write_plan(output, plan)?;
         }
@@ -153,29 +183,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             );
         }
-        Command::Run {
-            plan,
-            approve_plan_hash,
-            output_dir,
-            resume,
-            max_additional_jobs,
-            threads,
-            strength_table,
-        } => {
-            let committed = load_plan(&plan)?;
-            let outcome = execute_plan(
-                &committed,
-                &approve_plan_hash,
-                &RunOptions {
-                    output_dir,
-                    resume,
-                    max_additional_jobs,
-                    threads: threads.unwrap_or_else(|| {
-                        std::thread::available_parallelism().map_or(1, |count| count.get())
-                    }),
-                    strength_table,
-                },
-            )?;
+        Command::Run(given) => {
+            let committed = load_plan(&given.plan)?;
+            let hash = given.approve_plan_hash.clone();
+            let outcome = execute_plan(&committed, &hash, &given.options())?;
             println!("completed_jobs={}", outcome.progress.completed_jobs);
             println!("total_jobs={}", outcome.progress.total_jobs);
             println!("status={:?}", outcome.progress.status);
@@ -188,6 +199,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .map(|artifact| format!("{:?}", artifact.report.promotion.label))
                     .unwrap_or_else(|| "unavailable_until_complete".to_owned())
             );
+        }
+        Command::RunWholeBot(given) => {
+            let committed = load_plan(&given.plan)?;
+            let hash = given.approve_plan_hash.clone();
+            let Some(report) = execute_whole_bot(&committed, &hash, &given.options())? else {
+                println!("verdict=unavailable_until_complete");
+                return Ok(());
+            };
+            let show = |name: &str, part: &Measured| {
+                println!(
+                    "{name}={:+.2} % +-{:.2} ({} tournaments)",
+                    100.0 * part.roi,
+                    100.0 * part.margin95,
+                    part.tournaments
+                );
+            };
+            if let Some(first) = &report.first_blocks {
+                show("whole_bot_first_blocks", &first.whole_bot);
+            }
+            show("network_alone", &report.total.network_alone);
+            show("difference", &report.total.difference);
+            show("whole_bot", &report.total.whole_bot);
+            println!("required=+{:.2} %", 100.0 * report.required_roi);
+            println!("verdict={:?}", report.verdict);
+            println!("tournaments_with_rivers={}", report.tournaments_with_rivers);
+            println!("rivers={:?}", report.rivers);
         }
         Command::Finalize {
             plan,

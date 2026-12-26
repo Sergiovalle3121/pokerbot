@@ -49,7 +49,7 @@ fn likely(done: &Done, usual: &Usual) -> f64 {
     // With beta-binomial numbers, one more time that it did it is as likely as this.
     let times = |many: u16, often: f64| -> f64 {
         (0..many)
-            .map(|time| (WORTH * often + f64::from(time)).ln())
+            .map(|time| libm::log(WORTH * often + f64::from(time)))
             .sum()
     };
     let each = done.iter().zip(usual);
@@ -91,9 +91,9 @@ impl Company {
         let most = there.iter().map(|(_, like)| *like).fold(bot, f64::max);
         // Before anything was known of it, it could be any of them, the far ones too.
         let each = others / (self.known.len() + self.crowd.len()).max(1) as f64;
-        let bot = own * (bot - most).exp();
+        let bot = own * libm::exp(bot - most);
         for (_, share) in &mut there {
-            *share = each * (*share - most).exp();
+            *share = each * libm::exp(*share - most);
         }
         let all = bot + there.iter().map(|(_, share)| share).sum::<f64>();
         let scale = (own + others) / all.max(1e-300);
@@ -124,7 +124,7 @@ mod tests {
             faced_bet: hands / 3,
             folded_to_bet: times(usual[5], hands / 3),
             jammed: times(usual[6], hands),
-            idle: 0,
+            ..SeatTally::default()
         }
     }
 

@@ -10,5 +10,7 @@ name = "poker_policy"
 path = "src/lib.rs"
 
 [dependencies]
+libm = "0.2"
 poker-engine = { path = "../poker-engine" }
+serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"

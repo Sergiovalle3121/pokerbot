@@ -971,10 +971,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "poker-local"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "poker-engine",
+ "poker-policy",
+ "poker-river",
+ "poker-server",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "poker-policy"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "poker-engine",
+ "serde",
  "sha2",
 ]
 
@@ -982,8 +998,10 @@ dependencies = [
 name = "poker-river"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "poker-engine",
  "poker-policy",
+ "serde",
 ]
 
 [[package]]

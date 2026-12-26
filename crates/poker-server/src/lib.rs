@@ -13,7 +13,6 @@ mod model;
 mod model_evaluation;
 mod model_status;
 mod policy_agent;
-mod river_plan;
 mod state;
 mod table;
 
@@ -24,6 +23,7 @@ pub use model::{
     SessionResponse, TournamentMode, TournamentView,
 };
 pub use model_status::{OnnxAgentError, OnnxModelStatus};
+pub use poker_river::Rivers;
 /// Minimal research API for offline evaluation with the exact local runtime.
 /// The ORT sessions remain encapsulated.
 pub use policy_agent::{ModelAgent, ModelFactory};

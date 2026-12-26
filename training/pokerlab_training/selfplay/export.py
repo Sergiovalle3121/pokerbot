@@ -32,6 +32,7 @@ from .network import (
     checked_minimum,
     parameter_count,
 )
+from .reads import SMALL_BET
 from .recognise import NEAREST, Named, Usual
 from .river_rule import RULES
 from .river_solve import MIXTURE, for_the_app, read_plan
@@ -169,6 +170,7 @@ def export(
     minimum_probability: float = 0.0,
     river_rule: str | None = None,
     absent_rule: str | None = None,
+    small_bet: str | None = None,
     river_plan: Named | None = None,
     usual: Usual | None = None,
     nearest: int = NEAREST,
@@ -176,17 +178,23 @@ def export(
 ) -> Path:
     """Writes ``<agent_id>.onnx`` and its manifest; returns the manifest path.
 
-    With ``river_rule`` the app plays this network with that rule of ``river_rule.py``, and
-    with ``absent_rule``, with that of ``absent_rule.py``. With ``river_plan`` it works out the
-    rivers between two players as ``river_solve.py`` does with that plan. The network is the
-    same: all that is in the code of the app, and the manifest asks for it. If the plan copies
-    people, they go in ``<agent_id>.people.json``, with what ``usual`` says of them.
+    With ``river_rule`` the app plays this network with that rule of ``river_rule.py``, with
+    ``absent_rule``, with that of ``absent_rule.py``, and with ``small_bet``, with that of
+    ``reads.py``. With ``river_plan`` it works out the rivers between two players as
+    ``river_solve.py`` does with that plan. The network is the same: all that is in the code of
+    the app, and the manifest asks for it. If the plan copies people as they have been seen to
+    play, they go in ``<agent_id>.people.json``, with what ``usual`` says of them.
     """
     checked_minimum(minimum_probability)
     plan, people = None, None
     if river_plan:
         plan, people = for_the_app(river_plan, usual, nearest=nearest)
-    rules = {"river_rule": river_rule, "absent_rule": absent_rule, "river_plan": plan}
+    rules = {
+        "river_rule": river_rule,
+        "absent_rule": absent_rule,
+        "small_bet": small_bet,
+        "river_plan": plan,
+    }
     refuse_to_lose(output_directory, rules)
     checkpoint_bytes = checkpoint_path.read_bytes()
     state = torch.load(io.BytesIO(checkpoint_bytes), map_location="cpu", weights_only=True)
@@ -278,6 +286,7 @@ def main() -> None:
         "--river-rule", choices=RULES, help="the app plays it with this rule of river_rule.py"
     )
     parser.add_argument("--absent-rule", choices=(RULE,), help="and with this one of absent_rule.py")
+    parser.add_argument("--small-bet", choices=(SMALL_BET,), help="and with this one of reads.py")
     parser.add_argument(
         "--river-plan",
         metavar="PLAN",
@@ -304,6 +313,7 @@ def main() -> None:
         minimum_probability=arguments.minimum_probability,
         river_rule=arguments.river_rule,
         absent_rule=arguments.absent_rule,
+        small_bet=arguments.small_bet,
         river_plan=read_plan(f"app: {plan}", Plan(mixture=MIXTURE)) if plan else None,
         usual=json.loads(usual.read_text("utf-8")) if usual else None,
         nearest=arguments.nearest,

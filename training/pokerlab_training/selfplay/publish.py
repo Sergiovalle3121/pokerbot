@@ -11,6 +11,10 @@ player ``never-bets``, the scale for all other results, and the others have to
 measure the checkpoint the model was exported from. Intervals of the frozen
 protocol are computed over seed blocks: the tournaments of a block share their
 decks, so they are not independent of each other.
+
+A bot that works out its rivers takes too long to play all that. Its network alone
+does, and ``poker-batch-eval run-whole-bot`` leaves in the same directory what the
+whole bot wins. The page says who played each part.
 """
 
 from __future__ import annotations
@@ -49,6 +53,8 @@ BASELINE_NAMES = {
     "calling_station": "Pagador",
     "shove_push_fold": "Todo o nada",
 }
+ALONE = "Lo jugó su red sola, sin calcular la última ronda."
+WHOLE_BOT_VERSION = "whole_bot_report.v1"
 STYLE_LINEUPS = {
     "solid": "Sólidos",
     "loose_aggressive": "Sueltos y agresivos",
@@ -65,7 +71,8 @@ class Protocol:
 
     def __init__(self, directory: Path) -> None:
         self.report = json.loads((directory / "evaluation-report.json").read_text())["report"]
-        self.plan = json.loads((directory / "plan.lock.json").read_text())["plan"]
+        self.lock = json.loads((directory / "plan.lock.json").read_text())
+        self.plan = self.lock["plan"]
         payouts: dict[str, list[float]] = {name: [] for name in PROTOCOL_LINEUPS}
         paired: dict[str, list[float]] = {name: [] for name in PROTOCOL_LINEUPS}
         with (directory / "samples.jsonl").open(encoding="utf-8") as lines:
@@ -127,6 +134,55 @@ def protocol_group(
             *(measured(name, other.payouts) for name, other in references.items()),
             never_bets(waiting, PROTOCOL_LINEUPS),
         ],
+    }
+
+
+def whole_bot(directory: Path, network: Protocol) -> dict[str, Any]:
+    """What the whole bot played, if it is in the same directory and about the same run."""
+    path = directory / "whole-bot-report.json"
+    if not network.plan["candidate"]["backend"].get("network_alone"):
+        raise SystemExit("this bot works out its rivers: use plan-onnx --network-alone")
+    if not path.exists():
+        raise SystemExit(f"this bot works out its rivers: use run-whole-bot, to write {path}")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    found = [report[name] for name in ("schema_version", "plan_sha256")]
+    found.append(report["network_sample_fingerprint_sha256"])
+    if found != [
+        WHOLE_BOT_VERSION,
+        network.lock["plan_sha256"],
+        network.report["sample_fingerprint_sha256"],
+    ]:
+        raise SystemExit(f"{path} is not about what its network played in {directory}")
+    return report
+
+
+def whole_bot_group(report: Mapping[str, Any]) -> dict[str, Any]:
+    def row(name: str, part: str) -> dict[str, Any]:
+        found = dict(report["total"][part])
+        margin = found.pop("margin95")
+        low, high = found["roi"] - margin, found["roi"] + margin
+        return found | {"name": name, "roi_low": low, "roi_high": high}
+
+    total, rivers = report["total"], report["rivers"]
+    every, some = (total[part]["tournaments"] for part in ("network_alone", "whole_bot"))
+    return {
+        "id": "whole_bot",
+        "title": "El bot completo",
+        "description": (
+            "Este bot calcula la última ronda entre dos en vez de preguntarle a su red, y "
+            f"tardaría muchos días en jugar el protocolo entero. Los {every:,} torneos los jugó "
+            f"su red sola, y el bot completo repitió {some:,} de ellos: lo que gana es lo de su "
+            f"red, más lo que cambia en esos. Calculó {rivers['worked_out']:,} rondas, en "
+            f"{report['tournaments_with_rivers']:,} torneos. Otras las jugó su red: "
+            f"{rivers['too_much']:,}, porque calculando alguna pareja del rival habría ganado "
+            f"más, y {rivers['too_big']:,}, porque pedían demasiado trabajo."
+        ),
+        "total": row("El bot completo", "whole_bot"),
+        "opponents": [
+            row("Su red sola", "network_alone"),
+            row("Lo que añade calcular", "difference"),
+        ],
+        "references": [],
     }
 
 
@@ -267,9 +323,9 @@ def main() -> None:
     model = arguments.model.with_name(arguments.model.name + ".onnx")
     manifest = arguments.model.with_name(arguments.model.name + ".manifest.json")
     about = json.loads(manifest.read_text(encoding="utf-8"))
-    if "river_plan" in about:
-        raise SystemExit("a bot that works out its rivers has no way to be published yet")
     training = about["training"]
+    if about.get("small_bet"):
+        raise SystemExit("evaluate.py does not play yet with the small bet of this bot")
     bot = describe(
         training["checkpoint_sha256"],
         training["weights"],
@@ -283,6 +339,8 @@ def main() -> None:
     for path in (model, manifest):
         if _digest(path) not in frozen:
             raise SystemExit(f"the protocol did not play with this {path.name}")
+    label = protocol.report["promotion"]["label"]
+    whole = whole_bot(arguments.protocol, protocol) if "river_plan" in about else None
     references = {}
     for other in map(Protocol, arguments.reference):
         # Its name comes from the plan, so that nobody gets another one's results.
@@ -297,11 +355,16 @@ def main() -> None:
         groups.append(earlier_group(rivals, arguments.note))
     if arguments.specialist:
         groups.append(specialist_group(quick_results(arguments.specialist, bot)["rivales"]))
+    if whole:
+        for group in groups:
+            group["description"] += f" {ALONE}"
+        groups.insert(0, whole_bot_group(whole))
+        label = label if whole["verdict"] == "passes" else "experimental"
     evaluation = {
         "schema_version": EVALUATION_VERSION,
         "model_sha256": _digest(model),
         "manifest_sha256": _digest(manifest),
-        "strength_label": protocol.report["promotion"]["label"],
+        "strength_label": label,
         "groups": groups,
     }
     output = arguments.model.with_name(arguments.model.name + ".evaluation.json")

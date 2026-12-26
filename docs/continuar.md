@@ -28,6 +28,11 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   ganaría el 84 % de las veces que pagara con ellas. `rival-1` vive de eso: le gana un 34 %
   por torneo, y perdería un 43 % si el bot solo dejara de retirarse ahí con manos decentes.
   Antes del flop juega parecido a Pluribus y a los profesionales.
+- **La versión 2, en pruebas,** es `autojuego-promedio` con la apuesta pequeña y la última ronda
+  calculada. Está en `local/`, entera y en un módulo que abre Node en cualquier computadora, sin
+  servidor. La app no la usa y nada la enciende. La apuesta pequeña pasó su examen y el cálculo, no.
+  Y un rival entrenado el doble de tiempo contra las dos cosas juntas les gana más de lo que se
+  había puesto de límite (sección 5): por la regla, el cálculo se queda fuera.
 
 ## 2. Preparar la máquina
 
@@ -87,8 +92,12 @@ Al bot de la app, el rival guardado que más le gana es `rival-1`, 22.2 (±1.4),
 - `python -m pokerlab_training.selfplay.against_people X/checkpoint.pt`: lo que le gana a gente
   inventada, y lo que deja sin ganar.
 - `python -m pokerlab_training.selfplay.river_habits X/checkpoint.pt`: lo que le saca en la última
-  ronda quien sigue una costumbre sencilla.
+  ronda quien sigue una costumbre sencilla. Con `--plan`, si el bot calcula esa ronda, y con
+  `--small-bet`, si hace la apuesta pequeña.
 - `python training/tools/coin_tricks.py X/checkpoint.pt`: lo mismo, con trucos en las otras rondas.
+  Con `--small-bet` el truco es la apuesta pequeña de `reads.py`, que solo se hace a quien parece
+  gente. Contra quién se dice con `--strangers flexible` (o `pesimista`, o `castigador`),
+  `--people`, `--raisers`, `--styles` o `--rival NOMBRE=RUTA`; sin nada, contra copias suyas.
 
 **En todas ellas el bot de la app juega solo con su red**, sea el medido o el rival, sin la regla de
 los ausentes que lleva en la app (sección 4). Con todos sentados casi no cambia nada: un +0.1 %
@@ -97,7 +106,8 @@ los ausentes que lleva en la app (sección 4). Con todos sentados casi no cambia
 `rival.sh` acepta además semilla, decisiones y opciones del entrenador. Con
 `--target-river-rule river_rule.v1` (o `v2`) el bot medido juega con esa regla de la última
 ronda, como si estuviera en su código, y con `--target-river-policy Y/checkpoint.pt`, la última
-ronda contra un solo rival la juega otra red:
+ronda contra un solo rival la juega otra red; con `--target-small-bet`, hace la apuesta pequeña
+(`cross_table.py` mide a un bot que la hace con `--small-bet`):
 `bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x 2 3.78e7 --target-river-rule river_rule.v1`.
 `medida.py` enseña además cuánto gana el rival según cuántos juegan y con cuántas fichas.
 
@@ -220,17 +230,18 @@ Para no volver a gastar tiempo en ello:
 
 Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sale mal.
 
-**Dónde estamos** (25 de diciembre de 2026):
+**Dónde estamos** (26 de diciembre de 2026):
 
 - **Calcular la última ronda en vez de preguntarle a la red cierra el hueco**
   (`docs/ultima-ronda-calculada.md`): lo que se le puede ganar ahí a `promedio` baja de 19.9 a 1.4
   ciegas por cada 100 manos, y gana más que su red contra los cuatro rivales guardados. **Pero
   contra gente que juega mal gana menos:** de 3.3 a 24.7 menos por cada 100 manos contra las nueve
-  personas inventadas. **Si copia sus errores, gana más que la red contra las nueve,** 2.3 (±0.2) de
-  media, y se le pueden ganar 3.7 (±0.4). Falla por poco una de sus normas, con un rival guardado:
-  falta decidir si vale, y el examen con seis personas nuevas. Los dos cálculos, el que copia y el
-  que no, ya están en el código del bot de la app, apagados (`crates/poker-river`): los enciende su
-  manifiesto, cuando midan bien. Después, el turn.
+  personas inventadas. **Si copia sus errores, gana más que la red contra las nueve.** El primer
+  plan que los copia ganaba 2.3 (±0.2) más, pero falló por poco una de sus normas. El segundo mira
+  además lo fuerte que parece cada rival: pasó las suyas y **falló el examen**, contra seis personas
+  que nadie había visto. A ellas les gana 0.5 (±0.2) menos que la red, de media: más abajo,
+  «Reconocer a cada rival». Los tres cálculos ya están en el código del bot de la app, apagados
+  (`crates/poker-river`): los enciende su manifiesto, cuando midan bien. Después, el turn.
 - **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
   (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
@@ -278,27 +289,27 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
 - **Repartir la partida entre dos redes no bastó:** con el bot jugando por `promedio-temprano` las
   manos que empiezan con 20 ciegas o menos, pierde un 2.8 % (±1.0) en 80,000 torneos.
 - **Si alguien se va de la mesa, una regla le quita siempre las ciegas.** Cuando solo quedan por
-  hablar jugadores ausentes, subir las gana gratis, y la red solo lo hace el 74 % de las veces si se
+  hablar jugadores ausentes, subir las gana gratis, y la red solo lo hace el 75 % de las veces si se
   ha ido uno y el 44 % si se han ido los cinco. No hizo falta entrenar. La regla
   (`crates/poker-policy/src/absent_rule.rs`): si nadie ha entrado y todos los que faltan por hablar
   llevan 12 manos seguidas o más sin hacer nada, sube al mínimo. El bot de la app contra copias
-  suyas que se van tras la mano 25, en % de una entrada:
+  suyas que se van tras la mano 25, de cualquier sitio de la mesa, en 20,000 torneos por casilla
+  y en % de una entrada:
 
-  | Se van | Gana más cada vez que la usa | Por torneo, sin la regla | Con la regla |
-  |---:|---:|---:|---:|
-  | 1 | +2.27 (±0.15) | +26.9 (±4.1) | +26.7 (±4.1) |
-  | 2 | +3.96 (±0.09) | +48.0 (±4.3) | **+65.8 (±4.3)** |
-  | 3 | +4.87 (±0.07) | +82.9 (±4.5) | **+116.0 (±4.3)** |
-  | 4 | +5.45 (±0.05) | +124.5 (±4.6) | **+175.3 (±4.1)** |
-  | 5 | +5.56 (±0.03) | +259.8 (±2.6) | +258.0 (±2.7) |
+  | Se van | Gana más cada vez que la usa | Por torneo, sin la regla | De más, si solo la lleva él | De más, si la llevan también las copias |
+  |---:|---:|---:|---:|---:|
+  | 1 | +1.71 (±0.32) | +16.9 (±2.2) | +0.9 (±0.9) | −0.1 (±1.5) |
+  | 2 | +2.90 (±0.16) | +38.9 (±2.3) | **+5.0 (±1.3)** | **+2.9 (±2.0)** |
+  | 3 | +3.82 (±0.10) | +72.0 (±2.4) | **+11.4 (±1.6)** | **+6.6 (±2.3)** |
+  | 4 | +4.72 (±0.06) | +128.3 (±2.4) | **+22.1 (±2.0)** | **+13.3 (±2.4)** |
+  | 5 | +5.56 (±0.03) | +260.0 (±1.4) | +0.1 (±0.1) | +0.1 (±0.1) |
 
-  Con uno la usa dos veces por torneo: unos 4 puntos más, que no se notan en 6,000 torneos. Con
-  cinco ya les ganaba a todos; solo acaba antes.
+  Con un solo ausente la usa menos de una vez por torneo, y casi no se nota. Con cinco ya les ganaba
+  a todos; solo acaba antes.
 
-  **La tabla promete de más:** los ausentes estaban siempre justo a la izquierda del bot, el mejor
-  sitio para la regla, y solo la llevaba él. Si están en cualquier sitio, cada vez que la usa gana
-  +2.90 (±0.16) si se van dos, +3.82 (±0.10) si se van tres, +4.72 (±0.06) si se van cuatro y lo
-  mismo si se van los cinco. La tabla entera se está midiendo otra vez así.
+  **La primera tabla prometía de más:** hasta 51 puntos, con cuatro ausentes. Allí estaban siempre
+  justo a la izquierda del bot, el mejor sitio para la regla. En una mesa de amigos nadie más la
+  lleva: vale la columna en que solo la lleva él.
 
   **Fingirse ausente cuesta más de lo que da.** Se puede repetir cada 12 manos, y al bot le cuesta
   cada vez 0.63 (±0.07) ciegas, un 2.2 % de una entrada, solo si esa persona va con todo con
@@ -312,9 +323,9 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   app ya juega con ella**: la enciende una línea de su manifiesto, y su red es la misma, byte a
   byte. A cinco copias de `rival-1`, el que más le gana, la regla no les da nada: +0.87 (±2.47) % de
   una entrada cada vez que la usa, 0.04 veces por cada 100 manos. Se mide con
-  `training/tools/absent_players.py --rule` y `coin_tricks.py --absent N`; lo de `rival-1`, con
-  `coin_tricks.py entrenamiento/bot/checkpoint.pt --absent 0 --tournaments 40000 --rival
-  entrenamiento/rival-1/snapshots/000144.pt`.
+  `training/tools/absent_players.py --rule --tournaments 20000` y `coin_tricks.py --absent N`; lo de
+  `rival-1`, con `coin_tricks.py entrenamiento/bot/checkpoint.pt --absent 0 --tournaments 40000
+  --rival entrenamiento/rival-1/snapshots/000144.pt`.
 
 La idea que une los tres primeros experimentos: frenar las vueltas del autojuego.
 
@@ -424,9 +435,10 @@ entrenador todavía no sabe medirla ni seguirla, y las versiones de 512 no le si
 El bot ya recuerda ocho números de cada rival: cuánto entra, cuánto sube, cuánto se retira… Con
 ellos se calcula lo probable que es que sea un jugador fuerte. A quien parece gente se le cobran sus
 errores de dos maneras: con una apuesta pequeña en el flop y en el turn, y copiándolos más en el
-cálculo de la última ronda. El encargo, con los límites escritos antes de medir, está en la rama
-`claude/reconocer`; el código irá en su propia pull request. **Nada de esto está en el bot de la
-app.**
+cálculo de la última ronda. El encargo, con los límites escritos antes de medir, es
+`docs/encargo-reconocer-rivales.md`. El código está en `selfplay/`: `reads.py`, la lectura y la
+apuesta; `strangers.py`, los desconocidos, y `river_solve.py`, cuánto copiar. **El código de la app
+ya sabe hacer las dos cosas, y están apagadas:** ningún manifiesto de `models/` las enciende.
 
 **Paso 1, la apuesta pequeña: pasa.** Si nadie ha apostado y la red iba a pasar con una mano floja o
 media, apuesta lo mínimo, pero solo si todos los que quedan parecen gente y se retiran a menudo. Una
@@ -460,6 +472,139 @@ semilla 1, en ciegas por cada 100 manos:
 - Las filas de la lista, contadas otra vez aquí, se parecen a las del encargo, menos dos: `promedio`
   entra menos de lo que dice la suya (el 25 % de las manos, no el 34 %) y «solo paga», más (el 45 %,
   no el 32 %). No se cambian.
+
+**Paso 2, cuánto copiar en la última ronda: pasa.** El plan nuevo hace caso a la lectura: a quien
+parece fuerte lo trata como a alguien que juega perfecto, y a quien parece gente le supone los
+errores de cuatro personas, de 3 a 51 de cada 100 veces. El congelado, el de antes, los supone
+siempre 17 de cada 100, sea quien sea. Lo que gana cada uno **además de lo que gana la red**, en
+ciegas por cada 100 manos, con la apuesta pequeña puesta, la semilla 1 y 400 finales por fila (800
+con el tramposo y con los desconocidos):
+
+| Contra cinco… | Lo que gana la red | De más, el nuevo | De más, el congelado | Nuevo menos congelado |
+|---|---:|---:|---:|---:|
+| «normal» | +57.0 ±4.5 | **+3.8 ±0.8** | +2.8 ±0.7 | +1.1 ±0.4 |
+| «se rinde» | +46.3 ±3.8 | **+3.0 ±0.7** | +2.1 ±0.6 | +0.9 ±0.4 |
+| «solo paga» | +89.2 ±5.6 | **+5.6 ±1.0** | +4.9 ±1.1 | +0.8 ±0.6 |
+| «farolero» | +56.7 ±4.5 | **+2.0 ±0.9** | +2.7 ±0.9 | −0.8 ±0.6 |
+| «farolero sin faroles» | +59.1 ±4.4 | **+0.7 ±0.6** | +0.4 ±0.6 | +0.4 ±0.4 |
+| «cambia» | +67.8 ±5.4 | **+3.8 ±0.9** | +3.7 ±0.9 | +0.1 ±0.5 |
+| «no suelta una pareja» | +109.2 ±7.1 | **+2.1 ±3.6** | +1.0 ±3.3 | +1.2 ±2.2 |
+| «líder que aprieta» | +66.7 ±4.5 | **+2.2 ±0.6** | +1.7 ±0.5 | +0.5 ±0.4 |
+| «tramposo» | +51.0 ±4.8 | **+4.9 ±0.9** | +0.0 ±0.9 | +4.8 ±0.9 |
+| **las nueve, de media** | | **+3.1 ±0.5** | +2.1 ±0.5 | +1.0 ±0.3 |
+| 30 desconocidos, cada uno con sus costumbres | +86.5 ±4.4 | **+0.3 ±0.9** | +0.5 ±0.8 | −0.2 ±0.6 |
+| copias del bot | +2.0 ±2.6 | **+0.1 ±0.4** | +3.2 ±0.5 | −3.1 ±0.4 |
+| `rival-autojuego-promedio` | −4.4 ±4.1 | **+10.7 ±2.1** | +13.1 ±2.4 | −2.4 ±1.6 |
+
+Los límites del nuevo: con las nueve, +3 de media, el margen por encima de 0 y ninguna por debajo de
+−0.5; con los desconocidos, −0.5, y con el rival guardado, −1.
+
+- **La media de las nueve pasa por muy poco:** +3.13 (±0.47), con el límite en +3. «Normal» y
+  «tramposo» son dos de las cuatro personas que copia; con las otras siete gana +2.8 (±0.6).
+- **Con los desconocidos no aporta nada claro:** +0.3 (±0.9). Se esperaba +1.5.
+- **Copiar da para más.** Si el bot supiera a quién tiene delante y copiara solo a esa persona,
+  ganaría +11.0 (±0.7) más que su red, de media con «normal», «solo paga» y «tramposo». Hacía falta
+  +5 para seguir.
+- **Lo que le ganaría quien jugara perfecto la última ronda,** contra copias que no calculan: 3.1
+  (±0.5) al nuevo, con el límite en 6; 5.4 (±0.7) si la lectura se equivocara siempre y tomara al
+  otro por gente, con el límite en 10; 7.5 (±0.8) al congelado, y 14.8 (±1.4) a la red.
+- **Ese 7.5 y el 3.7 de su confirmación son dos cuentas del mismo plan.** Aquí el otro jugador sigue
+  con su red, y lo que pierde por eso se suma; en la confirmación, él también calcula. Con la cuenta
+  de aquí, la confirmación daría 7.4. Los límites de este paso se pusieron para la de aquí.
+- **Contra copias, el nuevo solo empata con la red** y el congelado le gana 3.2: suponerle menos
+  errores a quien parece fuerte es también ganarle menos si es una copia que no calcula.
+- **`rival-autojuego-largo`, el que más le gana a la red,** se midió como si nadie lo conociera. Él
+  solo entre cinco bots gana 16.2 (±3.8); si calculan con el plan nuevo, deja de ganar 21.7 (±2.6),
+  y con el congelado, 24.0 (±2.9). El límite era 8.
+- **Tarda** de 0.5 a 0.6 segundos en el 5 % de finales más lento; el límite era 1.5.
+- **La vigilancia del 1 %** aquí se cuenta y no decide: alguna pareja pasa de ahí en el 0.4 al 2.7 %
+  de los finales, y con el congelado, en el 0.9 % como mucho. En esos juega la red.
+
+**Cuál se queda después del Paso 2: el nuevo.** La regla se escribió antes de medir: si el congelado
+falló su confirmación, el nuevo se juzga solo con sus límites, y los pasa todos. **Si el congelado
+la hubiera pasado, se habría quedado él:** para cambiarlo, el nuevo tenía que ganarle por +1 en la
+media de las nueve y los desconocidos, y le gana +0.4 (±0.4). Con las nueve le gana +1.0 (±0.3), y
+más de la mitad sale de una sola persona, el tramposo, que el congelado no conoce. Lo que da el
+nuevo es seguridad: quien jugara perfecto le ganaría menos de la mitad que al congelado.
+
+**Paso 3, el examen: la apuesta pequeña pasa y el cálculo de la última ronda, no.** Una sola vez,
+con la semilla 101 y contra gente que no se usó para hacer nada: desconocidos «típicos», cada uno
+con sus seis números sorteados, y seis personas (`selfplay/exam.py`) que quien hizo el plan no
+conocía. En ciegas por cada 100 manos; el cálculo, con la apuesta pequeña puesta y además de lo que
+gana la red:
+
+| Qué se examina | Contra cinco… | Lo que gana la red | Gana de más | Límite | Parecen gente |
+|---|---|---:|---:|---:|---:|
+| la apuesta pequeña | desconocidos típicos | | **+4.2 ±0.5** | 0 | 72 % |
+| la apuesta pequeña | las seis personas, mezcladas | | **+0.9 ±0.3** | 0 | 39 % |
+| el cálculo | 30 desconocidos típicos | +59.7 ±3.5 | **+0.8 ±0.5** | −0.5 | 72 % |
+| el cálculo | «roca» | +15.4 ±1.9 | **−0.4 ±0.4** | −0.5 | 14 % |
+| el cálculo | «regular» | +11.3 ±2.3 | **−0.7 ±0.4** | −0.5 | 9 % |
+| el cálculo | «se delata» | +26.0 ±3.2 | **−0.8 ±0.6** | −0.5 | 42 % |
+| el cálculo | «persigue proyectos» | +82.5 ±3.8 | **+1.2 ±0.6** | −0.5 | 88 % |
+| el cálculo | «asustadizo» | +24.6 ±1.6 | **−1.5 ±0.3** | −0.5 | 59 % |
+| el cálculo | «se calienta» | +26.3 ±3.3 | **−0.7 ±0.5** | −0.5 | 27 % |
+| **el cálculo** | **las seis, de media** | | **−0.5 ±0.2** | 0 | |
+
+- **Falla las dos normas de las seis personas:** la media es −0.46 (±0.19), por debajo de 0, y
+  cuatro bajan de −0.5. Con los desconocidos pasa, pero gana menos de lo esperado (+2.2 ±0.8). **No
+  se repite ni se ajusta nada:** estaba escrito antes de medir, y por esa regla se queda fuera.
+- **Dónde pierde:** con los que más se retiran. Ante una apuesta después del flop, las cuatro
+  personas que copia se retiran del 28 al 49 % de las veces; «persigue proyectos», con quien gana,
+  el 42 %, y las otras cinco, del 48 al 59 %, con «asustadizo» en lo más alto. Además, a «roca»,
+  «regular» y «se calienta» la lectura las suele tomar por fuertes, y contra ellas juega a lo
+  seguro. Es lo que se ve en las cifras, no una prueba.
+- **Lo que este examen no mira** es para lo que nació el cálculo: que un jugador fuerte no le gane.
+  Eso sigue como en el Paso 2: quien jugara perfecto la última ronda le ganaría 3.1, y a la red,
+  14.8.
+- **Las dos cosas juntas** ganan a la red sola: +5.1 (±0.8) con los desconocidos típicos, donde se
+  esperaba +6.1, y +0.5 (±0.4) con las seis. Casi todo lo pone la apuesta pequeña.
+- La apuesta pequeña se hizo 3.9 y 2.0 veces por cada 100 manos. «Persigue proyectos» necesitó tres
+  tandas de 600 finales para que su margen bajara de ±0.7; las demás, una.
+- «Parecen gente» es el % de las veces en que la lectura toma por gente a un rival al empezar una
+  mano. El de cada persona está contado aparte, después del examen, en 1,500 torneos, y cuánto se
+  retira, en 512.
+
+**El rival nuevo: la versión 2 no pasa.** Una copia de `autojuego-promedio` entrenó solo contra ella
+(semilla 2), con la apuesta pequeña y con la alumna en la última ronda, porque contra el cálculo
+tardaría de 19 a 99 horas. En ciegas por cada 100 manos:
+
+| Lo que gana el rival | Con 37.8 millones de decisiones | Límite | Con 75.6 millones | Límite |
+|---|---:|---:|---:|---:|
+| **S**: al bot con la alumna, mientras aprende (al final) | 9.0 (9.6) | 8 | **18.1** (18.5) | **12** |
+| B: a la red sola con la apuesta pequeña, 10,000 torneos | 6.2 ±1.3 | | se está midiendo | |
+| De más, si el bot calcula la última ronda, 800 finales | 1.3 ±0.7 | | se está midiendo | |
+| **L**: las dos juntas, lo que le gana al bot que calcula | 7.5 ±1.5 | 8 | | |
+
+- **La norma** (`docs/encargo-rival-con-alumna.md`): con la primera mitad no se sabía (S entre 8 y
+  12 y L hasta 8); con el doble de entrenamiento, más de 12 es no pasar. Cuenta la media de sus
+  últimos 4.2 millones de decisiones, el mismo ancho que siempre.
+- **Aprendió a entrar en más manos:** juega el 48 % de las suyas, y con la mitad de entrenamiento,
+  el 36 %. Gana con muchas fichas y mucha gente: 31.4 (±2.0) con más de 50 ciegas, 13.5 (±1.4) con
+  entre 25 y 50, 3.7 (±0.9) con entre 10 y 25 y nada con menos. Con seis jugadores, 23.1 (±1.6); de
+  a dos, 10.3 (±2.6).
+- **Lo que esa cifra no dice** es si a la red sola le pasa lo mismo: su rival le gana 8.3, pero
+  nadie lo entrenó más de 37.8 millones. Se entrena ahora hasta 75.6 para compararlos. Y, como dice
+  la norma, después otro rival igual que este, pero sin la apuesta pequeña: si gana 4 menos o más,
+  la culpa es de ella y se quita.
+- **Lo que el cálculo cierra** es el agujero que había: `rival-autojuego-largo`, el que más le gana
+  a la red sola, pasa de ganar 16.3 a perder unas 5. Un rival entrenado contra el bot que calcula
+  gana antes de la última ronda.
+- El rival es `entrenamiento/rival-apuesta-minima/`: `000144.pt`, con 37.8 millones, y `000288.pt`,
+  con 75.6.
+
+**Cómo se repite,** el Paso 1 y el Paso 2. El examen, con `--seed 101` y `--strangers tipico` o
+`--exam` en la primera orden, y `--strangers tipico` o `--person asustadizo` en la segunda:
+
+```bash
+X=entrenamiento/autojuego-promedio/checkpoint.pt
+python training/tools/coin_tricks.py $X --small-bet --strangers flexible --json flexibles.json
+python -m pokerlab_training.selfplay.river_solve $X --small-bet \
+  --plan "nuevo: known=0.6 copied=0/60 roughly=1 strong=read near=0.02 exit=0 least=0 plays=3-5-7-9 iterations=400 mixture=95/0/5 among=normal+loca+casi_no_se_retira+tramposo" \
+  --known-person normal --known-person loca --known-person "casi no se retira" \
+  --known-person tramposo --tournaments 1536 --rivers 0 --rival-rivers 400 \
+  --person "solo paga" --json nuevo.json
+```
 
 ### Más tipos de mesa (lo pidió el dueño)
 
@@ -561,9 +706,24 @@ probar sin ella, exporta a otra carpeta.
 
 Cada regla del bot nuevo (`--absent-rule absent_rule.v1` y, si la lleva, `--river-rule
 river_rule.v1`) va también en los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`):
-`publish` rechaza lo medido sin ella. La app no conoce ninguna otra: el código de las dos está en
-`crates/poker-policy`. `--river-plan` pide calcular la última ronda, pero todavía no sirve para
-publicar: el protocolo tardaría días y `publish` lo rechaza.
+`publish` rechaza lo medido sin ella. La app conoce una más, la apuesta pequeña (`--small-bet
+small_bet.v1`), pero `evaluate` todavía no juega con ella, y `publish` rechaza un bot que la lleve.
+El código de las tres está en `crates/poker-policy`.
+
+**Si calcula la última ronda** (`--river-plan`), el protocolo entero lo juega su red sola, y el bot
+completo repite una parte: 21,000 torneos, o 84,000 si el margen no deja saberlo. Es la regla del 25
+de diciembre de 2026, que aprobó el dueño (`docs/frozen-batch-evaluation.md`). Añade
+`--network-alone` a `plan-onnx` y, cuando `run` acabe con +158.6 % o más y `Strong`, sigue con:
+
+```bash
+# Unas cinco horas con cuatro núcleos, y cerca del triple si copia a la gente. Pasa si dice
+# verdict=Passes.
+target/release/poker-batch-eval run-whole-bot --plan $M/plan.json --approve-plan-hash <HASH> \
+  --output-dir $M/protocolo --threads 4 --strength-table $POKERLAB_STRENGTH_TABLE
+```
+
+Los `evaluate` de arriba no calculan: miden su red sola, y `publish` lo dice en la pestaña. La
+página del navegador todavía no sabe calcular, y `browser/build.sh` rechaza un bot así.
 
 La fila «Muy cauto (nit)» de esa pestaña es optativa. Para conservarla, juega el mismo
 protocolo con `plan --plan-id sng6-nit --candidate-id nit_reference --candidate-baseline nit`
@@ -587,6 +747,7 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 (cd training && python -m pytest)
 npm run lint && npx tsc --noEmit && npm test
 cargo build --release -p poker-server && node --test "browser/tests/*.test.mjs"
+bash local/build.sh && node local/check.mjs 25    # si falla: local/README.md
 ```
 
 ## 7. La mesa para amigos

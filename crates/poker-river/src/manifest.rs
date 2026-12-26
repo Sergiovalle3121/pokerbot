@@ -1,16 +1,20 @@
 //! What a manifest says about how to work out the rivers between two players.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use poker_policy::features::ACTION_COUNT;
-use poker_river::{Company, Drawn, Person, Plan, Usual, COPYING_PLAN_VERSION, RIVER_PLAN_VERSION};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    Company, Drawn, Person, Plan, Player, Usual, COPYING_PLAN_VERSION, READING_PLAN_VERSION,
+    RIVER_PLAN_VERSION,
+};
 
 /// See [`Plan`].
-#[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RiverPlan {
+pub struct RiverPlan {
     pub version: String,
     pub iterations: usize,
     pub plays: Vec<usize>,
@@ -23,17 +27,31 @@ pub(crate) struct RiverPlan {
     /// It has to be there even when it is nothing: without it, this would be another plan.
     #[serde(deserialize_with = "Option::deserialize")]
     pub exit: Option<f64>,
-    /// The second version has this, and the first one does not.
-    #[serde(default)]
-    #[cfg_attr(test, serde(skip_serializing_if = "Option::is_none"))]
+    /// The second version has this, and the others do not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copies: Option<Copies>,
+    /// And this is what the third one has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<Reads>,
+}
+
+/// How strong the other player seems says how much of it plays as well as it can, up to
+/// `known`, and how much does as one of some people, up to `others`: see [`poker_policy::reads`].
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reads {
+    pub others: f64,
+    /// Their names. All of them are copied as much.
+    pub people: Vec<String>,
+    pub near: f64,
+    /// How much more than from the network a pair of the other one may win, in pots.
+    pub limit: f64,
 }
 
 /// Part of the other player does as somebody that the bot knows, with all the mistakes.
-#[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Copies {
+pub struct Copies {
     /// How often it does as the network of the bot, and how often as one of the people.
     pub own: f64,
     pub others: f64,
@@ -41,18 +59,20 @@ pub(crate) struct Copies {
     pub nearest: usize,
     pub near: f64,
     /// [`People`], in a file that goes with the model.
-    #[cfg_attr(test, serde(default))]
+    #[serde(default)]
     pub people_file: String,
-    #[cfg_attr(test, serde(default))]
+    #[serde(default)]
     pub people_sha256: String,
 }
 
 impl RiverPlan {
     pub fn is_valid(&self) -> bool {
         let share = 0.0..=1.0;
-        let version = match self.copies {
-            None => RIVER_PLAN_VERSION,
-            Some(_) => COPYING_PLAN_VERSION,
+        let version = match (&self.copies, &self.reads) {
+            (None, None) => RIVER_PLAN_VERSION,
+            (Some(_), None) => COPYING_PLAN_VERSION,
+            (None, Some(_)) => READING_PLAN_VERSION,
+            (Some(_), Some(_)) => return false,
         };
         self.version == version
             && (1..=2_000).contains(&self.iterations)
@@ -64,21 +84,40 @@ impl RiverPlan {
             && self.least >= 0.0
             && self.exit.is_none_or(f64::is_finite)
             && (self.copies.as_ref()).is_none_or(|copies| copies.are_valid(self.known))
+            && self.reads.as_ref().is_none_or(Reads::are_valid)
     }
 
-    pub fn plan(&self) -> Plan {
-        let copies = self.copies.as_ref();
+    /// Who works out the rivers like this. `company` are the people of the second version.
+    pub fn player(&self, company: Option<&Arc<Company>>) -> Player {
+        let plan = self.plan();
+        match (&self.reads, company) {
+            (Some(reads), _) => Player::reading(plan, reads.people(), reads.limit),
+            (None, Some(company)) => Player::knowing(plan, company.clone()),
+            (None, None) => Player::new(plan),
+        }
+    }
+
+    fn plan(&self) -> Plan {
+        let copies = self
+            .copies
+            .as_ref()
+            .map(|of| (vec![of.own, of.others], of.near));
+        let reads = self
+            .reads
+            .as_ref()
+            .map(|of| (vec![0.0, of.others], of.near));
+        let (copied, near) = copies.or(reads).unwrap_or_default();
         Plan {
             iterations: self.iterations,
             plays: std::array::from_fn(|action| self.plays.contains(&action)),
             mixture: vec![self.own_hands],
             known: self.known,
-            copied: copies.map_or_else(Vec::new, |copies| vec![copies.own, copies.others]),
-            recognised: copies.is_some(),
+            copied,
+            recognised: self.copies.is_some(),
             any: self.any,
             least: self.least,
             exit: self.exit,
-            near: copies.map_or(0.0, |copies| copies.near),
+            near,
         }
     }
 }
@@ -95,10 +134,27 @@ impl Copies {
     }
 }
 
-/// The people that a bot knows and how often each one does each of [`poker_river::HABITS`].
+impl Reads {
+    fn are_valid(&self) -> bool {
+        self.others > 0.0
+            && self.others <= 1.0
+            && (0.0..=1.0).contains(&self.near)
+            && (0.0..=1.0).contains(&self.limit)
+            && !self.people.is_empty()
+            && self.people().len() == self.people.len()
+    }
+
+    /// Those that this code knows.
+    fn people(&self) -> Vec<Person> {
+        let people = self.people.iter();
+        people.filter_map(|name| Person::named(name)).collect()
+    }
+}
+
+/// The people that a bot knows and how often each one does each of [`crate::HABITS`].
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct People {
+pub struct People {
     bot: Usual,
     known: Vec<Known>,
     crowd: Vec<Stranger>,

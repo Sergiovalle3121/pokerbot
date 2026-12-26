@@ -694,6 +694,34 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
 - **Falta un rival más,** el que pide la norma: igual que el de la versión 2, pero sin la apuesta
   pequeña. Si gana 14.1 o menos, la apuesta se quita.
 
+**Con la gente, al bot de la app también le va mejor si calcula la última ronda.** Es la misma red,
+con el plan nuevo y sin la apuesta pequeña: lo que se le pregunta al dueño si quiere en su programa.
+Semilla 1 y 400 finales por fila, 800 con el tramposo y con los típicos. «De más» es lo que gana
+además de lo que ya gana la red sola:
+
+| Contra cinco… | La red sola, en ciegas por cada 100 manos | De más, si calcula | De más, en % de una entrada por torneo |
+|---|---:|---:|---:|
+| «normal» | +51.8 ±4.9 | **+5.2 ±0.9** | +7.3 ±1.5 |
+| «se rinde» | +42.0 ±4.0 | **+3.4 ±0.7** | +5.5 ±1.4 |
+| «solo paga» | +77.2 ±5.5 | **+6.3 ±0.9** | +7.8 ±1.4 |
+| «farolero» | +54.7 ±4.8 | **+3.7 ±1.2** | +6.2 ±2.4 |
+| «farolero sin faroles» | +53.2 ±4.7 | **+1.5 ±1.1** | +2.3 ±1.6 |
+| «cambia» | +70.2 ±5.9 | **+5.3 ±1.4** | +4.4 ±1.1 |
+| «no suelta una pareja» | +106.1 ±7.2 | **+8.2 ±4.0** | +7.8 ±3.3 |
+| «líder que aprieta» | +63.1 ±5.1 | **+2.2 ±0.7** | +2.8 ±0.7 |
+| «tramposo» | +47.2 ±4.3 | **+4.3 ±1.0** | +7.3 ±1.9 |
+| **las nueve, de media** | | **+4.5 ±0.6** | **+5.7 ±0.6** |
+| 30 desconocidos típicos | +78.8 ±4.6 | **+2.8 ±0.7** | +2.8 ±0.8 |
+| copias del bot | +0.2 ±2.6 | **+0.7 ±0.8** | +1.6 ±1.2 |
+
+- **No pierde con nadie.** Con la que menos gana es «farolero sin faroles».
+- **A esta red el cálculo le da más que a `autojuego-promedio`,** que con las nueve gana +3.1 (±0.5) y
+  con los típicos, +0.8 (±0.5): su red ya juega mejor esa ronda. Se midió con la apuesta pequeña.
+- **Lo que le ganaría ahí quien jugara perfecto,** en una mesa de copias: 27.1 ±2.5 a la red sola y
+  5.9 ±1.1 si calcula. A `autojuego-promedio`, 14.8 ±1.4 y 3.1 ±0.5.
+- **Lo que falta saber:** cuánto le ganaría un rival que entrenara contra él ya calculando. Va en la
+  cola, detrás de los dos de la prueba de las 25 versiones.
+
 **Cómo se repite,** el Paso 1 y el Paso 2. El examen, con `--seed 101` y `--strangers tipico` o
 `--exam` en la primera orden, y `--strangers tipico` o `--person asustadizo` en la segunda:
 

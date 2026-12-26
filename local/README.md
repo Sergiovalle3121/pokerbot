@@ -25,7 +25,8 @@ personas secretas, jugar el protocolo congelado y que el dueño diga que sí.
 | `congelado` | Lo mismo | Calculada, copiando un poco a la gente que más se parece al rival |
 | `nuevo` | Además, la apuesta pequeña a quien se retira mucho | Calculada según lo fuerte que parezca el rival |
 
-Con tres o más jugadores en la última ronda juega siempre la red.
+Con tres o más jugadores en la última ronda juega siempre la red. **La versión 2 es `nuevo`:** es el
+plan que se queda después de medir los dos. Los otros van para comparar.
 
 ## Cómo se usa
 

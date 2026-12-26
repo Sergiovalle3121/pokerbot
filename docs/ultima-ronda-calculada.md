@@ -357,7 +357,7 @@ cuánto a la gente.
 
 ### El plan que lee a cada rival
 
-Es el del Paso 2 de «Reconocer a cada rival» (`docs/encargo-reconocer-rivales.md`), y también está
+Es el del Paso 2 de «Reconocer a cada rival» (`docs/continuar.md`), el que se queda, y también está
 en el código, apagado. Es `river_plan.v3`, con un apartado (`reads`) que dice a quién copia y cuánto
 como mucho; no necesita el archivo de la gente. La apuesta pequeña del Paso 1 es otra regla del
 manifiesto, `small_bet`, y el cálculo la tiene en cuenta: sabe con qué manos el bot habría apostado

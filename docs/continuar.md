@@ -237,8 +237,8 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   personas inventadas. **Si copia sus errores, gana más que la red contra las nueve.** El primer
   plan que los copia ganaba 2.3 (±0.2) más, pero falló por poco una de sus normas. El que se queda
   mira además lo fuerte que parece cada rival, y pasa las suyas: más abajo, «Reconocer a cada
-  rival». Falta el examen con seis personas nuevas. Los dos primeros cálculos ya están en el código
-  del bot de la app, apagados (`crates/poker-river`): los enciende su manifiesto, cuando midan bien.
+  rival». Falta el examen con seis personas nuevas. Los tres cálculos ya están en el código del bot
+  de la app, apagados (`crates/poker-river`): los enciende su manifiesto, cuando midan bien.
   Después, el turn.
 - **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
@@ -435,8 +435,8 @@ ellos se calcula lo probable que es que sea un jugador fuerte. A quien parece ge
 errores de dos maneras: con una apuesta pequeña en el flop y en el turn, y copiándolos más en el
 cálculo de la última ronda. El encargo, con los límites escritos antes de medir, es
 `docs/encargo-reconocer-rivales.md`. El código está en `selfplay/`: `reads.py`, la lectura y la
-apuesta; `strangers.py`, los desconocidos, y `river_solve.py`, cuánto copiar. **Nada de esto está en
-el bot de la app.**
+apuesta; `strangers.py`, los desconocidos, y `river_solve.py`, cuánto copiar. **El código de la app
+ya sabe hacer las dos cosas, y están apagadas:** ningún manifiesto de `models/` las enciende.
 
 **Paso 1, la apuesta pequeña: pasa.** Si nadie ha apostado y la red iba a pasar con una mano floja o
 media, apuesta lo mínimo, pero solo si todos los que quedan parecen gente y se retiran a menudo. Una

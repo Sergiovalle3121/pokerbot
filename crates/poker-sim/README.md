@@ -25,6 +25,11 @@ los dos primeros se reparten lo pagado como siempre, 65 % y 35 %. En esas mesas 
 código 0, que es quien aprende o a quien se mide, está siempre sentado. Con seis jugadores no
 cambia nada.
 
+Con `cash` no se juega un torneo, sino sesiones de 100 manos con ciegas fijas y sin premios. Todos
+empiezan cada mano con 100 ciegas (de 10 a 250 en las mesas que empiezan al azar), y la mesa
+recuerda lo que ha hecho cada uno en toda la sesión. Lo que se cuenta como un torneo es entonces una
+sesión, y lo que se gana en ella va en partes de esas 100 ciegas.
+
 ## La última ronda, exacta
 
 Las cuentas de la última ronda entre dos están en `crates/poker-river`. Aquí `src/kept.rs` aparta

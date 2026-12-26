@@ -60,7 +60,7 @@ except ImportError:
 
 from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
 from pokerlab_training.selfplay import train as train_module  # noqa: E402
-from pokerlab_training.selfplay.distill import distil  # noqa: E402
+from pokerlab_training.selfplay.distill import dealt, distil  # noqa: E402
 from pokerlab_training.selfplay.exam import EXAM  # noqa: E402
 from pokerlab_training.selfplay.hands import began_with, by_stack  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
@@ -299,6 +299,11 @@ class RivalLogTests(unittest.TestCase):
             Path(name, "metrics.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
             command = [sys.executable, str(script), name]
             printed = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+            with open(Path(name, "metrics.jsonl"), "a") as file:
+                file.write("".join(json.dumps(row(number, 0.3)) + "\n" for number in (70, 72, 75)))
+            longer = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+        self.assertIn(f"{name}: 15.0 (último: 30.0 con 75.0 M)\n", longer)
+        self.assertIn(f"{name}, con el doble de práctica: 30.0 (último: 30.0 con 75.0 M)\n", longer)
         first, players = printed.splitlines()
         self.assertEqual(first, f"{name}: 15.0 (último: 40.0 con 35.0 M)")
         # 100 hands at 0.2 and 300 at 0.4 of two players, out of a thousand.
@@ -4044,6 +4049,14 @@ class TrainerTests(unittest.TestCase):
                 self.assertEqual(config.policy_width, width or 16)
                 again = self.train(output, config, resume=True)
                 self.assertGreater(again.progress.iteration, trained.progress.iteration)
+
+    def test_every_version_of_an_average_plays_as_much(self) -> None:
+        versions = [Path(f"{index}.pt") for index in range(25)]
+        deck = dealt(versions, np.random.default_rng(1))
+        drawn = [next(deck) for _ in range(6 * 58)]
+        times = [drawn.count(version) for version in versions]
+        self.assertLessEqual(max(times) - min(times), 1)
+        self.assertNotEqual(drawn[:25], drawn[25:50])
 
     def test_the_average_can_learn_the_river_rule(self) -> None:
         with tempfile.TemporaryDirectory() as name:

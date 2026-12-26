@@ -29,10 +29,14 @@
     "critic_width": 512,
     "critic_depth": 3,
     "autocast": true,
+    "river_rule": "",
     "against": "/root/ejecuciones/autojuego-promedio/checkpoint.pt",
     "target_minimum_probability": 0.0,
     "target_river_rule": "",
-    "target_river_policy": ""
+    "target_river_policy": "",
+    "target_small_bet": false,
+    "seats": "6",
+    "cash": false
   },
   "spec": {
     "feature_count": 546,

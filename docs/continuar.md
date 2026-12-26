@@ -124,6 +124,10 @@ desconocidos de `strangers.py`, siempre los mismos cinco en cada mesa.
 siempre con la misma semilla, y no des por buena una diferencia de 2 con una sola medida:
 pide 4, o dos semillas.
 
+**Con 37.8 millones de decisiones no basta para decidir.** Dos rivales que con esa práctica ganaban
+casi lo mismo, 8.3 y 9.0, con el doble ganan 33.2 y 18.1. Para saber cuánto se le puede ganar a una
+red, pide `7.56e7`, una hora y media; `medida.py` da entonces las dos cifras.
+
 ## 4. Lo que ya se sabe
 
 Para no volver a gastar tiempo en ello:
@@ -266,7 +270,8 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   80,000 torneos: la última versión se queda a dos décimas (−1.3 % y −3.0 % con dos semillas) y el
   promedio pierde un 3.2 %.
 - **Pero las dos tienen un agujero nuevo, y lo encontró un rival entrenado contra la última versión.**
-  Con la misma semilla y el mismo tiempo, en ciegas por cada 100 manos (al final, entre paréntesis):
+  Con el mismo tiempo y la misma semilla, salvo el del bot, en ciegas por cada 100 manos (al final,
+  entre paréntesis):
 
   | Red | Lo que le gana su rival nuevo | Con más de 50 ciegas | De 25 a 50 | Con 25 o menos |
   |---|---:|---:|---:|---:|
@@ -276,8 +281,9 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   | `autojuego-largo`, la última versión | **24.1 (32.6)** | +40.0 (±1.7) | +16.0 (±1.2) | +4 |
 
   La última versión parecía tan buena como el promedio en todas las demás medidas, y su rival le
-  gana casi el triple y seguía subiendo. Los dos rivales nuevos, ya entrenados, contra cada red en
-  10,000 torneos:
+  gana casi el triple y seguía subiendo. **El 8.3 era solo el principio:** con el doble de práctica,
+  el rival de `autojuego-promedio` le gana 33.2 («Reconocer a cada rival»). Los dos rivales nuevos,
+  ya entrenados, contra cada red en 10,000 torneos:
 
   | Red | `rival-autojuego-largo` | `rival-autojuego-promedio` |
   |---|---:|---:|
@@ -408,63 +414,57 @@ un rival nuevo. Dos horas por tanda: repite el comando hasta que imprima las dos
   pasadas de 0.16 a 0.40 y mete en `snapshots/` los rivales nuevos de cada vuelta. Para tras
   tres vueltas sin bajar.
 
-### 3. La corrida larga (en marcha)
+### 3. Promediar más versiones, o una liga (en marcha)
 
-`autojuego-largo` sigue 320 millones de decisiones más con su misma receta, con el azar (0.012) y el
-ritmo (1.5e-4) fijos, y otra red aprende el promedio de sus 30 versiones nuevas. No hace falta
-código nuevo. Son unas cuatro horas de autojuego, media para el promedio y una para el rival:
+A `autojuego-promedio` un rival con bastante práctica le gana 33.2 ciegas por cada 100 manos (más
+abajo, «Reconocer a cada rival»). Hay dos maneras de tapar eso entrenando, y las dos son largas. Una
+prueba de dos horas decide cuál va:
+
+1. **La corrida larga.** `autojuego-largo` sigue 320 millones de decisiones más con su misma receta,
+   con el azar (0.012) y el ritmo (1.5e-4) fijos, y otra red aprende el promedio de las versiones de
+   las tres épocas. No hace falta código nuevo.
+2. **La liga.** 100 millones de decisiones con los rivales guardados en sus propias mesas: 40 % de
+   las mesas contra sí mismo, 15 % contra versiones anteriores, 20 % contra personas y estilos, 15 %
+   un rival contra cinco copias de la que aprende y 10 % tres rivales distintos contra tres copias.
+   Cuatro rivales no se sientan nunca: son para medir.
+
+**Lo que hace pensar que promediar sirve.** La otra sesión sentó al rival de la versión 2 con cinco
+copias de cada red, en la computadora del dueño y con su propio simulador. A `autojuego-promedio` le
+gana 7.4 (±1.6); al bot de la app, 0.2 (±2.6); a `promedio`, 1.5 (±2.5), y a `promedio-temprano`,
+2.6 (±2.5). Con `rival-autojuego-largo` pasaba igual. Cada familia de versiones tiene sus agujeros y
+las demás no los comparten. A la última versión de `autojuego-largo` un rival nuevo le gana 24.1, y
+al promedio de 13, 8.3.
+
+**Lo que hace dudar.** Puede que todas compartan un defecto que ningún rival guardado ha buscado, y
+entonces más de lo mismo lo afianza. Un rival fijo no lo ve: hace falta uno que se adapte.
+
+**La prueba.** Otra red aprende el promedio de 25 versiones que ya están guardadas, repartidas como
+una baraja para que todas cuenten igual: las 12 de antes y las 13 de `autojuego-largo`. Luego un
+rival nuevo entrena solo contra ella:
 
 ```bash
-cp -r entrenamiento/autojuego-largo ~/ejecuciones/larga
-python -m pokerlab_training.selfplay.train --run-directory ~/ejecuciones/larga --resume \
-  --until-rows 9.83e8 --snapshot-limit 120
-python -m pokerlab_training.selfplay.distill ~/ejecuciones/larga/checkpoint.pt \
-  $(ls ~/ejecuciones/larga/snapshots/*.pt | tail -30) --output ~/ejecuciones/larga-promedio
-bash entrenamiento/rival.sh ~/ejecuciones/larga-promedio/checkpoint.pt ~/ejecuciones/rival-larga 2
+E=entrenamiento
+python -m pokerlab_training.selfplay.distill $E/autojuego-promedio/checkpoint.pt \
+  $(ls $E/bot/snapshots/*.pt | head -12) $E/autojuego-largo/snapshots/*.pt \
+  --output ~/ejecuciones/promedio-25
+bash $E/rival.sh ~/ejecuciones/promedio-25/checkpoint.pt ~/ejecuciones/rival-25 2 7.56e7
 ```
 
-Si se corta, repite la línea del autojuego: sigue donde estaba. La carpeta de `--output` no debe
-existir.
+**La norma, escrita antes de medir.** Con la semilla 2 y 75.6 millones de decisiones, si le gana 25
+o menos, una cuarta parte menos que a `autojuego-promedio`, los errores se compensan y va la corrida
+larga. Si le gana más de 25, va la liga. Lo demás se anota y no decide: esta red es una prueba, no
+una candidata.
 
-**Por qué esto antes que otra cosa.** El rival de la versión 2 (más abajo, «Reconocer a cada rival»)
-gana antes de la última ronda. La otra sesión lo sentó con cinco `autojuego-promedio` sin nada más,
-en la computadora del dueño y con su propio simulador. En ciegas por cada 100 manos:
-
-| El rival juega hasta… y luego la red | Gana | El rival juega desde… y antes la red | Gana |
-|---|---:|---|---:|
-| antes del flop | −0.8 ±1.6 | el flop | 3.3 ±1.1 |
-| el flop | 3.6 ±1.8 | el turn | 2.5 ±0.9 |
-| el turn | 7.2 ±1.8 | la última ronda | 0.7 ±1.0 |
-| el final | 7.4 ±1.6 | | |
-
-- **La última ronda no le da nada.** El agujero está en el flop y el turn, y para usarlo entra en
-  más manos. Por eso calcular la última ronda no lo frena.
-- **A las otras redes casi no les gana:** 0.2 (±2.6) al bot de la app, 1.5 (±2.5) a `promedio` y 2.6
-  (±2.5) a `promedio-temprano`; a `autojuego-largo`, 8.9 (±2.7). Con `rival-autojuego-largo` pasaba
-  igual. Cada familia de versiones tiene sus agujeros y las demás no los comparten.
-- **Eso es lo que quita un promedio.** A la última versión de `autojuego-largo` un rival nuevo le
-  gana 24.1, y al promedio de 13 versiones, 8.3. Que más de lo mismo no sirve se midió con la última
-  versión, o mientras el azar y el ritmo bajaban; nunca con el promedio de una corrida larga con los
-  dos fijos.
-
-**La norma, escrita antes de medir.** Cuenta lo que le gana a la red nueva un rival con la semilla 2
-y 37.8 millones de decisiones. A `autojuego-promedio` le gana 8.3:
-
-| Le gana | Qué se hace |
-|---|---|
-| 5.5 o menos | Otros 320 millones, y se repite |
-| Entre 5.5 y 8 | Decide el rival con 75.6 millones: se sigue si gana al menos 4 menos que el de `autojuego-promedio` con lo mismo |
-| 8 o más | Se para y se prueba la liga: los rivales guardados, en un cuarto de las mesas, con cuatro apartados para medir |
-
-Además, jugando perfecto la última ronda no se le puede ganar más de 14 (hoy, 13.0), no pierde más
-del 3.2 % de hoy contra cinco copias del bot de la app, y a la gente de `same_people.py` no le gana
-1 ciega menos por cada 100 manos.
+La otra sesión había propuesto decidir con 37.8 millones, o con que bajara 3. Esta lo cambió al ver
+la cifra nueva, antes de hacer el promedio: con 37.8 no se distinguían una red a la que se le gana
+33.2 y otra a la que se le gana 18.1, y 3 de 33 cabe en el ruido.
 
 **Lo que se pierde al imitar.** Sortear en cada mano una de las 13 versiones aguanta algo mejor que
 la red que las imita: `rival-autojuego-largo` le gana 11.1 (±3.2) y no 16.3 (±2.2), y contra cinco
 bots de la app pierde un 0.3 % (±2.0) por torneo y no un 3.2 % (±1.0). También lo midió la otra
-sesión. No cambia la norma, pero si la red nueva no la cumple, un rival entrenado contra el sorteo
-de las 30 dirá si lo que falla es el autojuego o la imitación.
+sesión.
+
+**Para cambiar la red del bot de la app,** la que salga de aquí:
 
 - **Reemplaza al bot de la app si mide 8 o menos**, 10 o menos con otra semilla, los rivales
   guardados ya no le ganan, no pierde más del 2 % contra el bot de la app y pasa el protocolo
@@ -632,22 +632,41 @@ tardaría de 19 a 99 horas. En ciegas por cada 100 manos:
   a dos, 10.3 (±2.6).
 - **La apuesta pequeña lo ayuda:** a la red que la hace le gana 3.9 (±2.3) más que a la que no. Y a
   la alumna le saca otras 6: aprendió a aprovechar lo que ella imita mal.
-- **Calcular la última ronda no lo frena:** al bot que calcula le gana 2.3 (±1.3) más que al que no.
-  Practicó contra la alumna, que imita al cálculo, y aprendió a ganarle a eso. En dinero, le gana a
-  la versión 2 un 19.4 % (±3.5) de una entrada por torneo.
-- **Lo que esa cifra no dice** es si a la red sola le pasa lo mismo: su rival le gana 8.3, pero
-  nadie lo entrenó más de 37.8 millones. Tampoco al del bot de la app.
-- **Faltan otros tres rivales,** con la misma semilla y hasta 75.6 millones: contra la red sola,
-  contra la red con la apuesta pequeña y contra el bot de la app. El primero se entrena ahora. Los
-  otros dos van después de la corrida larga (punto 3), que puede cambiar la red. La norma pedía
-  repetir este sin la apuesta. Como el cálculo se queda fuera por ahora, la comparación se hace sin
-  la alumna en los dos, con la misma regla: si al rival de la red con la apuesta le sale 4 más que
-  al de la red sola, o más, la apuesta pequeña se quita.
-- **Lo que el cálculo cierra** es el agujero que había: `rival-autojuego-largo`, el que más le gana
-  a la red sola, pasa de ganar 16.3 a perder unas 5. Un rival entrenado contra el bot que calcula
-  gana antes de la última ronda.
+- **A este rival, calcular la última ronda ya no lo frena:** al bot que calcula le gana 2.3 (±1.3)
+  más que al que no. Practicó contra la alumna, que imita al cálculo, y aprendió a ganarle a eso. En
+  dinero, le gana a la versión 2 un 19.4 % (±3.5) de una entrada por torneo.
+- **Lo que el cálculo cierra** es el agujero que había: `rival-autojuego-largo`, el que más le
+  ganaba a la red sola, pasa de ganar 16.3 a perder unas 5. A este rival le queda el flop y el turn.
+  La otra sesión lo sentó con la red sola, y le puso la red en unas rondas y no en otras: con la
+  última ronda de la red gana casi lo mismo, 7.2 (±1.8) de 7.4 (±1.6).
 - El rival es `entrenamiento/rival-apuesta-minima/`: `000144.pt`, con 37.8 millones, y `000288.pt`,
   con 75.6.
+
+**A la red sola le va mucho peor.** Su rival, `rival-autojuego-promedio`, siguió hasta la misma
+práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entrada por torneo:
+
+| El rival entrenó solo contra… | Con 37.8 millones | Con 75.6 millones | Ya entrenado, 10,000 torneos | Por torneo |
+|---|---:|---:|---:|---:|
+| la versión 2: la red, el cálculo y la apuesta pequeña | 9.0 | **18.1** | 14.5 ±2.1 | 19.4 % ±3.5 |
+| la red sola | 8.3 | **33.2** | 34.5 ±2.3 | 37.3 % ±3.3 |
+| el bot de la app | 19.2, con otra semilla | se está entrenando | | |
+
+- **Calcular la última ronda protege, y mucho.** Tiene que ser eso, porque la apuesta pequeña ayuda
+  al rival. En el entrenamiento calcula la alumna, que lo imita; el partido de la versión 2 lleva el
+  cálculo de verdad.
+- **Con 37.8 millones no se veía:** las dos parecían iguales. Las cifras de esta guía con esa
+  práctica dicen lo deprisa que empieza a aprender un rival, no cuánto se le puede ganar a una red.
+  Desde ahora se decide con 75.6. Y al de la red sola le quedaba por aprender: 31.0, 33.6 y 35.1 en
+  sus tres últimas cuentas; al de la versión 2, casi nada: 18.3, 17.4 y 18.5.
+- **El de la red sola entra en el 54 % de las manos.** Con más de 50 ciegas gana 59.0 (±2.4); con
+  entre 25 y 50, 16.7 (±1.7); con entre 10 y 25, 3.9 (±1.2), y con menos, nada. Con seis jugadores,
+  50.9 (±2.5); de a dos, 8.0 (±3.1).
+- **Qué se hace con la versión 2.** Por su norma no pasa: el límite era 12. Pero ese límite suponía
+  que a la red sola se le ganaba 8.3. Las dos lo fallan, y la versión 2 por mucho menos, así que
+  decide el dueño, con la cifra del bot de la app al lado. El examen también cuenta: calculando gana
+  0.5 (±0.2) menos a las seis personas.
+- **Falta un rival más,** el que pide la norma: igual que el de la versión 2, pero sin la apuesta
+  pequeña. Si gana 14.1 o menos, la apuesta se quita.
 
 **Cómo se repite,** el Paso 1 y el Paso 2. El examen, con `--seed 101` y `--strangers tipico` o
 `--exam` en la primera orden, y `--strangers tipico` o `--person asustadizo` en la segunda:

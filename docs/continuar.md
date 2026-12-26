@@ -661,7 +661,7 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
 |---|---:|---:|---:|---:|
 | la versión 2: la red, el cálculo y la apuesta pequeña | 9.0 | **18.1** | 14.5 ±2.1 | 19.4 % ±3.5 |
 | la red sola | 8.3 | **33.2** | 34.5 ±2.3 | 37.3 % ±3.3 |
-| el bot de la app | 19.2, con otra semilla | se está entrenando | | |
+| el bot de la app | 17.1 | **52.2** | 54.9 ±2.0 | 69.8 % ±3.5 |
 
 - **Ese rival vive de la última ronda, y calcularla lo deja sin nada.** Con el bot calculando pierde
   33.8 (±3.4) de lo que ganaba, casi todo; en dinero, un 33.3 % (±4.0) de una entrada por torneo. Al
@@ -680,11 +680,16 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   que a la red sola se le ganaba 8.3. Las dos lo fallan, y la versión 2 por mucho menos, así que
   decide el dueño, con la cifra del bot de la app al lado. El examen también cuenta: calculando gana
   0.5 (±0.2) menos a las seis personas.
+- **El bot de la app es, con mucho, el que más pierde.** Las cifras de antes, 19.2 y un 34.0 % de una
+  entrada por torneo, eran con la mitad de práctica. Con 75.6 millones su rival entra en el 59 % de
+  las manos y gana 86.5 (±2.2) con más de 50 ciegas, 31.3 (±1.6) con entre 25 y 50, 13.2 (±1.2) con
+  entre 10 y 25 y nada con menos. Con seis jugadores, 84.9 (±2.4); de a dos, 39.8 (±3.0). Y ya no
+  sube: 52.3, 51.5 y 52.8 en sus tres últimas cuentas. Es `entrenamiento/rival-bot-2/`.
 - **Al bot de la app también le sirve calcular.** Es otra red, y ese rival nunca había jugado contra
   ella, pero le gana 23.5 (±2.4), un 24.5 % (±3.3) de una entrada por torneo. Si la misma red
   calcula la última ronda con el plan nuevo, sin la apuesta pequeña, él pierde 36.9 (±6.2): pasa de
   ganar a perder. En esos finales, alguien que no fallara nunca le ganaría 48.7 (±5.5) en vez de
-  81.5 (±6.5). Falta la cifra que decide, con su propio rival, que se está entrenando.
+  81.5 (±6.5). Falta la cifra que decide, con su propio rival.
 - **Falta un rival más,** el que pide la norma: igual que el de la versión 2, pero sin la apuesta
   pequeña. Si gana 14.1 o menos, la apuesta se quita.
 

@@ -617,6 +617,36 @@ python -m pokerlab_training.selfplay.river_solve $X --small-bet \
   --person "solo paga" --json nuevo.json
 ```
 
+### La memoria del bot, y una red que solo aprende de la gente (en marcha)
+
+**Olvidar solo a quien seguro es gente** (`same_people.py --forget-people`). Lo que el bot ve de
+cada persona lo aprendió a usar contra otras redes, y con la gente suelta lo engaña: sin recordar
+nada les gana más. Contra quien juega bien, recordar le ayuda. La idea es que a quien la lectura da
+por gente casi seguro (0.15 o menos) lo trate como a alguien nuevo. Las normas, escritas antes de
+medir, con 20,000 torneos por grupo y por rival y los mismos torneos con y sin la idea:
+
+- **Se queda si** gana al menos 1 ciega más por cada 100 manos de media con los tres grupos que no
+  dieron la idea (las seis personas del examen, los desconocidos típicos y los flexibles), con su
+  margen por encima de 0, y ninguno de ellos pierde más que su margen, ni en ciegas ni en % por
+  torneo. Las nueve personas se miran, pero no cuentan: de ellas salió la idea.
+- **Y si quien juega bien no lo aprovecha:** solo entre cinco copias del bot,
+  `rival-autojuego-largo` (sin su fila en la lectura), `rival-autojuego-promedio` y
+  `rival-apuesta-minima` (que no la tienen) ganan como mucho 1 ciega más por cada 100 manos de
+  media, y ninguno más de 2.
+
+**Una red entrenada solo contra gente** (`train --strangers flexible`). Parte de la red de siempre y
+juega 37.8 millones de decisiones contra desconocidos, sin otras redes en la mesa. Se compara con la
+de siempre en los mismos torneos, 20,000 por grupo. Las normas, escritas antes de medir:
+
+- **Sigue solo si** gana al menos 5 ciegas más por cada 100 manos de media con los tres grupos que
+  no vio (las nueve, las seis y los típicos), con su margen por encima de 0, y ninguno pierde, ni en
+  ciegas ni en % por torneo.
+- **Aunque pase, no juega sola.** El paso siguiente sería usarla solo cuando todos los que quedan
+  parecen gente con pruebas, y medirlo también contra `rival-autojuego-largo` sin su fila y contra
+  un rival nuevo que lo sepa. Si no pasa, se anota y ya.
+- Lo que se le puede ganar a ella (la última ronda y cada rival guardado) se mide solo para saber el
+  peligro.
+
 ### Más tipos de mesa (lo pidió el dueño)
 
 El bot aprendió en torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas desiguales y

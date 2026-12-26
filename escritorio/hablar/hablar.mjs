@@ -64,6 +64,7 @@ export class Hablador {
 
   /** La respuesta a lo que escribió: { texto, botones, tipo }. No falla nunca y no cambia la partida. */
   async pide(crudo) {
+    // eslint-disable-next-line no-control-regex -- se buscan a propósito
     const texto = String(crudo ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, LO_MAS);
     if (!/[\p{L}\d?¿]/u.test(texto)) return { texto: "Escríbeme una pregunta y te contesto.", botones: [], tipo: "nada" };
     try {

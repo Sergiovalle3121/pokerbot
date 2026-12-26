@@ -3,7 +3,7 @@
 // que pasó; si no la entiende, no puede haber cambiado nada.   SEGUNDOS=60 node --test pruebas/ida-y-vuelta.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { abrirMesa, codigo } from "../nucleo.mjs";
+import { abrirMesa } from "../nucleo.mjs";
 import { Sesion, bot } from "./aparato.mjs";
 import { alAzar } from "./azar.mjs";
 
@@ -67,7 +67,9 @@ function sube(s) {
 
 /** Lo que queda en la mesa, sin los sorteos del bot. */
 const loQueImporta = (mesa) => {
-  const { azar, ficha, mano, ...resto } = mesa.guardar();
+  const { mano, ...resto } = mesa.guardar();
+  delete resto.azar;
+  delete resto.ficha;
   return { ...resto, mano: mano && { ...mano, sorteo: null } };
 };
 
@@ -152,7 +154,6 @@ test("lo que se teclea de cualquier forma es lo que pasó", (t) => {
           jugada = cualquiera(s2);
           const pasa = !jugada.gratis && (jugada.tipo === "pasar" || jugada.tipo === "retirarse");
           if (!pasa || s2.meToca || callados.length > 3 || r() < 0.4) break;
-          const antes = verdad.guardar();
           verdad.accion(null, jugada);
           const s3 = verdad.situacion();
           callados.push(s2.turno);

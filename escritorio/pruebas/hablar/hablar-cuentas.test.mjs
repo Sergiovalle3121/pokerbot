@@ -101,7 +101,7 @@ test("«¿y si sube?» da el consejo que sale de verdad cuando sube", async () =
 });
 test("cómo voy, los premios, las manos de antes y lo que se ha visto de cada quien", async () => {
   const t = mesa(), h = chat(t), b = alAzar(77), manos = []; let mias = null, antes = null; const visto = {};
-  await juegaAlAzar(t, b, 330, (_, p) => {
+  await juegaAlAzar(t, b, 330, () => {
     const s = t.j.ventana.s;
     if (s.falta !== "mano" && antes?.numero !== s.numero) { if (antes) cierra(antes, s, manos, visto); antes = { numero: s.numero, fichas: s.asientos.map((x) => x && x.fichas + x.enElBote) }; }
     if (antes?.numero === s.numero && s.falta !== "mano") { mias = s.misCartas; Object.assign(antes, { mias, historia: s.historia, asientos: s.asientos }); }

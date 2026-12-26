@@ -7,7 +7,7 @@ import { BOTON, Ventanita, alAzar, chat, de, juegaAlAzar, mesa } from "./hablar-
 import { PREGUNTAS } from "./preguntas.mjs";
 const { EJEMPLOS } = await de("hablar/ejemplos.mjs"), { TODO_LO_FIJO } = await de("hablar/fijos.mjs");
 const RARAS = ["", "   ", "?", "¿?", "...", "<b>hola</b>", "<script>alert(1)</script>", "a".repeat(5000), "😀😀", "null", "undefined", "__proto__", "constructor", "0", "-5", "y si sube a 99999999999", "y si subo a 0", "y si subo a 1", "y si ana sube a 1", "por que por que por que", "ñ", "y si tuviera ases y reyes y reinas", "y si tuviera as de picas y as de picas", "mano 0", "que paso en la mano 9999", "'; DROP TABLE", "\u0000\u0007", "y si y si y si", "toString", "ANA ANA ANA", "y tu?", "y yo?", "y si yo me subo a 200"];
-const NUNCA = /%|undefined|null|NaN|\[object|Infinity|\bmás de lo que yo pondría: \D+ \.|  |<|function/;
+const NUNCA = /%|undefined|null|NaN|\[object|Infinity|\bmás de lo que yo pondría: \D+ \.| {2}|<|function/;
 function revisa(r, dice) {
   assert.ok(typeof r.texto === "string" && r.texto.length > 1, dice); assert.doesNotMatch(r.texto, NUNCA, dice); assert.ok(r.texto.length <= 420, `${dice} (${r.texto.length})`); assert.match(r.texto, /[.!?…»:)]$/, dice);
   assert.ok(Array.isArray(r.botones) && r.botones.length <= 3 && r.botones.every((b) => typeof b === "string"), dice); assert.notEqual(r.tipo, "fallo", dice);

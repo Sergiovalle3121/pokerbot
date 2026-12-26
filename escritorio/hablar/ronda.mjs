@@ -93,7 +93,7 @@ export function quienSubio({ s }, { persona = null, limpio = "" } = {}) {
   if (s.falta === "mano") return { texto: TURNO.test(limpio) ? "Antes del flop habla primero quien está después de la ciega grande; después del flop, el primero que siga a quien reparte." : "Ahora no hay ninguna mano en juego. Si quieres, pregúntame por la mano pasada." };
   const { historia, calle } = s, nombre = (i) => (i === s.yo ? "tú" : s.asientos[i].nombre), todo = (i) => s.asientos[i].estado === "todo dentro";
   /** Las apuestas de una ronda, dichas en orden: «Ana apostó 40», «Beto subió a 120». */
-  const suben = (de) => historia.filter((h) => h.calle === de && h.tipo === "subir").map((h, k, lista) => {
+  const suben = (de) => historia.filter((h) => h.calle === de && h.tipo === "subir").map((h, k) => {
     const ultima = todo(h.asiento) && !historia.some((x, j) => j > historia.indexOf(h) && x.asiento === h.asiento), tuya = h.asiento === s.yo;
     return { ...h, dice: `${nombre(h.asiento)} ${ultima ? `${tuya ? "fuiste" : "fue"} con todo: ${miles(h.a)}` : de !== "preflop" && k === 0 ? `${tuya ? "apostaste" : "apostó"} ${miles(h.a)}` : `${tuya ? "subiste" : "subió"} a ${miles(h.a)}`}` };
   });

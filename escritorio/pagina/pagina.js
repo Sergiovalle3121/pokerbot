@@ -82,7 +82,7 @@ function comprobar() {
 const queSePregunta = (v) => (v?.pantalla === "jugar" ? v.pregunta.tipo : v?.pantalla);
 function poner(nueva, error) {
   const otra = nueva.n !== vista?.n;
-  if (nueva.pantalla === "empezar" && (!borrador || (vista && vista.pantalla !== "empezar"))) borrador = deLaDeAntes(nueva.antes), guardarBorrador();
+  if (nueva.pantalla === "empezar" && (!borrador || (vista && vista.pantalla !== "empezar"))) { borrador = deLaDeAntes(nueva.antes); guardarBorrador(); }
   if (otra) {
     mio = nada();
     // Un doble clic no puede contestar también a la pregunta siguiente. Si es la misma pregunta de otra persona, basta con menos.

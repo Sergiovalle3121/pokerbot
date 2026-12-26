@@ -1,5 +1,5 @@
 // Lo que comparten las pruebas del chat: una partida al azar y un chat con la IA que se quiera, o sin ella.
-import { BARAJA, Ventanita, alAzar, de } from "./comun.mjs";
+import { BARAJA, Ventanita, de } from "./comun.mjs";
 export * from "./comun.mjs";
 export const { Hablador, BOTON } = await de("hablar/hablar.mjs");
 export const SIN_IA = { despertar: async () => false, cerrar() {}, decir: async () => null };

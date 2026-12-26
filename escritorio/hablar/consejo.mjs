@@ -160,7 +160,7 @@ function facil(mesa, s, c) {
 }
 
 export function porque(con, { mas = false, deEso = false, facil: masFacil = false, tema, limpio = "" } = {}) {
-  const { s, di, bot, ultimo } = con;
+  const { di, ultimo } = con;
   // «¿Por qué?» después de un «¿y si…?» va de lo que se acaba de decir, no de la mesa.
   const supuesta = (deEso || mas) && ultimo?.escena ? ultimo.escena : null, no = supuesta ? null : falta(con), pasada = no ? laDeAntes(con) : null;
   if (no && !pasada) return { texto: no };
@@ -285,7 +285,7 @@ export function siElOtro(con, { persona, jugada, cantidad, relativa = null, mia 
     const resto = s3.turno !== null && s3.calle === calle && s3.turno !== s.yo ? `, y falta ver qué hace ${s3.asientos[s3.turno].nombre}` : s3.meToca && s3.calle === calle ? ", y te toca a ti" : s3.turno === null ? ", y ya solo queda ver quién gana" : s3.calle !== calle ? ", y sale otra carta. Ahí te digo" : "";
     return { texto: `${si} ${dicho}, el bote queda en ${miles(s3.bote)}${resto}.` };
   }
-  const { minimo, maximo, apuesta, igualar } = suyo;
+  const { minimo, maximo, apuesta } = suyo;
   if (!suyo.puede.subir && maximo > apuesta) return { texto: `${nombre} ya no puede subir en esta ronda.` };
   let a = hace === "todo" ? maximo : cantidad ?? enFichas(relativa, suyo, t) ?? t.redondo(apuesta > 0 ? 3 * apuesta : Math.max(suyo.bote / 2, minimo)), nota = "";
   if (hace !== "todo" && a < minimo) { nota = cantidad === null ? "" : ` (lo mínimo ahí es ${miles(minimo)})`; a = minimo; }
@@ -374,7 +374,7 @@ export function mejorQue(mias) {
 const PARA = { 1: "una pareja", 2: "dos parejas", 3: "tercia", 4: "escalera", 5: "color", 6: "full", 7: "póker", 8: "escalera de color" };
 
 const OPINA = (p) => (p >= 0.8 ? "Sí, es muy buena" : p >= 0.6 ? "Es buena" : p >= 0.4 ? "Es regular" : "Es floja");
-export function miMano({ s, di }, { quiereMejorar = false, opina = false } = {}) {
+export function miMano({ s }, { quiereMejorar = false, opina = false } = {}) {
   if (!s.misCartas) return { texto: s.falta === "mano" ? "Todavía no tienes cartas. Tócalas y te digo qué tal son." : "Todavía no sé tus cartas. Tócalas y te digo." };
   if (s.asientos[s.yo].estado === "retirado") return { texto: "Ya te retiraste: en esta mano tus cartas no cuentan." };
   const [mias, tablero] = cartasDe(s), que = describir(mias, tablero), gana = ganaV(fuerza(...mias, tablero)[0] / 255);

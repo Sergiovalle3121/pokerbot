@@ -2,7 +2,7 @@
 // cada función mira el principio de un texto ya limpio y dice qué hay y cuántas letras ocupa, o null.
 
 /** Minúsculas, sin acentos, con un solo espacio y sin los signos invisibles que a veces llevan los dibujos de los palos. */
-export const limpiar = (texto) => texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufe0e\ufe0f\ufeff]/g, "").replace(/\s+/g, " ");
+export const limpiar = (texto) => texto.toLowerCase().normalize("NFD").replace(/[\ufe0e\ufe0f\u0300-\u036f\u200b-\u200f\u2060\ufeff]/g, "").replace(/\s+/g, " ");
 /** Un nombre sin nada que no sean letras y números: «José Luis» → joseluis. */
 export const soloLetras = (nombre) => limpiar(nombre).replace(/[^a-z0-9]/g, "");
 

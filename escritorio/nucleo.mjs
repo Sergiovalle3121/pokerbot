@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import { carta, cartaEnEspanol, codigo, dibujo, fuerza, nombreDeCarta, valorDe } from "./nucleo/cartas.mjs";
 import { ErrorDeMesa } from "./nucleo/error.mjs";
 import {
-  ASIENTOS, CALLES, FUERA, IGUALAR, JUEGA, RETIRADO, RETIRARSE, TODO, TODO_DENTRO,
+  ASIENTOS, CALLES, FUERA, IGUALAR, JUEGA, RETIRARSE, TODO, TODO_DENTRO,
   actuar, bote, botes, leFalta, maximo, minimo, opciones, pagar, paraIgualar, repartir, siguiente, sigueVivo,
 } from "./nucleo/mano.mjs";
 import { desconocido, recordar } from "./nucleo/memoria.mjs";

@@ -177,7 +177,7 @@ test("la gente: nombres, fichas, recompra, quién reparte, se levanta, se va y l
   t.haz("cartas", { mias: ["Ah", "Kd"] }); // U2 habla primero y no está: pasa solo
   assert.equal(t.de(1).estado, "retirado");
   assert.match(t.no("adios", { asiento: 1 }), /cuando acabe/); assert.match(t.no("llega", { nombre: "Eva", fichas: 1500, detras: 0 }), /cuando acabe/);
-  while (t.p.tipo !== "cartas" || t.v.mesa.numero === 1) t.p.tipo === "consejo" ? t.juega(t.p.otra.botones[0].tipo) : t.p.tipo === "ganador" ? t.haz("gana", { quienes: [t.p.opciones[0].asiento] }) : t.haz("todos");
+  while (t.p.tipo !== "cartas" || t.v.mesa.numero === 1) { if (t.p.tipo === "consejo") t.juega(t.p.otra.botones[0].tipo); else if (t.p.tipo === "ganador") t.haz("gana", { quienes: [t.p.opciones[0].asiento] }); else t.haz("todos"); }
   t.haz("vuelve", { asiento: 1 });
   t.haz("adios", { asiento: 2 });
   assert.deepEqual(t.v.mesa.asientos.map((a) => a.nombre), ["Tú", "U2", "Jugador 3"]);

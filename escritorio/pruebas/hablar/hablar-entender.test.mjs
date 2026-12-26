@@ -64,7 +64,7 @@ test("todo lo que se entiende tiene respuesta escrita", async () => {
   for (const t of [...nombra.map((x) => x.slice(1, -1)), ...EJEMPLOS.map(([x]) => x).filter((x) => /^(?:bot|uso):/.test(x))]) assert.ok(FIJOS[t]?.length > 0, t);
 });
 test("los botones que nombra el chat existen en la mesa", async () => {
-  const { TODO_LO_FIJO, FIJOS } = await de("hablar/fijos.mjs"), { PROGRAMA } = await import("./hablar-comun.mjs"), { readFileSync } = await import("node:fs"), { join } = await import("node:path");
+  const { FIJOS } = await de("hablar/fijos.mjs"), { PROGRAMA } = await import("./hablar-comun.mjs"), { readFileSync } = await import("node:fs"), { join } = await import("node:path");
   const mesa = ["pagina/pagina.js", "pagina/index.html", "vista.mjs", "juego.mjs"].map((f) => readFileSync(join(PROGRAMA, f), "utf8")).join("\n");
   for (const [t, frases] of Object.entries(FIJOS)) if (t.startsWith("uso:")) for (const [, b] of frases.join(" ").matchAll(/«([^»]+)»/g)) assert.ok(mesa.includes(b), `${t}: «${b}»`);
 });

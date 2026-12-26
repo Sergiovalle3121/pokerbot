@@ -16,6 +16,7 @@ const CARTAS_DE = { flop: 3, turn: 1, river: 1 }, ANTES_DE = { flop: 0, turn: 3,
 const VENDRIAN = { preflop: 3, flop: 1, turn: 1, river: 0 };
 const ENTRE = /^(?:[ ,;:>/]|y )+/;
 const ROTULO = /^(?:(?:mis |tus |las )?cartas?(?: son)?|tengo|(?:el |la )?(?:flop|turn|river)(?: es)?)[ :]+/;
+// eslint-disable-next-line no-control-regex -- se buscan a propósito
 const RARAS = /[\u0000-\u0008\u000e-\u001f\u007f]/;
 const VER = ["mesa", "porque", "ayuda"];
 const NO_ESTA = "(no está)";

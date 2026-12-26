@@ -21,6 +21,7 @@ const entero = (n, que, menos = 1) => (Number.isInteger(n) && n >= menos && n <=
 
 /** Un nombre que se pueda usar. `otros`: los que ya hay. */
 function nombreBueno(crudo, otros) {
+  // eslint-disable-next-line no-control-regex -- se buscan a propósito
   const nombre = String(crudo ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").normalize("NFC").trim().replace(/\s+/g, " ").slice(0, 16).trim().replace(/(?<![^ ])\p{Ll}/gu, (letra) => letra.toUpperCase()), limpio = soloLetras(nombre);
   if (!/[a-z]/.test(limpio)) no("El nombre tiene que llevar alguna letra.");
   if (limpio === "yo" || limpio === "tu") no("Ese nombre es el tuyo. Pon el de la otra persona.");
@@ -50,7 +51,7 @@ function leerUltimaMesa({ carpeta }) {
     const m = JSON.parse(readFileSync(join(carpeta, ULTIMA_MESA), "utf8")), nombres = [];
     if (!(m.nombres.length >= 1 && m.nombres.length <= 5)) return null;
     for (const nombre of m.nombres) nombres.push(nombreBueno(nombre, nombres));
-    entero(m.todas, ""), ciegasBuenas(m.chica, m.grande), entero(m.ante, "", 0), premiosDe(m.premios), subenDe(m);
+    entero(m.todas, ""); ciegasBuenas(m.chica, m.grande); entero(m.ante, "", 0); premiosDe(m.premios); subenDe(m);
     return { nombres, todas: m.todas, chica: m.chica, grande: m.grande, ante: m.ante, premios: m.premios, modo: m.modo, cada: m.cada };
   } catch {
     return null; // no hay, o está estropeada: se empieza con lo de siempre

@@ -75,7 +75,7 @@ test("la mesa, el lugar, quién va ganando y cuánto hay en juego", async () => 
 });
 test("la mejor mano posible, contra todas las parejas de cartas", async () => {
   const { valorDe } = await de("nucleo/cartas.mjs");
-  for (const [mias, mesaDe, mano, cuantas] of [["Ah Kh", "Qh 7h 2c", 5, null], ["9c 9d", "Kh Kd 4s 4c", 7, null], ["2c 7d", "Ts Js Qs", 8, null], ["2c 3d", "Th 9c 7d", 4, null]]) {
+  for (const [mias, mesaDe, mano] of [["Ah Kh", "Qh 7h 2c", 5], ["9c 9d", "Kh Kd 4s 4c", 7], ["2c 7d", "Ts Js Qs", 8], ["2c 3d", "Th 9c 7d", 4]]) {
     const M2 = mias.split(" ").map(carta), T = mesaDe.split(" ").map(carta), s = { falta: "accion", misCartas: mias.split(" "), tablero: mesaDe.split(" ") }, { texto } = R.tablero({ s }, { mano });
     let n = 0, total = 0; for (let a = 1; a < 52; a++) for (let b = 0; b < a; b++) if (![...M2, ...T].includes(a) && ![...M2, ...T].includes(b)) { total++; if (valorDe([a, b, ...T]) >> 26 === mano) n++; }
     assert.ok(n > 0 ? texto.startsWith("Sí") : texto.startsWith("No"), `${mias} ${mesaDe}: ${n}/${total} ${texto}`); if (n > 1) assert.ok(texto.includes(`una de cada ${Math.max(2, Math.round(total / n))} `), `${texto} ${total / n}`);

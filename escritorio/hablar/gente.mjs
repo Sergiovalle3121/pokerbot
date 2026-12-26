@@ -1,12 +1,11 @@
 // Las respuestas sobre la gente y la partida: cómo juega cada quien, cómo voy, las manos de antes y el repaso de lo que hice.
 // Todo sale de lo apuntado: el bot no ve las cartas de nadie.
-import { abrirMesa, carta } from "../nucleo.mjs";
+import { abrirMesa } from "../nucleo.mjs";
 import { valorDelAsiento } from "../nucleo/premios.mjs";
 import { cuantos, junta } from "../texto.mjs";
-import { deJugada, familia, familias, forma, mayuscula, miles, v10 } from "./decir.mjs";
+import { familia, familias, forma, mayuscula, miles, v10 } from "./decir.mjs";
 import { dosCartas, describir } from "./mano.mjs";
 
-const vivo = (a) => a?.estado === "juega" || a?.estado === "todo dentro";
 const POCAS = 10; // con menos manos, «lo conozco poco»
 const parte = (n, de) => (de > 0 ? n / de : 0), manos = (n) => cuantos(n, "mano", "manos");
 const rivales = ({ s }) => s.asientos.filter((a) => a && a.asiento !== s.yo);
@@ -48,7 +47,7 @@ function elQueMas(con, mide, minimo = 5) {
   return lista[0] ?? null;
 }
 function cadaUno(con) {
-  const { s } = con, vistos = rivales(con).map((a) => sabeDe(con, a.asiento).manos);
+  const vistos = rivales(con).map((a) => sabeDe(con, a.asiento).manos);
   if (vistos.length === 0) return { texto: "Ahora no hay nadie más en la mesa." };
   if (Math.max(...vistos) < 5) return { texto: "Todavía llevamos muy pocas manos para decirte cómo juegan. Pregúntame dentro de un rato." };
   const sube = elQueMas(con, (k) => [k.subio, k.manos]), entra = elQueMas(con, (k) => [k.entro, k.manos]), deja = elQueMas(con, (k) => [k.seRetiro + k.cedio, k.leSubieron + k.leApostaron]);
@@ -79,7 +78,7 @@ export function susCartas(con, { persona: quien }) {
 /** «¿Cuánto llevo puesto?» */
 export const LO_MIO = /\bcuant[oa]s?\b.*\b(?:puse|he puesto|he metido|meti|llevo (?:ya )?(?:puest\w+|metid\w+)|es mio|es mia|son mias|son mios)\b|\bcuant[oa]s?\b.*\b(?:perdi|he perdido|llevo perdid\w+|voy perdiendo|pierdo)\b.*\b(?:en )?(?:esta|la) mano\b/;
 export function comoVoy(con, { persona: quien, limpio = "" }) {
-  const { s, t, di } = con, total = (a) => a.fichas + (a.enElBote ?? 0), mesa = s.asientos.filter((a) => a && total(a) > 0).sort((a, b) => total(b) - total(a)), yo = s.asientos[s.yo], [, grande] = t.ciegas();
+  const { s, t } = con, total = (a) => a.fichas + (a.enElBote ?? 0), mesa = s.asientos.filter((a) => a && total(a) > 0).sort((a, b) => total(b) - total(a)), yo = s.asientos[s.yo], [, grande] = t.ciegas();
   if (LO_MIO.test(limpio) && s.falta !== "mano" && yo.enElBote !== undefined) return { texto: yo.enElBote > 0 && yo.estado === "retirado" ? `En esta mano perdiste ${miles(yo.enElBote)} ${yo.enElBote === 1 ? "ficha" : "fichas"}, lo que ya habías puesto.` : yo.enElBote > 0 ? `En esta mano llevas puestas ${miles(yo.enElBote)} fichas, de un bote de ${miles(s.bote)}.` : `En esta mano no ${yo.estado === "retirado" ? "perdiste" : "has puesto"} nada. En el bote hay ${miles(s.bote)}.` };
   if (/\bbote\b|en la mesa/.test(limpio) && s.falta !== "mano" && !/fichas/.test(limpio)) return { texto: `En el bote hay ${miles(s.bote)} fichas.` };
   if (/\bcuantas manos\b/.test(limpio) && !/\balcanz\w+|\bme (?:dura|quedan)\b/.test(limpio)) return { texto: s.numero === 0 ? "Todavía no jugamos ninguna mano." : s.falta === "mano" ? `Llevamos ${manos(s.numero)}.` : `Vamos en la mano ${s.numero}.` };
@@ -135,7 +134,7 @@ function cuentasDe({ a, b }) {
   return a.mano.inicio.map((n, i) => (n > 0 && b.personas[i]?.nombre === a.personas[i]?.nombre ? tiene(i) - n : 0));
 }
 export function manosPasadas(con, { atras = false, deEsa = false, limpio = "", persona: quien }) {
-  const { t, s, ultimo, bot } = con, todas = manosAcabadas(t);
+  const { t, s, ultimo } = con, todas = manosAcabadas(t);
   if (todas.length === 0) return { texto: "Todavía no acaba ninguna mano." };
   if (/\bcuantas\b.*\b(?:he ganado|gane|llevo ganad\w+|hemos ganado|he perdido|perdi)\b/.test(limpio)) { const n = todas.filter((m) => cuentasDe(m)[m.a.yo] > 0).length; return { texto: `De ${todas.length === 1 ? "la única mano que acabó" : `las ${todas.length} manos que acabaron`}, ${n === 0 ? "no ganaste ninguna" : `ganaste ${n === 1 ? "una" : n}`}.` }; }
   const pedida = /\bmano \d+\b/.test(limpio) ? Number(/\bmano (\d+)\b/.exec(limpio)[1]) : null;

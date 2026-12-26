@@ -117,7 +117,7 @@ test("los avisos salen una vez por partida y no prometen que gana", () => {
       t.haz("cartas", { mias: ["Ah", "Ad"] });
       while (t.p.tipo !== "consejo") t.juega("igualar");
       dichos.push(t.p.avisos.join(" "));
-      t.juega("igualar"); while (t.p.tipo === "accion" || t.p.tipo === "consejo" || t.p.cuales === "mesa") { if (t.p.tipo === "consejo") dichos.push(t.p.avisos.join(" ")); t.p.tipo === "cartas" ? t.haz("cartas", { mesa: ["2c", "7d", "9s", "Jh", "4c"].slice(t.v.mesa.tablero.length).slice(0, t.p.cuantas) }) : t.juega((t.p.otra ?? t.p).botones.at(-1).tipo); }
+      t.juega("igualar"); while (t.p.tipo === "accion" || t.p.tipo === "consejo" || t.p.cuales === "mesa") { if (t.p.tipo === "consejo") dichos.push(t.p.avisos.join(" ")); if (t.p.tipo === "cartas") t.haz("cartas", { mesa: ["2c", "7d", "9s", "Jh", "4c"].slice(t.v.mesa.tablero.length).slice(0, t.p.cuantas) }); else t.juega((t.p.otra ?? t.p).botones.at(-1).tipo); }
       if (t.p.tipo === "ganador") t.haz("gana", { quienes: [t.p.opciones[0].asiento] });
     }
     assert.match(dichos[0], cual); assert.equal(dichos.filter((d) => cual.test(d)).length, 1, dichos.join("|")); assert.doesNotMatch(dichos.join(), /le gano|ganaría/);

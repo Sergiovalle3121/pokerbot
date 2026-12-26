@@ -22,7 +22,7 @@ test("con decimales no se apunta nada, y el aviso sale junto a la casilla sin ta
   await nueva(5); await haz("cartas", { mias: ["Ah", "Kd"] }); await mira();
   const n = pasos();
   for (const mal of ["62.5", "2,5", "0.5", "abc", "12.50"]) { await escribe("#cantidad", mal); await c("Subir"); assert.equal(pasos(), n, mal); assert.match(await texto(".panel .error"), /fichas enteras|solo un número/, mal); }
-  const [abajo, arriba, tapa] = await js(`(() => { const e = document.querySelector(".panel .error").getBoundingClientRect(), i = document.querySelector("#cantidad").getBoundingClientRect(), h = document.querySelector(".panel h2").getBoundingClientRect(), a = document.querySelector("#aviso").getBoundingClientRect(); return [e.top - i.bottom, h.bottom, a.height > 0 && a.bottom > h.top]; })()`);
+  const [abajo, , tapa] = await js(`(() => { const e = document.querySelector(".panel .error").getBoundingClientRect(), i = document.querySelector("#cantidad").getBoundingClientRect(), h = document.querySelector(".panel h2").getBoundingClientRect(), a = document.querySelector("#aviso").getBoundingClientRect(); return [e.top - i.bottom, h.bottom, a.height > 0 && a.bottom > h.top]; })()`);
   assert.ok(abajo >= 0 && abajo < 40, `${abajo}`); assert.equal(tapa, false);
   await escribe("#cantidad", "15"); await c("Subir"); assert.match(await texto(".panel .error"), /igualar 20/); assert.equal(await valor("#cantidad"), "15"); await limpia();
   await escribe("#cantidad", "1,200"); await c("Subir"); assert.equal(v().mesa.asientos.find((a) => a.asiento === 3).delante, 1200);

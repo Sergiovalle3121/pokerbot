@@ -1600,6 +1600,14 @@ class RiverTests(unittest.TestCase):
             results = json.loads(output.read_text(encoding="utf-8"))
             with np.load(output.with_suffix(".npz")) as saved:
                 self.assertEqual(saved["values"].shape, (6, len(saved["fields"])))
+            for people in (("--person", "solo paga"), ("--strangers", "tipico")):
+                told = call(turn_solve, checkpoint, *people, "--json", output, *small)
+                self.assertIn("3 turns sorteados de 12 torneos, en los que el bot gana", told)
+                # Nobody knows how to win the most from them.
+                there = json.loads(output.read_text(encoding="utf-8"))
+                self.assertEqual((there["lines"], set(there["results"])), (3, {"loses", "gains"}))
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                call(turn_solve, checkpoint, "--strangers", "tipico", "--seats", 3)
         self.assertIn("3 turns sorteados de 12 torneos", printed)
         self.assertIn("3 turns sorteados de 12 torneos", against)
         # Against itself each of the two is once the opponent.

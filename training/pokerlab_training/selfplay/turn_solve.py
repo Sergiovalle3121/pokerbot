@@ -7,9 +7,9 @@ other one plays: it works the turn out against the hands that a copy of itself w
 rivers are played well by both, because the bot already works them out: what is measured is only
 the turn.
 
-The one that is measured is the opponent. The numbers are what it wins from the turn on, in big
-blinds per 100 hands that it is dealt: if it plays as its network, and if it knew what the bot
-does with each hand and played as well as possible.
+The numbers are what the opponent wins from the turn on, in big blinds per 100 hands that it is
+dealt: if it plays as its network, and if it knew what the bot does with each hand and played as
+well as possible. Among people the bot is alone, and there they are for 100 hands of the bot.
 """
 
 from __future__ import annotations
@@ -27,17 +27,30 @@ import torch
 
 from .evaluate import load_policy, play_out, shape, summarise
 from .network import Policy
+from .people import ODD_SIZES, person
 from .river import RARE, Drawn, chances, draw, lines, table
 from .river_rule import Player, seated
-from .simulator import LEARNER, Simulator, Table, Turn, TurnPlan, TurnSizes, feature_names
+from .simulator import (
+    LEARNER,
+    Lineup,
+    Simulator,
+    Table,
+    Turn,
+    TurnPlan,
+    TurnSizes,
+    feature_names,
+)
+from .strangers import KINDS, Strangers
 
 RIVAL = 1
+STRANGERS = 5
 FIELDS = (
     *("red", "calculando", "red, lo más", "calculando, lo más"),
     *("bot con la red", "bot calculando", "sin acabar"),
 )
 """What the opponent wins against each of the two bots as its network and at the most, what the
-bot wins in the first two cases, and how much is left to learn where both play well."""
+bot wins in the first two cases, and how much is left to learn where both play well. The most is
+not known of people."""
 
 
 @dataclass(frozen=True)
@@ -51,7 +64,13 @@ class Found(Drawn):
 
 
 def play_well(
-    turn: Turn, ways: Sequence[Mapping[int, Player]], me: int, plan: TurnPlan, rare: float
+    turn: Turn,
+    ways: Sequence[Mapping[int, Player]],
+    me: int,
+    plan: TurnPlan,
+    rare: float,
+    *,
+    people: bool = False,
 ) -> list[float]:
     """What the opponent of ``me`` wins in one turn: the values of ``FIELDS``. The first of the
     ways to play is what the bot believes, and the last one is true."""
@@ -68,7 +87,8 @@ def play_well(
 
     solved = (true, turn.solve(me, plan))
     today, better = judge(network, network), judge(solved, network)
-    most, least = judge(network, learns), judge(solved, learns)
+    unknown = np.full((2, 2), np.nan)
+    most, least = (unknown if people else judge(mine, learns) for mine in (network, solved))
     return [
         today[0][other],
         better[0][other],
@@ -93,16 +113,22 @@ def work_out(
     seed: int,
     threads: int,
 ) -> Found:
-    """Works out so many turns, drawn by chance. The players with that code are measured."""
+    """Works out so many turns, drawn by chance. The hands are those of the players with that code,
+    who are the opponents of the bot, or the bot itself among people."""
     turns = simulator.rivers()
     weight, draws = draw(turns, count, seed)
     ways = [dict.fromkeys(players, players[LEARNER]), players]
     ways = ways if len(players) > 1 else ways[:1]
+    people = len(players) > 1 and code == LEARNER
 
     def solve(index: int) -> dict[int, list[float]]:
         with simulator.turn(index, sizes, ways=len(ways)) as turn:
             asked = [who for who in range(2) if turns[f"code/{who}"][index] == code]
-            return {who: play_well(turn, ways, 1 - who, plan, rare) for who in asked}
+            bots = {who: who if people else 1 - who for who in asked}
+            return {
+                who: play_well(turn, ways, me, plan, rare, people=people)
+                for who, me in bots.items()
+            }
 
     left = list(dict.fromkeys(draws.tolist()))
     with ThreadPoolExecutor(threads) as pool:
@@ -119,7 +145,6 @@ def report(found: Found) -> tuple[str, dict[str, Any]]:
         "drawn": int(found.draws.sum()),
         "lines": len(found.values),
         "hands": int(found.hands.sum()),
-        "missing": found.mean(100.0 * found.of("sin acabar") / found.about["pot"]),
         "results": {},
     }
     text = []
@@ -145,9 +170,11 @@ def report(found: Found) -> tuple[str, dict[str, Any]]:
     of = found.of
     add("loses", "el otro deja de ganar, si el bot calcula el turn", of("red") - of("calculando"))
     add("gains", "el bot gana de más", of("bot calculando") - of("bot con la red"))
-    add("open", "a la red le ganaría quien jugara perfecto", of("red, lo más") - of("red"))
-    add("left", "y al cálculo, sobre lo mismo", of("calculando, lo más") - of("red"))
-    text.append(f"lo que queda por aprender: {output['missing']:.2f} % del bote")
+    if np.isfinite(of("sin acabar")).all():
+        add("open", "a la red le ganaría quien jugara perfecto", of("red, lo más") - of("red"))
+        add("left", "y al cálculo, sobre lo mismo", of("calculando, lo más") - of("red"))
+        output["missing"] = found.mean(100.0 * of("sin acabar") / found.about["pot"])
+        text.append(f"lo que queda por aprender: {output['missing']:.2f} % del bote")
     return "\n".join(text), output
 
 
@@ -158,11 +185,16 @@ def actions(text: str) -> tuple[int, ...]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("policy", type=Path, help="checkpoint or snapshot of the bot")
-    parser.add_argument(
+    others = parser.add_mutually_exclusive_group()
+    others.add_argument(
         "--rival",
         type=Path,
-        help="plays alone against five copies of the bot, as when it was trained. Without it "
-        "the opponent is another copy of the bot",
+        help="plays alone against five copies of the bot, as when it was trained. Without any "
+        "other opponent it is another copy of the bot",
+    )
+    others.add_argument("--person", help="five of the same one of people.py, against one bot")
+    others.add_argument(
+        "--strangers", choices=KINDS, help=f"{STRANGERS} of strangers.py, against one bot"
     )
     parser.add_argument(
         "--turn-policy",
@@ -190,6 +222,8 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--json", type=Path)
     options = parser.parse_args()
+    if options.strangers and options.seats <= STRANGERS:
+        parser.error(f"there have to be seats for {STRANGERS} strangers and the bot")
 
     torch.set_num_threads(1)
     digests: dict[str, str] = {}
@@ -204,19 +238,29 @@ def main() -> None:
     }
     if options.rival:
         players[RIVAL] = load(options.rival)
+    elif options.person:
+        players[RIVAL] = person(options.person)
+    elif options.strangers:
+        several = Strangers(options.strangers, STRANGERS, options.seed)
+        players |= {RIVAL + number: several.one(number) for number in range(STRANGERS)}
+    people = bool(options.person or options.strangers)
     plan = TurnPlan(
         rounds=options.rounds, rivers=options.rivers, mixture=(options.own,), near=options.near
     )
     sizes = TurnSizes(options.bets_with, options.raises_with, options.rivers_with, options.all_in)
-    who = max(players)
     kind = Table(options.seats, options.cash)
+    who = LEARNER if people else max(players)
+    lineup = kind.one_among(who, RIVAL if people else LEARNER)
+    if options.strangers:
+        lineup = Lineup(tuple(players), cash=options.cash)
     tables, each = shape(options.tournaments)
     with Simulator(
-        [kind.one_among(who, LEARNER)],
+        [lineup],
         tables=tables,
         threads=options.threads,
         seed=options.seed,
         collect=False,
+        odd_sizes=ODD_SIZES if people else 0.0,
         quota=each,
     ) as simulator:
         simulator.watch_rivers(1.0, seed=options.seed, code=who, turns=True)
@@ -235,8 +279,9 @@ def main() -> None:
         )
     text, output = report(found)
     print(
-        f"{output['drawn']} turns sorteados de {tables * each} {kind.played()}, en los que el otro "
-        f"gana {match['bb_per_100']:+.1f} ±{match['bb_per_100_ci95']:.1f} por cada 100 manos"
+        f"{output['drawn']} turns sorteados de {tables * each} {kind.played()}, en los que "
+        f"{'el bot' if people else 'el otro'} gana "
+        f"{match['bb_per_100']:+.1f} ±{match['bb_per_100_ci95']:.1f} por cada 100 manos"
     )
     print(text)
     if options.json:

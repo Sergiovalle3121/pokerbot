@@ -1,0 +1,406 @@
+¿LA GENTE INVENTADA SE PARECE A LA DE VERDAD?
+
+21,606,087 manos leídas. Cuentan 9,702,639, de 197,119 jugadores. El grupo principal son las mesas baratas
+(ciega grande de hasta 0.50 dólares): 4,358,572 manos.
+No cuentan (alguna tiene dos motivos): 7,669,333 de mesas de dos o de más de seis; 5,989,189 sin las fichas de
+todos; 102,815 en que todos ponen algo antes de empezar; 11,630 que no se entienden; 400 repetidas.
+Las personas inventadas han contestado en 1,999,637 de ellas (45.9 de cada 100, al azar) y en las 300,498 en
+que alguien contesta a una apuesta pequeña.
+Cada jugador pesa como mucho 300 manos. Los márgenes son del 95 %. «Distancia»: de cada 100 veces, cuántas más
+o menos se retira, paga o apuesta la gente que las personas, en promedio.
+
+
+LAS CUATRO RESPUESTAS
+=====================
+
+1. LA APUESTA PEQUEÑA SE QUITA. (POR POCO: el límite cae dentro del margen)
+   Con las apuestas que hace el bot en el laboratorio da 0.44 ciegas cada 100 manos (±0.80), y hacía falta
+   1.00. Donde vale, cada una da 0.22.
+   Esta gente da menos ocasiones de hacerla que las nueve: 11.7 de cada 100 manos, y no 15.9. Aquí serían unas
+   0.32 ciegas.
+   Ante las demás apuestas del flop y del turn se retira 6.3 puntos más que las nueve (±0.1). Eso no suma
+   nada.
+
+2. LA ÚLTIMA RONDA SE QUEDA COMO ESTÁ: copia a las cuatro personas por igual. (POR POCO: el límite cae dentro
+   del margen)
+   Sigue en el plan. Todavía no está en la app.
+   Con partes iguales, el peor de los cinco números falla en 16.8 puntos (±0.6). El límite es 17.
+   Otra mezcla quedaría 3.0 más cerca (normal 10 %, loca 20 %, casi no se retira 10 % y tramposo 60 %). No
+   hace falta: la que hay ya está medida.
+   Los faroles no deciden: faroles si apuesta menos de 0.9 botes, 22.8 de cada 100, y las cuatro, 25.5;
+   faroles si apuesta 0.9 o más, 22.0 de cada 100, y las cuatro, 39.9.
+
+3. EN EL EXAMEN DEL BOT SE SIENTA TAMBIÉN GENTE MEDIDA, junto a las nueve personas.
+   La pide la pregunta 2 (sale por poco), y también lo que sigue.
+   Cuántas veces de cada 100 hace la gente algo más o menos que las nueve, y cuánto cambia de un jugador a
+   otro:
+                                                           sale  margen   límite
+  después del flop, en todo                                 7.0    ±0.1   8 y 12
+  después del flop, ante una apuesta                       13.8    ±0.1  12 y 18  SE PASA
+  antes del flop                                           12.9    ±0.1       15
+  de un jugador a otro, lo que se retira ante una apuesta  10.0               15
+  de un jugador a otro, las manos que juega                18.0               18  SE PASA
+   Es la media de mucha gente: no dice que cada jugador juegue como ellas.
+
+4. LA LECTURA VALE: se queda como está.
+   Con 25 manos, de 63,554 jugadores el bot toma por gente al 60.4 % (±0.4). Hacía falta el 45 %.
+
+
+QUÉ SE HACE AHORA
+=================
+
+1. Mientras tanto no entra nada en la app.
+2. La apuesta pequeña sale del plan.
+3. Se hace la gente medida y se comprueba que vale (anexo H del encargo).
+4. Se repite el Paso 2c, con la gente medida como un grupo más y los límites de los desconocidos flexibles.
+5. Lo que no gane contra la gente medida se quita, aunque gane contra las nueve.
+
+
+¿SE PUEDE CREER?
+================
+
+1. BIEN: el programa acierta cuando se sabe la respuesta.
+   las nueve personas: la distancia a las nueve sale 1.12 y tenía que salir 1.12; la apuesta pequeña, 4.49 y
+   4.33, y tenía que salir 4.49 y 4.33.
+   desconocidos flexibles: la distancia a las nueve sale 7.46 y tenía que salir 7.46; la apuesta pequeña, 3.18
+   y 2.87, y tenía que salir 3.18 y 2.87.
+2. BIEN: las manos se leen bien.
+3. BIEN: los jugadores se repiten. 32,523 tienen 100 manos o más en el grupo principal, y hacen falta 1,000.
+4. BIEN: las cartas se ven. De quienes apuestan en la última ronda y les pagan, se ven las del 100.0 % en ABS,
+   100.0 % en FTP, 100.0 % en PS y 98.3 % en PTY.
+Un archivo no se ha podido leer: data/handhq/FTP-2009-07-01_2009-07-23_600NLH_OBFU/6/ftp NLH
+handhq_323-OBFUSCATED.phhs (no tiene ninguna mano)
+
+
+1. ¿VALE LA PENA LA APUESTA PEQUEÑA?
+====================================
+
+Respuestas de quien parece gente y se retira a menudo, a la primera apuesta de una ciega. «Se hace»: apuestas
+del bot cada 100 manos. De cada 100 respuestas: cuántas se retiran y cuántas suben, y lo que harían las nueve
+ahí. «Vale»: ciegas por apuesta, contado de las dos maneras.
+
+  casilla                             se hace  respuestas       la gente    las nueve           vale  margen
+  flop, un rival, bote de menos de 3     1.99      45,086     45.1 / 8.9   49.2 / 1.8    0.28 / 0.22   ±0.01  encendida
+  flop, un rival, de 3 a 10              1.21      13,403    18.1 / 27.5   43.9 / 4.4  -0.03 / -0.08   ±0.04    apagada
+  flop, un rival, 10 o más               0.14       1,281     4.2 / 41.4   39.5 / 6.6  -1.43 / -1.61   ±0.20    apagada
+  turn, un rival, bote de menos de 5     0.15      27,873     34.6 / 9.4   41.4 / 5.4   0.44 / -0.05   ±0.02    apagada
+  turn, un rival, de 5 a 10              0.27      15,206    11.3 / 19.8  30.7 / 10.0  -0.12 / -0.21   ±0.03    apagada
+  turn, un rival, 10 o más               0.27       4,257     3.7 / 35.8  26.1 / 20.0  -1.06 / -0.39   ±0.10    apagada
+  flop, dos rivales, 10 o más            0.09       3,160    16.1 / 27.6   42.6 / 4.8  -0.68 / -0.72   ±0.22    apagada
+  turn, dos rivales, 10 o más            0.05       2,896    12.6 / 17.8  32.3 / 10.9  -0.43 / -0.70   ±0.15    apagada
+
+Contadas tal cual, las encendidas dan 0.62 (±0.02). Con lo que se separan de las nueve en las mismas
+situaciones, 0.44 (±0.02). Cuenta la peor: la segunda.
+Por sitio (cuentan los que tienen 400 respuestas): ABS, 0.47 (±0.06) con 7,796; FTP, 0.56 (±0.08) con 5,159;
+PS, 0.45 (±0.03) con 63,498; PTY, 0.39 (±0.04) con 36,709.
+La hacen 37,029 jugadores, y los 10 que más, el 1.0 %. Sin esos saldría 0.44; con la iniciativa repartida como
+contra el bot, 0.44; solo con quien tiene de 15 a 75 ciegas, 0.42.
+Ocasiones de hacerla cada 100 manos, por casilla: 2.81, 2.70, 0.66, 1.62, 1.51, 1.80, 0.36, 0.23. Con las
+nueve son 1.53, 4.27, 1.09, 1.00, 1.91, 3.30, 1.60, 1.22.
+
+La primera apuesta de cada ronda, por su tamaño en botes: qué contesta la gente (se retira / paga / sube) y
+cuántas veces de cada 100 la usa. No decide nada.
+
+               tamaño  respuestas     contestan  la usan
+  flop     hasta 0.15      47,703  21 / 52 / 27      3.1
+  flop     hasta 0.25     145,508  42 / 44 / 14      6.8
+  flop     hasta 0.36     188,448  49 / 40 / 11     10.2
+  flop     hasta 0.62     625,598  53 / 36 / 11     33.4
+  flop   menos de 0.9     620,303  56 / 34 / 10     25.4
+  flop      hasta 1.3     269,795   65 / 28 / 7     15.9
+  flop     más de 1.3      71,906   73 / 23 / 4      5.2
+  turn     hasta 0.15      55,385  13 / 64 / 23      6.7
+  turn     hasta 0.25     124,616  26 / 60 / 14     14.3
+  turn     hasta 0.36     123,097  37 / 52 / 11     13.6
+  turn     hasta 0.62     328,570  44 / 46 / 10     33.0
+  turn   menos de 0.9     234,212   52 / 40 / 8     17.6
+  turn      hasta 1.3     110,448   62 / 31 / 6     11.3
+  turn     más de 1.3      27,982   72 / 25 / 3      3.5
+  river    hasta 0.15      45,107  22 / 54 / 24      8.5
+  river    hasta 0.25      71,884  36 / 46 / 17     12.7
+  river    hasta 0.36      76,015  46 / 41 / 13     12.6
+  river    hasta 0.62     191,510  53 / 36 / 11     30.0
+  river  menos de 0.9     115,262   61 / 30 / 8     15.8
+  river     hasta 1.3      79,333   69 / 24 / 7     13.1
+  river    más de 1.3      39,233   80 / 16 / 4      7.2
+
+
+2. ¿A QUIÉN COPIA LA ÚLTIMA RONDA?
+==================================
+
+Finales entre dos, de quien parece gente. De cada 100 veces, lo que hace la gente y lo que harían las personas
+en esas mismas situaciones.
+
+                                                      veces  la gente  las cuatro  falla en  margen  con la otra mezcla  falla en  las nueve
+  se retira ante una apuesta chica                   17,211      27.7        28.9       1.2    ±0.8                29.2       1.5       36.8
+  se retira ante una media                           30,118      51.0        34.2      16.8    ±0.6                37.6      13.4       43.4
+  se retira ante una grande                          10,443      67.5        51.6      15.8    ±0.9                66.3       1.1       62.0
+  apuesta si es gratis, llevando                     59,654      62.1        70.1       8.0    ±0.5                64.8       2.7       66.5
+  apuesta si es gratis, sin llevar                   89,770      34.7        37.8       3.2    ±0.4                32.2       2.5       29.1
+  faroles si apuesta menos de 0.9 botes (no decide)  22,296      22.8        25.5       2.6    ±0.8                24.2       1.4       18.6
+  faroles si apuesta 0.9 o más (no decide)            2,886      22.0        39.9      17.9    ±1.8                29.6       7.6       37.9
+
+De las 84 mezclas de las cuatro en décimas, la que más se acerca a los jugadores de ajuste: normal 10 %, loca
+20 %, casi no se retira 10 % y tramposo 60 %.
+  Las cuatro por igual: distancia 7.0; el peor número falla en 16.8.
+  Las cuatro con esa mezcla: distancia 4.0; el peor número falla en 13.4.
+  Las nueve: distancia 5.8; el peor número falla en 9.1.
+  Las diez con sus pesos (normal 3 %, se rinde 1 %, solo paga 35 %, farolero 3 %, farolero sin faroles 2 %,
+  loca 8 %, no suelta una pareja 6 %, líder que aprieta 19 % y tramposo 24 %): distancia 4.8; el peor número
+  falla en 9.7.
+  La mejor sola, «líder que aprieta»: distancia 5.3; el peor número falla en 16.4.
+
+Las cartas que se enseñan al final, según a cuántas de las otras ganan. De cada 100, las de la gente / las que
+tendrían las cuatro.
+
+                               veces  menos de 0.50  de 0.50 a 0.75  de 0.75 a 0.90   0.90 o más
+  apuesta menos de 0.9 botes  44,609    22.6 / 25.4     23.7 / 27.3     28.1 / 24.6  25.5 / 22.7
+  apuesta 0.9 o más            5,904    22.5 / 39.7     11.8 / 15.9     19.5 / 21.6  46.2 / 22.7
+  paga menos de 0.9 botes          0              -               -               -            -
+  paga 0.9 o más                   0              -               -               -            -
+
+
+3. ¿CON QUIÉN SE MIDE AL BOT?
+=============================
+
+Se mira en 36 de las 36 casillas de después del flop, las que tienen 1,000 decisiones. En 29 de ellas la gente
+hace algo que no hace ninguna de las nueve.
+Por sitio: ABS, 7.5 (±0.2); FTP, 8.2 (±0.2); IPN, pocas; ONG, pocas; PS, 7.1 (±0.1); PTY, 6.7 (±0.1). Solo con
+los que parecen gente, 6.1 (±0.1).
+De quien empezó la mano con 15 a 75 ciegas, 6.6; con más, 8.0. Antes del flop, 12.9 (±0.1).
+Quien ha contestado a 20 apuestas o más (43,787 jugadores) se retira ante 53.0 de cada 100; de uno a otro
+cambia 10.0. Con 30 manos o más (68,455), juega 27.3 de cada 100, y cambia 18.0. Lo que es solo azar ya está
+quitado.
+
+Cada persona sola: su distancia después del flop, y cuántas de cada 100 decisiones de la gente no haría nunca.
+
+                        distancia  no haría nunca
+  normal                      8.3             0.9
+  se rinde                    8.3             1.1
+  solo paga                  10.8             8.4
+  farolero                    9.6             0.9
+  farolero sin faroles       10.0             1.1
+  loca                       35.8             7.3
+  no suelta una pareja       14.6             1.3
+  líder que aprieta           9.7             2.1
+  tramposo                   21.9            13.4
+  casi no se retira          17.9             0.9
+  las cuatro juntas          10.4
+  las nueve juntas            7.0
+
+Las cuarenta casillas. De cada 100 veces: se retira / pasa o paga / apuesta o sube.
+
+                                  decisiones      la gente     las nueve  distancia  margen
+  pre nadie ha subido              5,482,501  58 / 26 / 16  45 / 26 / 29       13.0    ±0.1  como ninguna
+  pre una subida                   2,820,660   66 / 30 / 4   55 / 37 / 8       11.3    ±0.1
+  pre dos o mas                      296,785   60 / 33 / 7   80 / 15 / 6       19.8    ±0.2  como ninguna
+  pre ciega grande gratis            486,828   0 / 87 / 13   0 / 71 / 29       16.3    ±0.1  como ninguna
+  flop gratis, lleva, uno            346,102   0 / 30 / 70   0 / 37 / 63        7.0    ±0.2  como ninguna
+  flop gratis, lleva, varios          94,961   0 / 38 / 62   0 / 37 / 63        1.1    ±0.5  como ninguna
+  flop gratis, no lleva, uno         709,070   0 / 70 / 30   0 / 70 / 30        0.6    ±0.2  como ninguna
+  flop gratis, no lleva, varios      682,312   0 / 74 / 26   0 / 71 / 29        2.9    ±0.2  como ninguna
+  turn gratis, lleva, uno            308,234   0 / 37 / 63   0 / 28 / 72        8.3    ±0.2  como ninguna
+  turn gratis, lleva, varios          39,015   0 / 44 / 56   0 / 34 / 66       10.4    ±0.6  como ninguna
+  turn gratis, no lleva, uno         450,960   0 / 71 / 28   0 / 70 / 30        1.5    ±0.2  como ninguna
+  turn gratis, no lleva, varios      246,829   0 / 74 / 26   0 / 76 / 24        2.2    ±0.2  como ninguna
+  river gratis, lleva, uno           233,203   0 / 40 / 59   0 / 34 / 66        6.1    ±0.3  como ninguna
+  river gratis, lleva, varios         19,908   0 / 50 / 50   0 / 40 / 60       10.1    ±0.8  como ninguna
+  river gratis, no lleva, uno        315,579   0 / 66 / 34   0 / 71 / 29        4.9    ±0.2  como ninguna
+  river gratis, no lleva, varios     113,564   1 / 76 / 24   0 / 76 / 24        0.6    ±0.3  como ninguna
+  flop ante chica, uno                60,040  31 / 48 / 21   46 / 51 / 4       17.4    ±0.4  como ninguna
+  flop ante chica, varios            114,893  49 / 40 / 11   47 / 51 / 3       10.2    ±0.4  como ninguna
+  flop ante media, uno               393,765  51 / 38 / 12   49 / 49 / 3       10.9    ±0.2  como ninguna
+  flop ante media, varios            177,331   63 / 30 / 7   47 / 50 / 3       20.5    ±0.3  como ninguna
+  flop ante grande, uno              108,061   65 / 29 / 7   55 / 44 / 2       14.9    ±0.3  como ninguna
+  flop ante grande, varios            48,650   71 / 24 / 5   53 / 44 / 2       20.1    ±0.5  como ninguna
+  flop ante otra vez, uno            100,397  29 / 57 / 14   24 / 76 / 0       18.9    ±0.4  como ninguna
+  flop ante otra vez, varios          41,609   66 / 28 / 6   41 / 59 / 0       31.6    ±0.5  como ninguna
+  turn ante chica, uno                86,600  19 / 63 / 18   32 / 58 / 9       12.8    ±0.3  como ninguna
+  turn ante chica, varios             52,480   42 / 49 / 9   39 / 55 / 7        6.0    ±0.5
+  turn ante media, uno               204,377  43 / 47 / 10   37 / 56 / 6        9.4    ±0.3  como ninguna
+  turn ante media, varios             53,094   64 / 31 / 5   43 / 51 / 6       21.4    ±0.5  como ninguna
+  turn ante grande, uno               49,801   61 / 33 / 6   51 / 44 / 5       11.8    ±0.6
+  turn ante grande, varios            13,681   74 / 22 / 4   55 / 39 / 6       19.4    ±1.0  como ninguna
+  turn ante otra vez, uno             49,783  25 / 62 / 12   22 / 78 / 0       16.0    ±0.5  como ninguna
+  turn ante otra vez, varios          10,771   59 / 35 / 5   33 / 67 / 0       31.3    ±1.0  como ninguna
+  river ante chica, uno               70,727  31 / 50 / 19  38 / 49 / 13        7.1    ±0.5
+  river ante chica, varios            17,907  58 / 31 / 11   46 / 45 / 9       13.7    ±0.8
+  river ante media, uno              124,030  53 / 36 / 10   44 / 46 / 9       10.0    ±0.3
+  river ante media, varios            16,980   75 / 18 / 7   51 / 40 / 8       23.4    ±0.8  como ninguna
+  river ante grande, uno              46,635   71 / 23 / 6   63 / 30 / 7        7.7    ±0.5
+  river ante grande, varios            7,903   83 / 12 / 5   69 / 24 / 7       13.7    ±1.0
+  river ante otra vez, uno            31,253   34 / 56 / 9   27 / 73 / 0       16.2    ±0.6  como ninguna
+  river ante otra vez, varios          4,004   74 / 21 / 6   47 / 53 / 0       32.6    ±1.5  como ninguna
+
+
+4. ¿RECONOCE LA LECTURA A LA GENTE?
+===================================
+
+Con 25 manos el bot toma por fuertes al 23.3 % (±0.3).
+
+Cada vez que la memoria de un jugador llega a esas manos: cuántas veces pasa, y de cada 100, cuántas parece
+gente / cuántas parece fuerte.
+
+                           veces     10 manos    veces     25 manos    veces     50 manos    veces     75 manos
+  el grupo principal     450,477   56.6 / 9.6  332,824  55.5 / 27.7  239,761  48.9 / 42.4  187,635  41.7 / 53.0
+  con 1,000 manos o más  188,962  32.1 / 19.8  174,419  26.9 / 54.6  153,898  20.5 / 72.4  136,463  16.9 / 79.4
+  mesas baratas          450,477   56.6 / 9.6  332,824  55.5 / 27.7  239,761  48.9 / 42.4  187,635  41.7 / 53.0
+  mesas medianas          83,707   55.7 / 9.7   70,387  54.7 / 28.2   56,621  49.6 / 41.4   47,674  44.8 / 49.5
+  mesas caras            340,638  50.2 / 12.3  310,599  48.7 / 32.4  276,288  44.3 / 45.8  251,654  40.5 / 53.0
+  ABS                     19,107   66.0 / 5.6   14,441  66.5 / 19.4   10,430  61.9 / 30.1    8,047  56.6 / 38.2
+  FTP                     29,009  46.5 / 14.6   19,936  41.6 / 40.5   13,114  30.5 / 61.8    9,632  22.2 / 73.8
+  IPN                          0            -        0            -        0            -        0            -
+  ONG                          0            -        0            -        0            -        0            -
+  PS                     276,176   57.0 / 9.1  195,392  55.7 / 27.1  135,381  48.8 / 42.4  102,642  40.3 / 54.2
+  PTY                    126,185  57.1 / 10.0  103,055  57.3 / 26.7   80,836  52.0 / 39.2   67,314  46.5 / 48.2
+
+Lo que ganan después de las primeras 75 manos los que tienen 1,000 o más, sin contar la comisión. Los que
+parecían gente: 2.1 ciegas cada 100 manos (±1.6), 783 jugadores. Los que parecían fuertes: 8.4 ciegas cada 100
+manos (±0.7), 3,081 jugadores.
+
+La gente de cada precio como una fila de nueve números, y cuántas veces por mano contesta a una subida, decide
+tras el flop y contesta a una apuesta (la lectura supone 0.37, 0.95 y 0.35).
+
+                              baratas  medianas  caras
+  no entra                      0.650     0.649  0.646
+  entra sin subir               0.226     0.210  0.194
+  sube                          0.125     0.140  0.161
+  ante una subida se retira     0.652     0.651  0.642
+  paga                          0.302     0.299  0.298
+  resube                        0.046     0.050  0.060
+  después apuesta               0.281     0.279  0.292
+  ante una apuesta se retira    0.494     0.507  0.484
+  va con todo                   0.020     0.018  0.024
+  contesta a una subida          0.36      0.42   0.45
+  decide tras el flop            0.78      0.68   0.63
+  contesta a una apuesta         0.27      0.24   0.22
+
+A quién se parecen más los 19,340 jugadores con 75 manos miradas o más: solo paga (6,609), se rinde (4,925),
+normal (3,175), farolero sin faroles (2,438), farolero (770), tramposo (578), no suelta una pareja (520),
+líder que aprieta (216), casi no se retira (85) y loca (24).
+
+
+CÓMO SE HAN LEÍDO LAS MANOS
+===========================
+
+ABS: 1,270,658 manos
+  bien   a) manos de cada carpeta: 1,270,658 (tiene que ser 1,270,658)
+  bien   b) manos de otro sitio o con otra ciega que su carpeta: 0 (tiene que ser 0)
+  bien   d) sin flop, la comisión es cero: 98.94 (al menos 90)
+  bien   e) de la prueba d, fallan y no es por una ciega atrasada: 0.35 (como mucho 2)
+  bien   f) con flop y sin enfrentamiento, la comisión es de 0 a 3.50 dólares: 99.25 (al menos 90)
+  bien   d) sin flop, la comisión es cero entre dos: 100 (al menos 90)
+  bien   e) de la prueba d, fallan y no es por una ciega atrasada entre dos: 0 (como mucho 2)
+  bien   f) con flop y sin enfrentamiento, la comisión es de 0 a 3.50 dólares entre dos: 100 (al menos 90)
+  bien   g) manos saltadas al leer: 0 (como mucho 1)
+  bien   2) manos saltadas al leer o al volver a jugar: 0 (como mucho 2)
+  bien   quien se retiró empieza la siguiente con menos de lo que le quedaba: 1.38 (como mucho 5)
+  saltadas: una subida que no sube (19); no está entera (1)
+  cosas raras: todos ponen algo antes de empezar (102,816); se retira pudiendo pasar gratis (4,043); un nombre
+  que no tiene 22 letras (3,554); pone casi todo y luego solo pasa (159); nadie pone la ciega grande entera
+  (157); iguala a una ciega grande que no llega a una entera (50); una subida que quizá dice lo que añade y no
+  el total (40); cobra alguien que debía perder (16); sube menos del mínimo (5); sube cuando no tenía derecho
+  (4); ciega atrasada de una pequeña (1); ciegas atrasadas donde no se suelen escribir (1)
+  en ciegas grandes: primera subida sin ciega, 3.62; primera subida con la pequeña, 3.35; primera subida con
+  la grande, 4.91
+  ciegas atrasadas que no están escritas: 3,820 de 534,400 manos en que se puede saber
+  no se sabe quién gana en 0 de cada 100 de los 228,603 enfrentamientos
+FTP: 1,299,503 manos
+  bien   a) manos de cada carpeta: 1,299,503 (tiene que ser 1,299,503)
+  bien   b) manos de otro sitio o con otra ciega que su carpeta: 0 (tiene que ser 0)
+  bien   d) sin flop, la comisión es cero: 97.85 (al menos 90)
+  bien   e) de la prueba d, fallan y no es por una ciega atrasada: 0.04 (como mucho 2)
+  bien   f) con flop y sin enfrentamiento, la comisión es de 0 a 3.50 dólares: 98.53 (al menos 90)
+  POCAS  d) sin flop, la comisión es cero entre dos: 66.67 (al menos 90)
+  POCAS  e) de la prueba d, fallan y no es por una ciega atrasada entre dos: 0 (como mucho 2)
+  bien   g) manos saltadas al leer: 0.01 (como mucho 1)
+  bien   2) manos saltadas al leer o al volver a jugar: 0.01 (como mucho 2)
+  bien   quien se retiró empieza la siguiente con menos de lo que le quedaba: 2.82 (como mucho 5)
+  saltadas: no está entera (154); cartas repetidas o de más (1)
+  cosas raras: un nombre que no tiene 22 letras (7,015); nadie pone la ciega grande entera (1,462); iguala a
+  una ciega grande que no llega a una entera (308); todo dentro y no están todas las cartas (52); una subida
+  que quizá dice lo que añade y no el total (51); se retira pudiendo pasar gratis (29); pone casi todo y luego
+  solo pasa (13); nadie habla en la última ronda (12); sube menos del mínimo (3)
+  en ciegas grandes: primera subida sin ciega, 3.24; primera subida con la pequeña, 3.58; primera subida con
+  la grande, 5.8
+  ciegas atrasadas que no están escritas: 4,029 de 191,467 manos en que se puede saber
+  no se sabe quién gana en 0.02 de cada 100 de los 198,124 enfrentamientos
+IPN: 5,996,745 manos
+  bien   a) manos de cada carpeta: 5,996,745 (tiene que ser 5,996,745)
+  bien   b) manos de otro sitio o con otra ciega que su carpeta: 0 (tiene que ser 0)
+  bien   g) manos saltadas al leer: 0.13 (como mucho 1)
+  bien   2) manos saltadas al leer o al volver a jugar: 0.13 (como mucho 2)
+  saltadas: no está entera (7,554); cartas repetidas o de más (2)
+  cosas raras: nadie habla en la última ronda (244,668); un nombre que no tiene 22 letras (169,464); ciega
+  atrasada de una grande (93,003); ciega atrasada de más de una grande (20,808); ciega atrasada de una pequeña
+  (12,333); se retira pudiendo pasar gratis (2,814); todo dentro y no están todas las cartas (998); nadie pone
+  la ciega grande entera (40); iguala a una ciega grande que no llega a una entera (39); sube menos del mínimo
+  (4)
+  en ciegas grandes: primera subida sin ciega, 3.28; primera subida con la pequeña, 3.81; primera subida con
+  la grande, 5.87
+  no se sabe quién gana en 0 de cada 100 de los 803,896 enfrentamientos
+ONG: 1,647,765 manos
+  bien   a) manos de cada carpeta: 1,647,765 (tiene que ser 1,647,765)
+  bien   b) manos de otro sitio o con otra ciega que su carpeta: 0 (tiene que ser 0)
+  bien   c) las fichas finales de todos cuadran: 99.64 (al menos 90)
+  bien   e) de la prueba c, fallan y no es por una ciega atrasada: 0.3 (como mucho 2)
+  bien   c) las fichas finales de todos cuadran entre dos: 99.52 (al menos 90)
+  bien   e) de la prueba c, fallan y no es por una ciega atrasada entre dos: 0.19 (como mucho 2)
+  bien   g) manos saltadas al leer: 0.02 (como mucho 1)
+  bien   2) manos saltadas al leer o al volver a jugar: 0.02 (como mucho 2)
+  bien   quien se retiró empieza la siguiente con menos de lo que le quedaba: 2.46 (como mucho 5)
+  saltadas: pone más de lo que tiene (217); habla quien no toca (108); no está entera (1)
+  cosas raras: ciega atrasada de una grande (28,848); un nombre que no tiene 22 letras (17,660); ciega
+  atrasada de una pequeña (14,640); se retira pudiendo pasar gratis (2,312); una subida que quizá dice lo que
+  añade y no el total (67); nadie pone la ciega grande entera (58); iguala a una ciega grande que no llega a
+  una entera (25); cobra alguien que debía perder (23); pone casi todo y luego solo pasa (17); sube cuando no
+  tenía derecho (5); más de dos ciegas (4); todo dentro y no están todas las cartas (1); sube menos del mínimo
+  (1)
+  en ciegas grandes: primera subida sin ciega, 3.18; primera subida con la pequeña, 3.69; primera subida con
+  la grande, 4.93
+  ciegas atrasadas que no están escritas: 948 de 1,632,614 manos en que se puede saber
+  fichas finales que no se pueden comprobar, porque en los empates no dice lo que cobra nadie: 14,524
+  y porque a quien tenía 1,000 dólares o más le ha quitado los miles: 299
+  pequeña atrasada: muerta (7,552); pequeña atrasada: contaba (2,923); pequeña atrasada: no se sabe (9)
+  no se sabe quién gana en 0 de cada 100 de los 257,171 enfrentamientos
+PS: 8,298,718 manos
+  bien   a) manos de cada carpeta: 8,298,718 (tiene que ser 8,298,718)
+  bien   b) manos de otro sitio o con otra ciega que su carpeta: 0 (tiene que ser 0)
+  bien   d) sin flop, la comisión es cero: 99.47 (al menos 90)
+  bien   e) de la prueba d, fallan y no es por una ciega atrasada: 0.04 (como mucho 2)
+  bien   f) con flop y sin enfrentamiento, la comisión es de 0 a 3.50 dólares: 99.35 (al menos 90)
+  bien   g) manos saltadas al leer: 0 (como mucho 1)
+  bien   2) manos saltadas al leer o al volver a jugar: 0 (como mucho 2)
+  bien   quien se retiró empieza la siguiente con menos de lo que le quedaba: 0.33 (como mucho 5)
+  saltadas: habla quien no toca (156); no está entera (118)
+  cosas raras: ciega atrasada de una grande (241,539); un nombre que no tiene 22 letras (48,991); se retira
+  pudiendo pasar gratis (14,169); ciega atrasada de una pequeña (11,838); nadie pone la ciega grande entera
+  (2,012); una subida que quizá dice lo que añade y no el total (738); iguala a una ciega grande que no llega
+  a una entera (735); pone casi todo y luego solo pasa (577); sube menos del mínimo (177); sube cuando no
+  tenía derecho (15); todo dentro y no están todas las cartas (3); nadie habla en la última ronda (2)
+  en ciegas grandes: primera subida sin ciega, 3.58; primera subida con la pequeña, 3.82; primera subida con
+  la grande, 5.4
+  ciegas atrasadas que no están escritas: 5,512 de 1,147,261 manos en que se puede saber
+  no se sabe quién gana en 0 de cada 100 de los 1,576,414 enfrentamientos
+PTY: 3,092,698 manos
+  bien   a) manos de cada carpeta: 3,092,698 (tiene que ser 3,092,698)
+  bien   b) manos de otro sitio o con otra ciega que su carpeta: 0 (tiene que ser 0)
+  bien   d) sin flop, la comisión es cero: 99.78 (al menos 90)
+  bien   e) de la prueba d, fallan y no es por una ciega atrasada: 0.04 (como mucho 2)
+  bien   f) con flop y sin enfrentamiento, la comisión es de 0 a 3.50 dólares: 99.64 (al menos 90)
+  bien   d) sin flop, la comisión es cero entre dos: 99.99 (al menos 90)
+  bien   e) de la prueba d, fallan y no es por una ciega atrasada entre dos: 0.01 (como mucho 2)
+  bien   f) con flop y sin enfrentamiento, la comisión es de 0 a 3.50 dólares entre dos: 99.99 (al menos 90)
+  bien   g) manos saltadas al leer: 0.11 (como mucho 1)
+  bien   2) manos saltadas al leer o al volver a jugar: 0.11 (como mucho 2)
+  bien   quien se retiró empieza la siguiente con menos de lo que le quedaba: 1.97 (como mucho 5)
+  saltadas: no está entera (3,144); pone más de lo que tiene (154); habla quien no toca (1)
+  cosas raras: ciega atrasada de una grande (59,199); se retira pudiendo pasar gratis (7,924); ciega atrasada
+  de una pequeña (4,357); cobra alguien que debía perder (1,469); pone casi todo y luego solo pasa (183);
+  nadie pone la ciega grande entera (156); iguala a una ciega grande que no llega a una entera (81); una
+  subida que quizá dice lo que añade y no el total (64); todo dentro y no están todas las cartas (13); sube
+  menos del mínimo (4); sube cuando no tenía derecho (3); nadie habla en la última ronda (1)
+  en ciegas grandes: primera subida sin ciega, 3.45; primera subida con la pequeña, 3.81; primera subida con
+  la grande, 5.05
+  ciegas atrasadas que no están escritas: 3,004 de 1,677,140 manos en que se puede saber
+  no se sabe quién gana en 0.56 de cada 100 de los 469,069 enfrentamientos

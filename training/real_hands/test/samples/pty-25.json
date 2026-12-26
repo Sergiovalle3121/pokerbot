@@ -1,0 +1,166 @@
+{
+  "about": "Manos inventadas con la escritura de este sitio. expected: los campos del contrato (cartas 0..51, cantidades en ciegas grandes, jugadores desde 0; null en stacks = fichas desconocidas = Infinity). extra: lo que ayuda a comprobar las cuentas. Comparar con tolerancia 1e-6.",
+  "info": {"file": "data/handhq/PTY-2009-07-01_2009-07-23_25NLH_OBFU/0.25/pty NLH handhq_9001-OBFUSCATED.phhs", "site": "PTY"},
+  "hands": [
+    {
+      "covers": "entre dos con la lista al revés, [0.25, 0.10]: aquí p1 tiene la pequeña y habla primero. Vale la misma regla de siempre (p1 = segundo valor, p2 = primero)",
+      "expected": {
+        "file": "data/handhq/PTY-2009-07-01_2009-07-23_25NLH_OBFU/0.25/pty NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 1,
+        "site": "PTY",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0],
+        "names": ["0L0jrmBdmr525D3A449F5Q", "kXHYwts8knGF4jfW8YlLvg"],
+        "stacks": [73.6, 104.2],
+        "blinds": [0.4, 1],
+        "button": 1,
+        "acts": [
+          {"who": 0, "street": 0, "kind": "raise", "to": 3, "adds": 2.6, "allIn": false},
+          {"who": 1, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false}
+        ],
+        "board": [],
+        "shown": [null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "16538000114",
+        "day": 5,
+        "dead": [0, 0],
+        "put": [3, 1],
+        "returned": {"who": 0, "amount": 2},
+        "pot": 2,
+        "alive": [0],
+        "showdown": false
+      }
+    },
+    {
+      "covers": "diez jugadores; p4 paga con todo menos de lo apostado (le quedaban 1.90 de 7.50); hay carta de mesa después de «sm»; el premio incluye lo que nadie pagó",
+      "expected": {
+        "file": "data/handhq/PTY-2009-07-01_2009-07-23_25NLH_OBFU/0.25/pty NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 2,
+        "site": "PTY",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "names": ["cRMBXplcJKZFTc2sDlUZyw", "WqLo+Si7tpaq2PD1rIe02w", "RXSry9V6WG4zW6nD7Uc4Rg", "Jv4os/1vyyenv1a1FWAXBg", "WK2u7jH2OiXrfTy2DPPQ9g", "PDqWeZrFAWk8qlYcGi6F6A", "J19YWri73UMxxn+2wjAohQ", "kXHYwts8knGF4jfW8YlLvg", "0L0jrmBdmr525D3A449F5Q", "0GVzAFH8auJXbSNe3sQsGQ"],
+        "stacks": [100, 79.4, 98.4, 24.6, 161, 100, 45.2, 103, 89.8, 100],
+        "blinds": [0.4, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+        "button": 9,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "call", "to": 1, "adds": 1, "allIn": false},
+          {"who": 4, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 5, "street": 0, "kind": "raise", "to": 5, "adds": 5, "allIn": false},
+          {"who": 6, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 7, "street": 0, "kind": "call", "to": 5, "adds": 5, "allIn": false},
+          {"who": 8, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 9, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.4, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "call", "to": 5, "adds": 4, "allIn": false},
+          {"who": 3, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 5, "street": 1, "kind": "bet", "to": 12, "adds": 12, "allIn": false},
+          {"who": 7, "street": 1, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 1, "kind": "call", "to": 12, "adds": 12, "allIn": false},
+          {"who": 3, "street": 2, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 5, "street": 2, "kind": "bet", "to": 30, "adds": 30, "allIn": false},
+          {"who": 3, "street": 2, "kind": "call", "to": 7.6, "adds": 7.6, "allIn": true}
+        ],
+        "board": [20, 28, 39, 11, 41],
+        "shown": [null, null, null, [46, 45], null, [38, 37], null, null, null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "16538000230",
+        "day": 5,
+        "dead": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "put": [0.4, 1, 0, 24.6, 0, 47, 0, 5, 0, 0],
+        "returned": {"who": 5, "amount": 22.4},
+        "pot": 55.6,
+        "alive": [3, 5],
+        "showdown": true
+      }
+    },
+    {
+      "covers": "ciega grande atrasada (-0.25) que resube: «cbr 3» es el total y solo añade 2.75; después, una subida con todo que no llega al mínimo",
+      "expected": {
+        "file": "data/handhq/PTY-2009-07-01_2009-07-23_25NLH_OBFU/0.25/pty NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 3,
+        "site": "PTY",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0, 0, 0, 0, 0],
+        "names": ["PDqWeZrFAWk8qlYcGi6F6A", "J19YWri73UMxxn+2wjAohQ", "kXHYwts8knGF4jfW8YlLvg", "0L0jrmBdmr525D3A449F5Q", "rExYT/T5ptuNuNCDgMepwQ", "Jv4os/1vyyenv1a1FWAXBg"],
+        "stacks": [100, 100.8, 71.6, 17.4, 100, 124.6],
+        "blinds": [0.4, 1, 0, 0, 1, 0],
+        "button": 5,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "raise", "to": 3, "adds": 3, "allIn": false},
+          {"who": 3, "street": 0, "kind": "call", "to": 3, "adds": 3, "allIn": false},
+          {"who": 4, "street": 0, "kind": "raise", "to": 12, "adds": 11, "allIn": false},
+          {"who": 5, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.4, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false},
+          {"who": 2, "street": 0, "kind": "call", "to": 12, "adds": 9, "allIn": false},
+          {"who": 3, "street": 0, "kind": "raise", "to": 17.4, "adds": 14.4, "allIn": true},
+          {"who": 4, "street": 0, "kind": "call", "to": 17.4, "adds": 5.4, "allIn": false},
+          {"who": 2, "street": 0, "kind": "fold", "to": 12, "adds": 0, "allIn": false}
+        ],
+        "board": [5, 44, 23, 32, 0],
+        "shown": [null, null, null, [38, 10], null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "16538000412",
+        "day": 5,
+        "dead": [0, 0, 0, 0, 0, 0],
+        "put": [0.4, 1, 12, 17.4, 17.4, 0],
+        "returned": null,
+        "pot": 48.2,
+        "alive": [3, 4],
+        "showdown": true
+      }
+    },
+    {
+      "covers": "cantidades poco redondas (0.87, 1.37, 4.11, 18.19): las sumas deben hacerse en céntimos enteros; se acaba en el turn con una apuesta de todo que nadie paga",
+      "expected": {
+        "file": "data/handhq/PTY-2009-07-01_2009-07-23_25NLH_OBFU/0.25/pty NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 4,
+        "site": "PTY",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0, 0, 0],
+        "names": ["RXSry9V6WG4zW6nD7Uc4Rg", "WNe65hDJ/PfsNnQvuQ3tGA", "PDqWeZrFAWk8qlYcGi6F6A", "WqLo+Si7tpaq2PD1rIe02w"],
+        "stacks": [100, 92.68, 194.48, 39.96],
+        "blinds": [0.4, 1, 0, 0],
+        "button": 3,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "raise", "to": 3.48, "adds": 3.48, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.4, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "call", "to": 3.48, "adds": 2.48, "allIn": false},
+          {"who": 1, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 1, "kind": "bet", "to": 5.48, "adds": 5.48, "allIn": false},
+          {"who": 1, "street": 1, "kind": "raise", "to": 16.44, "adds": 16.44, "allIn": false},
+          {"who": 3, "street": 1, "kind": "call", "to": 16.44, "adds": 10.96, "allIn": false},
+          {"who": 1, "street": 2, "kind": "bet", "to": 72.76, "adds": 72.76, "allIn": true},
+          {"who": 3, "street": 2, "kind": "fold", "to": 0, "adds": 0, "allIn": false}
+        ],
+        "board": [8, 4, 26, 22],
+        "shown": [null, null, null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "16538000533",
+        "day": 5,
+        "dead": [0, 0, 0, 0],
+        "put": [0.4, 92.68, 0, 19.92],
+        "returned": {"who": 1, "amount": 72.76},
+        "pot": 40.24,
+        "alive": [1],
+        "showdown": false
+      }
+    }
+  ]
+}

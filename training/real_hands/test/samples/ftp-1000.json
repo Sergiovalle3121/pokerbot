@@ -1,0 +1,123 @@
+{
+  "about": "Manos inventadas con la escritura de este sitio. expected: los campos del contrato (cartas 0..51, cantidades en ciegas grandes, jugadores desde 0; null en stacks = fichas desconocidas = Infinity). extra: lo que ayuda a comprobar las cuentas. Comparar con tolerancia 1e-6.",
+  "info": {"file": "data/handhq/FTP-2009-07-01_2009-07-23_1000NLH_OBFU/10/ftp NLH handhq_9001-OBFUSCATED.phhs", "site": "FTP"},
+  "hands": [
+    {
+      "covers": "todo dentro en el turn: las cartas se enseñan ANTES de la última carta y la lista acaba en «d db»; es una mano completa",
+      "expected": {
+        "file": "data/handhq/FTP-2009-07-01_2009-07-23_1000NLH_OBFU/10/ftp NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 1,
+        "site": "FTP",
+        "bigBlind": 10,
+        "sb": 0.5,
+        "antes": [0, 0, 0, 0, 0, 0],
+        "names": ["iZkC5R4sW4QEQVPa6ZIZ3w", "DsKQDBwmg/tUAh4+kYYS3w", "9S829jvDNx7CpMqUiXa5qQ", "zcufL138+t2akyZP0dYjSg", "WsnVrDooZArLXMULqODs1w", "xqJKIYo4SwFMTLLD6YvzHQ"],
+        "stacks": [101.5, 134.25, 38.875, 100, 221.025, 96.5],
+        "blinds": [0.5, 1, 0, 0, 0, 0],
+        "button": 5,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "raise", "to": 3.5, "adds": 3.5, "allIn": false},
+          {"who": 3, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 4, "street": 0, "kind": "call", "to": 3.5, "adds": 3.5, "allIn": false},
+          {"who": 5, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.5, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false},
+          {"who": 2, "street": 1, "kind": "bet", "to": 6, "adds": 6, "allIn": false},
+          {"who": 4, "street": 1, "kind": "raise", "to": 18, "adds": 18, "allIn": false},
+          {"who": 2, "street": 1, "kind": "call", "to": 18, "adds": 12, "allIn": false},
+          {"who": 2, "street": 2, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 4, "street": 2, "kind": "bet", "to": 40, "adds": 40, "allIn": false},
+          {"who": 2, "street": 2, "kind": "call", "to": 17.375, "adds": 17.375, "allIn": true}
+        ],
+        "board": [17, 16, 50, 26, 9],
+        "shown": [null, null, [37, 36], null, [18, 19], null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "27160000871",
+        "day": 21,
+        "dead": [0, 0, 0, 0, 0, 0],
+        "put": [0.5, 1, 38.875, 0, 61.5, 0],
+        "returned": {"who": 4, "amount": 22.625},
+        "pot": 79.25,
+        "alive": [2, 4],
+        "showdown": true
+      }
+    },
+    {
+      "covers": "entre dos, sin seat_count; premio a cero aunque ganó p2",
+      "expected": {
+        "file": "data/handhq/FTP-2009-07-01_2009-07-23_1000NLH_OBFU/10/ftp NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 2,
+        "site": "FTP",
+        "bigBlind": 10,
+        "sb": 0.5,
+        "antes": [0, 0],
+        "names": ["2BrsKpb22aBRPJL5pS30og", "9S829jvDNx7CpMqUiXa5qQ"],
+        "stacks": [125.45, 99.8],
+        "blinds": [1, 0.5],
+        "button": 1,
+        "acts": [
+          {"who": 1, "street": 0, "kind": "raise", "to": 3, "adds": 2.5, "allIn": false},
+          {"who": 0, "street": 0, "kind": "call", "to": 3, "adds": 2, "allIn": false},
+          {"who": 0, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 1, "street": 1, "kind": "bet", "to": 3.5, "adds": 3.5, "allIn": false},
+          {"who": 0, "street": 1, "kind": "fold", "to": 0, "adds": 0, "allIn": false}
+        ],
+        "board": [12, 31, 18],
+        "shown": [null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "27160000905",
+        "day": 21,
+        "dead": [0, 0],
+        "put": [3, 6.5],
+        "returned": {"who": 1, "amount": 3.5},
+        "pot": 6,
+        "alive": [1],
+        "showdown": false
+      }
+    },
+    {
+      "covers": "tres jugadores; empate al final: los dos enseñan lo mismo",
+      "expected": {
+        "file": "data/handhq/FTP-2009-07-01_2009-07-23_1000NLH_OBFU/10/ftp NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 3,
+        "site": "FTP",
+        "bigBlind": 10,
+        "sb": 0.5,
+        "antes": [0, 0, 0],
+        "names": ["xqJKIYo4SwFMTLLD6YvzHQ", "DsKQDBwmg/tUAh4+kYYS3w", "ewXbH+6es21Z7mh6evGc8Q"],
+        "stacks": [100, 150.75, 112.025],
+        "blinds": [0.5, 1, 0],
+        "button": 2,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "raise", "to": 3, "adds": 3, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.5, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "raise", "to": 11, "adds": 10, "allIn": false},
+          {"who": 2, "street": 0, "kind": "call", "to": 11, "adds": 8, "allIn": false},
+          {"who": 1, "street": 1, "kind": "bet", "to": 13, "adds": 13, "allIn": false},
+          {"who": 2, "street": 1, "kind": "call", "to": 13, "adds": 13, "allIn": false},
+          {"who": 1, "street": 2, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 2, "street": 2, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 1, "street": 3, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 2, "street": 3, "kind": "check", "to": 0, "adds": 0, "allIn": false}
+        ],
+        "board": [10, 36, 15, 46, 7],
+        "shown": [null, [25, 24], [51, 37]],
+        "skipped": null
+      },
+      "extra": {
+        "id": "27160000966",
+        "day": 21,
+        "dead": [0, 0, 0],
+        "put": [0.5, 24, 24],
+        "returned": null,
+        "pot": 48.5,
+        "alive": [1, 2],
+        "showdown": true
+      }
+    }
+  ]
+}

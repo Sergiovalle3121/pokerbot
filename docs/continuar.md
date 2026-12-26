@@ -35,7 +35,8 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   calculada. Está en `local/`, entera y en un módulo que abre Node en cualquier computadora, sin
   servidor. La app no la usa y nada la enciende. La apuesta pequeña pasó su examen y el cálculo, no.
   Y un rival entrenado el doble de tiempo contra las dos cosas juntas les gana más de lo que se
-  había puesto de límite (sección 5): por la regla, el cálculo se queda fuera.
+  había puesto de límite (sección 5): por la regla, el cálculo se queda fuera. **Con gente de verdad
+  la apuesta pequeña no vale, y se quita** (26 de diciembre, sección 5).
 
 ## 2. Preparar la máquina
 
@@ -434,9 +435,14 @@ dos maneras, y las dos son largas. Una prueba decide cuál va:
 **Lo que hace pensar que promediar sirve.** La otra sesión sentó al rival de la versión 2 con cinco
 copias de cada red, en la computadora del dueño y con su propio simulador. A `autojuego-promedio` le
 gana 7.4 (±1.6); al bot de la app, 0.2 (±2.6); a `promedio`, 1.5 (±2.5), y a `promedio-temprano`,
-2.6 (±2.5). Con `rival-autojuego-largo` pasaba igual. Cada familia de versiones tiene sus agujeros y
-las demás no los comparten. A la última versión de `autojuego-largo` un rival nuevo le gana 24.1, y
-al promedio de 13, 8.3.
+2.6 (±2.5). Con `rival-autojuego-largo` pasaba igual. Lo que ese rival aprendió contra una red casi
+no le sirve contra las demás. A la última versión de `autojuego-largo` un rival nuevo le gana 24.1,
+y al promedio de 13, 8.3.
+
+**Pero el agujero de la última ronda sí lo comparten.** Con 75.6 millones de decisiones, el rival de
+`autojuego-promedio` le gana 33.2 y el del bot de la app, 52.2, y casi todo sale de ahí. Si solo usan
+lo que aprendieron hasta el turn, ganan 5.8 (±2.4) y 6.5 (±2.9), medido por la otra sesión.
+Promediar achica ese agujero; quien lo cierra es el cálculo.
 
 **Lo que hace dudar.** Puede que todas compartan un defecto que ningún rival guardado ha buscado, y
 entonces más de lo mismo lo afianza. Un rival fijo no lo ve: hace falta uno que se adapte.
@@ -692,7 +698,8 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   **Pero ninguno practicó contra el cálculo.** Al de la versión 2, que sí lo hizo, calcular ya no lo
   frena, y un rival así del bot de la app aún no se ha entrenado.
 - **Falta un rival más,** el que pide la norma: igual que el de la versión 2, pero sin la apuesta
-  pequeña. Si gana 14.1 o menos, la apuesta se quita.
+  pequeña. Si gana 14.1 o menos, la apuesta se quita. Ya la han quitado las manos reales (abajo);
+  el rival se entrena igual, porque la prueba de las 25 versiones se compara con él.
 
 **Con la gente, al bot de la app también le va mejor si calcula la última ronda.** Es la misma red,
 con el plan nuevo y sin la apuesta pequeña: lo que se le pregunta al dueño si quiere en su programa.
@@ -733,6 +740,52 @@ python -m pokerlab_training.selfplay.river_solve $X --small-bet \
   --known-person normal --known-person loca --known-person "casi no se retira" \
   --known-person tramposo --tournaments 1536 --rivers 0 --rival-rivers 400 \
   --person "solo paga" --json nuevo.json
+```
+
+### ¿La gente inventada se parece a la de verdad? (respondido; falta la gente medida)
+
+Hasta aquí el bot se ha medido con personas que nos inventamos. El 26 de diciembre se compararon con
+21.6 millones de manos reales: mesas de dinero, por internet, julio de 2009. Deciden 4.4 millones,
+las de las mesas más baratas. Los límites se escribieron sin haber visto ninguna mano
+(`docs/encargo-manos-reales.md`). El informe entero es `docs/manos-reales/informe.txt`, con todas
+las cifras en `cifras.json`, al lado. Los datos no están en el repositorio: «A Dataset of Poker Hand
+Histories», zenodo 13997158, CC BY 4.0.
+
+| Pregunta | Respuesta | Sale | Límite |
+|---|---|---:|---:|
+| 1. ¿Vale la apuesta pequeña? | **No: se quita** (por poco) | +0.4 ±0.8 ciegas por cada 100 manos | +1.0 |
+| 2. ¿Copia la última ronda a quien debe? | **Sí: se queda como está** (por poco) | el peor de cinco números falla en 16.8 ±0.6 puntos | 17 |
+| 3. ¿Basta con las nueve personas para medir al bot? | **No: hace falta gente sacada de los datos** | ante una apuesta, a 13.8 ±0.1 puntos de la gente | 12 |
+| 4. ¿Reconoce el bot a la gente? | **Sí: se queda como está** | al 60.4 % ±0.4 con 25 manos | 45 % |
+
+- **La apuesta pequeña vale solo en una casilla de ocho:** en el flop, con un rival y el bote de
+  menos de tres ciegas. En las otras pierde, porque la gente la sube más que las nueve y se retira
+  menos: con el bote de 10 ciegas o más en el flop, la sube 41 de cada 100 veces, y ellas 7. Con esa
+  casilla sola no llega al límite, y por la regla sale del plan entera.
+- **En la última ronda la gente se retira más que las cuatro personas que se copian:** ante una
+  apuesta media, 51 de cada 100 veces y no 34; ante una grande, 67 y no 52. Y cuando apuesta en
+  grande farolea 22 de cada 100, no 40. Como el sí es por poco, falta verlo con la gente medida.
+- **Las nueve se retiran poco cuando hay varios en el bote.** En el flop, ante una apuesta media,
+  la gente lo hace 63 de cada 100 veces y ellas 47. Y ante una subida después del flop ellas nunca
+  vuelven a subir; la gente, de 5 a 14 de cada 100 veces.
+- **Seis de cada diez jugadores se parecen más a «solo paga» o a «se rinde»** que a ninguna otra.
+- **La lectura acierta con quien gana.** Los que toma por fuertes con sus primeras 75 manos ganan
+  después 8.4 (±0.7) ciegas por cada 100 manos; los que toma por gente, 2.1 (±1.6), sin contar la
+  comisión.
+- **Lo que no dice:** cómo juegan los amigos del dueño, ni cómo se juega un torneo. Es gente que
+  jugaba con dinero, por internet, en 2009.
+
+**Qué se hace ahora,** por ese orden (`docs/encargo-manos-reales.md`, sección 7 y anexo H): se hace
+la gente medida, de cuatro a seis personas con sus números sacados de estas manos; se comprueba que
+vale; se repite con ella el Paso 2, cuánto copiar, y lo que no gane contra ella se quita. **Mientras
+tanto no entra nada en la app.**
+
+La primera lectura falló en dos comprobaciones, y ninguna era una mano mal leída: están en
+`training/real_hands/formato.md`, sección 9. **Cómo se repite** (7 minutos aquí; el zip se queda
+fuera del repositorio, y de lo que sale solo se publican esos dos archivos):
+
+```bash
+node training/real_hands/compare.mjs --zip poker-hand-histories.zip --out outputs/real-hands
 ```
 
 ### La memoria del bot, y una red que solo aprende de la gente (en marcha)

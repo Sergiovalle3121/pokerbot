@@ -1,0 +1,216 @@
+{
+  "about": "Manos inventadas con la escritura de este sitio. expected: los campos del contrato (cartas 0..51, cantidades en ciegas grandes, jugadores desde 0; null en stacks = fichas desconocidas = Infinity). extra: lo que ayuda a comprobar las cuentas. Comparar con tolerancia 1e-6.",
+  "info": {"file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9001-OBFUSCATED.phhs", "site": "PS"},
+  "hands": [
+    {
+      "covers": "nueve jugadores; se acaba en el flop; cantidades con decimales; quien gana no enseña; premio a cero aunque alguien ganó (el del botón)",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 1,
+        "site": "PS",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "names": ["mzT+AgxcJtzH6XXmAw1dGQ", "5M5acV+Ir9+wIlthNTpRvw", "Hjd21UAzOsBL/CXvLH49lg", "Wq2xdj6yzlSl6KBW+9yi2w", "+K4pedXy9nnxZ2bjSGSDWw", "qJNOlwrW4BVpLhWzfjbH2g", "9oYH+dwq+bRA1Q1bSb966w", "FjM4yAlBGvLgh6KAlg40IA", "YvZwK6uZYyRmgc/CqcXc6g"],
+        "stacks": [100, 125.6, 50.6, 100, 200.2, 35.6, 100, 109.4, 176.4],
+        "blinds": [0.4, 1, 0, 0, 0, 0, 0, 0, 0],
+        "button": 8,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 4, "street": 0, "kind": "raise", "to": 3, "adds": 3, "allIn": false},
+          {"who": 5, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 6, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 7, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 8, "street": 0, "kind": "raise", "to": 9, "adds": 9, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.4, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false},
+          {"who": 4, "street": 0, "kind": "call", "to": 9, "adds": 6, "allIn": false},
+          {"who": 4, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 8, "street": 1, "kind": "bet", "to": 11.2, "adds": 11.2, "allIn": false},
+          {"who": 4, "street": 1, "kind": "fold", "to": 0, "adds": 0, "allIn": false}
+        ],
+        "board": [5, 21, 48],
+        "shown": [null, null, null, null, null, null, null, null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "59940000101",
+        "day": 2,
+        "dead": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "put": [0.4, 1, 0, 0, 9, 0, 0, 0, 20.2],
+        "returned": {"who": 8, "amount": 11.2},
+        "pot": 19.4,
+        "alive": [8],
+        "showdown": false
+      }
+    },
+    {
+      "covers": "entre dos: p1 es la ciega grande y p2 el botón con la pequeña, aunque la lista de ciegas vaya [pequeña, grande]; faltan seat_count, table y winnings; el que pierde no enseña (sm ????)",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 2,
+        "site": "PS",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0],
+        "names": ["zYEcmP19zE6c/WSf0Idc0w", "Hjd21UAzOsBL/CXvLH49lg"],
+        "stacks": [88.6, 114],
+        "blinds": [1, 0.4],
+        "button": 1,
+        "acts": [
+          {"who": 1, "street": 0, "kind": "raise", "to": 3, "adds": 2.6, "allIn": false},
+          {"who": 0, "street": 0, "kind": "raise", "to": 10, "adds": 9, "allIn": false},
+          {"who": 1, "street": 0, "kind": "call", "to": 10, "adds": 7, "allIn": false},
+          {"who": 0, "street": 1, "kind": "bet", "to": 13, "adds": 13, "allIn": false},
+          {"who": 1, "street": 1, "kind": "call", "to": 13, "adds": 13, "allIn": false},
+          {"who": 0, "street": 2, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 1, "street": 2, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 3, "kind": "bet", "to": 24.4, "adds": 24.4, "allIn": false},
+          {"who": 1, "street": 3, "kind": "call", "to": 24.4, "adds": 24.4, "allIn": false}
+        ],
+        "board": [26, 6, 24, 45, 36],
+        "shown": [[50, 10], null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "59940000158",
+        "day": 2,
+        "dead": [0, 0],
+        "put": [47.4, 47.4],
+        "returned": null,
+        "pot": 94.8,
+        "alive": [0, 1],
+        "showdown": true
+      }
+    },
+    {
+      "covers": "siete jugadores; dos ciegas atrasadas en negativo: p4 pone una grande (viva: luego solo pasa) y p6 una pequeña (muerta: para entrar paga la grande entera)",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 3,
+        "site": "PS",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0, 0, 0, 0, 0, 0],
+        "names": ["5M5acV+Ir9+wIlthNTpRvw", "hPF8MbaA+AiMgBTdpYrZCw", "+K4pedXy9nnxZ2bjSGSDWw", "+MUFVZ9UEr9PQBWH3kAK6A", "9oYH+dwq+bRA1Q1bSb966w", "vznDfrm37iVuWMvvsKOWyA", "mzT+AgxcJtzH6XXmAw1dGQ"],
+        "stacks": [56.8, 100, 79, 100, 132.4, 99.6, 102.4],
+        "blinds": [0.4, 1, 0, 1, 0, 0.4, 0],
+        "button": 6,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "check", "to": 1, "adds": 0, "allIn": false},
+          {"who": 4, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 5, "street": 0, "kind": "call", "to": 1, "adds": 1, "allIn": false},
+          {"who": 6, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 0, "kind": "call", "to": 1, "adds": 0.6, "allIn": false},
+          {"who": 1, "street": 0, "kind": "check", "to": 1, "adds": 0, "allIn": false},
+          {"who": 0, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 1, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 5, "street": 1, "kind": "bet", "to": 3, "adds": 3, "allIn": false},
+          {"who": 0, "street": 1, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 1, "street": 1, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 1, "kind": "call", "to": 3, "adds": 3, "allIn": false},
+          {"who": 3, "street": 2, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 5, "street": 2, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 3, "kind": "bet", "to": 5.8, "adds": 5.8, "allIn": false},
+          {"who": 5, "street": 3, "kind": "fold", "to": 0, "adds": 0, "allIn": false}
+        ],
+        "board": [42, 16, 12, 33, 1],
+        "shown": [null, null, null, null, null, null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "59940000214",
+        "day": 2,
+        "dead": [0, 0, 0, 0, 0, 0.4, 0],
+        "put": [1, 1, 0, 9.8, 0, 4.4, 0],
+        "returned": {"who": 3, "amount": 5.8},
+        "pot": 10.4,
+        "alive": [3],
+        "showdown": false
+      }
+    },
+    {
+      "covers": "tres jugadores hasta el final con fichas distintas: todo dentro y bote aparte; «sm ????» repetido entre las cartas de la mesa; sin winnings, como siempre que se enseña",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 4,
+        "site": "PS",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0, 0, 0, 0, 0],
+        "names": ["OceH+an4n5NVkfn4WOHYYQ", "qJNOlwrW4BVpLhWzfjbH2g", "6CHvpTXX92d94ZaIwV7x6w", "FjM4yAlBGvLgh6KAlg40IA", "gU9OMjdkNZ1rqm8stAvUHw", "zYEcmP19zE6c/WSf0Idc0w"],
+        "stacks": [37.4, 100, 124.8, 100, 19.2, 110.6],
+        "blinds": [0.4, 1, 0, 0, 0, 0],
+        "button": 5,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "raise", "to": 3, "adds": 3, "allIn": false},
+          {"who": 3, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 4, "street": 0, "kind": "raise", "to": 19.2, "adds": 19.2, "allIn": true},
+          {"who": 5, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 0, "kind": "raise", "to": 37.4, "adds": 37, "allIn": true},
+          {"who": 1, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false},
+          {"who": 2, "street": 0, "kind": "call", "to": 37.4, "adds": 34.4, "allIn": false}
+        ],
+        "board": [2, 46, 37, 13, 20],
+        "shown": [[12, 11], null, null, null, [47, 34], null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "59940000305",
+        "day": 2,
+        "dead": [0, 0, 0, 0, 0, 0],
+        "put": [37.4, 1, 37.4, 0, 19.2, 0],
+        "returned": null,
+        "pot": 95,
+        "alive": [0, 2, 4],
+        "showdown": true
+      }
+    },
+    {
+      "covers": "todos se van y la ciega grande gana sin hablar",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 5,
+        "site": "PS",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0, 0, 0, 0],
+        "names": ["FjM4yAlBGvLgh6KAlg40IA", "gU9OMjdkNZ1rqm8stAvUHw", "zYEcmP19zE6c/WSf0Idc0w", "OceH+an4n5NVkfn4WOHYYQ", "6CHvpTXX92d94ZaIwV7x6w"],
+        "stacks": [99.6, 19.2, 109.6, 74.8, 143],
+        "blinds": [0.4, 1, 0, 0, 0],
+        "button": 4,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 4, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.4, "adds": 0, "allIn": false}
+        ],
+        "board": [],
+        "shown": [null, null, null, null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "59940000366",
+        "day": 2,
+        "dead": [0, 0, 0, 0, 0],
+        "put": [0.4, 1, 0, 0, 0],
+        "returned": {"who": 1, "amount": 0.6},
+        "pot": 0.8,
+        "alive": [1],
+        "showdown": false
+      }
+    },
+    {
+      "covers": "mano incompleta: la lista se corta en el flop con dos jugadores dentro y uno sin contestar",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 6,
+        "site": "PS",
+        "skipped": "incomplete"
+      }
+    }
+  ]
+}

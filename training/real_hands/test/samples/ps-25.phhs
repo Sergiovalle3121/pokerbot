@@ -1,0 +1,126 @@
+[1]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+blinds_or_straddles = [0.10, 0.25, 0, 0, 0, 0, 0, 0, 0]
+min_bet = 0.25
+starting_stacks = [25, 31.40, 12.65, 25, 50.05, 8.90, 25, 27.35, 44.10]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'd dh p7 ????', 'd dh p8 ????', 'd dh p9 ????', 'p3 f', 'p4 f', 'p5 cbr 0.75', 'p6 f', 'p7 f', 'p8 f', 'p9 cbr 2.25', 'p1 f', 'p2 f', 'p5 cc', 'd db 7cTdJs', 'p5 cc', 'p9 cbr 2.80', 'p5 f']
+venue = 'PokerStars'
+time = 00:00:07
+day = 2
+month = 7
+year = 2009
+hand = 59940000101
+seats = [3, 4, 5, 6, 7, 8, 9, 1, 2]
+seat_count = 9
+table = 'NK5/sXsx4HodUNek7Kzj/Q'
+players = ['mzT+AgxcJtzH6XXmAw1dGQ', '5M5acV+Ir9+wIlthNTpRvw', 'Hjd21UAzOsBL/CXvLH49lg', 'Wq2xdj6yzlSl6KBW+9yi2w', '+K4pedXy9nnxZ2bjSGSDWw', 'qJNOlwrW4BVpLhWzfjbH2g', '9oYH+dwq+bRA1Q1bSb966w', 'FjM4yAlBGvLgh6KAlg40IA', 'YvZwK6uZYyRmgc/CqcXc6g']
+winnings = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[2]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0]
+blinds_or_straddles = [0.10, 0.25]
+min_bet = 0.25
+starting_stacks = [22.15, 28.50]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 0.75', 'p1 cbr 2.50', 'p2 cc', 'd db 2h8cKd', 'p1 cbr 3.25', 'p2 cc', 'd db 8s', 'p1 cc', 'p2 cc', 'd db Qh', 'p1 cbr 6.10', 'p2 cc', 'p1 sm KsQc', 'p2 sm ????']
+venue = 'PokerStars'
+time = 00:03:41
+day = 2
+month = 7
+year = 2009
+hand = 59940000158
+seats = [5, 1]
+players = ['zYEcmP19zE6c/WSf0Idc0w', 'Hjd21UAzOsBL/CXvLH49lg']
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[3]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0, 0, 0]
+blinds_or_straddles = [0.10, 0.25, 0, -0.25, 0, -0.10, 0]
+min_bet = 0.25
+starting_stacks = [14.20, 25, 19.75, 25, 33.10, 24.90, 25.60]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'd dh p7 ????', 'p3 f', 'p4 cc', 'p5 f', 'p6 cc', 'p7 f', 'p1 cc', 'p2 cc', 'd db 5s5dAc', 'p1 cc', 'p2 cc', 'p4 cc', 'p6 cbr 0.75', 'p1 f', 'p2 f', 'p4 cc', 'd db 9h', 'p4 cc', 'p6 cc', 'd db 3c', 'p4 cbr 1.45', 'p6 f']
+venue = 'PokerStars'
+time = 00:05:19
+day = 2
+month = 7
+year = 2009
+hand = 59940000214
+seats = [2, 3, 5, 6, 7, 8, 9]
+seat_count = 9
+table = 'QInCZwZvH5GaYfMYLr7i4A'
+players = ['5M5acV+Ir9+wIlthNTpRvw', 'hPF8MbaA+AiMgBTdpYrZCw', '+K4pedXy9nnxZ2bjSGSDWw', '+MUFVZ9UEr9PQBWH3kAK6A', '9oYH+dwq+bRA1Q1bSb966w', 'vznDfrm37iVuWMvvsKOWyA', 'mzT+AgxcJtzH6XXmAw1dGQ']
+winnings = [0, 0, 0, 2.50, 0, 0, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[4]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0, 0]
+blinds_or_straddles = [0.10, 0.25, 0, 0, 0, 0]
+min_bet = 0.25
+starting_stacks = [9.35, 25, 31.20, 25, 4.80, 27.65]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 cbr 0.75', 'p4 f', 'p5 cbr 4.80', 'p6 f', 'p1 cbr 9.35', 'p2 f', 'p3 cc', 'p1 sm ????', 'p3 sm ????', 'p5 sm ????', 'd db 4c9sKh', 'p1 sm ????', 'p3 sm ????', 'p5 sm ????', 'd db 2d', 'p1 sm ????', 'p3 sm ????', 'p5 sm ????', 'd db 9d', 'p1 sm AcKc', 'p3 sm ????', 'p5 sm TsTh']
+venue = 'PokerStars'
+time = 00:09:02
+day = 2
+month = 7
+year = 2009
+hand = 59940000305
+seats = [1, 2, 3, 4, 5, 6]
+seat_count = 6
+table = 'vEWVQmCXU2JJQTF7rcO00Q'
+players = ['OceH+an4n5NVkfn4WOHYYQ', 'qJNOlwrW4BVpLhWzfjbH2g', '6CHvpTXX92d94ZaIwV7x6w', 'FjM4yAlBGvLgh6KAlg40IA', 'gU9OMjdkNZ1rqm8stAvUHw', 'zYEcmP19zE6c/WSf0Idc0w']
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[5]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0]
+blinds_or_straddles = [0.10, 0.25, 0, 0, 0]
+min_bet = 0.25
+starting_stacks = [24.90, 4.80, 27.40, 18.70, 35.75]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'p3 f', 'p4 f', 'p5 f', 'p1 f']
+venue = 'PokerStars'
+time = 00:11:30
+day = 2
+month = 7
+year = 2009
+hand = 59940000366
+seats = [4, 5, 6, 1, 3]
+seat_count = 6
+table = '+5Ae5GV4ZKeWhNYTWbrryA'
+players = ['FjM4yAlBGvLgh6KAlg40IA', 'gU9OMjdkNZ1rqm8stAvUHw', 'zYEcmP19zE6c/WSf0Idc0w', 'OceH+an4n5NVkfn4WOHYYQ', '6CHvpTXX92d94ZaIwV7x6w']
+winnings = [0, 0, 0, 0, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[6]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0, 0]
+blinds_or_straddles = [0.10, 0.25, 0, 0, 0, 0]
+min_bet = 0.25
+starting_stacks = [25, 27.40, 18.70, 25, 35.75, 24.80]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 f', 'p4 cbr 1', 'p5 f', 'p6 cc', 'p1 f', 'p2 f', 'd db QcJh3s', 'p4 cbr 1.50']
+venue = 'PokerStars'
+time = 00:12:58
+day = 2
+month = 7
+year = 2009
+hand = 59940000402
+seats = [5, 6, 1, 2, 3, 4]
+seat_count = 6
+table = 'Ln6MB3JIN8ppwfp3R2f0ew'
+players = ['gU9OMjdkNZ1rqm8stAvUHw', 'zYEcmP19zE6c/WSf0Idc0w', 'OceH+an4n5NVkfn4WOHYYQ', 'qJNOlwrW4BVpLhWzfjbH2g', '6CHvpTXX92d94ZaIwV7x6w', 'FjM4yAlBGvLgh6KAlg40IA']
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import ctypes
 import os
-from dataclasses import dataclass
+from argparse import ArgumentParser
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Sequence
 
@@ -12,7 +13,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 8
+INTERFACE_VERSION = 9
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 DEEDS = 6
 """What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
@@ -41,6 +42,9 @@ STYLES = {
     "short_stack_specialist": -16,
 }
 RANDOM_STYLE = -20
+SEATS = 6
+EMPTY = -127
+"""A seat where nobody sits, at the tables that begin with fewer players."""
 IDLE = -128
 """Shown instead of a seat code by a table that has played its quota."""
 
@@ -71,14 +75,65 @@ class SimulatorError(RuntimeError):
 
 @dataclass(frozen=True)
 class Lineup:
-    """Six seat codes, dealt in a random rotation at every tournament."""
+    """The seat codes of the players of a table, from two to six, dealt in a random rotation at
+    every tournament. With fewer than six it begins with fewer players, each of them with the
+    same chips and the same entry as always, and the prizes are the same part of the entries.
+
+    With ``cash`` there are no tournaments but sessions of 100 hands: the blinds never go up,
+    there are no prizes, and everybody begins each hand with 100 big blinds, or with 10 to 250 if
+    the session has a random start. What it says of a tournament is then of a session, and what
+    is won in one, in parts of those 100 big blinds."""
 
     codes: tuple[int, ...]
     weight: float = 1.0
+    cash: bool = False
 
     def __post_init__(self) -> None:
-        if len(self.codes) != 6:
-            raise ValueError("a lineup has exactly six seats")
+        if not 2 <= len(self.codes) <= SEATS:
+            raise ValueError("a lineup has from two to six players")
+
+
+@dataclass(frozen=True)
+class Table:
+    """A kind of table to play at. The usual one is that of the app and of the frozen protocol:
+    a tournament that begins with six players."""
+
+    seats: int = SEATS
+    cash: bool = False
+
+    def one_among(self, who: int, others: int) -> Lineup:
+        """All the players but one are copies of the same one."""
+        return Lineup((who, *(others,) * (self.seats - 1)), cash=self.cash)
+
+    def named(self, what: str) -> str:
+        """With what is not as usual here after it."""
+        seats = f"_{self.seats}" if self.seats < SEATS else ""
+        return what + seats + ("_cash" if self.cash else "")
+
+    def played(self) -> str:
+        """What there are many of, for a line that somebody reads."""
+        seats = f" de {self.seats} sillas" if self.seats < SEATS else ""
+        return ("sesiones sin torneo" if self.cash else "torneos") + seats
+
+    def about(self) -> dict[str, dict[str, int | bool]]:
+        """For the file of a measure: it says nothing if this is the usual one."""
+        return {} if self == Table() else {"table": asdict(self)}
+
+    @staticmethod
+    def options(parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "--seats",
+            type=int,
+            choices=range(2, SEATS + 1),
+            default=SEATS,
+            help="players that each tournament begins with",
+        )
+        parser.add_argument(
+            "--cash",
+            action="store_true",
+            help="no tournaments: sessions of 100 hands with fixed blinds and no prizes, where "
+            "everybody begins each hand with 100 big blinds",
+        )
 
 
 @dataclass
@@ -145,6 +200,7 @@ def _load(path: Path) -> ctypes.CDLL:
                 ctypes.c_uint64,
                 f32,
                 i8,
+                u8,
                 ctypes.c_uint32,
                 ctypes.c_uint8,
                 ctypes.c_float,
@@ -157,7 +213,7 @@ def _load(path: Path) -> ctypes.CDLL:
         "sim_privileged": (u8, [pointer]),
         "sim_policy": (i8, [pointer]),
         "sim_blinds": (u8, [pointer]),
-        "sim_set_lineups": (ctypes.c_int32, [pointer, f32, i8, ctypes.c_uint32]),
+        "sim_set_lineups": (ctypes.c_int32, [pointer, f32, i8, u8, ctypes.c_uint32]),
         "sim_step": (ctypes.c_uint64, [pointer, u8, f32]),
         "sim_illegal_actions": (ctypes.c_uint64, [pointer]),
         "sim_take_batch": (
@@ -312,7 +368,7 @@ class Simulator:
             )
         self.tables = tables
         self.lineups = tuple(lineups)
-        weights, codes = self._pack(self.lineups)
+        weights, codes, cash = self._pack(self.lineups)
         handle = self._library.sim_create(
             os.fsencode(table),
             tables,
@@ -320,6 +376,7 @@ class Simulator:
             seed & 0xFFFF_FFFF_FFFF_FFFF,
             _pointer(weights, ctypes.c_float),
             _pointer(codes, ctypes.c_int8),
+            _pointer(cash, ctypes.c_uint8),
             len(self.lineups),
             int(collect),
             random_start,
@@ -340,10 +397,12 @@ class Simulator:
         self.ready_rows = 0
 
     @staticmethod
-    def _pack(lineups: Sequence[Lineup]) -> tuple[np.ndarray, np.ndarray]:
+    def _pack(lineups: Sequence[Lineup]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         weights = np.array([lineup.weight for lineup in lineups], dtype=np.float32)
-        codes = np.array([lineup.codes for lineup in lineups], dtype=np.int8).reshape(-1, 6)
-        return weights, np.ascontiguousarray(codes)
+        codes = np.full((len(lineups), SEATS), EMPTY, dtype=np.int8)
+        for row, lineup in zip(codes, lineups):
+            row[: len(lineup.codes)] = lineup.codes
+        return weights, codes, np.array([lineup.cash for lineup in lineups], dtype=np.uint8)
 
     def _error(self) -> str:
         return self._library.sim_last_error().decode() or "unknown simulator error"
@@ -355,11 +414,12 @@ class Simulator:
 
     def set_lineups(self, lineups: Sequence[Lineup]) -> None:
         """Applies to each table's next tournament and restarts the tallies."""
-        weights, codes = self._pack(lineups)
+        weights, codes, cash = self._pack(lineups)
         status = self._library.sim_set_lineups(
             self._live(),
             _pointer(weights, ctypes.c_float),
             _pointer(codes, ctypes.c_int8),
+            _pointer(cash, ctypes.c_uint8),
             len(lineups),
         )
         if status != 0:

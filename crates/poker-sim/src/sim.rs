@@ -34,6 +34,8 @@ pub const CODE_COUNT: usize = 64;
 const CODE_OFFSET: i32 = 32;
 /// A fresh random [`Style`] for every tournament.
 pub const RANDOM_STYLE: SeatCode = -20;
+/// In a lineup, a seat where nobody sits. Its tables begin with fewer players.
+pub const EMPTY: SeatCode = SeatCode::MIN + 1;
 /// Shown instead of a seat code by a table that has played its quota.
 pub const IDLE: SeatCode = SeatCode::MIN;
 /// Shown instead of a raise if [`takes_the_blinds`] is not about the decision.
@@ -48,7 +50,16 @@ pub fn code_index(code: SeatCode) -> usize {
 pub struct Lineup {
     pub weight: f32,
     pub codes: [SeatCode; MAX_SEATS],
+    /// They do not play tournaments but sessions of [`SESSION`] hands, where the chips are worth
+    /// what they are: the blinds never go up, there are no prizes, and in the next hand everybody
+    /// has chips again.
+    pub cash: bool,
 }
+
+/// Hands of a session. Their players stay in their seats, and remember what the others do.
+pub const SESSION: u64 = 100;
+/// Big blinds that each player begins each of those hands with, when they count as results.
+const BUY_IN: u64 = 100;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
@@ -257,6 +268,12 @@ struct Env {
     seed: u64,
     memory: TableMemory,
     lineup: usize,
+    /// Players of the lineup. A random start may have fewer: the others are already out.
+    places: usize,
+    cash: bool,
+    /// Hands of this session, and big blinds that each seat has won in it.
+    dealt: u64,
+    won: [f64; MAX_SEATS],
     finished: u32,
     /// Standard starts count towards tournament results; random ones do not.
     standard: bool,
@@ -333,9 +350,45 @@ impl Default for Runouts {
     }
 }
 
-struct Shared {
+/// What is played for at a table.
+struct Format {
     config: TournamentConfig,
     payouts: Vec<f64>,
+}
+
+impl Format {
+    /// A tournament that begins with some number of players: each of them pays the same entry,
+    /// and the prizes are always the same part of what they have paid.
+    fn tournament(places: usize) -> Self {
+        let mut config = TournamentConfig::default();
+        for prize in &mut config.payouts {
+            *prize = *prize * places as u64 / MAX_SEATS as u64;
+        }
+        Self::with(config)
+    }
+
+    /// No tournament. With a single prize, whoever has a part of the chips has that part of the
+    /// prize. Between two players the two prizes of a tournament say the same, and that is what
+    /// the networks have seen.
+    fn cash(places: usize) -> Self {
+        let mut config = Self::tournament(places).config;
+        if places > 2 {
+            config.payouts = vec![config.payouts.iter().sum()];
+        }
+        Self::with(config)
+    }
+
+    fn with(config: TournamentConfig) -> Self {
+        Self {
+            payouts: config.payouts.iter().map(|prize| *prize as f64).collect(),
+            config,
+        }
+    }
+}
+
+struct Shared {
+    /// Tournaments and what is not one, by the number of players that a table begins with.
+    formats: [[Format; MAX_SEATS + 1]; 2],
     lineups: Vec<Lineup>,
     options: Options,
     watch: Option<Watch>,
@@ -359,11 +412,19 @@ impl Env {
     fn new(table: usize, seed: u64, shared: &Shared) -> Self {
         let mut env = Self {
             random: SplitMix64(seed),
-            game: Tournament::new(shared.config.clone(), vec![String::new(); MAX_SEATS], 0)
-                .expect("the default preset is valid"),
+            game: Tournament::new(
+                TournamentConfig::default(),
+                vec![String::new(); MAX_SEATS],
+                0,
+            )
+            .expect("the default preset is valid"),
             memory: TableMemory::new(),
             seed: 0,
             lineup: 0,
+            places: MAX_SEATS,
+            cash: false,
+            dealt: 0,
+            won: [0.0; MAX_SEATS],
             finished: 0,
             standard: true,
             codes: [0; MAX_SEATS],
@@ -395,6 +456,10 @@ impl Env {
         env
     }
 
+    fn format<'shared>(&self, shared: &'shared Shared) -> &'shared Format {
+        &shared.formats[usize::from(self.cash)][self.places]
+    }
+
     fn reset(&mut self, shared: &Shared) {
         let total: f32 = shared.lineups.iter().map(|lineup| lineup.weight).sum();
         let mut ticket = self.random.unit() * total;
@@ -407,39 +472,49 @@ impl Env {
             })
             .unwrap_or(0);
         self.standard = self.random.unit() >= shared.options.random_start;
-        let seats = if self.standard {
-            MAX_SEATS
+        let lineup = &shared.lineups[self.lineup];
+        self.cash = lineup.cash;
+        (self.dealt, self.won) = (0, [0.0; MAX_SEATS]);
+        let mut chosen = lineup.codes.to_vec();
+        chosen.retain(|code| *code != EMPTY);
+        self.places = chosen.len();
+        let seats = if self.standard || self.cash {
+            self.places
         } else {
-            2 + self.random.below(MAX_SEATS - 1)
+            2 + self.random.below(self.places - 1)
         };
-        let chosen = shared.lineups[self.lineup].codes;
-        // With fewer seats, keep turning until a network is still at the table.
+        // With fewer seats, keep turning until a network is still at the table: the one that
+        // learns, if the table is small from the start.
+        let network = |code: &SeatCode| *code >= 0 && (self.places == MAX_SEATS || *code == 0);
         loop {
-            let turn = self.random.below(MAX_SEATS);
-            self.codes = std::array::from_fn(|seat| chosen[(seat + turn) % MAX_SEATS]);
-            if self.codes[..seats].iter().any(|code| *code >= 0)
-                || chosen.iter().all(|code| *code < 0)
-            {
+            let turn = self.random.below(self.places);
+            self.codes = [EMPTY; MAX_SEATS];
+            for (seat, code) in self.codes[..self.places].iter_mut().enumerate() {
+                *code = chosen[(seat + turn) % self.places];
+            }
+            if self.codes[..seats].iter().any(network) || !chosen.iter().any(network) {
                 break;
             }
         }
-        for seat in 0..MAX_SEATS {
-            self.players[seat] = scripted(self.codes[seat], &mut self.random);
+        self.players = Default::default();
+        for (player, code) in self.players.iter_mut().zip(&self.codes[..self.places]) {
+            *player = scripted(*code, &mut self.random);
         }
         let names = vec![String::new(); seats];
         self.seed = self.random.next_u64();
-        self.game = if self.standard {
-            Tournament::new(shared.config.clone(), names, self.seed)
+        let config = self.format(shared).config.clone();
+        self.game = if self.standard || self.cash {
+            Tournament::new(config, names, self.seed)
         } else {
-            let chips = shared.config.initial_stack * MAX_SEATS as u64;
+            let chips = config.initial_stack * self.places as u64;
             let stacks = random_stacks(&mut self.random, seats, chips);
-            Tournament::new_with_stacks(shared.config.clone(), names, stacks, self.seed)
+            Tournament::new_with_stacks(config, names, stacks, self.seed)
         }
         .expect("generated tables are valid");
-        if !self.standard {
+        if !self.standard && !self.cash {
             // Short-handed play happens late; two players with 200 big blinds
             // each would only teach a game this structure never reaches.
-            let missing = MAX_SEATS - seats;
+            let missing = self.places - seats;
             let played = missing * 9 + self.random.below(48 + missing * 7);
             self.game.completed_hands = played as u64;
         }
@@ -462,9 +537,13 @@ impl Env {
                     let network_alive = (0..self.game.players.len())
                         .any(|seat| self.codes[seat] >= 0 && !self.game.players[seat].eliminated);
                     let watching = self.codes.iter().any(|code| *code >= 0);
-                    if self.game.status == TournamentStatus::Complete
-                        || (watching && !network_alive)
-                    {
+                    let over = if self.cash {
+                        self.dealt == SESSION
+                    } else {
+                        self.game.status == TournamentStatus::Complete
+                            || (watching && !network_alive)
+                    };
+                    if over {
                         self.finish_tournament(shared, out);
                         self.finished += 1;
                         if self.is_idle(shared) {
@@ -491,7 +570,31 @@ impl Env {
         }
     }
 
+    /// Nobody goes home from a game that is no tournament: they all bring chips again. Each hand
+    /// is the first one for the network, that would take any other for one with higher blinds.
+    fn bring_chips(&mut self) {
+        self.dealt += 1;
+        let game = &mut self.game;
+        let big_blind = game.config.blind_levels[0].big_blind;
+        game.completed_hands = 0;
+        for player in &mut game.players {
+            player.stack = if self.standard {
+                BUY_IN * big_blind
+            } else {
+                // As many short stacks as deep ones, from 10 big blinds to 250.
+                (big_blind as f32 * 10.0 * 25f32.powf(self.random.unit())) as u64
+            };
+            (player.eliminated, player.place, player.prize) = (false, None, 0);
+        }
+        game.total_chips = game.players.iter().map(|player| player.stack).sum();
+        game.finish_order.clear();
+        game.status = TournamentStatus::BetweenHands;
+    }
+
     fn begin_hand(&mut self, shared: &Shared) {
+        if self.cash {
+            self.bring_chips();
+        }
         let seats = self.game.players.len();
         let mut stacks = [0.0; MAX_SEATS];
         for player in &self.game.players {
@@ -502,7 +605,8 @@ impl Env {
             .game
             .privileged_hand()
             .map_or(1.0, |hand| hand.big_blind as f64);
-        [self.before, self.unit] = stakes(&stacks[..seats], &shared.payouts, big_blind);
+        let payouts = &self.format(shared).payouts;
+        [self.before, self.unit] = stakes(&stacks[..seats], payouts, big_blind);
         self.strengths = Default::default();
         self.runouts.board_len = None;
         self.hand_open = true;
@@ -755,17 +859,25 @@ impl Env {
 
     fn finish_hand(&mut self, shared: &Shared, out: &mut Outputs<'_>) {
         self.hand_open = false;
-        if let Some(betting) = self.game.completed_betting() {
+        if let Some(mut betting) = self.game.completed_betting() {
+            if self.cash {
+                // They are all the first one for the network, and a repeated hand is not
+                // remembered.
+                betting.hand_number = self.dealt;
+            }
             self.memory.record(&betting);
         }
         let hand = self.game.privileged_hand().expect("a hand just ended");
-        let after = hand_equities(hand, &shared.payouts, &mut self.random);
+        let payouts = &shared.formats[usize::from(self.cash)][self.places].payouts;
+        let after = hand_equities(hand, payouts, &mut self.random);
         let mut gains = [0.0f64; MAX_SEATS];
         for player in &hand.players {
             let seat = player.seat;
             if player.stack_at_start == 0 {
                 continue;
             }
+            self.won[seat] +=
+                (player.stack as f64 - player.stack_at_start as f64) / hand.big_blind as f64;
             gains[seat] = (after[seat] - self.before[seat]) / self.unit[seat];
             let tally = &mut out.tallies[self.lineup * CODE_COUNT + code_index(self.codes[seat])];
             tally.hands += 1.0;
@@ -830,16 +942,22 @@ impl Env {
             if !self.standard || self.codes[seat] < 0 {
                 continue;
             }
-            let prize = player
-                .place
-                .and_then(|place| shared.payouts.get(place - 1))
-                .copied()
-                .unwrap_or(0.0);
+            let prize = if self.cash {
+                // What a session leaves, for 100 of what a player brings to a hand.
+                self.game.config.entry_fee as f64 * (1.0 + self.won[seat] / BUY_IN as f64)
+            } else {
+                player
+                    .place
+                    .and_then(|place| self.format(shared).payouts.get(place - 1))
+                    .copied()
+                    .unwrap_or(0.0)
+            };
             tally.tournaments += 1.0;
             tally.prize += prize;
             tally.prize_squared += prize * prize;
-            tally.wins += f64::from(u8::from(player.place == Some(1)));
-            tally.cashes += f64::from(u8::from(prize > 0.0));
+            let place = player.place.filter(|_| !self.cash);
+            tally.wins += f64::from(u8::from(place == Some(1)));
+            tally.cashes += f64::from(u8::from(place.is_some() && prize > 0.0));
         }
     }
 }
@@ -1020,11 +1138,9 @@ impl Simulator {
         if tables == 0 || threads == 0 {
             return Err("at least one table and one thread are required".to_owned());
         }
-        let config = TournamentConfig::default();
         let requested = options.clone();
         let shared = Shared {
-            payouts: config.payouts.iter().map(|prize| *prize as f64).collect(),
-            config,
+            formats: [Format::tournament, Format::cash].map(std::array::from_fn),
             lineups,
             options,
             watch: None,
@@ -1230,8 +1346,13 @@ fn validate_lineups(lineups: &[Lineup]) -> Result<(), String> {
         if !lineup.weight.is_finite() || lineup.weight < 0.0 {
             return Err("lineup weights must be finite and non-negative".to_owned());
         }
-        if let Some(code) = lineup.codes.iter().find(|code| !is_known_code(**code)) {
+        let mut seated = lineup.codes.to_vec();
+        seated.retain(|code| *code != EMPTY);
+        if let Some(code) = seated.iter().find(|code| !is_known_code(**code)) {
             return Err(format!("unknown seat code {code}"));
+        }
+        if seated.len() < 2 {
+            return Err("nobody can play alone".to_owned());
         }
         if lineup.codes.iter().all(|code| *code < 0) {
             return Err("every lineup needs at least one network seat".to_owned());

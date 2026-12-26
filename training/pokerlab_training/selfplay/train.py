@@ -10,13 +10,15 @@ then improves it with clipped policy gradients:
 * the critic sees all cards, which removes most card luck from the advantages;
 * an entropy bonus that fades keeps the self-play dynamics from cycling.
 
-With ``--against`` the other five seats belong to one finished policy instead.
+With ``--against`` the other seats belong to one finished policy instead.
 What the learner then wins shows how much a rival who studied that policy, and
 nothing else, can take from it. It starts as a copy of that policy, so it does
 not go through the early exploration of an ordinary run again. The run keeps the
 target as ``target.pt``, whatever happens to the original file afterwards. With
 ``--target-river-policy`` another policy plays the river against one opponent for
-the target, and the run keeps it as ``target-river.pt``.
+the target, and the run keeps it as ``target-river.pt``. With ``--seats 2,3`` half of
+the tables begin with two players and half with three, instead of six, and with ``--cash``
+they do not play tournaments: see ``Lineup`` in ``simulator``.
 
 With ``--river-rule`` every copy of the network plays with that rule for the river, also
 the one that learns: a fold that the bot's code would not let through is not there to be
@@ -58,9 +60,11 @@ from .simulator import (
     LEARNER,
     OTHER_INPUTS,
     RANDOM_STYLE,
+    SEATS,
     Lineup,
     Rows,
     Simulator,
+    Table,
 )
 
 SNAPSHOT_SLOTS = (1, 2, 3)
@@ -177,13 +181,18 @@ class TrainConfig:
     river_rule: str = ""
     """In self-play, all copies of the network play with this rule of ``river_rule``."""
     against: str = ""
-    """Checkpoint whose averaged policy takes the other five seats."""
+    """Checkpoint whose averaged policy takes all the other seats."""
     target_minimum_probability: float = 0.0
     """What the manifest of the target says, if it was exported."""
     target_river_rule: str = ""
     """The target plays with this rule of ``river_rule``, as if its code had it."""
     target_river_policy: str = ""
     """Checkpoint whose averaged policy plays the river against one opponent for the target."""
+    seats: str = str(SEATS)
+    """How many players the tables of ``against`` begin with. Several, such as ``2,3``, are as
+    frequent as each other."""
+    cash: bool = False
+    """Nor are they tournaments: the blinds are fixed and there are no prizes."""
 
     def __post_init__(self) -> None:
         if isinstance(self.target_river_rule, bool):
@@ -201,6 +210,12 @@ class TrainConfig:
                 raise ValueError(f"{name} must be greater than zero")
         if self.snapshot_every < 1 or self.snapshot_limit < 3:
             raise ValueError("snapshot_every must be at least 1 and snapshot_limit at least 3")
+        if not set(self.players()) <= set(range(2, SEATS + 1)):
+            raise ValueError(f"the tables begin with 2 to {SEATS} players, not with {self.seats}")
+
+    def players(self) -> list[int]:
+        """With how many players the tables of ``against`` may begin."""
+        return [int(count) for count in self.seats.split(",")]
 
 
 def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
@@ -209,7 +224,8 @@ def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
     one, two, three = SNAPSHOT_SLOTS
     named = BASELINES
     if config.against:
-        return {"target": Lineup((me, one, one, one, one, one))}
+        tables = [Table(seats, config.cash) for seats in config.players()]
+        return {table.named("target"): table.one_among(me, one) for table in tables}
     return {
         "self": Lineup((me,) * 6, 0.56),
         "past": Lineup((me, one, me, two, me, three), 0.16),
@@ -661,7 +677,13 @@ class Trainer:
             self.save_checkpoint()
 
 
-ABOUT_TARGET = ("target_minimum_probability", "target_river_rule", "target_river_policy")
+ABOUT_TARGET = (
+    "target_minimum_probability",
+    "target_river_rule",
+    "target_river_policy",
+    "seats",
+    "cash",
+)
 
 
 def _parser() -> argparse.ArgumentParser:

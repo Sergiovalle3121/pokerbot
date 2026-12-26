@@ -40,7 +40,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 8;
+const INTERFACE_VERSION: usize = 9;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -149,17 +149,25 @@ fn strength_table(path: &str, threads: usize) -> Result<Arc<StrengthTable>, Stri
 }
 
 /// # Safety
-/// `weights` holds `count` values and `codes` holds `count * 6`.
-unsafe fn read_lineups(weights: *const f32, codes: *const i8, count: u32) -> Vec<Lineup> {
+/// `weights` and `cash` hold `count` values and `codes` holds `count * 6`.
+unsafe fn read_lineups(
+    weights: *const f32,
+    codes: *const i8,
+    cash: *const u8,
+    count: u32,
+) -> Vec<Lineup> {
     let count = count as usize;
     let weights = std::slice::from_raw_parts(weights, count);
     let codes = std::slice::from_raw_parts(codes, count * MAX_SEATS);
+    let cash = std::slice::from_raw_parts(cash, count);
     weights
         .iter()
         .zip(codes.chunks_exact(MAX_SEATS))
-        .map(|(weight, codes)| Lineup {
+        .zip(cash)
+        .map(|((weight, codes), cash)| Lineup {
             weight: *weight,
             codes: codes.try_into().expect("six seats"),
+            cash: *cash != 0,
         })
         .collect()
 }
@@ -178,6 +186,7 @@ pub unsafe extern "C" fn sim_create(
     seed: u64,
     weights: *const f32,
     codes: *const i8,
+    cash: *const u8,
     lineups: u32,
     collect: u8,
     random_start: f32,
@@ -199,7 +208,7 @@ pub unsafe extern "C" fn sim_create(
             tables as usize,
             threads as usize,
             seed,
-            read_lineups(weights, codes, lineups),
+            read_lineups(weights, codes, cash, lineups),
             options,
         )
     });
@@ -256,9 +265,10 @@ pub unsafe extern "C" fn sim_set_lineups(
     simulator: *mut Simulator,
     weights: *const f32,
     codes: *const i8,
+    cash: *const u8,
     lineups: u32,
 ) -> i32 {
-    match (*simulator).set_lineups(read_lineups(weights, codes, lineups)) {
+    match (*simulator).set_lineups(read_lineups(weights, codes, cash, lineups)) {
         Ok(()) => 0,
         Err(message) => fail(message, -1),
     }

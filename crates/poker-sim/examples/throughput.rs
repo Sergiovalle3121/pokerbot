@@ -22,6 +22,7 @@ fn main() {
     let lineup = Lineup {
         weight: 1.0,
         codes: [0; 6],
+        cash: false,
     };
     let mut simulator = Simulator::new(table, tables, threads, 7, vec![lineup], Options::default())
         .expect("simulator");

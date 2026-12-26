@@ -3435,6 +3435,35 @@ class TrainerTests(unittest.TestCase):
             again = Trainer(config, directory / "rival", resume=True)
             self.assertEqual(again.config.target_river_rule, RULES[1])
 
+    def test_a_target_can_make_the_small_bet(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.train(directory / "target", self.CONFIG)
+            config = dataclasses.replace(
+                self.CONFIG, against=str(directory / "target" / "checkpoint.pt"), target_small_bet=True
+            )
+            rival = Trainer(config, directory / "rival", resume=False)
+            simulator, step, checks = rival.simulator, rival.simulator.step, []
+            # At every other table somebody has already raised that bet twice.
+            twice = np.arange(simulator.tables) % 2 == 1
+            simulator.punished = (twice * reads.RAISES_TO_STOP).astype(np.uint8)
+
+            def seen(actions, *rest):
+                where = reads.worth_a_small_bet(people.Look(torch.from_numpy(simulator.features))).numpy()
+                for target in (True, False):
+                    these = where & ((simulator.policy > LEARNER) if target else (simulator.policy == LEARNER))
+                    checks.extend((target, *pair) for pair in zip(twice[these], actions[these] == people.CALL))
+                return step(actions, *rest)
+
+            with mock.patch.object(simulator, "step", seen):
+                for _ in range(4):
+                    rival.collect()
+        for target, stopped in itertools.product((True, False), repeat=2):
+            there = [check for *who, check in checks if who == [target, stopped]]
+            self.assertGreater(len(there), 20)
+            # Nobody else makes it, not even the one that learns.
+            self.assertEqual(any(there), stopped or not target)
+
     def test_a_target_can_have_another_network_for_the_river(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)

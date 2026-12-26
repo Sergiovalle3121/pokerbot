@@ -142,15 +142,24 @@ def worth_a_small_bet(look: Look, without: Collection[str] = ()) -> Tensor:
     return where
 
 
+def bets_small(
+    features: Tensor,
+    logits: Tensor,
+    punished: Tensor | None = None,
+    without: Collection[str] = (),
+) -> Tensor:
+    """What somebody answers who makes the small bet wherever it was going to check, with each
+    hand that it may have. ``punished`` is how many times somebody has raised that bet to it in
+    this tournament, which no network sees: after some of them it stops."""
+    logits = logits.float().clone()
+    where = worth_a_small_bet(Look(features), without)
+    if punished is not None:
+        where &= punished < RAISES_TO_STOP
+    logits[where, SMALLEST] = logits[where][:, (CALL, SMALLEST)].logsumexp(dim=-1)
+    logits[where, CALL] = ILLEGAL_LOGIT
+    return logits
+
+
 def small_bet(player: Player, without: Collection[str] = ()) -> Player:
-    """The same player with the small bet: wherever it was going to check, with each hand that
-    it may have. Whoever raises it does not stop it, because no network sees that."""
-
-    def play(features: Tensor) -> Tensor:
-        logits = player(features).float().clone()
-        where = worth_a_small_bet(Look(features), without)
-        logits[where, SMALLEST] = logits[where][:, (CALL, SMALLEST)].logsumexp(dim=-1)
-        logits[where, CALL] = ILLEGAL_LOGIT
-        return logits
-
-    return play
+    """The same player with the small bet, which it goes on making whoever raises it."""
+    return lambda features: bets_small(features, player(features), without=without)

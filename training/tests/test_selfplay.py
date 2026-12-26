@@ -98,6 +98,7 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
     layout_sha256,
 )
 from pokerlab_training.selfplay.train import (  # noqa: E402
+    LEAGUE_SLOTS,
     TrainConfig,
     Trainer,
     hand_advantages,
@@ -3738,6 +3739,53 @@ class TrainerTests(unittest.TestCase):
         self.assertGreater(min(hands["2"], hands["3"]), 0)
         self.assertEqual(hands["4"] + hands["5"] + hands["6"], 0)
 
+    def test_in_a_league_the_saved_rivals_have_tables_of_their_own(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            other = self.train(directory / "other", self.CONFIG)
+            files = [directory / f"{number}.pt" for number in range(3)]
+            for file in files:
+                torch.save(Policy(other.spec).state_dict(), file)
+            files.append(other.checkpoint_path)
+            config = dataclasses.replace(self.CONFIG, league=",".join(map(str, files)))
+
+            tables = train_module.training_lineups(config).values()
+            self.assertAlmostEqual(sum(table.weight for table in tables), 1.0)
+            for seats, share in ((1, 0.15), (3, 0.10)):
+                here = [t for t in tables if sum(code in LEAGUE_SLOTS for code in t.codes) == seats]
+                self.assertAlmostEqual(sum(table.weight for table in here), share)
+                self.assertTrue(all(t.codes.count(LEARNER) == 6 - seats for t in here))
+
+            trainer = Trainer(config, directory / "league", resume=False)
+            saved = {str(file): torch.load(file, weights_only=True) for file in files}
+            saved[str(files[3])] = saved[str(files[3])]["average"]
+            for _ in range(7):
+                self.assertEqual(len(set(trainer.league_seats.values())), 3)
+                for slot, file in trainer.league_seats.items():
+                    playing, its = trainer.league[slot].state_dict(), saved[file]
+                    self.assertTrue(all(torch.equal(playing[key], its[key]) for key in playing))
+                    self.assertIs(trainer.players[slot], trainer.league[slot])
+                trainer._refresh_rivals()
+            # Eight turns of three among four rivals.
+            self.assertEqual(set(trainer.league_turns.values()), {6})
+            sat = set(trainer.league_seats.values())
+            with contextlib.redirect_stdout(io.StringIO()):
+                trainer.run(until_rows=5 * config.rows_per_iteration)
+            log = (directory / "league" / "metrics.jsonl").read_text(encoding="utf-8")
+            last = json.loads(log.splitlines()[-1])
+            self.assertEqual(set(last["league"]), sat)
+            self.assertLessEqual({"gain_past", "gain_rival_1", "gain_rivals"}, set(last))
+            files[0].unlink()
+            with self.assertRaises(FileNotFoundError):
+                Trainer(config, directory / "league", resume=True)
+
+    def test_what_a_rival_of_the_league_wins_is_the_mean_of_its_hands(self) -> None:
+        trainer = mock.Mock(lineups=["self", "rival_1", "rivals", "rival_3"])
+        trainer.league_seats = {4: "a.pt", 5: "b.pt", 6: "c.pt"}
+        trainer.simulator.tally = lambda hands, index, slot: {"gain": slot, "hands": hands[index]}
+        won = Trainer._league_results(trainer, [100, 8, 100, 0])
+        self.assertEqual(won, {"a.pt": 0.5, "c.pt": 6.0})
+
     def test_it_can_learn_from_the_same_strangers_all_along(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
@@ -4122,6 +4170,10 @@ class TrainerTests(unittest.TestCase):
         for setting in ({"cash": True}, {"seats": "2,3"}, {"target_small_bet": True}):
             with self.assertRaisesRegex(ValueError, "nobody plays as the target"):
                 TrainConfig(against="x.pt", strangers="flexible", **setting)
+        with self.assertRaisesRegex(ValueError, "is for self-play"):
+            TrainConfig(against="x.pt", league="a.pt,b.pt,c.pt")
+        with self.assertRaisesRegex(ValueError, "at least 3 different rivals"):
+            TrainConfig(league="a.pt,b.pt,a.pt")
 
 
 @unittest.skipIf(onnxruntime is None, "the export needs onnx and onnxruntime")

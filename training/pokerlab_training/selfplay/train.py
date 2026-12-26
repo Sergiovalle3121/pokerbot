@@ -29,6 +29,10 @@ With ``--river-rule`` every copy of the network plays with that rule for the riv
 the one that learns: a fold that the bot's code would not let through is not there to be
 chosen, nor to be learned from.
 
+With ``--league a.pt,b.pt,c.pt`` a quarter of the tables of self-play are for those rivals, which
+other runs saved and which do not learn: one of them with five learners, or three of them with
+three. Three sit at a time, and all of them play as much. The log says what each one wins.
+
 Run it with ``python -m pokerlab_training.selfplay.train --help``.
 """
 
@@ -42,7 +46,7 @@ import os
 import shutil
 import time
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -76,6 +80,9 @@ from .simulator import (
 from .strangers import KINDS, Strangers
 
 SNAPSHOT_SLOTS = (1, 2, 3)
+LEAGUE_SLOTS = (4, 5, 6)
+LEAGUE_TABLES = {f"rival_{number}": slot for number, slot in enumerate(LEAGUE_SLOTS, 1)}
+"""The tables where one rival of a league plays with five learners, and which one it is."""
 STACKS = {"up to 10": 10.0, "10 to 25": 25.0, "25 to 50": 50.0, "over 50": math.inf}
 """Groups of the big blinds that a player starts a hand with, and the most in each."""
 LOG_STEP = math.log(451.0) / 255
@@ -197,6 +204,9 @@ class TrainConfig:
     autocast: bool = True
     river_rule: str = ""
     """In self-play, all copies of the network play with this rule of ``river_rule``."""
+    league: str = ""
+    """In self-play, the files of the rivals that have tables of their own, with commas: snapshots
+    or checkpoints of other runs, whose averaged policy plays."""
     against: str = ""
     """Checkpoint whose averaged policy takes all the other seats."""
     target_minimum_probability: float = 0.0
@@ -233,6 +243,10 @@ class TrainConfig:
                 raise ValueError(f"{name} must be greater than zero")
         if self.snapshot_every < 1 or self.snapshot_limit < 3:
             raise ValueError("snapshot_every must be at least 1 and snapshot_limit at least 3")
+        if self.league and self.against:
+            raise ValueError("a league is for self-play, not for a rival of one policy")
+        if self.league and len(set(self.league_files())) < len(LEAGUE_SLOTS):
+            raise ValueError(f"a league needs at least {len(LEAGUE_SLOTS)} different rivals")
         if not set(self.players()) <= set(range(2, SEATS + 1)):
             raise ValueError(f"the tables begin with 2 to {SEATS} players, not with {self.seats}")
         if self.strangers:
@@ -246,6 +260,9 @@ class TrainConfig:
         """With how many players the tables of ``against`` may begin."""
         return [int(count) for count in self.seats.split(",")]
 
+    def league_files(self) -> list[str]:
+        return self.league.split(",") if self.league else []
+
 
 def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
     """Mostly self-play, plus enough variety to meet unfamiliar opponents."""
@@ -257,7 +274,7 @@ def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
     if config.against:
         tables = [Table(seats, config.cash) for seats in config.players()]
         return {table.named("target"): table.one_among(me, one) for table in tables}
-    return {
+    lineups = {
         "self": Lineup((me,) * 6, 0.56),
         "past": Lineup((me, one, me, two, me, three), 0.16),
         "styles_3": Lineup((me, me, me, style, style, style), 0.10),
@@ -270,6 +287,21 @@ def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
             (me, me, named["nit"], named["random"], me, named["calling_station"]), 0.05
         ),
     }
+    if config.league:
+        shares = {
+            "self": 0.40,
+            "past": 0.15,
+            "styles_3": 0.07,
+            "styles_4": 0.06,
+            "baselines_a": 0.035,
+            "baselines_b": 0.035,
+        }
+        lineups = {name: replace(lineups[name], weight=share) for name, share in shares.items()}
+        for name, slot in LEAGUE_TABLES.items():
+            lineups[name] = Lineup((me, me, me, me, me, slot), 0.05)
+        first, second, third = LEAGUE_SLOTS
+        lineups["rivals"] = Lineup((me, first, me, second, me, third), 0.10)
+    return lineups
 
 
 @dataclass
@@ -332,6 +364,12 @@ class Trainer:
             for slot, network in {LEARNER: self.policy, **self.rivals}.items()
         }
         self.hands_by_group = HandsByGroup(names)
+        # They are read now, so that a run does not find out hours later that one is missing.
+        self.league_saved = {name: self._saved_average(name) for name in config.league_files()}
+        self.league_turns = dict.fromkeys(self.league_saved, 0)
+        self.league_seats: dict[int, str] = {}
+        self.league = {slot: Policy(self.spec) for slot in LEAGUE_SLOTS if config.league}
+        self.players |= self.league
         if config.against:
             self._seat_target(new=not resume)
         self.strangers: Strangers | None = None
@@ -385,6 +423,14 @@ class Trainer:
     def _read(path: Path) -> dict[str, Any]:
         return torch.load(path, map_location="cpu", weights_only=True)
 
+    def _saved_average(self, name: str) -> dict[str, Tensor]:
+        """The averaged policy of a checkpoint, or of a snapshot, which holds nothing else."""
+        state = self._read(Path(name))
+        if "average" in state:
+            self._check(state)
+            state = state["average"]
+        return state
+
     @staticmethod
     def _write(state: Mapping[str, Any], path: Path) -> None:
         """Whoever stops the run meanwhile never leaves half a file behind."""
@@ -431,9 +477,16 @@ class Trainer:
             victim.unlink(missing_ok=True)
 
     def _refresh_rivals(self) -> None:
-        """Half recent, half from any point of the run."""
+        """Past versions, half recent and half from any point of the run; and of a league, the
+        rivals that have sat the least."""
         if self.config.against:
             return
+        turns = self.league_turns
+        waiting = sorted(turns, key=lambda name: (turns[name], self.random.random()))
+        for (slot, network), name in zip(self.league.items(), waiting):
+            network.load_state_dict(self.league_saved[name])
+            turns[name] += 1
+            self.league_seats[slot] = name
         for slot, network in self.rivals.items():
             if not self.pool:
                 network.load_state_dict(self.average.state_dict())
@@ -642,9 +695,8 @@ class Trainer:
 
     # -- Reporting -------------------------------------------------------------
 
-    def _results(self) -> dict[str, float]:
+    def _results(self, tallies: np.ndarray) -> dict[str, float]:
         """Learner results per training lineup, all-in luck averaged out."""
-        tallies = self.simulator.tallies(reset=True)
         output: dict[str, float] = {}
         for index, name in enumerate(self.lineups):
             tally = self.simulator.tally(tallies, index, LEARNER)
@@ -657,6 +709,16 @@ class Trainer:
                 output["fold_to_bet"] = tally["folded_to_bet"] / max(tally["faced_bet"], 1.0)
             if name != "self":
                 output[f"gain_{name}"] = tally["gain"] / hands
+        return output
+
+    def _league_results(self, tallies: np.ndarray) -> dict[str, float]:
+        """What each rival that sat with five learners won from them, per hand."""
+        output = {}
+        for index, name in enumerate(self.lineups):
+            if name in LEAGUE_TABLES:
+                slot = LEAGUE_TABLES[name]
+                tally = self.simulator.tally(tallies, index, slot)
+                output[self.league_seats[slot]] = tally["gain"] / max(tally["hands"], 1.0)
         return output
 
     def run(self, minutes: float = math.inf, until_rows: float = math.inf) -> None:
@@ -715,7 +777,11 @@ class Trainer:
             **{name: round(value, 6) for name, value in metrics.items()},
         }
         if progress.iteration % 5 == 0:
-            entry |= {name: round(value, 4) for name, value in self._results().items()}
+            tallies = self.simulator.tallies(reset=True)
+            entry |= {name: round(value, 4) for name, value in self._results(tallies).items()}
+            if self.config.league:
+                won = self._league_results(tallies)
+                entry["league"] = {name: round(value, 4) for name, value in won.items()}
             if self.config.against:
                 entry |= self.hands_by_group.take()
         log.write(json.dumps(entry) + "\n")

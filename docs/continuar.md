@@ -424,9 +424,11 @@ prueba de dos horas decide cuál va:
    con el azar (0.012) y el ritmo (1.5e-4) fijos, y otra red aprende el promedio de las versiones de
    las tres épocas. No hace falta código nuevo.
 2. **La liga.** 100 millones de decisiones con los rivales guardados en sus propias mesas: 40 % de
-   las mesas contra sí mismo, 15 % contra versiones anteriores, 20 % contra personas y estilos, 15 %
-   un rival contra cinco copias de la que aprende y 10 % tres rivales distintos contra tres copias.
-   Cuatro rivales no se sientan nunca: son para medir.
+   las mesas contra sí mismo, 15 % contra versiones anteriores, 20 % contra estilos y jugadores
+   sencillos del simulador, 15 % un rival contra cinco copias de la que aprende y 10 % tres rivales
+   distintos contra tres copias. Cuatro rivales no se sientan nunca, y las personas inventadas
+   tampoco: son para medir. El entrenador ya sabe hacerla, y está apagada: `--league A.pt,B.pt,…`,
+   con los archivos de los rivales.
 
 **Lo que hace pensar que promediar sirve.** La otra sesión sentó al rival de la versión 2 con cinco
 copias de cada red, en la computadora del dueño y con su propio simulador. A `autojuego-promedio` le

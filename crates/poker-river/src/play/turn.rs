@@ -11,11 +11,10 @@
 //! Whoever copies always the same people on its rivers does it here too: the less the other one
 //! seems a strong player, the more.
 
-use super::{consult, only, Asks, Help, Why};
-use crate::{turn, Next, Person, Sizes, Solution, Spot, Turn, TurnPlan, ACTION_COUNT};
+use super::{consult, only, Asks, Help, Same, Why};
+use crate::{turn, Next, Sizes, Solution, Spot, Turn, TurnPlan, ACTION_COUNT};
 use poker_engine::{Card, Observation, PlayerAction};
 use poker_policy::memory::TableMemory;
-use poker_policy::reads::strong_in_front;
 
 /// How a player works out its turns.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,7 +25,7 @@ pub struct Turns {
     /// of the time it may have any two cards.
     pub own: f64,
     /// How often somebody who is not strong at all is one of the people that the bot copies: see
-    /// [`strong_in_front`]. The rest of the time it plays well.
+    /// [`poker_policy::reads::strong_in_front`]. The rest of the time it plays well.
     pub copied: f64,
 }
 
@@ -34,6 +33,8 @@ pub struct Turns {
 pub(super) struct Turning {
     turn: Turn,
     me: usize,
+    /// How often the other one is each of the people that the bot copies.
+    copied: Vec<f64>,
     /// How each of the two plays in it.
     solutions: [Solution; 2],
     /// The decision that comes now.
@@ -60,7 +61,7 @@ impl Turns {
         &self,
         seen: &Observation,
         memory: &TableMemory,
-        people: Vec<Person>,
+        people: &Same,
         most_asked: usize,
         help: &mut impl Help,
     ) -> Result<Turning, Why> {
@@ -71,25 +72,25 @@ impl Turns {
         }
         let me = usize::from(seen.acting_seat == spot.seats[1]);
         let strengths = |board: &[Card]| help.strengths(board);
+        let (_, each) = people.shares(&spot.memory.seen(spot.seats[1 - me]));
+        let copied = each.into_iter().map(|share| self.copied * share).collect();
         let turn = Turn::new(spot, &done, [self.sizes; 2], 1, strengths)?;
-        let mut turn = turn.knowing(people);
+        let mut turn = turn.knowing(people.people());
         let of = [0, 1].map(|player| self.plan.near > 0.0 && only(me)[player]);
         consult(&mut turn, of, most_asked, help)?;
-        self.solve(turn, me, &done, &[], help)
+        self.solve(turn, me, copied, &done, &[], help)
     }
 
     fn solve(
         &self,
         turn: Turn,
         me: usize,
+        copied: Vec<f64>,
         done: &[PlayerAction],
         before: &[(usize, turn::Settled)],
         help: &mut impl Help,
     ) -> Result<Turning, Why> {
-        let (spot, people) = (turn.spot(), turn.people());
-        let strong = strong_in_front(&spot.memory.seen(spot.seats[1 - me]));
-        let each = self.copied * (1.0 - strong) / people as f64;
-        let meeting = turn.meeting(me, &[self.own], &vec![each; people])?;
+        let meeting = turn.meeting(me, &[self.own], &copied)?;
         let solutions = turn.solve_from(&meeting, me, &self.plan, before, || help.goes_on())?;
         let solutions = solutions.ok_or(Why::NoTime)?;
         let Some((Next::Node(node), _)) = turn.follow(done) else {
@@ -98,6 +99,7 @@ impl Turns {
         Ok(Turning {
             turn,
             me,
+            copied,
             solutions,
             node,
         })
@@ -118,6 +120,7 @@ impl Turns {
         let Turning {
             turn,
             me,
+            copied,
             solutions,
             ..
         } = turning;
@@ -140,7 +143,7 @@ impl Turns {
         consult(&mut turn, of, most_asked, help)?;
         let settled = settled.into_iter();
         let before: Vec<_> = settled.map(|(step, does)| (path[step].0, does)).collect();
-        Ok((self.solve(turn, me, done, &before, help)?, true))
+        Ok((self.solve(turn, me, copied, done, &before, help)?, true))
     }
 }
 
@@ -162,7 +165,7 @@ impl Turning {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{look, plan, Whims};
+    use super::super::tests::{copied, look, plan, players, Whims};
     use super::super::{Player, RARE};
     use super::*;
     use crate::tests::{play, played, played_to, quick, whims, BOTH};
@@ -211,7 +214,12 @@ mod tests {
         for (number, found) in played_to::<4>(&[1_500; 6], 0, 24).into_iter().enumerate() {
             let (mut game, spot, me) = (found.game, found.spot, number % 2);
             let (memory, seats) = (spot.memory.clone(), spot.seats);
-            let mut player = Player::new(plan()).with_turns(turns());
+            // Some of them copy people, and one of those people several times.
+            let copies = number % 4 == 3;
+            let which = if copies { 2 } else { 0 };
+            let (mut plan, player) = players().into_iter().nth(which).unwrap();
+            let mut player = player.with_turns(turns());
+            let (people, strong, each) = copied(&memory, seats[1 - me]);
             let mut help = Whims::new();
             let mut done = Vec::new();
             let mut before: Option<Vec<f64>> = None;
@@ -236,7 +244,9 @@ mod tests {
                         let mut turn =
                             Turn::new(spot.clone(), &done, [turns().sizes; 2], 1, quick).unwrap();
                         consulted(&mut turn);
-                        let meeting = turn.meeting(me, &[0.95], &[]).unwrap();
+                        let turn = turn.knowing(people.clone());
+                        let each = if copies { &each[..] } else { &[] };
+                        let meeting = turn.meeting(me, &[0.95], each).unwrap();
                         let solved = turn.solve_from(&meeting, me, &turns().plan, &[], || true);
                         let (Next::Node(node), _) = turn.follow(&done).unwrap() else {
                             panic!("somebody has to decide");
@@ -302,7 +312,12 @@ mod tests {
             assert!(asks(river().after_turn(&did)) < asks(river()));
             let mut river = river().after_turn(&did);
             play(&mut river, RARE, whims);
-            let solution = river.solve(me, &plan()).unwrap();
+            if copies {
+                river.people = people;
+                plan.known *= strong;
+                plan.copied = std::iter::once(0.0).chain(each).collect();
+            }
+            let solution = river.solve(me, &plan).unwrap();
             let hole = cards_mask(&seen.hero_hole_cards);
             let known = river.choices(solution, &vec![CHECK_OR_CALL; now.len()], hole);
             match player.play(&seen, &memory, &mut help) {

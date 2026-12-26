@@ -14,3 +14,4 @@ libm = "0.2"
 poker-engine = { path = "../poker-engine" }
 poker-policy = { path = "../poker-policy" }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"

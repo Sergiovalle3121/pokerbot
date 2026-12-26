@@ -3,7 +3,7 @@
   "action_schema_version": "discrete_bets.v2",
   "agent_id": "version_2",
   "artifact_status": "trained_candidate",
-  "description": "Versión 2, en pruebas: lee a cada rival, hace la apuesta pequeña y calcula la última ronda con el plan nuevo",
+  "description": "Versión 2, en pruebas: lee a cada rival y calcula la última ronda, copiando también a la gente real",
   "feature_count": 546,
   "feature_schema_version": "observation.v2",
   "layout_sha256": "7abe20c7782c130a0fa6a86286cc4ab7f599a26afacffbf2d16eae3267f03aa0",
@@ -34,13 +34,16 @@
         "normal",
         "loca",
         "casi no se retira",
-        "tramposo"
+        "tramposo",
+        "gente real",
+        "gente real",
+        "gente real",
+        "gente real"
       ]
     },
     "version": "river_plan.v3"
   },
   "ruleset_id": "sng6_regular_65_35_v1",
-  "small_bet": "small_bet.v1",
   "training": {
     "algorithm": "ppo_selfplay",
     "checkpoint_sha256": "37cda41107bc4b5cddcc7ddece485b285fd2fdb5b16204f2cdbaa1416024b115",

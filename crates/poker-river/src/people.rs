@@ -4,9 +4,13 @@
 //! and where their numbers come from. Here are only the ones that a plan copies, and a test of
 //! that folder compares what both do.
 
+mod table;
+
 use super::{Hands, ACTION_COUNT, CHECK_OR_CALL, FEATURE_COUNT};
 use poker_policy::features::{feature_names, legal_in, CARD_FEATURES, FOLD};
 use std::sync::OnceLock;
+
+pub use table::{ByTable, TABLES};
 
 const CALL: usize = CHECK_OR_CALL;
 const SMALLEST: usize = 2;
@@ -198,6 +202,15 @@ impl Look {
         smaller.or_else(larger).unwrap_or(CALL)
     }
 
+    /// What somebody does who wants to do this.
+    fn meant(&self, action: usize) -> usize {
+        match action {
+            FOLD if self.legal(FOLD) => FOLD,
+            FOLD | CALL => CALL,
+            _ => self.size(action),
+        }
+    }
+
     /// It costs a third of what it has left.
     fn is_dear(&self) -> bool {
         f32::from(self.dear) >= 0.35 * 255.0
@@ -279,13 +292,8 @@ impl<'a> Rules<'a> {
         if !here {
             return;
         }
-        let play = match action {
-            FOLD if self.look.legal(FOLD) => FOLD,
-            FOLD | CALL => CALL,
-            _ => self.look.size(action),
-        };
         let share = self.left * often;
-        self.chances[play] += share;
+        self.chances[self.look.meant(action)] += share;
         self.left -= share;
     }
 
@@ -548,6 +556,8 @@ pub enum Person {
     Wild,
     HardlyFolds,
     Traps,
+    /// One of those of [`TABLES`].
+    ByTable(&'static ByTable),
     Drawn(Drawn),
     /// One of them for whoever does not know it so well: see [`roughly`].
     Roughly(Box<Person>),
@@ -587,6 +597,10 @@ fn roughly(look: &Look, chances: [f32; ACTION_COUNT]) -> [f32; ACTION_COUNT] {
 impl Person {
     /// The one that has this name in `people.py`.
     pub fn named(name: &str) -> Option<Self> {
+        Self::by_rules(name).or_else(|| ByTable::named(name).map(Self::ByTable))
+    }
+
+    fn by_rules(name: &str) -> Option<Self> {
         Some(match name {
             "normal" => Self::Normal,
             "se rinde" => Self::GivesUp,
@@ -612,6 +626,7 @@ impl Person {
             Self::Wild => goes_wild(&mut rules),
             Self::HardlyFolds => hardly_folds(&mut rules),
             Self::Traps => traps(&mut rules),
+            Self::ByTable(of) => return of.answer(look),
             Self::Drawn(of) => drawn(&mut rules, of),
             Self::Roughly(who) if look.street < RIVER => return roughly(look, who.answer(look)),
             Self::Roughly(who) => return who.answer(look),
@@ -676,6 +691,7 @@ pub(crate) mod tests {
             "loca",
             "casi no se retira",
             "tramposo",
+            "gente real",
         ];
         let named = named.map(|name| Person::named(name).unwrap());
         let rough = Person::Roughly(Box::new(Person::Traps));

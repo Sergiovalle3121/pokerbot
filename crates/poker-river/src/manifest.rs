@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use poker_engine::Street;
 use poker_policy::features::ACTION_COUNT;
+use poker_policy::memory::READ_LEN;
+use poker_policy::reads::{strong_in_front, LEAST, MOST};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -64,11 +66,15 @@ pub struct TurnWork {
 #[serde(deny_unknown_fields)]
 pub struct Reads {
     pub others: f64,
-    /// Their names. All of them are copied as much.
+    /// Their names. All of them are copied as much, and whoever is there twice, twice as much.
     pub people: Vec<String>,
     pub near: f64,
     /// How much more than from the network a pair of the other one may win, in pots.
     pub limit: f64,
+    /// Nobody is taken for a strong player with more certainty than this: [`MOST`] if it is
+    /// missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub most: Option<f64>,
 }
 
 /// Part of the other player does as somebody that the bot knows, with all the mistakes.
@@ -121,7 +127,7 @@ impl RiverPlan {
     pub fn player(&self, company: Option<&Arc<Company>>) -> Player {
         let plan = self.plan();
         let player = match (&self.reads, company) {
-            (Some(reads), _) => Player::reading(plan, reads.people(), reads.limit),
+            (Some(reads), _) => Player::reading(plan, reads.people(), reads.most(), reads.limit),
             (None, Some(company)) => Player::knowing(plan, company.clone()),
             (None, None) => Player::new(plan),
         };
@@ -216,8 +222,18 @@ impl Reads {
             && self.others <= 1.0
             && (0.0..=1.0).contains(&self.near)
             && (0.0..=1.0).contains(&self.limit)
+            && (LEAST..=MOST).contains(&self.most())
             && !self.people.is_empty()
             && self.people().len() == self.people.len()
+    }
+
+    fn most(&self) -> f64 {
+        self.most.unwrap_or(MOST)
+    }
+
+    /// How likely somebody is to be a strong player, for whoever plays like this.
+    pub fn strong(&self, seen: &[u8; READ_LEN]) -> f64 {
+        strong_in_front(seen).min(self.most())
     }
 
     /// Those that this code knows.

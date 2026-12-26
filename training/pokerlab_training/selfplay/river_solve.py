@@ -18,7 +18,7 @@ import json
 import math
 import time
 from collections import defaultdict, deque
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -40,7 +40,7 @@ from .people import (
     person,
     somebody,
 )
-from .reads import OTHERS, STRONG, looks_in_front, small_bet
+from .reads import LEAST, MOST, OTHERS, STRONG, looks_in_front, small_bet
 from .recognise import (
     BOT,
     HIMSELF,
@@ -217,33 +217,52 @@ class Solved(Drawn):
         return values[order][np.minimum(at, len(values) - 1)].tolist()
 
 
-def work_out(
+@dataclass(frozen=True)
+class Asked[Found]:
+    """Some rivers whose networks were asked about everything, and what was found in each."""
+
+    rivers: dict[str, np.ndarray]
+    weight: np.ndarray
+    draws: np.ndarray
+    plans: Sequence[Named]
+    found: dict[int, Found]
+
+
+def seem_strong(rivers: Mapping[str, np.ndarray], over: float) -> np.ndarray:
+    """In which rivers whoever is in front of the bot has seemed a strong player, by more than
+    that. It is what ``reads.py`` says as soon as the river begins."""
+    bot = [rivers[f"code/{player}"] == LEARNER for player in range(2)]
+    if np.any(bot[0] == bot[1]):
+        raise ValueError("only of somebody else than the bot is it asked how strong it seems")
+    return np.where(bot[0], rivers["strong/1"], rivers["strong/0"]) > over
+
+
+def ask_all[Found](
     simulator: Simulator,
     players: Mapping[int, Player],
     known: Mapping[str, Player],
     plans: Sequence[Named],
+    then: Callable[[int, River, Mapping[int, Sequence[Plan]], int, int], Found],
     *,
     count: int,
     crowd: Mapping[str, Player] | None = None,
     usual: Usual | None = None,
     nearest: int = NEAREST,
-    changes: bool = False,
     seed: int = 1,
     sizes: int = 2,
     all_in: int = 3,
     rare: float = RARE,
     helpers: int = 3,
-    code: int = LEARNER,
     without: Collection[str] = (),
-) -> Solved:
-    """Works out ``count`` rivers of a simulator that has finished, for the player with code
-    zero. ``known`` are those that a plan may know, and it may know too the ``nearest`` of the
-    ``crowd`` to the one in front. ``usual`` is what ``recognise.py`` says of all of them. With
-    ``changes`` each line says what is done instead of what the network would do. The totals
-    are for the hands of whoever has ``code``. ``without`` leaves out some of those that
-    ``reads.py`` compares everybody with."""
+    over: float | None = None,
+) -> Asked[Found]:
+    """Draws ``count`` rivers of a simulator that has finished and asks the networks of each one
+    all that they may have to decide. ``then`` gets the number of the river, the river, the plans
+    of those of the two that are the bot, which of its ways to play is the other one, and how
+    many it has. Several threads call it at once. For the rest, see ``work_out``."""
     rivers = simulator.rivers()
-    weight, draws = draw(rivers, count, seed)
+    among = None if over is None else seem_strong(rivers, over)
+    weight, draws = draw(rivers, count, seed, among)
     left = list(dict.fromkeys(draws.tolist()))
     bot, crowd = players[LEARNER], crowd or {}
     plans = complete(plans, known, crowd, usual)
@@ -272,7 +291,7 @@ def work_out(
         nearest=nearest,
     )
     strong: dict[int, dict[int, float]] = defaultdict(dict)
-    results: dict[int, dict[int, tuple[Today, list[Line]]]] = {}
+    found: dict[int, Found] = {}
 
     def asked(
         pool: ThreadPoolExecutor, index: int, some: Sequence[Player | None], whole: bool
@@ -297,15 +316,9 @@ def work_out(
         codes = [int(rivers[f"code/{me}"][index]) for me in range(2)]
         measured = [me for me in range(2) if codes[me] == LEARNER]
         rival = None if len(players) > 2 else players[codes[1 - measured[0]]]
+        shares = {me: company.shares(index, me, strong[index].get(me)) for me in measured}
         with river:
-            results[index] = solve_all(
-                river,
-                {me: company.shares(index, me, strong[index].get(me)) for me in measured},
-                rival=ways.index(rival),
-                ways=count,
-                pot=float(rivers["pot"][index]),
-                changes=changes,
-            )
+            found[index] = then(index, river, shares, ways.index(rival), count)
 
     with ThreadPoolExecutor(helpers) as pool:
         finishing: deque[Future[None]] = deque()
@@ -321,14 +334,45 @@ def work_out(
             finishing.append(pool.submit(finish, index, river, len(playing) + len(more)))
         for future in finishing:
             future.result()
+    return Asked(rivers, weight, draws, plans, found)
+
+
+def work_out(
+    simulator: Simulator,
+    players: Mapping[int, Player],
+    known: Mapping[str, Player],
+    plans: Sequence[Named],
+    *,
+    changes: bool = False,
+    code: int = LEARNER,
+    **how: Any,
+) -> Solved:
+    """Works out some rivers of a simulator that has finished, for the player with code zero.
+    ``known`` are those that a plan may know, and it may know too the ``nearest`` of the
+    ``crowd`` to the one in front. ``usual`` is what ``recognise.py`` says of all of them. With
+    ``changes`` each line says what is done instead of what the network would do. The totals
+    are for the hands of whoever has ``code``. ``without`` leaves out some of those that
+    ``reads.py`` compares everybody with. With ``over`` only the rivers against somebody who
+    seems stronger than that are drawn, and the totals are as if all of them were like those.
+    The rest of ``how`` is of ``ask_all``."""
+    pots = simulator.rivers()["pot"]
+
+    def solve(
+        index: int, river: River, shares: Mapping[int, Sequence[Plan]], rival: int, ways: int
+    ) -> dict[int, tuple[Today, list[Line]]]:
+        pot = float(pots[index])
+        return solve_all(river, shares, rival=rival, ways=ways, pot=pot, changes=changes)
+
+    asked = ask_all(simulator, players, known, plans, solve, **how)
+    results = asked.found
     solved = {index: list(found) for index, found in results.items()}
-    drawn, each = lines(simulator, rivers, weight, draws, solved, code)
+    drawn, each = lines(simulator, asked.rivers, asked.weight, asked.draws, solved, code)
     return Solved(
         **vars(drawn),
         today=[results[index][me][0] for index, me in each],
         plans={
             named.name: [results[index][me][1][place] for index, me in each]
-            for place, named in enumerate(plans)
+            for place, named in enumerate(asked.plans)
         },
     )
 
@@ -521,8 +565,8 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
 
 def read_plan(text: str, default: Plan) -> Named:
     """From «name: known=0.1 exit=0 plays=3-5-9 mixture=60/30/10 copied=5/15 recognised=1
-    among=v1+se_rinde remembers=1», or «name: known=0.6 copied=0/60 strong=read roughly=1
-    among=normal+loca»."""
+    among=v1+se_rinde remembers=1», or «name: known=0.6 copied=0/60 strong=read most=0.9
+    roughly=1 among=normal+loca+loca»."""
     name, _, rest = text.partition(":")
     changes: dict[str, Any] = {}
     about: dict[str, Any] = {}
@@ -534,6 +578,8 @@ def read_plan(text: str, default: Plan) -> Named:
             about[key] = value == "1"
         elif key == "strong":
             about[key] = value if value == READ else float(value)
+        elif key == "most":
+            about[key] = float(value)
         elif key == "plays":
             changes[key] = tuple(int(play) for play in value.split("-"))
         elif key in ("mixture", "copied"):
@@ -551,6 +597,8 @@ def read_plan(text: str, default: Plan) -> Named:
         raise ValueError("two shares are copied, and with the known one they are at most 100")
     if isinstance(strong, float) and not 0.0 <= strong <= 1.0:
         raise ValueError("somebody is strong between 0 and 1")
+    if "most" in about and (strong != READ or not LEAST <= about["most"] <= MOST):
+        raise ValueError(f"nobody that is read is taken for more than {LEAST} to {MOST}")
     return Named(name.strip(), plan, **about)
 
 
@@ -582,6 +630,7 @@ def for_the_app(
         and (not plan.copied or plan.copied[1] > 0.0)
         and plan.least >= 0.0
         and (plan.exit is None or math.isfinite(plan.exit))
+        and LEAST <= named.most <= MOST
         and nearest > 0
     ):
         raise ValueError(f"the app refuses a plan like that: {plan}")
@@ -604,9 +653,7 @@ def for_the_app(
         return asked, None
     if reads:
         if plan.copied[0] or named.remembers or plan.recognised or CROWD in named.among:
-            raise ValueError(
-                "in the app whoever reads who is in front copies some people, all as much"
-            )
+            raise ValueError("in the app whoever reads who is in front copies some people")
         for name in named.among:
             person(name)
         asked["reads"] = {
@@ -615,6 +662,8 @@ def for_the_app(
             "near": plan.near,
             "limit": LIMIT_OF_READING,
         }
+        if named.most != MOST:
+            asked["reads"]["most"] = named.most
         return asked, None
     if not (usual and named.remembers and plan.recognised):
         raise ValueError(
@@ -695,10 +744,11 @@ def main() -> None:
         "exit, near, recognised=1, plays=2-5-9, mixture=60/30/10 (the bot, the known ones and any "
         "pair) and copied=5/15 (the bot and the known ones, in %% of all the time); "
         f"among=v1+se_rinde, the ones that it knows, where «{CROWD}» is all those drawn at random "
-        f"and «{HIMSELF}» the one who is there; remembers=1, to believe more in those who are "
-        "like the other one so far, by what --usual says; strong=0.15, or strong=read for what "
-        "reads.py says, to believe so much in what is known and the rest in what is copied; and "
-        "roughly=1, not to trust so much what those who are copied did before. Without any, "
+        f"and «{HIMSELF}» the one who is there, and whoever is twice counts twice; remembers=1, to "
+        "believe more in those who are like the other one so far, by what --usual says; "
+        "strong=0.15, or strong=read for what reads.py says, to believe so much in what is known "
+        "and the rest in what is copied; most=0.5, never to read more than that; and roughly=1, "
+        "not to trust so much what those who are copied did before. Without any, "
         + "; ".join(PLANS).replace("%", "%%"),
     )
     parser.add_argument(
@@ -736,6 +786,13 @@ def main() -> None:
         default=[],
         help="reads.py compares nobody with that one: to play against it as if it were new",
     )
+    parser.add_argument(
+        "--strong-over",
+        type=float,
+        metavar="P",
+        help="only the rivers in which the other one has seemed a strong player by more than that, "
+        "from 0 to 1, and as if all of them were like those",
+    )
     Table.options(parser)
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")
     parser.add_argument("--all-in", type=int, default=3)
@@ -750,6 +807,8 @@ def main() -> None:
     names = [*(name for name, _ in arguments.known), *arguments.known_person]
     if arguments.strangers and (arguments.alone or arguments.seats != 6 or arguments.cash):
         parser.error("the strangers only play as five opponents of the bot in a tournament")
+    if arguments.strong_over is not None and (arguments.rivers or arguments.without):
+        parser.error("--strong-over is only for rivals, so with --rivers 0, and as the app reads")
     try:
         plans = [read_plan(text, default) for text in arguments.plan or PLANS]
         plans = complete(plans, names, drawn, usual)
@@ -837,10 +896,20 @@ def main() -> None:
                     helpers=arguments.threads,
                     code=who,
                     without=arguments.without,
+                    over=arguments.strong_over,
                 )
+                if arguments.strong_over is not None:
+                    strong = seem_strong(simulator.rivers(), arguments.strong_over)
+                    match |= {"rivers": len(strong), "rivers_like_those": int(strong.sum())}
         text, output = report(found, itself=not rival)
+        like = ""
+        if arguments.strong_over is not None:
+            like = (
+                f" de los {match['rivers_like_those']} de {match['rivers']} en que el otro parece "
+                f"fuerte, más de {arguments.strong_over:.2f},"
+            )
         print(
-            f"contra {name}: {output['drawn']} finales sorteados de {tables * each} "
+            f"contra {name}: {output['drawn']} finales sorteados{like} de {tables * each} "
             f"{kind.played()}, en los que {f'él, solo contra {bots},' if alone else 'el bot'} gana "
             f"{match['bb_per_100']:+.1f} "
             f"±{match['bb_per_100_ci95']:.1f} por cada 100 manos y {100 * match['roi']:+.1f} "

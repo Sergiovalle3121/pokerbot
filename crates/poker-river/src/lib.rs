@@ -19,6 +19,7 @@
 
 mod changes;
 mod company;
+mod lessons;
 pub mod manifest;
 mod people;
 mod play;
@@ -29,7 +30,7 @@ mod turn;
 
 pub use changes::{Changes, DEEDS};
 pub use company::{habits, Company, Done, Usual, HABITS};
-pub use people::{Drawn, Look, Person};
+pub use people::{ByTable, Drawn, Look, Person, TABLES};
 pub use play::{
     Help, Player, Rivers, Turns, Why, COPYING_PLAN_VERSION, READING_PLAN_VERSION,
     RIVER_PLAN_VERSION, TURNING_PLAN_VERSION,
@@ -114,6 +115,8 @@ struct Node {
     line: usize,
     /// The bet or raise that it answers, in the pots that were there before it.
     size: f64,
+    /// What there is to win, in chips.
+    pot: f64,
     /// The inputs of the network, with those of the cards still to be written.
     features: [u8; FEATURE_COUNT],
     /// What each action is here, and what comes after it.
@@ -375,7 +378,8 @@ impl River {
         .expect("engine observations are encodable");
         let (actions, raises) = on_street(&observation, Street::River);
         let price = observation.to_call.min(observation.players[seat].stack);
-        let size = price as f64 / (winnable_pot(&observation) - price).max(1) as f64;
+        let pot = winnable_pot(&observation);
+        let size = price as f64 / (pot - price).max(1) as f64;
         let line = match (actions, raises) {
             (0, _) => 0,
             (_, 0) => 1,
@@ -391,6 +395,7 @@ impl River {
             raises,
             line,
             size,
+            pot: pot as f64,
             features,
             plays: [None; ACTION_COUNT],
             next: [None; ACTION_COUNT],

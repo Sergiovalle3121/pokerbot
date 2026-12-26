@@ -14,6 +14,7 @@ by the share of all the others that it beats.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import random
 from collections.abc import Callable, Mapping, Sequence
@@ -25,7 +26,7 @@ from torch import Tensor
 
 from .network import ACTION_COUNT, FOLD, ILLEGAL_LOGIT
 from .river_rule import Player
-from .simulator import feature_names
+from .simulator import feature_names, people_tables
 
 CALL, SMALLEST, HALF, MOST_OF_IT, POT, HALF_MORE, TWICE, ALL_IN = 1, 2, 4, 5, 6, 7, 8, 9
 FLOP, RIVER = 1, 3
@@ -35,6 +36,8 @@ RATIO_KNOTS = (0.0, 0.33, 0.7, 1.2, 2.0, 3.5, 6.0, 12.0)
 OPPONENTS = 5
 UNKNOWN = (77, 51, 38, 153, 89, 115, 20, 0)
 """What a network remembers of somebody that it has not seen play yet."""
+SMALL, LARGE = 0.36, 0.9
+"""A bet of so many pots is small, and one of so many is large."""
 ODD_SIZES = 0.5
 """How often a person bets a little more or less than one of the sizes of the bot."""
 
@@ -206,15 +209,26 @@ class Rules:
         self.chances = torch.zeros(len(look.features), ACTION_COUNT)
 
     def when(self, where: Tensor, action: int, often: float | Tensor = 1.0) -> None:
+        self.does(action, self.left * where * often)
+
+    def does(self, action: int, share: Tensor) -> None:
+        """That action, so often of all the time."""
         look = self.look
         if action >= SMALLEST:
             play = look.size(action)
         elif action == FOLD:
             play = torch.where(look.legal[:, FOLD], FOLD, CALL)
         else:
-            play = torch.full((len(where),), CALL)
-        share = self.left * where * often
+            play = torch.full((len(share),), CALL)
         self.chances.scatter_add_(1, play[:, None], share[:, None])
+        self.left -= share
+
+    def does_as(self, other: Person, share: Tensor) -> None:
+        """What somebody else would do, so often of all the time."""
+        rules = Rules(self.look)
+        other(rules)
+        rules.when(torch.ones_like(rules.left, dtype=torch.bool), FOLD)
+        self.chances += share[:, None] * rules.chances
         self.left -= share
 
     def logits(self) -> Tensor:
@@ -377,12 +391,8 @@ def _goes_wild(rules: Rules, wild: Tensor) -> None:
     rules.when(free, CALL)
     # The rest is an answer to a bet: half as many folds.
     if wild.any():
-        other = Rules(look)
-        _answers_bets(other, 0.5)
         share = rules.left * (wild & (look.street >= FLOP))
-        other.when(torch.ones_like(wild), FOLD)
-        rules.chances += share[:, None] * other.chances
-        rules.left -= share
+        rules.does_as(lambda other: _answers_bets(other, 0.5), share)
 
 
 def changes(rules: Rules) -> None:
@@ -448,6 +458,58 @@ def traps(rules: Rules) -> None:
     rules.when((look.beats >= 0.50) & (look.bet <= 0.75 + 0.02), CALL)
     rules.when(look.draw & (look.street < RIVER), CALL)
     rules.when(look.street >= FLOP, FOLD)
+
+
+class Table(NamedTuple):
+    """How somebody plays the river, by what there is to call and by how many of the other hands
+    its own beats. The numbers are in ``crates/poker-river/src/people``, where the app has the
+    same ones."""
+
+    before: tuple[str, ...]
+    """Nobody has seen how it plays until there: in each decision, as any of these."""
+    beats: Tensor
+    """Where each part of the hands begins, but the first one."""
+    does: Tensor
+    """How often it means to do each thing, by situation and by part of the hands. Two of the
+    situations are to speak first, without having led until there and having led. The others are
+    to answer a small bet, a medium one, a large one and a raise."""
+
+
+@lru_cache(maxsize=1)
+def _tables() -> dict[str, Table]:
+    def shares(numbers: Sequence) -> Tensor:
+        rows = torch.tensor(numbers, dtype=torch.float64)
+        return rows / rows.sum(dim=-1, keepdim=True)
+
+    folds, calls = torch.eye(ACTION_COUNT, dtype=torch.float64)[[FOLD, CALL]]
+    tables = {}
+    for name, of in json.loads(people_tables()).items():
+        first = torch.stack((calls, shares(of["little"]), shares(of["much"])))
+        faced = torch.stack((folds, calls, shares(of["raise"])))
+        does = torch.cat((shares(of["first"]) @ first, shares(of["to_a_bet"]) @ faced))
+        tables[name] = Table(tuple(of["before"]), torch.tensor(of["beats"]), does.float())
+    return tables
+
+
+def by_table(name: str) -> Person:
+    """The one of those who play by a table that has this name."""
+
+    def rules_of(rules: Rules) -> None:
+        look, of = rules.look, _tables()[name]
+        early = (look.street < RIVER).float()
+        several = {**PEOPLE, **TO_COPY}
+        for other in of.before:
+            rules.does_as(several[other], early / len(of.before))
+        size = (look.bet > SMALL).long() + (look.bet >= LARGE).long()
+        faced = torch.where(look.raises >= 2, 5, 2 + size)
+        situation = torch.where(look.free, look.leads.long(), faced)
+        part = (look.beats[:, None] >= of.beats).sum(dim=-1)
+        for action, share in enumerate(((1 - early)[:, None] * of.does[situation, part]).T):
+            rules.does(action, share)
+        # All of it has been said, but for what is lost when it is rounded.
+        rules.left.zero_()
+
+    return rules_of
 
 
 class Drawn(NamedTuple):
@@ -561,8 +623,16 @@ PEOPLE: Mapping[str, Person] = {
     "líder que aprieta": leads_and_pushes,
     "tramposo": traps,
 }
-TO_COPY: Mapping[str, Person] = {"loca": always_wild, "casi no se retira": hardly_folds}
-"""Two more that a plan for the river may copy. What is won from them is not measured."""
+REAL = "gente real"
+"""Plays the river as in ``docs/manos-reales``: real people, all of them together."""
+TO_COPY: Mapping[str, Person] = {
+    "loca": always_wild,
+    "casi no se retira": hardly_folds,
+    REAL: by_table(REAL),
+}
+"""Three more that a plan for the river may copy. What is won from them is not measured."""
+UNTIL_THE_TURN = " hasta el turn"
+"""«normal hasta el turn» is «normal», but plays the river as those real people."""
 ANYONE, CROWD = "alguien", "cualquiera"
 """«alguien 7» is number seven of those drawn at random, and «cualquiera» is all of them."""
 
@@ -581,10 +651,15 @@ def number(name: str) -> int | None:
 def person(name: str) -> Player:
     """One of them, to sit at a table instead of a network. Those of the exam are there too."""
     from .exam import EXAM  # its rules are written with what there is here
+    from .measured import measured  # and so are those of the people measured in real hands
 
+    if name.endswith(UNTIL_THE_TURN):
+        return until_the_turn(person(name.removesuffix(UNTIL_THE_TURN)), person(REAL))
     several = {**PEOPLE, **TO_COPY, **EXAM}
     if (seed := number(name)) is not None:
         rules_of = anyone(seed)
+    elif (found := measured(name)) is not None:
+        rules_of = found
     elif name in several:
         rules_of = several[name]
     else:
@@ -594,6 +669,16 @@ def person(name: str) -> Player:
         rules = Rules(Look(features))
         rules_of(rules)
         return rules.logits()
+
+    return play
+
+
+def until_the_turn(player: Player, after: Player) -> Player:
+    """The first one, but whoever plays the river is the other one."""
+
+    def play(features: Tensor) -> Tensor:
+        river = Look(features).street == RIVER
+        return torch.where(river[:, None], after(features), player(features).float())
 
     return play
 

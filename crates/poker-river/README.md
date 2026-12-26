@@ -18,9 +18,11 @@ ronda de antes, con las 48 cartas que pueden salir después. Está apagado y mid
   empieza entonces con las manos que deja ese cálculo.
 - `turn/front.rs`: contra quién se calcula el turn, con los errores de la gente que se copia, y
   cuánto le gana el resultado a alguien que juega como de verdad juega.
-- `turn/lessons.rs`: jugadas del turn con lo que haría el cálculo, para enseñárselas a una red.
+- `lessons.rs` y `turn/lessons.rs`: jugadas de la última ronda y del turn con lo que haría el
+  cálculo, para enseñárselas a una red (`river_lessons.py` y `turn_lessons.py`).
 - `people.rs`: la gente inventada de `people.py`, y a quién se parece quien está delante. Solo hace
-  falta si el plan copia a la gente.
+  falta si el plan copia a la gente. En `people/tables.json` está la que juega según una tabla, como
+  la «gente real» de `docs/encargo-copiar-gente-real.md`.
 - `table.rs`: la ronda jugada con una tabla de costumbres que cabe en la memoria de una persona.
 - `spot.rs`: el principio de una de esas rondas, visto desde un asiento.
 

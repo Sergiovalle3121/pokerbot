@@ -372,6 +372,66 @@ cada 100 de media, y menos de una milésima de punto en la mitad de las jugadas.
 
 **Y también corre sin servidor,** en cualquier computadora con Node: `local/README.md`.
 
+### Copiar también a la gente real
+
+Las cuatro personas que copia ese plan son inventadas. En las manos de verdad (`docs/manos-reales/`)
+la gente juega la última ronda de otra manera, y contra alguien así el plan casi no le gana nada a
+la red sola. Por eso puede copiar además a la «gente real»: una tabla con lo que hace la gente según
+lo que tiene que pagar y a cuántas manos gana (`crates/poker-river/src/people/tables.json`; la leen
+los dos programas). El encargo, con los límites escritos antes de medir, es
+`docs/encargo-copiar-gente-real.md`.
+
+**Con `autojuego-promedio` pasa los cinco límites y se queda: es `local/version_2/nuevo`. Con la red
+de la app no pasa, y sigue con las cuatro de antes: es `local/app/nuevo`.** Lo que cambia copiar
+además a la gente real, cuatro veces, frente al plan de antes y en los mismos finales; en ciegas por
+cada 100 manos:
+
+| Lo que se pedía | `autojuego-promedio` | La red de la app | Límite |
+|---|---:|---:|---:|
+| 1. Contra las nueve personas, de media | +0.1 ±0.4 | no se midió | −0.5 |
+| 2. Contra las nueve, si juegan la última ronda como la gente real, de media | +5.3 ±0.7 | +8.1 ±1.1 | +2 |
+| La que menos gana de ellas | +2.6 | +4.5 | −1 |
+| 3. Contra los desconocidos, típicos y flexibles, de media | +1.5 ±0.5 | no se midió | −0.5 |
+| 4. Lo que le gana de más un rival que entrenó contra ella | 0.0 ±0.6 | **+4.8 ±3.0** | +1 |
+| 5. Lo que tarda | 1.01 veces | lo mismo | 1.5 veces |
+
+**La media del punto 1 esconde dos casos.** Contra «no suelta una pareja» gana 6.7 (±2.6) más, y
+contra el «tramposo», 4.4 (±1.5) menos; contra las otras siete, entre 1 menos y 1 más. Sin la
+primera la media sería −0.7. El límite era de la media de las nueve, y pasa. En el punto 3, contra
+los típicos da igual (−0.1 ±0.3) y contra los flexibles gana 3.1 (±0.9) más.
+
+**Contra quien juega la última ronda como la gente real es donde más se nota.** Son las nueve
+personas, que en esa ronda hacen lo que dice la tabla. Lo que gana cada plan además de lo que gana
+la red, de media, en ciegas por cada 100 manos (256 torneos y 160 finales con cada una):
+
+| Red | El plan de antes | Con la gente real, una vez | Cuatro veces | Cuatro veces menos el de antes | Límite |
+|---|---:|---:|---:|---:|---:|
+| la de la app | +1.5 ±0.8 | +7.4 ±1.0 | **+9.6 ±1.2** | +8.1 ±1.1 | +2 |
+| `autojuego-promedio` | +1.5 ±0.6 | +5.4 ±0.8 | **+6.9 ±0.8** | +5.3 ±0.7 | +2 |
+
+- **No lo hace más fácil de ganar.** En una mesa de copias de `autojuego-promedio`, quien no fallara
+  nunca le ganaría en esa ronda 2.4 (±0.3) copiando a la gente real y 2.3 (±0.3) sin ella; a la red
+  sola, 13.6 (±0.9). Contra las propias copias gana 0.2 (±0.1) menos.
+- **Cuatro veces, y no una.** Así la mitad de lo que copia es la gente real. La norma era quedarse
+  con una sola vez, salvo que la de cuatro ganara 1 más: gana 2.2 y 1.4 más. Y tarda lo mismo,
+  porque los nombres repetidos se juntan en uno con más peso.
+- **Creer menos lo fuerte que parece alguien no pasa su límite, y se queda como estaba.** Cuando
+  alguien parece fuerte, el plan lo cree hasta 0.95. La idea era creerlo como mucho 0.50, porque a
+  la gente que parece fuerte se le gana menos. En los finales en que eso cambia algo, que son del 1
+  al 12 % según la persona, gana 2.1 (±0.5) más con la red de la app y 1.9 (±0.5) con la otra; el
+  límite era 3. Ayuda, pero menos de lo que se pidió. Se mide con `river_solve --strong-over 0.5`, y
+  el código la tiene (`reads.most`), apagada.
+- **Con la red de la app no pasa, y se queda con el plan de antes.** `rival-bot-2`, el que más le
+  gana, le gana 4.8 (±3.0) ciegas más por cada 100 manos que a ese plan; el límite era 1. Con una
+  sola vez, que fue un segundo intento, 3.5 (±1.9) más: tampoco. No se prueban más listas. Son los
+  mismos 800 finales.
+- **Lo que se deja con la red de la app.** Ese rival, solo entre cinco bots, gana 54.8 (±6.3). Con el
+  plan de antes pierde 58.1 (±5.6) de eso; con la gente real una vez, 53.5 (±5.8), y cuatro veces,
+  50.4 (±5.9). Son 8 ciegas más contra quien juega la última ronda como la gente real y 5 menos
+  contra ese rival. A quien no fallara nunca, en cambio, la gente real no le ayuda: en esos finales
+  le ganaría al bot 40.4 (±4.6) con el plan de antes, 34.6 (±4.1) con ella una vez y 31.1 (±3.8) con
+  cuatro.
+
 ## Qué cubre y qué no
 
 - Solo la última ronda, entre dos jugadores con fichas por detrás. Lo de antes sigue igual, y si

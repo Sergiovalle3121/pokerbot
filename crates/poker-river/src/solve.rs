@@ -145,9 +145,9 @@ pub(super) trait Tree {
 }
 
 /// A river where only some things may be done.
-struct Allowed<'a, F> {
-    river: &'a River,
-    allow: F,
+pub(super) struct Allowed<'a, F> {
+    pub(super) river: &'a River,
+    pub(super) allow: F,
 }
 
 impl<F: Fn(usize, usize) -> bool> Tree for Allowed<'_, F> {

@@ -15,6 +15,7 @@ use poker_policy::icm::MAX_SEATS;
 use poker_policy::memory::READ_LEN;
 use poker_policy::river_rule::forbids_fold;
 use poker_policy::strength::StrengthTable;
+use poker_policy::styles::SplitMix64;
 use poker_policy::{reads, small_bet};
 use poker_river::{
     Answer, Changes, Drawn, Limits, Look, Person, Plan, River, Side, CELLS, DEEDS, GRADES, PAIRS,
@@ -42,7 +43,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 12;
+const INTERFACE_VERSION: usize = 13;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -91,6 +92,14 @@ pub unsafe extern "C" fn sim_forbids_fold(features: *const u8, rows: u64, forbid
     for (decision, answer) in decisions.chunks_exact(FEATURE_COUNT).zip(forbidden) {
         *answer = u8::from(forbids_fold(decision.try_into().expect("a whole decision")));
     }
+}
+
+/// The numbers of those who play by a table: see [`poker_river::TABLES`].
+#[no_mangle]
+pub extern "C" fn people_tables() -> *const c_char {
+    static TEXT: OnceLock<CString> = OnceLock::new();
+    TEXT.get_or_init(|| CString::new(poker_river::TABLES).expect("a text has no NUL"))
+        .as_ptr()
 }
 
 /// What somebody that the app may copy does in these encoded decisions, for the test that
@@ -969,6 +978,37 @@ pub unsafe extern "C" fn river_changes(
             output[often.len()..].copy_from_slice(&gain);
             0
         }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// Draws so many decisions of player `me` when both play like that, by how often they come and
+/// how much there is to win in them, and writes what a network sees in each one and how likely
+/// each action is there: see [`River::lessons`].
+///
+/// # Safety
+/// `river` is live, `ways` and `solutions` have one for each player, `features` holds `count`
+/// encoded decisions, and `chances` a value for each action of each one.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn river_teach(
+    river: *const Opened,
+    me: u32,
+    ways: *const u32,
+    solutions: *const i32,
+    seed: u64,
+    count: u64,
+    features: *mut u8,
+    chances: *mut f32,
+) -> i32 {
+    let sides = std::array::from_fn(|player| side(*ways.add(player), *solutions.add(player)));
+    let (me, count) = ((me as usize).min(1), count as usize);
+    let features = std::slice::from_raw_parts_mut(features, count * FEATURE_COUNT);
+    let chances = std::slice::from_raw_parts_mut(chances, count * ACTION_COUNT);
+    let mut random = SplitMix64(seed);
+    let river = &(*river).river;
+    match river.lessons(sides, me, &mut random, features, chances) {
+        Ok(()) => 0,
         Err(message) => fail(message, -1),
     }
 }

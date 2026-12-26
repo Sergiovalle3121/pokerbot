@@ -1,15 +1,11 @@
 //! Decisions of a turn that has been worked out, for a network to learn from them.
 //!
-//! To work out a turn takes seconds, and a network answers thousands of decisions in one. With
-//! a network that has learned what is worked out, somebody can be trained to win against a bot
-//! that works out its turns.
+//! To work out a turn takes seconds, and a network answers thousands of decisions in one: see
+//! `crate::lessons`.
 
-use super::{Next, Solution, Tree, Turn, ACTION_COUNT, FEATURE_COUNT, TURN_PAIRS};
+use super::{Solution, Turn, ACTION_COUNT, FEATURE_COUNT, TURN_PAIRS};
+use crate::lessons::{draw, met};
 use poker_policy::styles::SplitMix64;
-
-/// How often the other one bets, raises or calls without looking at its cards. What it should
-/// never do has to be answered too.
-const STRANGE: f64 = 0.5;
 
 impl Turn {
     /// Draws decisions that `me` takes on this turn, by how often they come when the two begin
@@ -26,28 +22,8 @@ impl Turn {
     ) -> Result<(), String> {
         let count = chances.len() / ACTION_COUNT;
         assert_eq!(features.len(), count * FEATURE_COUNT);
-        let decisions = self.met(ranges, me, solutions)?;
-        let total: f64 = decisions.iter().flat_map(|(_, often)| often).sum();
-        if total <= 0.0 {
-            return Err("it has nothing to decide on this turn".to_owned());
-        }
-        // They are drawn at the same distance from each other, so that all kinds are there.
-        let step = total / count as f64;
-        let (mut sum, mut next) = (0.0, step * f64::from(random.unit()));
-        let mut drawn = Vec::with_capacity(count);
-        for (node, often) in &decisions {
-            for (pair, often) in often.iter().enumerate() {
-                sum += often;
-                while next < sum && drawn.len() < count {
-                    drawn.push((*node, pair));
-                    next += step;
-                }
-            }
-        }
-        // The sums are not exact.
-        let last = drawn.last().copied();
-        drawn.resize(count, last.expect("something is drawn before all of it"));
-
+        let drawn = draw(&self.met(ranges, me, solutions)?, count, random);
+        let drawn = drawn.ok_or_else(|| "it has nothing to decide on this turn".to_owned())?;
         let hands = self.hands(4);
         let rows = features.chunks_exact_mut(FEATURE_COUNT);
         let rows = rows.zip(chances.chunks_exact_mut(ACTION_COUNT));
@@ -71,39 +47,17 @@ impl Turn {
         me: usize,
         solutions: &[Solution; 2],
     ) -> Result<Vec<(usize, Vec<f64>)>, String> {
-        let mut decisions = Vec::new();
-        let mut left = vec![(0, ranges.clone())];
-        while let Some((node, reach)) = left.pop() {
-            let player = self.nodes[node].player;
-            if player == me {
-                let mut often = vec![0.0; TURN_PAIRS];
-                self.all.fold(1.0, &reach[1 - me], &mut often);
-                for (often, own) in often.iter_mut().zip(&reach[me]) {
-                    *often = (*often * own).max(0.0);
-                }
-                decisions.push((node, often));
-            }
-            let next = Tree::next(self, node);
-            let open = next.iter().filter(|(action, _)| *action > 0).count();
-            for (action, next) in next {
-                let Next::Node(after) = next else {
-                    continue;
-                };
-                let does = solutions[player].chances(node, action);
-                let does = does.ok_or_else(|| "a solution is of the other one".to_owned())?;
-                let mut reach = reach.clone();
-                for (reach, chance) in reach[player].iter_mut().zip(does) {
-                    let chance = f64::from(*chance);
-                    *reach *= if player == me {
-                        chance
-                    } else {
-                        (1.0 - STRANGE) * chance + STRANGE / open as f64
-                    };
-                }
-                left.push((after, reach));
-            }
-        }
-        Ok(decisions)
+        let does = |node: usize, action| {
+            let does = solutions[self.nodes[node].player].chances(node, action);
+            let does = does.ok_or_else(|| "a solution is of the other one".to_owned())?;
+            Ok(does.iter().map(|chance| f64::from(*chance)).collect())
+        };
+        let meets = |reach: &[f64]| {
+            let mut often = vec![0.0; TURN_PAIRS];
+            self.all.fold(1.0, reach, &mut often);
+            often
+        };
+        met(self, ranges, me, does, meets)
     }
 }
 

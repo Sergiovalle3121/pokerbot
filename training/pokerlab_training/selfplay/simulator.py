@@ -14,7 +14,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 12
+INTERFACE_VERSION = 13
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 DEEDS = 6
 """What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
@@ -192,6 +192,7 @@ def _load(path: Path) -> ctypes.CDLL:
         "sim_last_error": (ctypes.c_char_p, []),
         "sim_dimension": (ctypes.c_uint32, [ctypes.c_uint32]),
         "sim_layout": (ctypes.c_char_p, []),
+        "people_tables": (ctypes.c_char_p, []),
         "sim_create": (
             pointer,
             [
@@ -305,6 +306,13 @@ def _load(path: Path) -> ctypes.CDLL:
             [pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32, f64],
         ),
         "river_deeds": (ctypes.c_uint32, []),
+        "river_teach": (
+            ctypes.c_int32,
+            [
+                *(pointer, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), i32),
+                *(ctypes.c_uint64, ctypes.c_uint64, u8, f32),
+            ],
+        ),
         "turn_open": (
             pointer,
             [
@@ -388,6 +396,11 @@ def layout_sha256(library: str | os.PathLike[str] | None = None) -> str:
 def feature_names(library: str | os.PathLike[str] | None = None) -> tuple[str, ...]:
     """Names of those features, in the order in which every decision is encoded."""
     return tuple(_load(find_library(library)).sim_layout().decode().split("\n")[1:])
+
+
+def people_tables() -> str:
+    """The numbers of those who play by a table, from ``crates/poker-river/src/people``."""
+    return _load(find_library()).people_tables().decode()
 
 
 def _pointer(array: np.ndarray, kind: type) -> object:
@@ -1045,3 +1058,25 @@ class River(Round):
         target = _pointer(output, ctypes.c_double)
         self._check(self._library.river_changes(self._handle, me, *_sides(sides), target))
         return output.reshape(2, DEEDS, DEEDS, -1)
+
+    def teach(
+        self, me: int, count: int, *sides: tuple[int, int | None], seed: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Draws so many decisions of one of the two when both play like that, by how often they
+        come and how much there is to win: what a network sees in each one, and how likely each
+        action is there. Half of what the other one does is by chance, because something has to
+        be done after that too."""
+        features = np.zeros((count, self._library.sim_dimension(0)), dtype=np.uint8)
+        chances = np.zeros((count, self._library.sim_dimension(2)), dtype=np.float32)
+        self._check(
+            self._library.river_teach(
+                self._handle,
+                me,
+                *_sides(sides),
+                seed,
+                count,
+                _pointer(features, ctypes.c_uint8),
+                _pointer(chances, ctypes.c_float),
+            )
+        )
+        return features, chances

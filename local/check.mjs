@@ -10,11 +10,15 @@ const file = process.argv[3] ?? new URL('version_2/decisiones.json.gz', import.m
 const bytes = readFileSync(file);
 const examples = JSON.parse(bytes[0] === 0x1f ? gunzipSync(bytes) : bytes);
 const NEAR = 1e-6;
+const beside = (name) => new URL(name, import.meta.url);
 
 let wrong = 0;
 for (const mode of examples.modes) {
-  const model = new URL(`version_2/${mode}.manifest.json`, import.meta.url);
-  const bot = await open(model);
+  // La red del bot de la app está en models/; la de la versión 2, al lado de sus manifiestos.
+  const bot =
+    mode === 'app'
+      ? await open(beside('app/nuevo.manifest.json'), beside('../models/'))
+      : await open(beside(`version_2/${mode}.manifest.json`));
   const times = {};
   let far = 0;
   let count = 0;

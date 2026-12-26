@@ -254,7 +254,8 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   además lo fuerte que parece cada rival: pasó las suyas y **falló el examen**, contra seis personas
   que nadie había visto. A ellas les gana 0.5 (±0.2) menos que la red, de media: más abajo,
   «Reconocer a cada rival». Los tres cálculos ya están en el código del bot de la app, apagados
-  (`crates/poker-river`): los enciende su manifiesto, cuando midan bien. Después, el turn.
+  (`crates/poker-river`): los enciende su manifiesto, cuando midan bien. Y el del turn, también
+  apagado (`docs/turn-calculado.md`).
 - **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
   (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
@@ -419,8 +420,9 @@ un rival nuevo. Dos horas por tanda: repite el comando hasta que imprima las dos
 
 A `autojuego-promedio` un rival con bastante práctica le gana 33.2 ciegas por cada 100 manos (más
 abajo, «Reconocer a cada rival»). Casi todo sale de la última ronda, y eso lo cierra el cálculo. Con
-el cálculo puesto le ganan 18.1, en el flop y en el turn: es lo que hay que tapar entrenando. Hay
-dos maneras, y las dos son largas. Una prueba decide cuál va:
+el cálculo puesto le ganan 18.1, en el flop y en el turn: es lo que hay que tapar entrenando, o
+calculando también el turn (más abajo, «Buscar antes de decidir»). Para entrenar hay dos maneras, y
+las dos son largas. Una prueba decide cuál va:
 
 1. **La corrida larga.** `autojuego-largo` sigue 320 millones de decisiones más con su misma receta,
    con el azar (0.012) y el ritmo (1.5e-4) fijos, y otra red aprende el promedio de las versiones de
@@ -919,16 +921,19 @@ cabe: con 4 núcleos, un segundo da unas 3,000 muestras por jugada posible.
 - **Vale si** un bot que busca les gana a cinco copias suyas que no buscan, con el margen
   por encima de cero, y si cinco que buscan dejan en la mitad lo que gana su rival.
 
-**Otra manera de seguir: calcular también el turn** (propuesta, sin medir). Con la última ronda
-calculada, lo que le queda al rival de la versión 2 sale por mitades del flop y del turn: jugando él
-hasta el flop, y la red el resto, gana 3.6 (±1.8); hasta el turn, 7.2 (±1.8), de 7.4 en total. Lo
-midió la otra sesión.
+**Otra manera de seguir: calcular también el turn (hecho, apagado y midiéndose).** Con la última
+ronda calculada, lo que le queda al rival de la versión 2 sale por mitades del flop y del turn:
+jugando él hasta el flop, y la red el resto, gana 3.6 (±1.8); hasta el turn, 7.2 (±1.8), de 7.4 en
+total. Lo midió la otra sesión. El turn ya se puede calcular cuando quedan dos:
+`docs/turn-calculado.md`.
 
-- Contra un solo rival, el turn se resuelve como la última ronda. Por cada manera de llegar al final
-  hay hasta 48 cartas posibles, y cada una es un final como los que ya se calculan en 0.4 segundos
-  con un hilo.
-- A ojo, un turn tardaría cerca de un minuto. Habría que dejarlo en menos de diez segundos, con
-  todos los hilos de la computadora, menos tamaños de apuesta en la última ronda y sorteando cartas.
+- **Ese rival deja de ganar 13.7 (±2.7) ciegas por cada 100 manos** de las 14.5 (±2.1) que ganaba;
+  en dinero, un 16.9 % (±3.8) de una entrada por torneo, de 19.4. Le quedaría casi nada.
+- **Contra la gente gana algo más.** Copiando a los flojos, 1.8 (±0.6) ciegas más que con su red, de
+  media con las nueve; en dinero, un 2.1 % (±1.2). Con ninguna pierde claramente.
+- **Tarda cerca de un segundo por turn con un hilo,** y unos tres en el módulo de la computadora.
+- **Falta lo que decide:** un rival que practique contra esto. Una red está aprendiendo a imitar el
+  cálculo, como en la última ronda, y contra ella se entrenará. Más de 12 es no pasar.
 - El flop no cabe así. Ahí hay que cortar y estimar lo que queda, como hace Pluribus.
 
 ## 6. Cambiar el bot de la app

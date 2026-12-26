@@ -353,6 +353,21 @@ cuánto copia a su red y cuánto a la gente.
   lento y 4.7 en el que más. El reloj de la app cortaría ahí cerca de uno de cada veinte, y esa
   ronda la jugaría la red. Falta medirlo con la máquina libre.
 
+### El plan que lee a cada rival
+
+Es el del Paso 2 de «Reconocer a cada rival» (`docs/encargo-reconocer-rivales.md`), y también está
+en el código, apagado. Es `river_plan.v3`, con un apartado (`reads`) que dice a quién copia y cuánto
+como mucho; no necesita el archivo de la gente. La apuesta pequeña del Paso 1 es otra regla del
+manifiesto, `small_bet`, y el cálculo la tiene en cuenta: sabe con qué manos el bot habría apostado
+así antes. La lectura y la apuesta están en `crates/poker-policy` (`reads.rs` y `small_bet.rs`), y
+una prueba las compara con `reads.py` en decisiones de torneos de verdad: hacen lo mismo.
+
+**El bot juega lo que se midió.** En 14 torneos guardados, con tres copias suyas y tres personas,
+hay 231 jugadas de la última ronda. Las probabilidades de los dos programas se separan 0.4 puntos de
+cada 100 de media, y menos de una milésima de punto en la mitad de las jugadas.
+
+**Y también corre sin servidor,** en cualquier computadora con Node: `local/README.md`.
+
 ## Qué cubre y qué no
 
 - Solo la última ronda, entre dos jugadores con fichas por detrás. Lo de antes sigue igual, y si

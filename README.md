@@ -177,11 +177,13 @@ crates/poker-sim/          simulador rápido para entrenar
 crates/poker-eval/         base de datos, estadística y criterio de promoción
 crates/poker-batch-eval/   protocolo congelado de evaluación
 crates/poker-server/       servidor local
+crates/poker-local/        el bot entero en un módulo, para usarlo sin servidor
 training/                  programas para entrenar, medir y exportar
 entrenamiento/             punto de control del bot, versiones anteriores y rivales
 models/                    modelos, manifiestos y resultados
 docs/                      contratos, límites y revisión
 browser/                   la misma mesa dentro de una página web, sin servidor
+local/                     la versión 2, en pruebas, para Node y sin instalar nada
 scripts/                   arranque en Windows y Linux, entrenamiento en Linux y pruebas
 ```
 

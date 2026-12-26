@@ -28,6 +28,9 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   ganaría el 84 % de las veces que pagara con ellas. `rival-1` vive de eso: le gana un 34 %
   por torneo, y perdería un 43 % si el bot solo dejara de retirarse ahí con manos decentes.
   Antes del flop juega parecido a Pluribus y a los profesionales.
+- **La versión 2, en pruebas,** es `autojuego-promedio` con la última ronda calculada. Está en
+  `local/`, entera y en un módulo que abre Node en cualquier computadora, sin servidor. La app no la
+  usa y nada la enciende.
 
 ## 2. Preparar la máquina
 
@@ -583,8 +586,9 @@ probar sin ella, exporta a otra carpeta.
 
 Cada regla del bot nuevo (`--absent-rule absent_rule.v1` y, si la lleva, `--river-rule
 river_rule.v1`) va también en los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`):
-`publish` rechaza lo medido sin ella. La app no conoce ninguna otra: el código de las dos está en
-`crates/poker-policy`.
+`publish` rechaza lo medido sin ella. La app conoce una más, la apuesta pequeña (`--small-bet
+small_bet.v1`), pero `evaluate` todavía no juega con ella, y `publish` rechaza un bot que la lleve.
+El código de las tres está en `crates/poker-policy`.
 
 **Si calcula la última ronda** (`--river-plan`), el protocolo entero lo juega su red sola, y el bot
 completo repite una parte: 21,000 torneos, o 84,000 si el margen no deja saberlo. Es la regla del 25
@@ -623,6 +627,7 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 (cd training && python -m pytest)
 npm run lint && npx tsc --noEmit && npm test
 cargo build --release -p poker-server && node --test "browser/tests/*.test.mjs"
+bash local/build.sh && node local/check.mjs 25    # si falla: local/README.md
 ```
 
 ## 7. La mesa para amigos

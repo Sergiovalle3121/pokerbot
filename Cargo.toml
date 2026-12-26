@@ -3,6 +3,7 @@ members = [
     "crates/poker-engine",
     "crates/poker-policy",
     "crates/poker-river",
+    "crates/poker-local",
     "crates/poker-eval",
     "crates/poker-batch-eval",
     "crates/poker-server",

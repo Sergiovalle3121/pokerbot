@@ -1,8 +1,10 @@
 # The evaluation of a model names the SHA-256 of its manifest, so a Windows
 # checkout must not change the line endings.
 models/*.json text eol=lf
+local/version_2/*.json text eol=lf
 # Bash does not accept Windows line endings.
 scripts/*.sh text eol=lf
 browser/*.sh text eol=lf
+local/*.sh text eol=lf
 entrenamiento/*.sh text eol=lf
 *.pt binary

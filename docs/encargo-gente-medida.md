@@ -1,6 +1,6 @@
 # Encargo: gente medida
 
-26 de diciembre de 2026. **Está programado y probado con manos fabricadas; falta correrlo con las de verdad.**
+26 de diciembre de 2026. **Se corrió con las manos de verdad y no pasa: las tablas no se usan (sección 13).**
 Se escribió, y se programó, **sin mirar una sola mano real:** solo `docs/manos-reales/informe.txt`. Lo revisó otra
 sesión antes de programarlo y otra después. Lo que no se ha podido comprobar está en la sección 10.
 
@@ -295,7 +295,7 @@ por `measured-`). Las de Python son `training/tests/test_measured.py`, y solo co
   `training/`, con el simulador compilado y `POKERLAB_STRENGTH_TABLE`: `python tests/test_measured.py --save`,
   `python tests/test_measured.py` y `node --test real_hands/test/measured-python.test.mjs`. Se repite cada vez que
   cambie `measured.json`.
-- **El zip de verdad:** el tiempo, la memoria, cuántas manos hay por jugador y si pasa los límites.
+- **El zip de verdad: hecho.** Está en la sección 13; la memoria no se midió.
 - **La tabla para la app:** ni Rust ni Python la han abierto. Tiene los mismos campos y formas que la que hay.
 - La mezcla para otros sitios se calcula y se escribe, pero no se vuelve a juzgar.
 
@@ -340,3 +340,39 @@ ver los datos.
    paso 2 entero; `gente-medida.txt` y `gente-medida.json`, en `docs/manos-reales/`. La tabla del river no se copia
    todavía encima de nada: en `tables.json` solo cambia «gente real», y después se corren las pruebas de Rust.
 6. **De esa máquina no sale** `outputs/gente-medida/hojas/`: tiene manos y nombres de jugadores de verdad.
+
+## 13. Resultado: no pasa, y no se usa
+
+Se corrió el 26 de diciembre con las manos de verdad, una sola vez, con los límites de la sección 7. Tardó 11 minutos
+con 3 hilos y otros programas en marcha. Antes se probó sola con gente conocida: se equivoca 4.5 puntos (como mucho 5)
+y pone a 88 de cada 100 en su clase.
+
+**Lo que falla.** Con una sola de estas casillas basta para no usarla. Son los puntos, de cada 100, que se separan la
+gente real y sus gemelos:
+
+| Límite | Prueba 1: otros jugadores | Prueba 2: otros días | Prueba 3: otros sitios | Las del examen | Como mucho |
+|---|---:|---:|---:|---:|---:|
+| Ante la apuesta mínima en el flop, bote de menos de 3 ciegas | **11.3 ±5.3** | **9.9 ±5.0**, por poco | **7.4 ±2.8**, por poco | **9.8 ±4.5** | 5 |
+| Lo mismo, bote de 3 a 10 | **13.7 ±6.6** | **12.5 ±6.8** | **6.2 ±3.6**, por poco | **13.5 ±5.2** | 5 |
+| Última ronda: faroles al apostar 0.9 botes o más | 5.9 ±5.8, por poco | **12.6 ±5.9** | **6.4 ±2.9**, por poco | **13.4 ±6.0** | 6 |
+
+- **La apuesta mínima.** Al tamaño más pequeño en el flop la gente se retira 21 de cada 100 veces, y sus gemelos, 37.
+  Al siguiente ya son iguales, 43 y 45. La tabla tiene una sola casilla para todas las apuestas de hasta 0.36 botes.
+- **Los faroles en grande.** En la última ronda, de cada 100 apuestas de 0.9 botes o más, la gente lleva nada de 20 a
+  24 veces, y sus gemelos, de 27 a 34. Con las apuestas más chicas son casi iguales. No se sabe por qué.
+
+**Lo que sí pasa,** todo lo demás:
+
+- **Después del flop se separan 1.2 (±0.3) puntos de la gente** (como mucho 4), y ante una apuesta, 1.7 (±0.4) (como
+  mucho 6). Es la sexta parte de lo que se separan las nueve inventadas. En otros sitios, 2.3 (±0.2).
+- **Son personas, y no trozos:** con la otra mitad de los jugadores salen las mismas (13.1 puntos entre clases y 7.6
+  entre las dos mitades). Salen 6, el tope: puede haber más tipos de los que caben.
+- **Las manos por jugador:** 58 y 62 en los dos ajustes, con 4,747 y 4,410 jugadores, y de 42 a 63 en las pruebas (se
+  pedían 20). Los ajustes tienen 265,749 y 261,856 manos.
+- Lo probable que hace a otros jugadores: 0.0659 (±0.0078) más que la tabla de todos y 0.0382 (±0.0045) más que las
+  mismas clases sin ver las cartas (por lo menos 0.005 y 0.01).
+
+**Qué se hace.** No se copia nada ni se ajusta nada para repetir: `measured.json` sigue con sus números inventados. Las
+clases del examen tampoco pasan, así que la pregunta de la sección 11, cuánto creer que alguien es fuerte, no se hace.
+En la última ronda sigue la «gente real» de siempre, que es una sola tabla. Las tablas, el informe y las hojas se
+quedan en la máquina de las medidas.

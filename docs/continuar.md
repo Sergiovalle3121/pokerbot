@@ -819,12 +819,13 @@ que la segunda ya no sale por poco (antes fallaba en 16.8) y se parece más a la
 nueve, lo mismo. Con la red de la app no pasó, porque el rival que entrenó contra ella le gana más
 así (`docs/ultima-ronda-calculada.md`, «Copiar también a la gente real»).
 
-**Qué se hace ahora,** por ese orden (`docs/encargo-manos-reales.md`, sección 7 y anexo H): se hace
-la gente medida, de una a seis clases de personas con sus tablas sacadas de estas manos; se
-comprueba que vale; se repite con ella el Paso 2, cuánto copiar, y lo que no gane contra ella se
-quita. El programa que la hace ya está probado, con el plan y los límites en
-`docs/encargo-gente-medida.md`; falta correrlo con las manos de verdad. **Mientras tanto no entra
-nada en la app.**
+**La gente medida no pasa, y no se usa.** De estas manos salen seis clases de persona, y se separan
+de la gente 1.2 (±0.3) puntos después del flop, la sexta parte que las nueve. Pero tenían que pasar
+quince límites en cada prueba, y fallan dos o tres: ante la apuesta mínima en el flop se retiran más
+que la gente (de 6 a 14 puntos; como mucho 5), y en la última ronda farolean de más cuando apuestan
+en grande (hasta 13; como mucho 6). Por su regla no se ajusta nada para repetir. Con ellas se iba a
+decidir cuánto copiar y si creer menos lo fuerte que parece alguien; se queda como está. El
+programa, los límites y todas las cifras, en `docs/encargo-gente-medida.md`.
 
 La primera lectura falló en dos comprobaciones, y ninguna era una mano mal leída: están en
 `training/real_hands/formato.md`, sección 9. **Cómo se repite** (7 minutos aquí; el zip se queda

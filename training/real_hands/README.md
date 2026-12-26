@@ -95,6 +95,7 @@ the data are.
 `measured/` makes from one to six classes of people out of the same hands: tables of what each one does in each
 situation with each kind of hand. They are to train the bot, to examine it, and to be copied on the river. The plan,
 the limits and what each file does are in [encargo-gente-medida.md](../../docs/encargo-gente-medida.md).
+**With the real hands they do not pass their limits, so nothing uses them** (section 13 there).
 
 ```bash
 node training/real_hands/measured/measured.mjs --zip work/poker-hand-histories.zip --out outputs/gente-medida
@@ -102,7 +103,7 @@ node training/real_hands/measured/measured.mjs --zip work/poker-hand-histories.z
 
 `--threads` are 3 and `--hands`, for each fit, 300000, if they are not given. `--made-up` is for hands that are not real.
 It first tries itself with people that are known, and stops if it does not find them. If it is stopped, the same command
-goes on. It should take about an hour and less than 2 GB (worked out from 57,000 made-up hands).
+goes on. With the real hands it took 11 minutes.
 
 | File | |
 |---|---|

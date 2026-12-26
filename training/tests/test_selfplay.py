@@ -2003,6 +2003,41 @@ class RiverSolveTests(unittest.TestCase):
         np.testing.assert_allclose(exact, gains[1], atol=1e-6)
         self.assertGreater(np.abs(exact - rough).max(), 1e-3)
 
+    def test_only_the_rivers_against_whoever_seems_strong_are_worked_out(self) -> None:
+        players = {0: self.player(1), 1: people.person("se rinde")}
+        plans, small = [recognise.Named("it", Plan(iterations=30))], {"count": 12, **self.SMALL}
+        said, strong_in_front = [], reads.strong_in_front
+
+        def reads_it(look: people.Look, without) -> torch.Tensor:
+            said.append(strong_in_front(look, without))
+            return said[-1]
+
+        with self.tables(players, lineup=(0, 1, 1, 1, 1, 1), tables=60) as simulator:
+            rivers = simulator.rivers()
+            seems = np.where(rivers["code/0"] == 0, rivers["strong/1"], rivers["strong/0"])
+            limit = float(np.median(seems))
+            some = seems > limit
+            with mock.patch.object(reads, "strong_in_front", reads_it):
+                read = [plans[0]._replace(among=("se rinde",), strong=recognise.READ)]
+                found = river_solve.work_out(
+                    simulator, players, {"se rinde": players[1]}, read, over=limit, **small
+                )
+            hands, entries = simulator.watched()[:, 0].sum(), simulator.everywhere(0)["tournaments"]
+            with self.assertRaisesRegex(ValueError, "somebody else"):
+                river_solve.seem_strong({**rivers, "code/1": rivers["code/0"]}, limit)
+        self.assertTrue(5 < some.sum() < len(some))
+        drawn = found.about["river"].astype(int)
+        self.assertTrue(some[drawn].all())
+        # What is known of each river from the beginning is what the bot reads in it.
+        one_by_one = seems[list(dict.fromkeys(drawn.tolist()))]
+        np.testing.assert_allclose(
+            np.concatenate(said), one_by_one.clip(reads.LEAST, reads.MOST), atol=1e-9
+        )
+        # As if all of them were like those, which is to have played only so many hands.
+        self.assertAlmostEqual(found.hands.sum(), hands * some.mean())
+        self.assertAlmostEqual(found.entries, entries * some.mean())
+        self.assertAlmostEqual(found.weights.sum(), river_module.weigh(rivers)[some].sum())
+
     def test_when_both_are_the_bot_each_one_reads_the_other(self) -> None:
         network, normal = self.player(1), people.person("normal")
         plan = Plan(iterations=50, known=0.6, copied=(0.0, 0.6), exit=0.0, mixture=(0.95, 0.0, 0.05))

@@ -228,6 +228,15 @@ class Asked[Found]:
     found: dict[int, Found]
 
 
+def seem_strong(rivers: Mapping[str, np.ndarray], over: float) -> np.ndarray:
+    """In which rivers whoever is in front of the bot has seemed a strong player, by more than
+    that. It is what ``reads.py`` says as soon as the river begins."""
+    bot = [rivers[f"code/{player}"] == LEARNER for player in range(2)]
+    if np.any(bot[0] == bot[1]):
+        raise ValueError("only of somebody else than the bot is it asked how strong it seems")
+    return np.where(bot[0], rivers["strong/1"], rivers["strong/0"]) > over
+
+
 def ask_all[Found](
     simulator: Simulator,
     players: Mapping[int, Player],
@@ -245,13 +254,15 @@ def ask_all[Found](
     rare: float = RARE,
     helpers: int = 3,
     without: Collection[str] = (),
+    over: float | None = None,
 ) -> Asked[Found]:
     """Draws ``count`` rivers of a simulator that has finished and asks the networks of each one
     all that they may have to decide. ``then`` gets the number of the river, the river, the plans
     of those of the two that are the bot, which of its ways to play is the other one, and how
     many it has. Several threads call it at once. For the rest, see ``work_out``."""
     rivers = simulator.rivers()
-    weight, draws = draw(rivers, count, seed)
+    among = None if over is None else seem_strong(rivers, over)
+    weight, draws = draw(rivers, count, seed, among)
     left = list(dict.fromkeys(draws.tolist()))
     bot, crowd = players[LEARNER], crowd or {}
     plans = complete(plans, known, crowd, usual)
@@ -341,7 +352,9 @@ def work_out(
     ``crowd`` to the one in front. ``usual`` is what ``recognise.py`` says of all of them. With
     ``changes`` each line says what is done instead of what the network would do. The totals
     are for the hands of whoever has ``code``. ``without`` leaves out some of those that
-    ``reads.py`` compares everybody with. The rest of ``how`` is of ``ask_all``."""
+    ``reads.py`` compares everybody with. With ``over`` only the rivers against somebody who
+    seems stronger than that are drawn, and the totals are as if all of them were like those.
+    The rest of ``how`` is of ``ask_all``."""
     pots = simulator.rivers()["pot"]
 
     def solve(
@@ -773,6 +786,13 @@ def main() -> None:
         default=[],
         help="reads.py compares nobody with that one: to play against it as if it were new",
     )
+    parser.add_argument(
+        "--strong-over",
+        type=float,
+        metavar="P",
+        help="only the rivers in which the other one has seemed a strong player by more than that, "
+        "from 0 to 1, and as if all of them were like those",
+    )
     Table.options(parser)
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")
     parser.add_argument("--all-in", type=int, default=3)
@@ -787,6 +807,8 @@ def main() -> None:
     names = [*(name for name, _ in arguments.known), *arguments.known_person]
     if arguments.strangers and (arguments.alone or arguments.seats != 6 or arguments.cash):
         parser.error("the strangers only play as five opponents of the bot in a tournament")
+    if arguments.strong_over is not None and (arguments.rivers or arguments.without):
+        parser.error("--strong-over is only for rivals, so with --rivers 0, and as the app reads")
     try:
         plans = [read_plan(text, default) for text in arguments.plan or PLANS]
         plans = complete(plans, names, drawn, usual)
@@ -874,10 +896,20 @@ def main() -> None:
                     helpers=arguments.threads,
                     code=who,
                     without=arguments.without,
+                    over=arguments.strong_over,
                 )
+                if arguments.strong_over is not None:
+                    strong = seem_strong(simulator.rivers(), arguments.strong_over)
+                    match |= {"rivers": len(strong), "rivers_like_those": int(strong.sum())}
         text, output = report(found, itself=not rival)
+        like = ""
+        if arguments.strong_over is not None:
+            like = (
+                f" de los {match['rivers_like_those']} de {match['rivers']} en que el otro parece "
+                f"fuerte, más de {arguments.strong_over:.2f},"
+            )
         print(
-            f"contra {name}: {output['drawn']} finales sorteados de {tables * each} "
+            f"contra {name}: {output['drawn']} finales sorteados{like} de {tables * each} "
             f"{kind.played()}, en los que {f'él, solo contra {bots},' if alone else 'el bot'} gana "
             f"{match['bb_per_100']:+.1f} "
             f"±{match['bb_per_100_ci95']:.1f} por cada 100 manos y {100 * match['roi']:+.1f} "

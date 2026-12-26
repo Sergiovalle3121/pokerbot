@@ -5,6 +5,7 @@ use poker_engine::{Card, HandState, Observation};
 use poker_policy::eval::{card_mask, cards_mask, evaluate, CardMask};
 use poker_policy::icm::MAX_SEATS;
 use poker_policy::memory::TableMemory;
+use poker_policy::reads::strong;
 use poker_river::{habits, Decision, Spot, HABITS};
 
 /// The start of a river between two networks, and what only the simulator knows of it. Or that of
@@ -23,7 +24,7 @@ pub struct Kept<const BOARD: usize = 5> {
     pub table: usize,
 }
 
-const ABOUT: [&str; 16] = [
+const ABOUT: [&str; 18] = [
     "table",
     "hand",
     "dealt in",
@@ -40,6 +41,8 @@ const ABOUT: [&str; 16] = [
     "gain/1",
     "blind/0",
     "blind/1",
+    "strong/0",
+    "strong/1",
 ];
 
 /// Names of the values of [`Kept::about`].
@@ -111,8 +114,9 @@ impl<const BOARD: usize> Kept<BOARD> {
     /// Where this round comes from. Stacks are those of the beginning of the hand and what
     /// is left of them now, for the first to speak and for the other, in big blinds. The
     /// real share is what the first one would get of the pot with the cards that both have.
-    /// Then comes what a big blind is worth to each of them, in prizes, and last what each of
-    /// them did in this tournament before.
+    /// Then comes what a big blind is worth to each of them, in prizes, how likely each one is to
+    /// be a strong player by what the others have seen of it, and last what each of them did in
+    /// this tournament before.
     pub fn about(&self) -> Vec<f64> {
         let Spot {
             start, seats, unit, ..
@@ -139,6 +143,8 @@ impl<const BOARD: usize> Kept<BOARD> {
             self.gains[1],
             unit[seats[0]],
             unit[seats[1]],
+            strong(&self.spot.memory.seen(seats[0])),
+            strong(&self.spot.memory.seen(seats[1])),
         ];
         let habits = seats
             .iter()

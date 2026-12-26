@@ -246,10 +246,13 @@ def ask(
             break
 
 
-def draw(rivers: Mapping[str, np.ndarray], most: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
-    """The weight of each river, and so many of them drawn by it."""
-    weight = weigh(rivers)
-    if len(weight) == 0:
+def draw(
+    rivers: Mapping[str, np.ndarray], most: int, seed: int, among: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray]:
+    """The weight of each river, and so many of them drawn by it. ``among`` says which ones may be
+    drawn, if they are not all of them: the others weigh nothing."""
+    weight = weigh(rivers) if among is None else weigh(rivers) * among
+    if not weight.any():
         raise ValueError("no river began with two players and chips behind; play more tournaments")
     draws = np.random.default_rng(seed).choice(len(weight), most, p=weight / weight.sum())
     return weight, draws
@@ -265,14 +268,15 @@ def lines(
 ) -> tuple[Drawn, list[tuple[int, int]]]:
     """A line for each of the players of ``asked`` in each river that was drawn, and which
     river and which of its two players it is. The totals are for the hands and the tournaments
-    of the players with that code."""
+    of the players with that code, as if all their rivers were like those that may be drawn."""
     each = [(i, index, me) for i, index in enumerate(draws.tolist()) for me in asked[index]]
     place, index, me = np.array(each).T.astype(int)
 
     def of_player(name: str) -> np.ndarray:
         return np.where(me == 0, rivers[f"{name}/0"][index], rivers[f"{name}/1"][index])
 
-    hands = simulator.watched(code)[:, 0].astype(float)
+    alike = np.count_nonzero(weight) / len(weight)
+    hands = simulator.watched(code)[:, 0] * alike
     table = rivers["table"].astype(int)
     share = rivers["real share"][index]
     about = {
@@ -295,7 +299,7 @@ def lines(
         hands=hands,
         weights=np.bincount(table, weight, minlength=len(hands)),
         draws=np.bincount(table[draws], minlength=len(hands)).astype(float),
-        entries=simulator.everywhere(code)["tournaments"],
+        entries=simulator.everywhere(code)["tournaments"] * alike,
     )
     return drawn, [(line[1], line[2]) for line in each]
 

@@ -80,6 +80,7 @@ from pokerlab_training.selfplay.river_rule import (  # noqa: E402
     with_rule,
 )
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
+    EMPTY,
     IDLE,
     LEARNER,
     TABLE_ENVIRONMENT_VARIABLE,
@@ -88,6 +89,7 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
     Rows,
     Simulator,
     SimulatorError,
+    Table,
     feature_names,
     find_library,
     layout_sha256,
@@ -297,6 +299,21 @@ class RivalLogTests(unittest.TestCase):
         # 100 hands at 0.2 and 300 at 0.4 of two players, out of a thousand.
         self.assertIn("2: +35.0 ±23.7 (40 %)", players)
         self.assertIn("6: +15.0 ±7.1 (60 %)", players)
+
+    def test_what_a_rival_wins_is_told_for_each_kind_of_table(self) -> None:
+        rows = [
+            {"iteration": number, "rows": number * 1e6, "gain_target_2": 0.4, "gain_target_cash": 0.2}
+            for number in (30, 35)
+        ]
+        script = TRAINING_ROOT.parent / "entrenamiento" / "medida.py"
+        with tempfile.TemporaryDirectory() as name:
+            Path(name, "metrics.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+            command = [sys.executable, str(script), name]
+            printed = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+        self.assertEqual(printed.splitlines(), [
+            f"{name}, mesas de 2: 40.0 (último: 40.0 con 35.0 M)",
+            f"{name}, sin torneo: 20.0 (último: 20.0 con 35.0 M)",
+        ])  # fmt: skip
 
 
 class RiverRuleTests(unittest.TestCase):
@@ -698,6 +715,38 @@ class EvaluateTests(unittest.TestCase):
         self.assertNotIn("absent_rule", players[0])
         self.assertEqual(players[1], players[0] | {"absent_rule": absent_rule.RULE})
 
+    def test_a_smaller_table_is_measured_but_not_published(self) -> None:
+        state = {"spec": SPEC.to_json(), "layout_sha256": "layout"}
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "results.json")
+            torch.save({**state, "average": Policy(SPEC).state_dict()}, checkpoint)
+            with (
+                mock.patch.object(evaluate, "layout_sha256", return_value="layout"),
+                mock.patch.object(evaluate, "play", return_value={"any": self.ROW}) as play,
+            ):
+                for seats, cash in ((6, False), (3, False), (6, True)):
+                    play.reset_mock()
+                    call(
+                        evaluate, checkpoint, "--rival", f"Copia={checkpoint}", "--json", output,
+                        "--seats", seats, *(("--cash",) if cash else ()),
+                    )  # fmt: skip
+                    lineups = {}
+                    for asked in play.call_args_list:
+                        lineups |= asked.args[1]
+                    kinds = {(len(lineup.codes), lineup.cash) for lineup in lineups.values()}
+                    self.assertEqual(kinds, {(seats, cash)})
+                    self.assertEqual("mixed" in lineups, seats == 6)
+                    self.assertEqual(lineups["Copia"].codes, (LEARNER, *(1,) * (seats - 1)))
+                    results = json.loads(output.read_text(encoding="utf-8"))
+                    if (seats, cash) == (6, False):
+                        self.assertNotIn("table", results)
+                        found = publish.quick_results(output, results["player"])
+                        self.assertEqual(set(found), {"protocolo", "estilos", "rivales"})
+                        continue
+                    self.assertEqual(results["table"], {"seats": seats, "cash": cash})
+                    with self.assertRaisesRegex(SystemExit, "about other tables than those"):
+                        publish.quick_results(output, results["player"])
+
     def test_the_river_can_be_played_by_another_checkpoint(self) -> None:
         names = RiverRuleTests.WIDE_NAMES
         turn = _river_bet(names)
@@ -915,8 +964,9 @@ class ToolTests(unittest.TestCase):
                     "one 13.0 ±13.0 12.0 11.0 ±11.0 13.0 ±13.0",
                     "other 14.0 ±14.0 13.0 12.0 ±12.0 14.0 ±14.0",
                 ])  # fmt: skip
-                with self.assertRaises(SystemExit):
-                    call(cross_table, *bots, *rivals, "--json", output, "--seed", 5)
+                for other in (("--seed", 5), ("--seed", 4, "--seats", 2), ("--seed", 4, "--cash")):
+                    with self.assertRaises(SystemExit):
+                        call(cross_table, *bots, *rivals, "--json", output, *other)
                 # The same files, but not the same player: it has a rule, or another place.
                 mixed = f"mixed={paths[0]}@turn:{paths[1]}"
                 call(cross_table, "--bot", mixed, *rivals[:2], "--json", output, "--seed", 4)
@@ -1112,6 +1162,113 @@ class SimulatorTests(unittest.TestCase):
         self.assertEqual(alone["prize"], 600 * alone["tournaments"] / 6)
         self.assertEqual(hero["prize"] + others["prize"], 600 * hero["tournaments"])
 
+    def test_a_table_may_begin_with_fewer_players(self) -> None:
+        tables, quota, first = 40, 2, {}
+        random = np.random.default_rng(5)
+        for seats in range(2, 7):
+            options = {"tables": tables, "threads": 2, "seed": 3, "collect": False, "quota": quota}
+            with Simulator([Table(seats).one_among(LEARNER, 1)], **options) as simulator:
+                look = people.Look(torch.from_numpy(simulator.features.copy()))
+                self.assertEqual(set(look.count("dealt_in", 5).tolist()), {seats - 2})
+                self.assertEqual(set(look.seen("chip_share").tolist()), {int(255 / seats + 0.5)})
+                first[seats] = look.seen("stack_log").tolist()
+                ignored = np.zeros(tables, dtype=np.float32)
+                while np.any(simulator.policy != IDLE):
+                    self.assertLessEqual(set(simulator.policy.tolist()), {LEARNER, 1, IDLE})
+                    legal = simulator.features[:, -ACTION_COUNT:] != 0
+                    actions = (random.random(legal.shape) * legal).argmax(axis=1)
+                    simulator.step(actions.astype(np.uint8), ignored)
+                self.assertEqual(simulator.illegal_actions, 0)
+                tallies = simulator.tallies()
+                hero, others = (simulator.tally(tallies, 0, code) for code in (LEARNER, 1))
+            played = tables * quota
+            self.assertEqual(hero["tournaments"], played)
+            self.assertEqual(others["tournaments"], (seats - 1) * played)
+            # The two best share all the entries, and the first one takes 65 % of them.
+            for name, total in (("prize", 100 * seats), ("wins", 1), ("cashes", 2)):
+                self.assertEqual(hero[name] + others[name], total * played)
+            squares = (65 * seats) ** 2 + (35 * seats) ** 2
+            self.assertEqual(hero["prize_squared"] + others["prize_squared"], squares * played)
+        # Everybody begins with the same chips as always; between two, one has put its blind.
+        for seats in range(3, 7):
+            self.assertEqual(first[seats], first[6])
+        self.assertLessEqual(set(first[2]), {first[6][0] - 1, first[6][0]})
+
+    def test_whoever_learns_is_never_left_out_of_a_small_table(self) -> None:
+        tables, random = 100, np.random.default_rng(6)
+        options = {"threads": 1, "seed": 4, "quota": 1, "random_start": 1.0, "collect": False}
+        for seats in (3, 5, 6):
+            # With so many lineups, almost every table has its own.
+            lineups = [Table(seats).one_among(LEARNER, 1)] * 1000
+            with Simulator(lineups, tables=tables, **options) as simulator:
+                ignored = np.zeros(tables, dtype=np.float32)
+                while np.any(simulator.policy != IDLE):
+                    legal = simulator.features[:, -ACTION_COUNT:] != 0
+                    actions = (random.random(legal.shape) * legal).argmax(axis=1)
+                    simulator.step(actions.astype(np.uint8), ignored)
+                tallies = simulator.tallies()
+            hands = [
+                [simulator.tally(tallies, table, code)["hands"] for code in (LEARNER, 1)]
+                for table in range(len(lineups))
+            ]
+            hands = [each for each in hands if sum(each)]
+            self.assertGreater(len(hands), 80)
+            # With six, a tournament that starts halfway may have lost anybody already.
+            self.assertEqual(all(its for its, _ in hands), seats < 6)
+
+    def test_without_a_tournament_everybody_has_chips_in_every_hand(self) -> None:
+        tables, quota, random = 30, 2, np.random.default_rng(8)
+        options = {"tables": tables, "threads": 2, "seed": 3, "quota": quota, "collect": False}
+        for seats, start in ((2, 0.0), (3, 0.0), (6, 0.0), (6, 1.0)):
+            lineup = Table(seats, cash=True).one_among(LEARNER, 1)
+            with Simulator([lineup], random_start=start, **options) as simulator:
+                ignored = np.zeros(tables, dtype=np.float32)
+                shares, stacks, remembered = set(), set(), set()
+                while np.any(live := simulator.policy != IDLE):
+                    look = people.Look(torch.from_numpy(simulator.features[live].copy()))
+                    # Nobody is ever missing, and nothing says that the blinds go up.
+                    self.assertEqual(set(look.count("dealt_in", 5).tolist()), {seats - 2})
+                    self.assertEqual(set(look.seen("level_progress").tolist()), {0})
+                    self.assertEqual(set(look.seen("on_the_bubble").tolist()), {0})
+                    shares |= set(look.seen("chip_share").tolist())
+                    stacks |= set(look.seen("stack_log").tolist())
+                    remembered |= set(look.seen("rival_read", 7).tolist())
+                    legal = simulator.features[:, -ACTION_COUNT:] != 0
+                    actions = (random.random(legal.shape) * legal).argmax(axis=1)
+                    simulator.step(actions.astype(np.uint8), ignored)
+                self.assertEqual(simulator.illegal_actions, 0)
+                tallies = simulator.tallies()
+                hero, others = (simulator.tally(tallies, 0, code) for code in (LEARNER, 1))
+            sessions = tables * quota
+            self.assertEqual(hero["hands"], 100 * sessions)
+            self.assertEqual(others["hands"], (seats - 1) * 100 * sessions)
+            # What one wins, another one loses: in what a hand is worth, and in what is paid.
+            self.assertAlmostEqual(hero["gain"] + others["gain"], 0.0, places=6)
+            # They remember every hand of the session, and nothing of the one before.
+            self.assertEqual(max(remembered), int(255 * 99 / (99 + 15) + 0.5))
+            self.assertEqual(min(remembered), 0)
+            if start:
+                self.assertGreater(len(shares), 100)
+                self.assertGreater(max(stacks), 230)
+                self.assertEqual(hero["tournaments"], 0)
+                continue
+            self.assertEqual(shares, {int(255 / seats + 0.5)})
+            self.assertEqual(hero["tournaments"], sessions)
+            self.assertAlmostEqual(hero["prize"] + others["prize"], 100 * seats * sessions, places=6)
+            self.assertEqual(hero["wins"] + others["wins"] + hero["cashes"], 0)
+            # The same money, counted as it was paid and as it was worth before the last cards.
+            row = evaluate.summarise(hero)
+            margin = math.hypot(row["roi_ci95"], row["bb_per_100_ci95"] / 100)
+            self.assertLess(abs(row["roi"] - row["bb_per_100"] / 100), 1.5 * margin)
+
+    def test_nobody_plays_alone(self) -> None:
+        for codes in ((LEARNER,), (LEARNER,) * 7):
+            with self.assertRaisesRegex(ValueError, "from two to six"):
+                Lineup(codes)
+        for codes, problem in (((LEARNER, EMPTY), "alone"), ((LEARNER, -100), "unknown seat")):
+            with self.assertRaisesRegex(SimulatorError, problem):
+                Simulator([Lineup(codes)], tables=1, threads=1, seed=1)
+
 
 class FoundTests(unittest.TestCase):
     """The big blinds per 100 hands that some best answers add up to."""
@@ -1202,10 +1359,12 @@ class RiverTests(unittest.TestCase):
 
     @contextlib.contextmanager
     def tables(
-        self, players, *, lineup=(0,) * 6, tables: int = 24, seed: int = 5, code: int = LEARNER
-    ):
+        self, players, *, lineup=(0,) * 6, tables: int = 24, seed: int = 5, code: int = LEARNER,
+        cash: bool = False,
+    ):  # fmt: skip
+        lineup = Lineup(lineup, cash=cash)
         with Simulator(
-            [Lineup(lineup)], tables=tables, threads=2, seed=seed, collect=False, quota=1
+            [lineup], tables=tables, threads=2, seed=seed, collect=False, quota=1
         ) as simulator:
             simulator.watch_rivers(1.0, seed=seed, code=code)
             evaluate.play_out(simulator, players, seed=seed)
@@ -1252,21 +1411,24 @@ class RiverTests(unittest.TestCase):
             logits[features[:, river] == 0, 1] = 2 * ILLEGAL_LOGIT * -1.0
             return logits
 
-        with self.tables({0: calls_until_the_river}) as simulator:
-            rivers = simulator.rivers()
-            found = river_module.work_out(
-                simulator, {"way": {0: calls_until_the_river}}, least=60, most=60, margin=0.0
-            )
-        self.assertGreater(len(rivers["pot"]), 200)
-        self.assertEqual(found.draws.sum(), 60)
-        best, usual, missing, share = (found.values["way"][:, column] for column in range(4))
-        pots = np.bincount(found.about["draw"], best - usual)
-        two = found.about["dealt in"][::2] == 2
-        self.assertGreater(two.sum(), 5)
-        # With prizes for two, a chip is always worth the same when two are left.
-        np.testing.assert_allclose(pots[two], found.about["pot"][::2][two], rtol=1e-5)
-        np.testing.assert_allclose(share[::2] + share[1::2], 1.0, atol=1e-6)
-        self.assertEqual(missing.max(), 0.0)
+        players = {0: calls_until_the_river, 1: evaluate.never_bets}
+        for cash, lineup in ((False, (0,) * 6), (True, (0, 1, 1, 0, 1, 1))):
+            with self.tables(players, lineup=lineup, cash=cash) as simulator:
+                rivers = simulator.rivers()
+                found = river_module.work_out(
+                    simulator, {"way": players}, least=60, most=60, margin=0.0
+                )
+            self.assertGreater(len(rivers["pot"]), 200)
+            self.assertEqual(found.draws.sum(), 60)
+            best, usual, missing, share = (found.values["way"][:, column] for column in range(4))
+            pots = np.bincount(found.about["draw"], best - usual)
+            same = found.about["dealt in"][::2] == (6 if cash else 2)
+            self.assertGreater(same.sum(), 59 if cash else 5)
+            # With prizes for two, a chip is always worth the same when two are left. Without a
+            # tournament it always is, and all six are there.
+            np.testing.assert_allclose(pots[same], found.about["pot"][::2][same], rtol=1e-5)
+            np.testing.assert_allclose(share[::2] + share[1::2], 1.0, atol=1e-6)
+            self.assertEqual(missing.max(), 0.0)
 
     def test_two_ways_to_play_are_compared_in_the_same_rivers(self) -> None:
         network, _ = self.network()
@@ -1354,6 +1516,7 @@ class RiverTests(unittest.TestCase):
             alone = call(
                 river_module, checkpoint, "--against", checkpoint, "--against-rule", RULES[0], *options
             )
+            duels = call(river_module, checkpoint, "--seats", 2, "--cash", *options)
             # The tournaments begin with 75 big blinds, and end with much fewer.
             with torch.no_grad():
                 network.tower[-1].bias[1] = 1.0
@@ -1374,6 +1537,7 @@ class RiverTests(unittest.TestCase):
             for parts in ("by_line", "by_best_play", "by_line_and_play", "by_made_hand", "by_fichas"):
                 self.assertAlmostEqual(sum(result[parts].values()), result["bb_per_100"], places=4)
         self.assertIn("ya gana", alone)
+        self.assertIn("de 12 sesiones sin torneo de 2 sillas", duels)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -1598,6 +1762,13 @@ class RiverSolveTests(unittest.TestCase):
                 "--plan", "corta: known=0.3 exit=0 iterations=20", "--tournaments", 12,
                 "--rivers", 0, "--rival-rivers", 3, "--sizes", 1, "--all-in", 2, "--threads", 1,
             )  # fmt: skip
+            duel = call(
+                river_solve, checkpoint, "--rival", f"otro={checkpoint}", "--alone", "--seats", 2,
+                "--plan", "corta: known=0.3 exit=0 iterations=20", "--tournaments", 12,
+                "--rivers", 2, "--rival-rivers", 3, "--sizes", 1, "--all-in", 2, "--threads", 1,
+            )  # fmt: skip
+        self.assertIn("de 12 torneos de 2 sillas, en los que el bot gana", duel)
+        self.assertIn("de 12 torneos de 2 sillas, en los que él, solo contra un bot, gana", duel)
         self.assertIn("en los que él, solo contra cinco bots, gana", alone)
         self.assertIn("y el otro pierde", alone)
         self.assertIn("contra otro: 3 finales sorteados de 12 torneos", printed)
@@ -2721,6 +2892,30 @@ class TrainerTests(unittest.TestCase):
                     self.assertEqual(network.minimum_probability, 0.02)
             self.assertFalse(self.same(again.average, target.average))
 
+    def test_a_rival_may_learn_at_smaller_tables(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.train(directory / "target", self.CONFIG)
+            config = dataclasses.replace(
+                self.CONFIG, against=str(directory / "target" / "checkpoint.pt"), seats="2,3"
+            )
+            cash = train_module.training_lineups(dataclasses.replace(config, cash=True))
+            self.assertEqual(list(cash), ["target_2_cash", "target_3_cash"])
+            self.assertTrue(all(lineup.cash for lineup in cash.values()))
+            trainer = Trainer(config, directory / "rival", resume=False)
+            self.assertEqual(
+                {name: lineup.codes for name, lineup in trainer.lineups.items()},
+                {"target_2": (LEARNER, 1), "target_3": (LEARNER, 1, 1)},
+            )
+            with contextlib.redirect_stdout(io.StringIO()):
+                trainer.run(until_rows=5 * config.rows_per_iteration)
+            log = (directory / "rival" / "metrics.jsonl").read_text(encoding="utf-8")
+            last = json.loads(log.splitlines()[-1])
+        self.assertEqual({key for key in last if "target" in key}, {"gain_target_2", "gain_target_3"})
+        hands = {key: part["hands"] for key, part in last["by_players"].items()}
+        self.assertGreater(min(hands["2"], hands["3"]), 0)
+        self.assertEqual(hands["4"] + hands["5"] + hands["6"], 0)
+
     def test_every_copy_can_play_and_learn_with_the_river_rule(self) -> None:
         config = dataclasses.replace(
             self.CONFIG,
@@ -3004,6 +3199,9 @@ class TrainerTests(unittest.TestCase):
                 call(*command, "--target-river-rule", RULES[0])
             with self.assertRaisesRegex(SystemExit, "--target-river-policy needs --against"):
                 call(*command, "--target-river-policy", "x.pt")
+            for option in (("--seats", "2"), ("--cash",)):
+                with self.assertRaisesRegex(SystemExit, f"{option[0]} needs --against"):
+                    call(*command, *option)
             with self.assertRaisesRegex(SystemExit, "--river-rule is for self-play"):
                 call(*command, "--against", "x.pt", "--river-rule", RULES[0])
             for option in ("--entropy", "--odd-sizes"):
@@ -3022,6 +3220,9 @@ class TrainerTests(unittest.TestCase):
         for setting in ({"final_entropy": 0.0}, {"snapshot_limit": 2}, {"snapshot_every": 0}):
             with self.assertRaises(ValueError):
                 TrainConfig(**setting)
+        for seats in ("1", "2,7"):
+            with self.assertRaisesRegex(ValueError, "begin with 2 to 6 players"):
+                TrainConfig(against="x.pt", seats=seats)
 
 
 @unittest.skipIf(onnxruntime is None, "the export needs onnx and onnxruntime")

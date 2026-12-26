@@ -19,6 +19,12 @@ Para medir resultados se fija un número de torneos por mesa (`quota`). Cortar t
 las mesas a la vez dejaría fuera los torneos largos, que son los que salieron bien, y
 el ROI saldría más bajo de lo real.
 
+Una mesa puede empezar con menos de seis jugadores: las sillas que sobran llevan el código
+`EMPTY`. Cada uno trae sus 1,500 fichas de siempre y paga la misma entrada, las ciegas suben igual y
+los dos primeros se reparten lo pagado como siempre, 65 % y 35 %. En esas mesas el que lleva el
+código 0, que es quien aprende o a quien se mide, está siempre sentado. Con seis jugadores no
+cambia nada.
+
 ## La última ronda, exacta
 
 Las cuentas de la última ronda entre dos están en `crates/poker-river`. Aquí `src/kept.rs` aparta

@@ -4,6 +4,8 @@
 Lo que gana cada rival entre cinco copias de su objetivo, en ciegas grandes por cada 100
 manos: la media entre sus 30 y 34.2 millones de decisiones, para que todos se comparen con
 la misma práctica, y el último dato. Si una vuelta se repitió tras un corte, cuenta la última.
+Si sus mesas empiezan con menos jugadores (--seats), entre las copias que caben, y por separado; y
+si no juega torneos (--cash), en partidas de ciegas fijas donde todos empiezan con 100 ciegas.
 
 Debajo, de esas mismas vueltas, lo que gana según cuántos juegan la mano y con cuántas ciegas
 grandes la empieza él, con su margen de 95 % y qué parte de las manos es. Ahí solo están las
@@ -14,6 +16,7 @@ import json
 import sys
 from pathlib import Path
 
+GAIN, CASH = "gain_target", ", sin torneo"
 GROUPS = {
     "by_players": ("jugadores", {}),
     "by_stack": (
@@ -35,16 +38,20 @@ def main(runs):
     for run in runs:
         lines = (Path(run) / "metrics.jsonl").read_text().splitlines()
         rows = {row["iteration"]: row for row in map(json.loads, lines)}
-        logged = [row for _, row in sorted(rows.items()) if "gain_target" in row]
+        gains = sorted({name for row in rows.values() for name in row if name.startswith(GAIN)})
+        logged = [row for _, row in sorted(rows.items()) if gains and gains[0] in row]
         window = [row for row in logged if 30e6 <= row["rows"] < 34.2e6]
-        mean = "todavía no se sabe"
-        if window:
-            mean = f"{100 * sum(row['gain_target'] for row in window) / len(window):.1f}"
-        last = ""
-        if logged:
-            gain, millions = 100 * logged[-1]["gain_target"], logged[-1]["rows"] / 1e6
-            last = f" (último: {gain:.1f} con {millions:.1f} M)"
-        print(f"{run}: {mean}{last}")
+        for name in gains or [GAIN]:
+            mean = "todavía no se sabe"
+            if window:
+                mean = f"{100 * sum(row[name] for row in window) / len(window):.1f}"
+            last = ""
+            if logged:
+                gain, millions = 100 * logged[-1][name], logged[-1]["rows"] / 1e6
+                last = f" (último: {gain:.1f} con {millions:.1f} M)"
+            _, *kind = name.removeprefix(GAIN).split("_")
+            about = "".join(CASH if word == "cash" else f", mesas de {word}" for word in kind)
+            print(f"{run}{about}: {mean}{last}")
         for group, (title, names) in GROUPS.items():
             known = [row[group] for row in window if group in row]
             if known:

@@ -30,8 +30,9 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   Antes del flop juega parecido a Pluribus y a los profesionales.
 - **La versión 2, en pruebas,** es `autojuego-promedio` con la apuesta pequeña y la última ronda
   calculada. Está en `local/`, entera y en un módulo que abre Node en cualquier computadora, sin
-  servidor. La app no la usa y nada la enciende. La apuesta pequeña pasó su examen y el cálculo no
-  (sección 5): falta decidir si se queda.
+  servidor. La app no la usa y nada la enciende. La apuesta pequeña pasó su examen y el cálculo, no.
+  Y un rival entrenado el doble de tiempo contra las dos cosas juntas les gana más de lo que se
+  había puesto de límite (sección 5): por la regla, el cálculo se queda fuera.
 
 ## 2. Preparar la máquina
 
@@ -564,27 +565,33 @@ gana la red:
   mano. El de cada persona está contado aparte, después del examen, en 1,500 torneos, y cuánto se
   retira, en 512.
 
-**El rival nuevo ni pasa ni falla: por la norma, decide el dueño.** Una copia de
-`autojuego-promedio` entrenó solo contra la versión 2 (semilla 2, 37.8 millones de decisiones), con
-la apuesta pequeña y con la alumna en la última ronda, porque contra el cálculo tardaría de 19 a 99
-horas. En ciegas por cada 100 manos:
+**El rival nuevo: la versión 2 no pasa.** Una copia de `autojuego-promedio` entrenó solo contra ella
+(semilla 2), con la apuesta pequeña y con la alumna en la última ronda, porque contra el cálculo
+tardaría de 19 a 99 horas. En ciegas por cada 100 manos:
 
-| Lo que gana el rival | | Límite |
-|---|---:|---:|
-| **S**: al bot con la alumna, mientras aprende (al final) | **9.0** (9.6) | 8 |
-| B: a la red sola con la apuesta pequeña, 10,000 torneos | 6.2 ±1.3 | |
-| De más, si el bot calcula la última ronda, 800 finales | 1.3 ±0.7 | |
-| **L**: las dos juntas, lo que le gana al bot que calcula | **7.5 ±1.5** | 8 |
+| Lo que gana el rival | Con 37.8 millones de decisiones | Límite | Con 75.6 millones | Límite |
+|---|---:|---:|---:|---:|
+| **S**: al bot con la alumna, mientras aprende (al final) | 9.0 (9.6) | 8 | **18.1** (18.5) | **12** |
+| B: a la red sola con la apuesta pequeña, 10,000 torneos | 6.2 ±1.3 | | se está midiendo | |
+| De más, si el bot calcula la última ronda, 800 finales | 1.3 ±0.7 | | se está midiendo | |
+| **L**: las dos juntas, lo que le gana al bot que calcula | 7.5 ±1.5 | 8 | | |
 
-- **La norma** (`docs/encargo-rival-con-alumna.md`): con S entre 8 y 12 y L hasta 8 no se sabe, se
-  escriben las dos y decide el dueño. Un rival entrenado contra el cálculo de verdad sacaría algo
-  entre las dos.
-- **A un rival así el cálculo casi no le quita nada.** A la red sola, el suyo le gana 8.3 (10.4 al
-  final). Gana antes de la última ronda y con muchas fichas: 16.4 (±1.3) con más de 50 ciegas y nada
-  con 25 o menos. Lo que el cálculo sí cierra es el agujero más grande: `rival-autojuego-largo` pasa
-  de ganar 16.3 a perder unas 5. De los tres medidos contra el cálculo, el que más gana es este.
-- El rival es `entrenamiento/rival-apuesta-minima/`. Se deja entrenar hasta 75.6 millones de
-  decisiones: si entonces gana más de 12, no pasa.
+- **La norma** (`docs/encargo-rival-con-alumna.md`): con la primera mitad no se sabía (S entre 8 y
+  12 y L hasta 8); con el doble de entrenamiento, más de 12 es no pasar. Cuenta la media de sus
+  últimos 4.2 millones de decisiones, el mismo ancho que siempre.
+- **Aprendió a entrar en más manos:** juega el 48 % de las suyas, y con la mitad de entrenamiento,
+  el 36 %. Gana con muchas fichas y mucha gente: 31.4 (±2.0) con más de 50 ciegas, 13.5 (±1.4) con
+  entre 25 y 50, 3.7 (±0.9) con entre 10 y 25 y nada con menos. Con seis jugadores, 23.1 (±1.6); de
+  a dos, 10.3 (±2.6).
+- **Lo que esa cifra no dice** es si a la red sola le pasa lo mismo: su rival le gana 8.3, pero
+  nadie lo entrenó más de 37.8 millones. Se entrena ahora hasta 75.6 para compararlos. Y, como dice
+  la norma, después otro rival igual que este, pero sin la apuesta pequeña: si gana 4 menos o más,
+  la culpa es de ella y se quita.
+- **Lo que el cálculo cierra** es el agujero que había: `rival-autojuego-largo`, el que más le gana
+  a la red sola, pasa de ganar 16.3 a perder unas 5. Un rival entrenado contra el bot que calcula
+  gana antes de la última ronda.
+- El rival es `entrenamiento/rival-apuesta-minima/`: `000144.pt`, con 37.8 millones, y `000288.pt`,
+  con 75.6.
 
 **Cómo se repite,** el Paso 1 y el Paso 2. El examen, con `--seed 101` y `--strangers tipico` o
 `--exam` en la primera orden, y `--strangers tipico` o `--person asustadizo` en la segunda:

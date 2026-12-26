@@ -6,8 +6,10 @@ Rust, en un solo hilo y sin conexión.
 
 **Es la versión 2, en pruebas.** La app no la usa y nada la enciende. La apuesta pequeña pasó su
 examen. El cálculo nuevo de la última ronda, no: a seis personas que no conocía les gana un poco
-menos que la red (`docs/continuar.md`, «Reconocer a cada rival»). Falta decidir si se queda, jugar
-el protocolo congelado y que el dueño diga que sí.
+menos que la red. Y un rival entrenado solo contra las dos cosas juntas les gana más de lo que se
+había puesto de límite (`docs/continuar.md`, «Reconocer a cada rival»). Por la regla, el cálculo se
+queda fuera. Antes de usar la otra falta comprobarla con un rival más, jugar el protocolo congelado
+y que el dueño diga que sí.
 
 | Archivo | Qué es |
 |---|---|
@@ -28,9 +30,10 @@ el protocolo congelado y que el dueño diga que sí.
 | `congelado` | Como `red` | Calculada, copiando un poco a la gente que más se parece al rival |
 | `nuevo` | Como `apuesta` | Calculada según lo fuerte que parezca el rival |
 
-Con tres o más jugadores en la última ronda juega siempre la red. **La versión 2 es una de estas
-dos, y falta decidir cuál:** `nuevo`, si se queda el cálculo, que fue el mejor de los dos planes y
-después falló el examen, o `apuesta`, si no. Las otras dos van para comparar.
+Con tres o más jugadores en la última ronda juega siempre la red. **La versión 2 sería `apuesta`:**
+el cálculo de `nuevo` fue el mejor de los dos planes, pero falló su examen y contra el rival nuevo.
+Falta saber si a ese rival lo ayuda la apuesta pequeña; si es así, se quita también. Las otras tres
+van para comparar.
 
 ## Cómo se usa
 

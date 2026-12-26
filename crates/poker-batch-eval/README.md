@@ -84,7 +84,28 @@ Archivos del directorio de salida:
 - `samples.jsonl`: prefijo ordenado y validado al reanudar;
 - `progress.json`: checkpoint reemplazable; el JSONL es la autoridad;
 - `run.lock`: impide que dos corridas escriban a la vez en el mismo directorio;
-- `evaluation-report.json`: sólo aparece al completar exactamente el plan.
+- `evaluation-report.json`: sólo aparece al completar exactamente el plan;
+- `whole-bot-samples.jsonl` y `whole-bot-report.json`: lo mismo, de `run-whole-bot`.
+
+## Un bot que calcula la última ronda
+
+Con `river_plan` en su manifiesto, el bot tarda unos 3 segundos por torneo y no puede jugar todo
+el plan. Lo juega su red sola, y el bot completo repite una parte; la regla está en
+[`docs/frozen-batch-evaluation.md`](../../docs/frozen-batch-evaluation.md). Se añade
+`--network-alone` a `plan-onnx` y, cuando acaba `run`, se sigue con los mismos datos:
+
+```powershell
+target/release/poker-batch-eval.exe run-whole-bot `
+  --plan D:/PokerBotData/evaluations/selfplay-plan.json `
+  --approve-plan-hash <HASH_EXACTO> `
+  --output-dir D:/PokerBotData/evaluations/selfplay `
+  --threads 4 --strength-table D:/PokerBotData/strength_v1.bin
+```
+
+Son 21,000 torneos: unas cinco horas con cuatro núcleos. Si se corta, se repite con `--resume`.
+`verdict` dice si pasa (`Passes`), si no (`Fails`) o si el margen no deja saberlo (`Undecided`). La
+ampliación, si hace falta, la juega sola. Un plan corto sirve para probarlo y siempre dice
+`Experimental`.
 
 ## Gate fail-closed
 

@@ -17,18 +17,28 @@ export function Stat({ label, value, accent = false }: { label: string; value: s
 
 const NO_ENGINE = "El motor no está conectado.";
 
+/** What the whole bot won, if it does more than ask its network. Then its network alone played
+ *  the other groups. */
+const WHOLE_BOT = "whole_bot";
+
 /** How far the evidence about a model goes, in a few words. */
 export function modelLabel(model: ModelStatus | null): string {
   if (!model?.available) return "No cargado";
-  return model.strengthLabel === "strong" ? "Superó el protocolo completo" : "Experimental";
+  if (model.strengthLabel !== "strong") return "Experimental";
+  const parts = model.evaluation?.groups.some((group) => group.id === WHOLE_BOT);
+  return parts ? "Su red superó el protocolo completo, y el bot, su parte" : "Superó el protocolo completo";
 }
 
-function MeasuredRow({ result, kind }: { result: MeasuredResult; kind: "total" | "opponent" | "reference" }) {
+function MeasuredRow({ result, kind, digits }: {
+  result: MeasuredResult;
+  kind: "total" | "opponent" | "reference";
+  digits?: 0 | 1;
+}) {
   return (
     <tr className={`is-${kind}`}>
       <th scope="row">{result.name}</th>
-      <td>{formatSignedPercent(result.roi)}</td>
-      <td>{formatSignedPercent(result.roiLow)} a {formatSignedPercent(result.roiHigh)}</td>
+      <td>{formatSignedPercent(result.roi, digits)}</td>
+      <td>{formatSignedPercent(result.roiLow, digits)} a {formatSignedPercent(result.roiHigh, digits)}</td>
       <td>{formatPercent(result.firstRate)}</td>
       <td>{formatPercent(result.cashRate)}</td>
       <td>{formatNumber(result.tournaments)}</td>
@@ -37,6 +47,9 @@ function MeasuredRow({ result, kind }: { result: MeasuredResult; kind: "total" |
 }
 
 function MeasuredGroup({ group }: { group: EvaluationGroup }) {
+  const whole = group.id === WHOLE_BOT;
+  // What working out the river adds is small.
+  const digits = whole ? 1 : 0;
   return (
     <article className="measured">
       <h3>{group.title}</h3>
@@ -44,11 +57,11 @@ function MeasuredGroup({ group }: { group: EvaluationGroup }) {
       <div className="table-scroll">
         <table>
           <thead>
-            <tr><th scope="col">Rivales</th><th scope="col">ROI</th><th scope="col">Margen 95 %</th><th scope="col">Gana</th><th scope="col">Cobra</th><th scope="col">Torneos</th></tr>
+            <tr><th scope="col">{whole ? "Quién jugó" : "Rivales"}</th><th scope="col">ROI</th><th scope="col">Margen 95 %</th><th scope="col">Gana</th><th scope="col">Cobra</th><th scope="col">Torneos</th></tr>
           </thead>
           <tbody>
-            {group.total && <MeasuredRow result={group.total} kind="total" />}
-            {group.opponents.map((result) => <MeasuredRow key={result.name} result={result} kind="opponent" />)}
+            {group.total && <MeasuredRow result={group.total} kind="total" digits={digits} />}
+            {group.opponents.map((result) => <MeasuredRow key={result.name} result={result} kind="opponent" digits={digits} />)}
           </tbody>
           {group.references.length > 0 && (
             <tbody>

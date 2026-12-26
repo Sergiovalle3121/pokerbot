@@ -584,8 +584,22 @@ probar sin ella, exporta a otra carpeta.
 Cada regla del bot nuevo (`--absent-rule absent_rule.v1` y, si la lleva, `--river-rule
 river_rule.v1`) va también en los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`):
 `publish` rechaza lo medido sin ella. La app no conoce ninguna otra: el código de las dos está en
-`crates/poker-policy`. `--river-plan` pide calcular la última ronda, pero todavía no sirve para
-publicar: el protocolo tardaría días y `publish` lo rechaza.
+`crates/poker-policy`.
+
+**Si calcula la última ronda** (`--river-plan`), el protocolo entero lo juega su red sola, y el bot
+completo repite una parte: 21,000 torneos, o 84,000 si el margen no deja saberlo. Es la regla del 25
+de diciembre de 2026, que aprobó el dueño (`docs/frozen-batch-evaluation.md`). Añade
+`--network-alone` a `plan-onnx` y, cuando `run` acabe con +158.6 % o más y `Strong`, sigue con:
+
+```bash
+# Unas cinco horas con cuatro núcleos, y cerca del triple si copia a la gente. Pasa si dice
+# verdict=Passes.
+target/release/poker-batch-eval run-whole-bot --plan $M/plan.json --approve-plan-hash <HASH> \
+  --output-dir $M/protocolo --threads 4 --strength-table $POKERLAB_STRENGTH_TABLE
+```
+
+Los `evaluate` de arriba no calculan: miden su red sola, y `publish` lo dice en la pestaña. La
+página del navegador todavía no sabe calcular, y `browser/build.sh` rechaza un bot así.
 
 La fila «Muy cauto (nit)» de esa pestaña es optativa. Para conservarla, juega el mismo
 protocolo con `plan --plan-id sng6-nit --candidate-id nit_reference --candidate-baseline nit`

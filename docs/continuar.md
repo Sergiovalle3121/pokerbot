@@ -657,11 +657,11 @@ tardaría de 19 a 99 horas. En ciegas por cada 100 manos:
 **A la red sola le va mucho peor.** Su rival, `rival-autojuego-promedio`, siguió hasta la misma
 práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entrada por torneo:
 
-| El rival entrenó solo contra… | Con 37.8 millones | Con 75.6 millones | Ya entrenado, 10,000 torneos | Por torneo |
-|---|---:|---:|---:|---:|
-| la versión 2: la red, el cálculo y la apuesta pequeña | 9.0 | **18.1** | 14.5 ±2.1 | 19.4 % ±3.5 |
-| la red sola | 8.3 | **33.2** | 34.5 ±2.3 | 37.3 % ±3.3 |
-| el bot de la app | 17.1 | **52.2** | 54.9 ±2.0 | 69.8 % ±3.5 |
+| El rival entrenó solo contra… | Con 37.8 millones | Con 75.6 millones | Ya entrenado, 10,000 torneos | Por torneo | Si el bot calcula, ese rival pierde |
+|---|---:|---:|---:|---:|---:|
+| la versión 2: la red, el cálculo y la apuesta pequeña | 9.0 | **18.1** | 14.5 ±2.1 | 19.4 % ±3.5 | ya calcula |
+| la red sola | 8.3 | **33.2** | 34.5 ±2.3 | 37.3 % ±3.3 | 33.8 ±3.4 |
+| el bot de la app | 17.1 | **52.2** | 54.9 ±2.0 | 69.8 % ±3.5 | 57.8 ±6.1 |
 
 - **Ese rival vive de la última ronda, y calcularla lo deja sin nada.** Con el bot calculando pierde
   33.8 (±3.4) de lo que ganaba, casi todo; en dinero, un 33.3 % (±4.0) de una entrada por torneo. Al
@@ -685,11 +685,12 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   las manos y gana 86.5 (±2.2) con más de 50 ciegas, 31.3 (±1.6) con entre 25 y 50, 13.2 (±1.2) con
   entre 10 y 25 y nada con menos. Con seis jugadores, 84.9 (±2.4); de a dos, 39.8 (±3.0). Y ya no
   sube: 52.3, 51.5 y 52.8 en sus tres últimas cuentas. Es `entrenamiento/rival-bot-2/`.
-- **Al bot de la app también le sirve calcular.** Es otra red, y ese rival nunca había jugado contra
-  ella, pero le gana 23.5 (±2.4), un 24.5 % (±3.3) de una entrada por torneo. Si la misma red
-  calcula la última ronda con el plan nuevo, sin la apuesta pequeña, él pierde 36.9 (±6.2): pasa de
-  ganar a perder. En esos finales, alguien que no fallara nunca le ganaría 48.7 (±5.5) en vez de
-  81.5 (±6.5). Falta la cifra que decide, con su propio rival.
+- **Al bot de la app calcular la última ronda le quita ese rival de encima.** Es la misma red, con el
+  plan nuevo y sin la apuesta pequeña. El suyo pierde 57.8 (±6.1) de los 54.9 que ganaba, todo; en
+  dinero, 59.1 (±6.8) de 69.8. El de la red sola, que también le ganaba 23.5 (±2.4), un 24.5 %
+  (±3.3) por torneo, pierde 36.9 (±6.2). A los dos les pasa lo mismo: viven de la última ronda.
+  **Pero ninguno practicó contra el cálculo.** Al de la versión 2, que sí lo hizo, calcular ya no lo
+  frena, y un rival así del bot de la app aún no se ha entrenado.
 - **Falta un rival más,** el que pide la norma: igual que el de la versión 2, pero sin la apuesta
   pequeña. Si gana 14.1 o menos, la apuesta se quita.
 

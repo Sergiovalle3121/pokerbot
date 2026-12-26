@@ -1,0 +1,87 @@
+[1]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0]
+blinds_or_straddles = [0.25, 0.10]
+min_bet = 0.25
+starting_stacks = [18.40, 26.05]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'p1 cbr 0.75', 'p2 f']
+venue = 'PartyPoker'
+time = 19:02:11
+day = 5
+month = 7
+year = 2009
+hand = 16538000114
+seats = [4, 3]
+table = 'Jackpot #1300115'
+players = ['0L0jrmBdmr525D3A449F5Q', 'kXHYwts8knGF4jfW8YlLvg']
+winnings = [1, 0]
+currency = 'USD'
+currency_symbol = '$'
+time_zone_abbreviation = 'BRT'
+
+[2]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+blinds_or_straddles = [0.10, 0.25, 0, 0, 0, 0, 0, 0, 0, 0]
+min_bet = 0.25
+starting_stacks = [25, 19.85, 24.60, 6.15, 40.25, 25, 11.30, 25.75, 22.45, 25]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'd dh p7 ????', 'd dh p8 ????', 'd dh p9 ????', 'd dh p10 ????', 'p3 f', 'p4 cc', 'p5 f', 'p6 cbr 1.25', 'p7 f', 'p8 cc', 'p9 f', 'p10 f', 'p1 f', 'p2 f', 'p4 cc', 'd db 9d4h2s', 'p4 cc', 'p6 cbr 3', 'p8 f', 'p4 cc', 'd db Kc', 'p4 cc', 'p6 cbr 7.50', 'p4 cc', 'p6 sm ????', 'p4 sm ????', 'd db 4s', 'p4 sm 9s8s', 'p6 sm AhKh']
+venue = 'PartyPoker'
+time = 19:04:36
+day = 5
+month = 7
+year = 2009
+hand = 16538000230
+seats = [6, 7, 8, 9, 10, 1, 2, 3, 4, 5]
+table = 'Table 125001'
+players = ['cRMBXplcJKZFTc2sDlUZyw', 'WqLo+Si7tpaq2PD1rIe02w', 'RXSry9V6WG4zW6nD7Uc4Rg', 'Jv4os/1vyyenv1a1FWAXBg', 'WK2u7jH2OiXrfTy2DPPQ9g', 'PDqWeZrFAWk8qlYcGi6F6A', 'J19YWri73UMxxn+2wjAohQ', 'kXHYwts8knGF4jfW8YlLvg', '0L0jrmBdmr525D3A449F5Q', '0GVzAFH8auJXbSNe3sQsGQ']
+winnings = [0, 0, 0, 0, 0, 18.81, 0, 0, 0, 0]
+currency = 'USD'
+currency_symbol = '$'
+time_zone_abbreviation = 'BRT'
+
+[3]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0, 0]
+blinds_or_straddles = [0.10, 0.25, 0, 0, -0.25, 0]
+min_bet = 0.25
+starting_stacks = [25, 25.20, 17.90, 4.35, 25, 31.15]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 cbr 0.75', 'p4 cc', 'p5 cbr 3', 'p6 f', 'p1 f', 'p2 f', 'p3 cc', 'p4 cbr 4.35', 'p5 cc', 'p3 f', 'p4 sm ????', 'p5 sm ????', 'd db 7c7sQd', 'p4 sm ????', 'p5 sm ????', 'd db 8h', 'p4 sm ????', 'p5 sm ????', 'd db 2c', 'p4 sm AhQc', 'p5 sm ????']
+venue = 'PartyPoker'
+time = 19:08:50
+day = 5
+month = 7
+year = 2009
+hand = 16538000412
+seats = [1, 2, 3, 4, 5, 6]
+table = 'Jackpot #1300115'
+players = ['PDqWeZrFAWk8qlYcGi6F6A', 'J19YWri73UMxxn+2wjAohQ', 'kXHYwts8knGF4jfW8YlLvg', '0L0jrmBdmr525D3A449F5Q', 'rExYT/T5ptuNuNCDgMepwQ', 'Jv4os/1vyyenv1a1FWAXBg']
+winnings = [0, 0, 0, 11.45, 0, 0]
+currency = 'USD'
+currency_symbol = '$'
+time_zone_abbreviation = 'BRT'
+
+[4]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0]
+blinds_or_straddles = [0.10, 0.25, 0, 0]
+min_bet = 0.25
+starting_stacks = [25, 23.17, 48.62, 9.99]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'p3 f', 'p4 cbr 0.87', 'p1 f', 'p2 cc', 'd db Tc6c2h', 'p2 cc', 'p4 cbr 1.37', 'p2 cbr 4.11', 'p4 cc', 'd db Jd', 'p2 cbr 18.19', 'p4 f']
+venue = 'PartyPoker'
+time = 19:12:03
+day = 5
+month = 7
+year = 2009
+hand = 16538000533
+seats = [3, 5, 6, 2]
+table = 'Table 125001'
+players = ['RXSry9V6WG4zW6nD7Uc4Rg', 'WNe65hDJ/PfsNnQvuQ3tGA', 'PDqWeZrFAWk8qlYcGi6F6A', 'WqLo+Si7tpaq2PD1rIe02w']
+winnings = [0, 27.75, 0, 0]
+currency = 'USD'
+currency_symbol = '$'
+time_zone_abbreviation = 'BRT'

@@ -35,7 +35,10 @@ async function apart(does) {
     rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
   }
 }
-/** Calls it until it ends. Each time it is told where to stop: after so many steps. */
+/**
+ * Calls it until it ends. Each time it is told where to stop: after so many steps. With two threads, whoever goes ahead
+ * may have done all the rest by then: so the third time there may be nothing left to stop.
+ */
 async function cutting(steps, does) {
   let cuts = 0;
   for (const most of [...steps, Infinity]) {
@@ -105,14 +108,14 @@ test("the seats of whoever has many hands are drawn evenly", () => {
     assert.ok(Math.abs(draws.filter((x) => x < share).length / draws.length - share) < 0.02);
 });
 
-test("stopped three times, or with other threads, the hands and the fits are the same, byte by byte",
+test("stopped two or three times, or with other threads, the hands and the fits are the same, byte by byte",
   () => apart(async (place) => {
   const all = { zip, sets, files: 1, tables: known }, jobs = [{ K: 2, seed: 1 }, { K: 3, seed: 1 }, { K: 2, seed: 2 },
     { K: 2, seed: 1, blind: true }, { K: 1, tilt: 2 }];
   const whole = await take({ ...all, out: place("whole"), threads: 1 });
   const { made: other, cuts } = await cutting([2, 5, 1], (step) => take(
     { ...all, out: place("cut"), threads: 2, each: step }));
-  assert.equal(cuts, 3);
+  assert.ok(cuts >= 2, `${cuts}`);
   assert.equal(other.print, whole.print);
   whole.sets.forEach(({ file, ...told }, k) => {
     const { file: his, ...same } = other.sets[k];
@@ -126,7 +129,7 @@ test("stopped three times, or with other threads, the hands and the fits are the
     { store, jobs, folder: place(name), print: whole.print, threads, turns: 6, each });
   await fits("fits", 1);
   const { cuts: again } = await cutting([1, 0, 2], (step) => fits("fits-cut", 2, step));
-  assert.equal(again, 3);
+  assert.ok(again >= 2, `${again}`);
   const names = readdirSync(place("fits"));
   assert.equal(names.length, 7); // those that were asked for, and the two tables of everybody that they need
   assert.deepEqual(readdirSync(place("fits-cut")).filter((name) => !name.endsWith(".new")), names);

@@ -409,6 +409,9 @@ la red, de media, en ciegas por cada 100 manos (256 torneos y 160 finales con ca
 | la de la app | +1.5 ±0.8 | +7.4 ±1.0 | **+9.6 ±1.2** | +8.1 ±1.1 | +2 |
 | `autojuego-promedio` | +1.5 ±0.6 | +5.4 ±0.8 | **+6.9 ±0.8** | +5.3 ±0.7 | +2 |
 
+- **No lo hace más fácil de ganar.** En una mesa de copias de `autojuego-promedio`, quien no fallara
+  nunca le ganaría en esa ronda 2.4 (±0.3) copiando a la gente real y 2.3 (±0.3) sin ella; a la red
+  sola, 13.6 (±0.9). Contra las propias copias gana 0.2 (±0.1) menos.
 - **Cuatro veces, y no una.** Así la mitad de lo que copia es la gente real. La norma era quedarse
   con una sola vez, salvo que la de cuatro ganara 1 más: gana 2.2 y 1.4 más. Y tarda lo mismo,
   porque los nombres repetidos se juntan en uno con más peso.

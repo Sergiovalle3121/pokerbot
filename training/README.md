@@ -105,13 +105,17 @@ powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1 -Model my_bot_v
 With `--river-rule river_rule.v1` the manifest asks the app to play the network with that rule
 of `selfplay/river_rule.py`, and with `--absent-rule absent_rule.v1`, with that of
 `selfplay/absent_rule.py`; measure it with the same options of `evaluate`, or `publish` refuses
-the results. The app does not know the second rule for the river yet. With `--river-plan PLAN` it
-works out the rivers between two players as `selfplay/river_solve.py` does with that plan, and
-`publish` does not know how to show what such a bot wins yet. The export plays thousands
+the results. The app does not know the second rule for the river yet. The export plays thousands
 of positions with both networks and writes nothing if
 they disagree. `crates/poker-batch-eval/README.md` explains the frozen protocol,
 which alone can label a model `strong`. `python -m pokerlab_training.selfplay.publish`
 writes the results the app shows; `--help` lists the files it needs.
+
+With `--river-plan PLAN` it works out the rivers between two players as `selfplay/river_solve.py`
+does with that plan. If the plan copies people, `--usual FILE` is what `selfplay/recognise.py`
+says of them, and they go in `<agent_id>.people.json`, beside the network. Such a bot is only for
+trying it: the frozen protocol would take days, because it works out some four rivers in every
+tournament, and `publish` does not know how to show what it wins yet.
 
 Runs and tables belong outside the repository. What is needed to go on with the bot that
 ships, its earlier versions and the rivals trained against it are in `entrenamiento/`,

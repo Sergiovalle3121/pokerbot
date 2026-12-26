@@ -237,28 +237,45 @@ bots y se dice cuánto deja de ganar. `river_solve.py --help` explica los planes
 lo enciende `river_plan` en el manifiesto del bot, con los números del plan, y el de hoy no lo trae.
 Lo escribe `export --river-plan`, con el mismo plan que `--plan`, pero sin nombre.
 
-- **Juega lo que se midió.** En 20 torneos guardados, con 428 jugadas de la última ronda, la
-  probabilidad que más cambia entre los dos programas lo hace en 0.9 puntos de media, y en la mitad
-  de las jugadas en menos de 0.1. Es el redondeo de la red, que el cálculo agranda: cambiarla en una
-  millonésima ya mueve lo mismo. En una de las 428, la vigilancia cae del otro lado del 1 %.
+- **Juega lo que se midió.** En 20 torneos guardados hay 494 jugadas de la última ronda: 428 son la
+  primera del bot en un final, y 66, las siguientes. La probabilidad que más cambia entre los dos
+  programas lo hace en 0.9 puntos de media, y en la mitad de las jugadas en menos de 0.1. Es el
+  redondeo de la red, que el cálculo agranda: cambiarla en una millonésima ya mueve lo mismo. En una
+  de las 494, la vigilancia cae del otro lado del 1 %.
 - **Solo mira lo público:** lo que ve su asiento, lo que recuerda de la mesa y, al final, sus dos
   cartas. El plan sirve para todas las que podría tener. Una prueba cambia las cartas que nadie
   enseñó y la jugada es la misma.
 - **Vale para cualquier apuesta.** Si le apuestan un tamaño que no está en el árbol y todavía no ha
   jugado en esa ronda, calcula con ese tamaño dentro. Si ya jugó, vuelve a calcular desde ahí: cada
   uno tiene las manos que le deja la primera solución, y ninguna pareja del rival debería ganar más
-  que en ella. **Apostar raro no sirve de nada:** con siete tamaños que no están en el árbol, de
-  0.15 a 3 botes, y eligiendo para cada pareja el mejor, un rival que lo supiera todo ganaría de más
-  un 0.05 % (±0.02) del bote, y un 1.2 % en el peor de 193 finales.
+  que en ella. **Ahí queda un límite conocido:** a partir de la tercera subida, el árbol solo tiene
+  ir con todo, y esa segunda solución no lleva la vigilancia del 1 %. Lo que gana con eso un rival
+  que lo sepa todo está medido abajo.
 - **El tope está en trabajo, no en segundos.** Si hay que preguntarle a la red por más de 80,000
   jugadas, esa ronda la juega la red. En 386 finales de una prueba con `autojuego-promedio` hicieron
   falta 16,000 en la mitad de ellos, y 41,000 en el que más. El árbol llega a unas 500 decisiones, y
-  las vueltas las pone el plan. Así la jugada es la misma en cualquier computadora. La primera
-  jugada de la ronda tarda 0.7 segundos (de 0.4 a 1.3, con la máquina ocupada); las siguientes, casi
-  nada. La app lleva además un reloj de 3 segundos, por si la computadora es mucho más lenta. El
-  evaluador del protocolo congelado y las medidas no llevan reloj.
+  las vueltas las pone el plan. Así la jugada no depende de lo rápida que sea la computadora. En
+  otro procesador sí puede cambiar un poco, porque ahí la red puede dar una millonésima distinta. La
+  primera jugada de la ronda tarda 0.7 segundos (de 0.4 a 1.3, con la máquina ocupada); las
+  siguientes, casi nada. La app lleva además un reloj de 3 segundos, por si la computadora es mucho
+  más lenta. El evaluador del protocolo congelado y las medidas no llevan reloj.
 - **Todavía no sabe calcular la página del navegador:** `browser/prepare.py` rechaza un bot así. En
   las mesas donde solo juegan bots, un torneo entero tardaría decenas de segundos.
+
+### Si le apuestan un tamaño raro cuando ya ha jugado
+
+Cuánto ganaría de más un rival que lo supiera todo del bot y pudiera elegir, con cada pareja de
+cartas, el mejor de siete tamaños que no están en el árbol, de 0.15 a 3 botes. Está en % del bote
+del principio de la ronda, en los mismos 20 torneos:
+
+| El bot habla | Finales | Desde la tercera subida | En cualquier sitio | El peor final | La mejor pareja |
+|---|---:|---:|---:|---:|---:|
+| Primero | 206 | 0.06 (±0.07) | 0.09 (±0.07) | 7.0 | 7.8 |
+| Segundo | 212 | 0.13 (±0.06) | 0.13 (±0.06) | 3.1 | 8.3 |
+
+**No se cambia el árbol.** El límite, escrito antes de medirlo, era un 0.3 % de media. Por encima
+habría que darle al rival otra subida mediana, y todo costaría más. Algún final suelto sí le daría
+bastante más, pero para cobrarlo tendría que saber qué haría el bot con cada pareja.
 
 ## Qué cubre y qué no
 

@@ -12,8 +12,10 @@
 //! hand: see [`Company`].
 //!
 //! The network plays the whole river as always if it is not one between two players, if it
-//! takes too much work, or if some pair would win more than it wins from the network. All that
-//! is the same on every computer: only where somebody waits there is a clock as well.
+//! takes too much work, or if some pair would win more than it wins from the network. None of
+//! that depends on how fast the computer is: only where somebody waits there is a clock as well.
+//! What a network says may still differ by a millionth from one processor to another, and that
+//! is enough to move a chance here by a hundredth, sometimes more.
 
 mod sizes;
 

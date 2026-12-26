@@ -15,6 +15,6 @@ edition = "2021"
 license = "MIT"
 version = "0.1.0"
 
-# Working out a river takes a hundred times longer without it, and the tests work out many.
+# Without it, working out a river takes some 45 times longer, and the tests work out many.
 [profile.dev.package.poker-river]
 opt-level = 3

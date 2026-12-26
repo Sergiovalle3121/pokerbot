@@ -10,6 +10,10 @@ calcula, **1.4 (±0.3), un 1.9 %**, y gana más que su red contra los cuatro riv
 las nueve personas inventadas gana **menos que su red: de 3.3 a 24.7 por cada 100 manos**. El
 límite era 0.5: no se pone en el bot sin arreglar eso.
 
+**Si copia a la gente, se arregla:** con `autojuego-promedio` gana más que la red contra las nueve,
+2.3 (±0.2) de media, y se le pueden ganar 3.7 (±0.4). De las normas que se escribieron antes de
+medirlo falla una, por poco (más abajo, «Lo que salió»). Falta decidir si vale.
+
 ## Cómo calcula
 
 - **Se enfrenta a sí mismo 400 veces.** En cada vuelta, cada mano se acerca a lo que le habría ido
@@ -117,7 +121,7 @@ Las sigue ganando a todas, y por mucho: lo que se pierde es una parte. Pero es a
 ## El plan que copia a la gente, congelado antes de medirlo
 
 Escrito el 25 de diciembre de 2026 **antes de confirmarlo**, para no elegir después de ver el
-resultado. Aún no está en el código del bot: irá en su propia pull request.
+resultado. Su código llegó después y está apagado (más abajo, «En el código del bot»).
 
 Una parte del rival del cálculo ya no juega perfecto: hace lo que haría la gente, con sus errores.
 El bot no sabe a quién tiene delante. Se fija en lo que ese jugador ha hecho en el torneo y en la
@@ -186,6 +190,44 @@ finales se mide el plan de hoy, el que no copia, solo para comparar.
 - **Si falla con alguien no se prueba otro plan:** se escriben las cifras y se decide.
 - Después, un examen con seis personas nuevas que no ha visto quien hizo el plan.
 
+### Lo que salió
+
+Medido entre el 25 y el 26 de diciembre de 2026. **Cumple todas las normas menos una.** Ciegas por
+cada 100 manos, sin la vigilancia; las tandas son las que hicieron falta para llegar al margen.
+
+| Rival | Finales | El bot le gana con su red | Calculando sin copiar, gana de más | Copiando, gana de más | En % de una entrada | Alguna pareja pasa de su límite |
+|---|---:|---:|---:|---:|---:|---:|
+| normal | 1,200 | +55.1 ±3.1 | −3.2 ±0.5 | **+3.1 ±0.5** | +4.5 ±0.8 | 0.00 % |
+| se rinde | 600 | +40.4 ±3.9 | −2.8 ±0.8 | **+1.9 ±0.6** | +3.2 ±0.8 | 0.14 % |
+| solo paga | 1,200 | +72.8 ±3.8 | −6.0 ±0.7 | **+5.3 ±0.5** | +7.4 ±1.0 | 0.06 % |
+| farolero | 600 | +55.4 ±4.3 | −3.7 ±0.8 | **+3.1 ±0.7** | +5.8 ±1.3 | 0.26 % |
+| farolero sin faroles | 600 | +52.4 ±4.3 | −3.7 ±0.6 | **+0.35 ±0.50** | +0.1 ±0.8 | 0.23 % |
+| cambia | 1,200 | +68.8 ±3.7 | −3.3 ±0.6 | **+4.1 ±0.5** | +3.8 ±0.6 | 0.54 % |
+| no suelta una pareja | 1,200 | +96.9 ±4.7 | −20.8 ±2.2 | **+1.5 ±1.4** | +1.3 ±1.4 | 0.08 % |
+| líder que aprieta | 600 | +58.4 ±4.4 | −3.0 ±0.6 | **+1.1 ±0.3** | +1.4 ±0.5 | 0.08 % |
+| tramposo | 1,200 | +47.0 ±3.2 | −3.9 ±0.9 | **+0.37 ±0.62** | +1.7 ±1.1 | 0.04 % |
+| *Media de las nueve personas* | | | −5.6 ±0.3 | **+2.3 ±0.2** | +3.2 ±0.3 | |
+| el bot de la app | 600 | +0.2 ±2.8 | +0.7 ±0.6 | **+3.7 ±0.7** | +5.2 ±1.1 | 0.26 % |
+| `rival-promedio-con-regla` | 600 | +0.8 ±2.8 | +2.3 ±0.8 | **+3.6 ±0.9** | +5.6 ±1.6 | 0.17 % |
+| `rival-1` | 600 | −1.5 ±2.7 | +5.0 ±1.0 | **+9.7 ±1.4** | +14.2 ±2.2 | 0.26 % |
+| `rival-promedio-v2` | 600 | −3.5 ±3.9 | +4.4 ±1.4 | **+6.3 ±1.5** | +8.6 ±2.2 | **1.46 %** |
+
+- **Cumple con las nueve personas.** Ninguna baja de −0.5: con la que menos, +0.35 (±0.50). El
+  cálculo que no copia gana menos que la red contra todas.
+- **Cumple con lo que se le puede ganar:** 3.7 (±0.4) por cada 100 manos si el otro juega perfecto
+  la última ronda; el máximo era 5. A la red sola, 13.0 (±0.7), y al cálculo que no copia, 1.0
+  (±0.1).
+- **Cumple con los cuatro rivales guardados:** gana a todos más que la red.
+- **No cumple una cosa.** Contra `rival-promedio-v2` alguna pareja pasa de su límite en el 1.46 % de
+  los finales, y el máximo era el 1 %. Son 4 finales de 600, pocos para saber si de verdad pasa del
+  1 %. En esos juega la red, y nadie se lleva nada: con la vigilancia gana +6.3, lo mismo. Contra
+  los demás pasa en el 0.54 % como mucho.
+- **La norma se escribió antes y no se cambia.** Tampoco se prueba otro plan: falta decidir si con
+  esto vale.
+- Contra copias suyas gana +3.5 (±0.3) y, si las dos calculan, +0.18 (±0.05): copiar a la gente no
+  le regala nada a quien juega igual. El cálculo tarda 0.6 segundos en un hilo en el 5 % más lento.
+- El código que copia ya está en el bot, apagado: más abajo, «En el código del bot».
+
 ## Lo que se probó
 
 120 finales de `promedio` contra sí mismo (la red: 20.7 ±2.0). «Obligadas» es la parte de las veces
@@ -230,6 +272,19 @@ python -m pokerlab_training.selfplay.river_solve entrenamiento/promedio/checkpoi
 Unos siete minutos por rival con dos hilos. Con `--alone`, cada `--rival` juega solo contra cinco
 bots y se dice cuánto deja de ganar. `river_solve.py --help` explica los planes, y
 `crates/poker-river/src/solve.rs`, el cálculo.
+
+Para el plan que copia hay que saber antes lo que suele hacer cada persona contra ese bot:
+
+```bash
+python -m pokerlab_training.selfplay.recognise entrenamiento/autojuego-promedio/checkpoint.pt \
+  --person normal --person "se rinde" --person "solo paga" --person farolero --person cambia \
+  --crowd 300 --json habituales.json
+python -m pokerlab_training.selfplay.river_solve entrenamiento/autojuego-promedio/checkpoint.pt \
+  --plan "copia: known=0.075 copied=5.5/17 near=0.02 exit=0 least=0 plays=3-5-7-9 iterations=400 mixture=95/0/5 among=cualquiera+normal+se_rinde+solo_paga+farolero+cambia remembers=1 recognised=1" \
+  --known-person normal --known-person "se rinde" --known-person "solo paga" \
+  --known-person farolero --known-person cambia --crowd 300 --nearest 12 --usual habituales.json \
+  --tournaments 1536 --rivers 0 --rival-rivers 600 --person tramposo --json copiada.json
+```
 
 ## En el código del bot
 
@@ -276,6 +331,27 @@ del principio de la ronda, en los mismos 20 torneos:
 **No se cambia el árbol.** El límite, escrito antes de medirlo, era un 0.3 % de media. Por encima
 habría que darle al rival otra subida mediana, y todo costaría más. Algún final suelto sí le daría
 bastante más, pero para cobrarlo tendría que saber qué haría el bot con cada pareja.
+
+### El plan que copia a la gente
+
+También está en el código, y también apagado: falla una de sus normas y falta decidir si vale
+(arriba, «Lo que salió»). Es `river_plan.v2`, el mismo plan con un apartado más (`copies`), que dice
+cuánto copia a su red y cuánto a la gente.
+
+- **La gente va en un archivo junto al modelo,** `<bot>.people.json`. De cada persona guarda lo que
+  suele hacer; de las sorteadas, además, los catorce números que las distinguen. El manifiesto lleva
+  su hash: sin ese archivo exacto, el bot no se carga. Lo escribe `export --river-plan … --usual …`.
+- **Cada persona juega igual que en Python.** En 51,200 decisiones de torneos de verdad, con 45
+  personas, ninguna probabilidad se separa más de 6e-8.
+- **Y el bot juega lo que se midió.** En 14 torneos guardados, con tres copias suyas y tres
+  personas, hay 216 jugadas de la última ronda. La probabilidad que más cambia entre los dos
+  programas lo hace en 0.9 puntos de media, y en la mitad de las jugadas, en nada.
+- **Cuesta el triple de preguntas a la red,** que tiene que decir lo que harían los dos y no solo el
+  bot. En 324 finales de una prueba con `autojuego-promedio` hicieron falta 48,000 en la mitad de
+  ellos y 138,000 en el que más. Aquí el tope es 160,000.
+- **Y tarda más:** con la máquina ocupada, 1.6 segundos en la mitad de esos finales, 3 en el 5 % más
+  lento y 4.7 en el que más. El reloj de la app cortaría ahí cerca de uno de cada veinte, y esa
+  ronda la jugaría la red. Falta medirlo con la máquina libre.
 
 ## Qué cubre y qué no
 

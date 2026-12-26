@@ -111,6 +111,15 @@ def seen_of_each(look: Look) -> Tensor:
     return torch.stack([torch.stack(slot, dim=-1) for slot in slots], dim=1)
 
 
+def strong_in_front(look: Look, without: Collection[str] = ()) -> Tensor:
+    """How likely the only opponent that is left is to be a strong player, for each decision,
+    but never too sure."""
+    live = torch.stack([look.flag("rival_live", 0, slot) for slot in range(OPPONENTS)], dim=-1)
+    if (live.sum(dim=-1) != 1).any():
+        raise ValueError("somebody has more than one opponent left, or none")
+    return strong(seen_of_each(look)[live], without).clamp(LEAST, MOST)
+
+
 def like_people(look: Look, without: Collection[str] = ()) -> Tensor:
     """Which opponents seem to be like people, for each decision. Somebody who has not been
     seen yet does."""

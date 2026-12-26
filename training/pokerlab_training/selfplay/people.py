@@ -359,10 +359,9 @@ def never_bluffs(rules: Rules) -> None:
     _big_on_the_river(rules, 0.0)
 
 
-def changes(rules: Rules) -> None:
-    """A normal player for 25 hands, and after that a wild one."""
+def _goes_wild(rules: Rules, wild: Tensor) -> None:
+    """It plays most of its hands, bets the pot with anything and folds half as often."""
     look = rules.look
-    wild = look.seen("rival_read", 7) >= 159
     start = wild & (look.street == 0)
     rules.when(start & (look.stack <= 10) & (look.worth >= 394), ALL_IN)
     rules.when(start & (look.raises == 0) & (look.worth >= 394), POT)
@@ -384,7 +383,24 @@ def changes(rules: Rules) -> None:
         other.when(torch.ones_like(wild), FOLD)
         rules.chances += share[:, None] * other.chances
         rules.left -= share
+
+
+def changes(rules: Rules) -> None:
+    """A normal player for 25 hands, and after that a wild one."""
+    _goes_wild(rules, rules.look.seen("rival_read", 7) >= 159)
     normal(rules)
+
+
+def always_wild(rules: Rules) -> None:
+    _goes_wild(rules, torch.ones_like(rules.left, dtype=torch.bool))
+
+
+def hardly_folds(rules: Rules) -> None:
+    """The normal one, but after the flop it folds a third of the times. Big bets are the same
+    for it when it has nothing."""
+    _bets_before_the_flop(rules)
+    _bets_first(rules)
+    _answers_bets(rules, 1 / 3)
 
 
 def keeps_its_pair(rules: Rules) -> None:
@@ -545,6 +561,8 @@ PEOPLE: Mapping[str, Person] = {
     "líder que aprieta": leads_and_pushes,
     "tramposo": traps,
 }
+TO_COPY: Mapping[str, Person] = {"loca": always_wild, "casi no se retira": hardly_folds}
+"""Two more that a plan for the river may copy. What is won from them is not measured."""
 ANYONE, CROWD = "alguien", "cualquiera"
 """«alguien 7» is number seven of those drawn at random, and «cualquiera» is all of them."""
 
@@ -562,12 +580,13 @@ def number(name: str) -> int | None:
 
 def person(name: str) -> Player:
     """One of them, to sit at a table instead of a network."""
+    several = {**PEOPLE, **TO_COPY}
     if (seed := number(name)) is not None:
         rules_of = anyone(seed)
-    elif name in PEOPLE:
-        rules_of = PEOPLE[name]
+    elif name in several:
+        rules_of = several[name]
     else:
-        raise ValueError(f"{name!r} is nobody; there are {', '.join(PEOPLE)} and {ANYONE} 1, 2...")
+        raise ValueError(f"{name!r} is nobody; there are {', '.join(several)} and {ANYONE} 1, 2...")
 
     def play(features: Tensor) -> Tensor:
         rules = Rules(Look(features))
@@ -584,6 +603,37 @@ def somebody(name: str) -> str:
     except ValueError as error:
         raise argparse.ArgumentTypeError(str(error)) from None
     return name
+
+
+ALIKE = (FOLD, CALL, *(SMALLEST,) * (ALL_IN - SMALLEST), ALL_IN)
+"""For whoever does not look at how large it is, all the raises are the same but going all in."""
+DOUBT = 0.1
+"""How often somebody who is not that well known does anything at all."""
+
+
+def roughly(player: Player) -> Player:
+    """The same player for whoever does not know it so well. It plays the river as it is, but of
+    what it did before it only counts what kind of thing it was, and now and then it does
+    anything. So somebody who is not quite like it could have brought the same hands."""
+    alike = torch.tensor(ALIKE)
+
+    def play(features: Tensor) -> Tensor:
+        look = Look(features)
+        logits = player(features).float()
+        before = look.street < RIVER
+        if not before.any():
+            return logits
+        legal = look.legal.float()
+        nothing = torch.zeros_like(legal)
+        many = nothing.index_add(1, alike, legal)
+        there = (many > 0).float()
+        often = nothing.index_add(1, alike, logits.softmax(dim=-1))
+        often = (1 - DOUBT) * often + DOUBT * there / there.sum(dim=-1, keepdim=True)
+        rough = (often / many.clamp(min=1))[:, alike] * legal
+        rough = rough.log().masked_fill(rough <= 0, ILLEGAL_LOGIT)
+        return torch.where(before[:, None], rough, logits)
+
+    return play
 
 
 def forgetful(player: Player, since: int = 0) -> Player:

@@ -337,9 +337,7 @@ def play(
                 found.append(coins(simulator.take_rows()))
         if simulator.illegal_actions:
             raise RuntimeError("a trick chose an illegal action")
-        tallies = simulator.tallies()
-        ways = range(len(company.lineups))
-        hands = sum(simulator.tally(tallies, way, LEARNER)["hands"] for way in ways)
+        hands = simulator.everywhere(LEARNER)["hands"]
     return Played(np.concatenate(found), hands, opponents, alike)
 
 

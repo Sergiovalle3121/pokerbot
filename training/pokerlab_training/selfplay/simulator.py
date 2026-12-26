@@ -486,6 +486,11 @@ class Simulator:
     def tally(self, tallies: np.ndarray, lineup: int, code: int) -> dict[str, float]:
         return dict(zip(TALLY_FIELDS, tallies[lineup, code + _CODE_OFFSET].tolist()))
 
+    def everywhere(self, code: int) -> dict[str, float]:
+        """What somebody has done until now at all the tables together."""
+        tallies = self.tallies()[:, code + _CODE_OFFSET].sum(axis=0)
+        return dict(zip(TALLY_FIELDS, tallies.tolist()))
+
     def hands(self) -> np.ndarray:
         """How many hands each table has dealt. As long as it is the same, so is the hand."""
         output = np.zeros(self.tables, dtype=np.uint32)

@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import time
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -30,11 +31,18 @@ from .simulator import OTHER_INPUTS, Lineup, Simulator
 SEATS = 6
 BLOCK = 262_144
 """Positions played, then learned from once, in random order."""
-SITTING = 8
+SITTING = 4
 """Blocks before other versions sit down: changing in mid-hand blurs the average."""
 BIG_BETS = (0.0,) * 6 + (1.0, 1.0, 1.0, 3.0)
 """How a bet made for practice is drawn: a pot, a pot and a half, two pots or, half of the
 times that it can be, all the chips, which is the only way to bet more than two pots."""
+
+
+def dealt(versions: Sequence[Path], random: np.random.Generator) -> Iterator[Path]:
+    """The versions like a deck that is shuffled again when it runs out: all play as much."""
+    while True:
+        for index in random.permutation(len(versions)):
+            yield versions[index]
 
 
 def distil(
@@ -73,7 +81,7 @@ def distil(
         student.load_state_dict(state["average"])
     optimizer = torch.optim.Adam(student.parameters(), lr=learning_rate, eps=1e-5)
     fresh_optimizer = optimizer.state_dict()
-    seats = [Policy(old).eval() for _ in range(SEATS)]
+    seats, deck = [Policy(old).eval() for _ in range(SEATS)], dealt(versions, random)
     steps = -(-min(BLOCK, int(decisions)) // tables)
     blocks, began, mean = max(1, round(decisions / (steps * tables))), time.monotonic(), 0.0
     with Simulator(
@@ -95,8 +103,7 @@ def distil(
         for block in range(blocks):
             if block % SITTING == 0:
                 for network in seats:
-                    chosen = versions[int(random.integers(len(versions)))]
-                    network.load_state_dict(torch.load(chosen, weights_only=True))
+                    network.load_state_dict(torch.load(next(deck), weights_only=True))
             features = torch.empty((steps, *shown.shape), dtype=torch.uint8)
             wanted = torch.empty((steps, tables, ACTION_COUNT))
             asked = torch.zeros((steps, tables), dtype=torch.bool)

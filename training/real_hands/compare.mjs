@@ -1,6 +1,7 @@
 // Compares the invented people with those of the big zip of real hands, and answers the four questions of the plan.
 //
-//   node compare.mjs --zip FILE [--out FOLDER] [--threads 3] [--sites PS,PTY] [--sample 0.02] [--anyway] [--made-up]
+//   node compare.mjs --zip FILE [--out FOLDER] [--threads 3] [--sites PS,PTY] [--sample 0.02] [--people today]
+//                    [--anyway] [--made-up]
 //
 // It goes over the hands twice: first to see whether they are read well and who plays, and then to count and to ask the
 // invented people. If it is stopped, the same command goes on from where it was. What comes out, and what each option
@@ -16,6 +17,7 @@ import { deserialize, serialize } from "node:v8";
 import { LIMITS } from "./answers.mjs";
 import { boardTables } from "./boards.mjs";
 import { figuresOf, firstChecks, labFigures } from "./figures.mjs";
+import { NUMBERS } from "./people.mjs";
 import { SITES } from "./phh.mjs";
 import { Players } from "./players.mjs";
 import { batchesOf, firstRound, isLaunched, Reading, without } from "./reading.mjs";
@@ -49,7 +51,7 @@ function progress(say, what, costs, every, done = 0) {
   };
 }
 
-/** The first check of the plan: the hands that go with the program, whose answers are known. */
+/** The first check of the plan: the hands that go with the program, whose answers are known. They were made by the first people. */
 async function tryKnown({ threads, tables, say }) {
   say("Pruebo el programa con manos fabricadas, cuyas respuestas se saben.");
   const known = [];
@@ -57,7 +59,7 @@ async function tryKnown({ threads, tables, say }) {
     // The players of those tables change every 75 hands, so batches of three files do not cut anybody's memory.
     const path = fileURLToPath(new URL(`known/${zip}`, HERE)), sums = new Sums();
     const { batches, players } = await firstRound({ path, threads, files: 3 }), each = (result, batch) => sums.add(result, batch);
-    await secondRound({ path, batches, threads, players: players.share(), tables, least: 1000, each });
+    await secondRound({ path, batches, threads, players: players.share(), tables, least: 1000, people: "73901f3", each });
     known.push({ name, got: labFigures(sums), right });
   }
   return known;
@@ -141,10 +143,10 @@ function writeTheRest(place, { sums, players }) {
  * batch.
  */
 export async function compare({
-  zip: path, out, threads = 3, sites = SITES, sample = null, madeUp = false, anyway = false,
+  zip: path, out, threads = 3, sites = SITES, sample = null, people = "today", madeUp = false, anyway = false,
   say = console.log, every = 60, tables = boardTables(), watch = () => {},
 }) {
-  const began = Date.now(), print = printOf(path, { sites, sample, madeUp }), place = (name) => join(out, name);
+  const began = Date.now(), print = printOf(path, { sites, sample, people, madeUp }), place = (name) => join(out, name);
   /** These grow batch by batch. `lengths`: how long they were when it was last written down where it is. */
   const files = [FILES.rows, FILES.bets, FILES.kept].map(place);
   const sizes = () => files.map((file) => (existsSync(file) ? statSync(file).size : 0));
@@ -207,7 +209,7 @@ export async function compare({
   const tell = progress(say, "Segunda vuelta", costs, every, next);
   let written = Date.now(), failed = false;
   await secondRound({
-    path, batches, next, threads, players: shared, tables, least,
+    path, batches, next, threads, players: shared, tables, least, people,
     each(result, batch) {
       if (result.failed && !failed) say(`Las personas no han podido contestar: ${result.failed}. Sigo con las demás manos.`);
       failed ||= result.failed !== null;
@@ -226,7 +228,7 @@ export async function compare({
   });
 
   const [rows, bets] = files.map((file, k) => (k < 2 ? numbersOf(file) : null));
-  const figures = finish(figuresOf({ first, sums, rows, bets, known, least, madeUp }));
+  const figures = finish(figuresOf({ first, sums, rows, bets, known, least, people, madeUp }));
   writeTheRest(place, { sums, players });
   rmSync(place(FILES.saved), { force: true });
   say(`Hecho en ${minutes((Date.now() - began) / 1000)}. El informe está en ${place(FILES.report)}.`);
@@ -240,7 +242,7 @@ function optionsOf(words) {
     args: words,
     options: {
       zip: text, out: { ...text, default: "outputs/real-hands" }, threads: { ...text, default: "3" }, sites: { ...text, default: SITES.join(",") },
-      sample: text, anyway: yes, "made-up": yes,
+      sample: text, people: { ...text, default: "today" }, anyway: yes, "made-up": yes,
     },
   });
   const asked = values.sites.toUpperCase().split(","), threads = Number(values.threads), sample = values.sample === undefined ? null : Number(values.sample);
@@ -248,8 +250,9 @@ function optionsOf(words) {
   if (!asked.every((site) => SITES.includes(site))) throw new Error(`--sites: algunos de ${SITES.join(",")}`);
   if (!(Number.isInteger(threads) && threads > 0)) throw new Error("--threads: un número");
   if (sample !== null && !(sample > 0 && sample <= 1)) throw new Error("--sample: más de 0 y como mucho 1");
+  if (!(values.people in NUMBERS)) throw new Error(`--people: ${Object.keys(NUMBERS).join(" o ")}`);
   const sites = SITES.filter((site) => asked.includes(site));
-  return { zip: values.zip, out: values.out, threads, sites, sample, anyway: values.anyway, madeUp: values["made-up"] };
+  return { zip: values.zip, out: values.out, threads, sites, sample, people: values.people, anyway: values.anyway, madeUp: values["made-up"] };
 }
 
 if (isLaunched(import.meta.url)) {
@@ -257,7 +260,7 @@ if (isLaunched(import.meta.url)) {
   try {
     options = optionsOf(process.argv.slice(2));
   } catch (error) {
-    console.error(`${error.message}\nnode compare.mjs --zip ARCHIVO [--out CARPETA] [--threads 3] [--sites PS,PTY] [--sample 0.02] [--anyway] [--made-up]`);
+    console.error(`${error.message}\nnode compare.mjs --zip ARCHIVO [--out CARPETA] [--threads 3] [--sites PS,PTY] [--sample 0.02] [--people today] [--anyway] [--made-up]`);
     process.exitCode = 2;
   }
   if (options !== null && (await compare(options)).stopped) process.exitCode = 1;

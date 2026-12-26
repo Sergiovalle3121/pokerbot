@@ -751,24 +751,32 @@ las de las mesas más baratas. Los límites se escribieron sin haber visto ningu
 las cifras en `cifras.json`, al lado. Los datos no están en el repositorio: «A Dataset of Poker Hand
 Histories», zenodo 13997158, CC BY 4.0.
 
+**Las cifras de abajo son con las personas de hoy.** La primera vez se compararon las de antes de la
+PR 19, que sin nada se retiraban siempre el 70 % de las veces. Las de hoy se retiran más cuanto más
+tarde es y cuanto más grande es la apuesta. Las cuatro respuestas son las mismas; lo que cambia es
+que la segunda ya no sale por poco (antes fallaba en 16.8) y se parece más a la gente.
+
 | Pregunta | Respuesta | Sale | Límite |
 |---|---|---:|---:|
-| 1. ¿Vale la apuesta pequeña? | **No: se quita** (por poco) | +0.4 ±0.8 ciegas por cada 100 manos | +1.0 |
-| 2. ¿Copia la última ronda a quien debe? | **Sí: se queda como está** (por poco) | el peor de cinco números falla en 16.8 ±0.6 puntos | 17 |
-| 3. ¿Basta con las nueve personas para medir al bot? | **No: hace falta gente sacada de los datos** | ante una apuesta, a 13.8 ±0.1 puntos de la gente | 12 |
+| 1. ¿Vale la apuesta pequeña? | **No: se quita** (por poco) | +0.6 ±0.8 ciegas por cada 100 manos | +1.0 |
+| 2. ¿Copia la última ronda a quien debe? | **Sí: se queda como está** | el peor de cinco números falla en 10.2 ±0.6 puntos | 17 |
+| 3. ¿Basta con las nueve personas para medir al bot? | **No: hace falta gente sacada de los datos** | ante una apuesta, a 13.3 ±0.1 puntos de la gente | 12 |
 | 4. ¿Reconoce el bot a la gente? | **Sí: se queda como está** | al 60.4 % ±0.4 con 25 manos | 45 % |
 
-- **La apuesta pequeña vale solo en una casilla de ocho:** en el flop, con un rival y el bote de
-  menos de tres ciegas. En las otras pierde, porque la gente la sube más que las nueve y se retira
-  menos: con el bote de 10 ciegas o más en el flop, la sube 41 de cada 100 veces, y ellas 7. Con esa
-  casilla sola no llega al límite, y por la regla sale del plan entera.
-- **En la última ronda la gente se retira más que las cuatro personas que se copian:** ante una
-  apuesta media, 51 de cada 100 veces y no 34; ante una grande, 67 y no 52. Y cuando apuesta en
-  grande farolea 22 de cada 100, no 40. Como el sí es por poco, falta verlo con la gente medida.
+- **La apuesta pequeña vale solo en el flop, con un rival y el bote de menos de tres ciegas** (hasta
+  diez ciegas, ni gana ni pierde). En las otras seis casillas pierde, porque la gente la sube más que
+  las nueve y se retira menos: con el bote de 10 ciegas o más en el flop, la sube 41 de cada 100
+  veces, y ellas 6. Con eso no llega al límite, y por la regla sale del plan entera.
+- **En la última ronda la gente se retira como las cuatro personas que se copian, o casi:** ante una
+  apuesta chica, 28 de cada 100 veces y ellas 34; ante una media, 51 y 41; ante una grande, 67 y 75.
+  Donde más se separan es en los faroles: cuando la gente apuesta en grande farolea 22 de cada 100
+  veces, y ellas 40.
 - **Las nueve se retiran poco cuando hay varios en el bote.** En el flop, ante una apuesta media,
-  la gente lo hace 63 de cada 100 veces y ellas 47. Y ante una subida después del flop ellas nunca
-  vuelven a subir; la gente, de 5 a 14 de cada 100 veces.
-- **Seis de cada diez jugadores se parecen más a «solo paga» o a «se rinde»** que a ninguna otra.
+  la gente lo hace 63 de cada 100 veces y ellas 44. Y ante una subida después del flop ellas nunca
+  vuelven a subir; la gente, de 5 a 14 de cada 100 veces. En 30 de las 36 casillas la gente hace algo
+  que no hace ninguna de las nueve.
+- **Los jugadores se parecen sobre todo a «se rinde»,** tres de cada diez; a «normal» y a «solo
+  paga», dos de cada diez a cada una.
 - **La lectura acierta con quien gana.** Los que toma por fuertes con sus primeras 75 manos ganan
   después 8.4 (±0.7) ciegas por cada 100 manos; los que toma por gente, 2.1 (±1.6), sin contar la
   comisión.
@@ -776,9 +784,9 @@ Histories», zenodo 13997158, CC BY 4.0.
   jugaba con dinero, por internet, en 2009.
 
 **Qué se hace ahora,** por ese orden (`docs/encargo-manos-reales.md`, sección 7 y anexo H): se hace
-la gente medida, de cuatro a seis personas con sus números sacados de estas manos; se comprueba que
-vale; se repite con ella el Paso 2, cuánto copiar, y lo que no gane contra ella se quita. **Mientras
-tanto no entra nada en la app.**
+la gente medida, de cuatro a seis personas con sus números sacados de estas manos (la programa la
+otra sesión); se comprueba que vale; se repite con ella el Paso 2, cuánto copiar, y lo que no gane
+contra ella se quita. **Mientras tanto no entra nada en la app.**
 
 La primera lectura falló en dos comprobaciones, y ninguna era una mano mal leída: están en
 `training/real_hands/formato.md`, sección 9. **Cómo se repite** (7 minutos aquí; el zip se queda
@@ -787,6 +795,8 @@ fuera del repositorio, y de lo que sale solo se publican esos dos archivos):
 ```bash
 node training/real_hands/compare.mjs --zip poker-hand-histories.zip --out outputs/real-hands
 ```
+
+Con `--people 73901f3` contestan las personas de antes.
 
 ### La memoria del bot, y una red que solo aprende de la gente (en marcha)
 

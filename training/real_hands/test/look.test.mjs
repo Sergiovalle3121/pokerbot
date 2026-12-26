@@ -97,6 +97,9 @@ test("as the app sees it", () => {
       for (const key of ["street", "raises", "free", "callShare", "chipShare", "most", "leads", "raised"]) assert.equal(look[key], want[key], `${key} in the decision ${i} of ${JSON.stringify(one)}`);
       for (const key of ["stack", "bet"]) assert.ok(Math.abs(look[key] - want[key]) < 2e-5, `${key}: ${look[key]} and not ${want[key]}`);
       assert.equal(optionsOf(look).map((to) => (to >= 0 ? 1 : 0)).join(""), want.legal);
+      const { who: his } = one.acts[i], before = one.antes[his] + one.blinds[his] + one.acts.slice(0, i).reduce((sum, { who, adds }) => sum + (who === his ? adds : 0), 0);
+      assert.ok(Math.abs(look.put - before) < 0.013 * (1 + before), `put: ${look.put} and not ${before}`); // it is one byte
+      assert.ok(Math.abs(look.price - look.owes / (look.pot + look.owes)) < 0.002, `price: ${look.price}`);
       decisions++;
     });
   }

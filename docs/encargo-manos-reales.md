@@ -325,6 +325,8 @@ pesando cada una por sus decisiones.
   principio de `people.mjs`. El plan congelado usa otros, sin publicar: si llegan antes de correr esto, la
   comprobación 1 se hace con los de hoy y lo demás con los nuevos, que serán los del examen. O sea: se corre
   una vez como está, se cambian los números y se corre otra vez con `--anyway`, en otra carpeta. Se anota.
+  (Se hizo el 26 de diciembre, así: la comprobación 1 usa siempre los de 73901f3, y `--people` dice cuáles
+  contestan en lo demás; si no se dice, los de hoy. Lo publicado es con los de hoy.)
 - **Qué ve:** lo de `Look`, calculado de la mano real como en la app y con sus mismos bytes (`strength`,
   `pot_odds`, `call_share_of_stack`, `chip_share`). Importa: con cuatro jugadores a 100 ciegas, la cuarta
   parte de las fichas es 64 de 255, y «líder que aprieta» se cree el que más tiene. Solo la `x` de las

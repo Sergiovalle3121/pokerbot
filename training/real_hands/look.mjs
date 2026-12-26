@@ -24,8 +24,9 @@ export function readStack(blinds) {
 /**
  * The decisions of a hand, in order, one for each of `hand.acts`; null if it does not say everybody's chips.
  *
- * - For the rules, with the names of people.py: `street`, `raises` (three at most), `free`, `stack`, `bet`, `leads`
- *   and `raised`; and the bytes `callShare` (the part of its chips that a call costs) and `chipShare` (its part of
+ * - For the rules, with the names of people.py: `street`, `raises` (three at most), `free`, `stack`, `bet`, `put` (what
+ *   it has put in the pot in this hand, in big blinds), `leads` and `raised`; `price`, the part that a call would be of
+ *   the pot after it; and the bytes `callShare` (the part of its chips that a call costs) and `chipShare` (its part of
  *   all the chips of the table), and `most`, if nobody has more. What they call "free" is also a byte: a call of less
  *   than 0.012 big blinds is free.
  * - `canFold` and `canRaise`; and `others`, how many opponents are left, also those who are all in.
@@ -88,7 +89,8 @@ export function looksOf(hand) {
       street, raises: Math.min(3, raises), leads: before === i, raised: raised[i],
       free: toByte(Math.log1p(owes / big) / LOG) === 0,
       stack: readStack(left[i] / big),
-      bet: odds / Math.max(0.004, 1 - 2 * odds),
+      bet: odds / Math.max(0.004, 1 - 2 * odds), price: odds,
+      put: Math.expm1((toByte(f(Math.log1p(put[i] / big) / LOG)) / 255) * LOG),
       callShare: toByte(f(owes) / f(Math.max(left[i], 1))),
       chipShare: toByte(f(start[i]) / f(Math.max(chips, 1))), most,
       canFold: current > on[i],

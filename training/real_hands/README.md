@@ -39,6 +39,7 @@ node training/real_hands/compare.mjs --zip work/poker-hand-histories.zip --out o
 | `--threads` | 3 if it is not given |
 | `--sites` | only some of `ABS,FTP,IPN,ONG,PS,PTY` |
 | `--sample` | the part of the main group where the people answer, like `0.02`; if it is not given, what makes two million hands |
+| `--people` | `today`, the people of `people.py` as they are now, or `73901f3`, as they were when the plan was written |
 | `--anyway` | go on although one of the first two checks fails |
 | `--made-up` | the hands are not real: no minimum of anything is asked for, and no check stops it |
 
@@ -46,7 +47,8 @@ It tells how it goes every minute, and writes down where it is. **If it is stopp
 on from there**; if the zip, the options or the program have changed, it begins again. A broken file is told
 and skipped. The result is the same, to the last digit, with any number of threads.
 
-First it tries itself with the hands of `known/`, whose answers are known. Then it goes over the zip twice:
+First it tries itself with the hands of `known/`, whose answers are known: they were made by the people of
+`73901f3`, so it always asks those. Then it goes over the zip twice:
 once to see whether the hands are read well and who plays, and once to count. If the answers are not the
 known ones, or the hands are not read well, it stops there with exit code 1, and the report only has the
 checks: that has to be mended before looking at how people play.

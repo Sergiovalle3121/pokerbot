@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { isMainThread, workerData } from "node:worker_threads";
 import { gzipSync } from "node:zlib";
 import { Answers } from "./bets.mjs";
-import { NINE_TOGETHER, People, ROWS, TEN } from "./people.mjs";
+import { NINE_TOGETHER, NUMBERS, People, ROWS, TEN } from "./people.mjs";
 import { parseFile } from "./phh.mjs";
 import { GROUPS, longer, Players } from "./players.mjs";
 import { CALL, FOLD, RAISE } from "./replay.mjs";
@@ -86,10 +86,10 @@ const nameless = ({ site, day, bigBlind, sb, stacks, blinds, dead, late, acts, b
 
 /** What a thread does with each batch. `least`: the hands whose number is lower than this one are in the sample. */
 class SecondRound {
-  constructor({ path, players, tables, least }) {
+  constructor({ path, players, tables, least, people }) {
     this.zip = new Zip(path);
     this.players = Players.open(players);
-    this.people = new People({ tables });
+    this.people = new People({ tables, numbers: NUMBERS[people] });
     this.least = least;
     /** The first hand where the people could not answer because the program fails, and how. */
     this.failed = null;
@@ -269,10 +269,11 @@ export class Sums {
 
 /**
  * The second round over the batches from `next` on. `players` is what `Players.share()` gives, and `tables`, what
- * `boardTables()` does. `each` gets the results in the order of the batches: `{ counts, foreseen, rows, bets, kept, failed }`.
+ * `boardTables()` does. `people` are some of `NUMBERS`. `each` gets the results in the order of the batches:
+ * `{ counts, foreseen, rows, bets, kept, failed }`.
  */
-export function secondRound({ path, batches, next = 0, threads, players, tables, least, each }) {
-  const data = { round: "situations", path, players, tables, least };
+export function secondRound({ path, batches, next = 0, threads, players, tables, least, people = "today", each }) {
+  const data = { round: "situations", path, players, tables, least, people };
   return shareOut({ worker: fileURLToPath(import.meta.url), data, jobs: batches.slice(next), threads, each });
 }
 

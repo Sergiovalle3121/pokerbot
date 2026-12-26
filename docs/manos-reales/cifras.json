@@ -1,0 +1,6840 @@
+{
+ "madeUp": false,
+ "sites": [
+  "ABS",
+  "FTP",
+  "IPN",
+  "ONG",
+  "PS",
+  "PTY"
+ ],
+ "main": [
+  "baratas"
+ ],
+ "apart": false,
+ "sample": 0.459,
+ "damaged": [
+  {
+   "name": "data/handhq/FTP-2009-07-01_2009-07-23_600NLH_OBFU/6/ftp NLH handhq_323-OBFUSCATED.phhs",
+   "message": "no tiene ninguna mano"
+  }
+ ],
+ "hands": {
+  "read": 21606087,
+  "counted": 9702639,
+  "main": 4358572,
+  "looked": 1999637,
+  "small": 300498,
+  "unasked": 0,
+  "kept": 442313
+ },
+ "players": 197119,
+ "leftOut": {
+  "decisions with less than 15 big blinds or more than 150": 5776041,
+  "seats of somebody without a usable name": 13885,
+  "the file pays somebody who should lose": 64,
+  "hands where nobody knows who won": 93,
+  "raises less than the least": 106,
+  "raises when he could not": 9,
+  "decisions before the flop of who paid a late blind": 173406
+ },
+ "checks": [
+  {
+   "check": 1,
+   "ok": true,
+   "sets": [
+    {
+     "name": "las nueve personas",
+     "got": {
+      "nine": 1.1179,
+      "four": 6.3413,
+      "folks": 1.1523,
+      "before": 0.8336,
+      "lastRound": 6.0064,
+      "smallBet": [
+       4.4887,
+       4.3303
+      ],
+      "smallBetEverybody": [
+       4.191,
+       4.0415
+      ],
+      "people": 89.1673
+     },
+     "right": {
+      "nine": 1.12,
+      "four": 6.34,
+      "folks": 1.15,
+      "before": 0.83,
+      "lastRound": 6,
+      "smallBet": [
+       4.49,
+       4.33
+      ],
+      "smallBetEverybody": [
+       4.19,
+       4.04
+      ],
+      "people": 89.17
+     }
+    },
+    {
+     "name": "desconocidos flexibles",
+     "got": {
+      "nine": 7.4567,
+      "four": 8.868,
+      "folks": 7.3688,
+      "before": 4.2784,
+      "lastRound": 9.3115,
+      "smallBet": [
+       3.1839,
+       2.8652
+      ],
+      "smallBetEverybody": [
+       2.6685,
+       2.3247
+      ],
+      "people": 76.1833
+     },
+     "right": {
+      "nine": 7.46,
+      "four": 8.87,
+      "folks": 7.37,
+      "before": 4.28,
+      "lastRound": 9.31,
+      "smallBet": [
+       3.18,
+       2.87
+      ],
+      "smallBetEverybody": [
+       2.67,
+       2.32
+      ],
+      "people": 76.18
+     }
+    }
+   ]
+  },
+  {
+   "check": 2,
+   "ok": true,
+   "failing": [],
+   "out": []
+  },
+  {
+   "check": 3,
+   "ok": true,
+   "players": 32523,
+   "apart": false
+  },
+  {
+   "check": 4,
+   "ok": true,
+   "sites": [
+    {
+     "site": "ABS",
+     "bettors": {
+      "n": 13939,
+      "seen": 100
+     },
+     "losers": {
+      "n": 8568,
+      "seen": 3.3263
+     }
+    },
+    {
+     "site": "FTP",
+     "bettors": {
+      "n": 13932,
+      "seen": 99.9928
+     },
+     "losers": {
+      "n": 8296,
+      "seen": 1.6514
+     }
+    },
+    {
+     "site": "IPN",
+     "bettors": {
+      "n": 0,
+      "seen": null
+     },
+     "losers": {
+      "n": 0,
+      "seen": null
+     }
+    },
+    {
+     "site": "ONG",
+     "bettors": {
+      "n": 0,
+      "seen": null
+     },
+     "losers": {
+      "n": 0,
+      "seen": null
+     }
+    },
+    {
+     "site": "PS",
+     "bettors": {
+      "n": 183738,
+      "seen": 99.9995
+     },
+     "losers": {
+      "n": 113302,
+      "seen": 5.2329
+     }
+    },
+    {
+     "site": "PTY",
+     "bettors": {
+      "n": 79668,
+      "seen": 98.323
+     },
+     "losers": {
+      "n": 49012,
+      "seen": 11.234
+     }
+    }
+   ]
+  }
+ ],
+ "smallBet": {
+  "decision": "off",
+  "near": true,
+  "total": 0.4404,
+  "margin": 0.8002,
+  "way": 1,
+  "pays": false,
+  "fails": false,
+  "could": 0.4404,
+  "rest": {
+   "points": 6.309,
+   "margin": 0.1453
+  },
+  "looks": {
+   "makers": 37029,
+   "share": 1.013,
+   "without": 0.4429,
+   "leading": 0.4404,
+   "fewChips": 0.4219,
+   "leads": [
+    0,
+    0.3845,
+    0.4936,
+    0.0424,
+    0.2197,
+    0.4303,
+    0.2752,
+    0.1988
+   ]
+  },
+  "apiece": 0.2213,
+  "here": 0.3229,
+  "ways": [
+   {
+    "total": 0.6218,
+    "margin": 0.0199
+   },
+   {
+    "total": 0.4404,
+    "margin": 0.0194
+   }
+  ],
+  "cells": [
+   {
+    "from": "both",
+    "n": 45086,
+    "on": true,
+    "loses": false,
+    "near": false,
+    "nine": [
+     49.1637,
+     1.8232
+    ],
+    "ways": [
+     {
+      "folds": 45.0504,
+      "raises": 8.9001,
+      "value": 0.2793,
+      "margin": 0.0098,
+      "on": true
+     },
+     {
+      "folds": 41.8867,
+      "raises": 10.077,
+      "value": 0.2213,
+      "margin": 0.0097,
+      "on": true
+     }
+    ]
+   },
+   {
+    "from": "both",
+    "n": 13403,
+    "on": false,
+    "loses": true,
+    "near": false,
+    "nine": [
+     43.9243,
+     4.4424
+    ],
+    "ways": [
+     {
+      "folds": 18.1337,
+      "raises": 27.4792,
+      "value": -0.0329,
+      "margin": 0.0384,
+      "on": false
+     },
+     {
+      "folds": 18.2094,
+      "raises": 29.0367,
+      "value": -0.0758,
+      "margin": 0.0377,
+      "on": false
+     }
+    ]
+   },
+   {
+    "from": "both",
+    "n": 1281,
+    "on": false,
+    "loses": true,
+    "near": false,
+    "nine": [
+     39.4618,
+     6.5529
+    ],
+    "ways": [
+     {
+      "folds": 4.2223,
+      "raises": 41.4233,
+      "value": -1.4309,
+      "margin": 0.2049,
+      "on": false
+     },
+     {
+      "folds": 2.7605,
+      "raises": 42.8704,
+      "value": -1.6069,
+      "margin": 0.203,
+      "on": false
+     }
+    ]
+   },
+   {
+    "from": "both",
+    "n": 27873,
+    "on": false,
+    "loses": true,
+    "near": false,
+    "nine": [
+     41.3902,
+     5.4387
+    ],
+    "ways": [
+     {
+      "folds": 34.5676,
+      "raises": 9.4299,
+      "value": 0.4399,
+      "margin": 0.0159,
+      "on": true
+     },
+     {
+      "folds": 18.1773,
+      "raises": 16.9912,
+      "value": -0.0454,
+      "margin": 0.0151,
+      "on": false
+     }
+    ]
+   },
+   {
+    "from": "both",
+    "n": 15206,
+    "on": false,
+    "loses": true,
+    "near": false,
+    "nine": [
+     30.7042,
+     10.0049
+    ],
+    "ways": [
+     {
+      "folds": 11.3129,
+      "raises": 19.7825,
+      "value": -0.1236,
+      "margin": 0.0257,
+      "on": false
+     },
+     {
+      "folds": 8.6087,
+      "raises": 19.7777,
+      "value": -0.2073,
+      "margin": 0.0253,
+      "on": false
+     }
+    ]
+   },
+   {
+    "from": "both",
+    "n": 4257,
+    "on": false,
+    "loses": true,
+    "near": false,
+    "nine": [
+     26.1011,
+     19.9917
+    ],
+    "ways": [
+     {
+      "folds": 3.6784,
+      "raises": 35.8304,
+      "value": -1.0602,
+      "margin": 0.103,
+      "on": false
+     },
+     {
+      "folds": 5.5772,
+      "raises": 26.8387,
+      "value": -0.3933,
+      "margin": 0.104,
+      "on": false
+     }
+    ]
+   },
+   {
+    "from": "both",
+    "n": 3160,
+    "on": false,
+    "loses": true,
+    "near": false,
+    "nine": [
+     42.5957,
+     4.838
+    ],
+    "ways": [
+     {
+      "folds": 16.1175,
+      "raises": 27.5552,
+      "value": -0.6762,
+      "margin": 0.2171,
+      "on": false
+     },
+     {
+      "folds": 15.5218,
+      "raises": 27.7172,
+      "value": -0.7244,
+      "margin": 0.2155,
+      "on": false
+     }
+    ]
+   },
+   {
+    "from": "both",
+    "n": 2896,
+    "on": false,
+    "loses": true,
+    "near": false,
+    "nine": [
+     32.2627,
+     10.8841
+    ],
+    "ways": [
+     {
+      "folds": 12.5745,
+      "raises": 17.789,
+      "value": -0.429,
+      "margin": 0.1437,
+      "on": false
+     },
+     {
+      "folds": 3.3118,
+      "raises": 16.9049,
+      "value": -0.6975,
+      "margin": 0.1493,
+      "on": false
+     }
+    ]
+   }
+  ],
+  "sites": [
+   {
+    "site": "ABS",
+    "answers": 7796,
+    "total": 0.4722,
+    "margin": 0.0626,
+    "counts": true
+   },
+   {
+    "site": "FTP",
+    "answers": 5159,
+    "total": 0.5561,
+    "margin": 0.0769,
+    "counts": true
+   },
+   {
+    "site": "IPN",
+    "answers": 0,
+    "total": 0.4404,
+    "margin": 0.0194,
+    "counts": false
+   },
+   {
+    "site": "ONG",
+    "answers": 0,
+    "total": 0.4404,
+    "margin": 0.0194,
+    "counts": false
+   },
+   {
+    "site": "PS",
+    "answers": 63498,
+    "total": 0.4512,
+    "margin": 0.0251,
+    "counts": true
+   },
+   {
+    "site": "PTY",
+    "answers": 36709,
+    "total": 0.3861,
+    "margin": 0.0373,
+    "counts": true
+   }
+  ],
+  "chances": [
+   2.8093,
+   2.697,
+   0.6551,
+   1.6214,
+   1.5053,
+   1.802,
+   0.3564,
+   0.2252
+  ]
+ },
+ "lastRound": {
+  "decision": "stays",
+  "near": true,
+  "nearer": {
+   "points": 3.0249,
+   "margin": 0.35
+  },
+  "tried": [
+   {
+    "name": "normal",
+    "weight": 0.1
+   },
+   {
+    "name": "loca",
+    "weight": 0.2
+   },
+   {
+    "name": "casi no se retira",
+    "weight": 0.1
+   },
+   {
+    "name": "tramposo",
+    "weight": 0.6
+   }
+  ],
+  "now": {
+   "fits": true,
+   "worst": {
+    "points": 16.7589,
+    "margin": 0.5616
+   },
+   "distance": {
+    "points": 7.0071,
+    "margin": 0.2479
+   },
+   "numbers": [
+    {
+     "name": "se retira ante una apuesta chica",
+     "who": "test",
+     "n": 17211,
+     "real": 27.7209,
+     "said": 28.9303,
+     "points": 1.2093,
+     "margin": 0.7874
+    },
+    {
+     "name": "se retira ante una media",
+     "who": "test",
+     "n": 30118,
+     "real": 51.0043,
+     "said": 34.2454,
+     "points": 16.7589,
+     "margin": 0.5616
+    },
+    {
+     "name": "se retira ante una grande",
+     "who": "test",
+     "n": 10443,
+     "real": 67.4566,
+     "said": 51.6066,
+     "points": 15.85,
+     "margin": 0.9342
+    },
+    {
+     "name": "apuesta si es gratis, llevando",
+     "who": "test",
+     "n": 59654,
+     "real": 62.0966,
+     "said": 70.1411,
+     "points": 8.0444,
+     "margin": 0.4503
+    },
+    {
+     "name": "apuesta si es gratis, sin llevar",
+     "who": "test",
+     "n": 89770,
+     "real": 34.6555,
+     "said": 37.8263,
+     "points": 3.1708,
+     "margin": 0.4017
+    },
+    {
+     "name": "faroles si apuesta menos de 0.9 botes",
+     "who": "test",
+     "n": 22296,
+     "real": 22.8382,
+     "said": 25.4671,
+     "points": 2.6289,
+     "margin": 0.7575
+    },
+    {
+     "name": "faroles si apuesta 0.9 o más",
+     "who": "test",
+     "n": 2886,
+     "real": 22.0128,
+     "said": 39.9164,
+     "points": 17.9035,
+     "margin": 1.759
+    }
+   ],
+   "cards": [
+    {
+     "name": "apuesta menos de 0.9 botes",
+     "n": 44609,
+     "real": [
+      22.6298,
+      23.7444,
+      28.0886,
+      25.5372
+     ],
+     "said": [
+      25.4052,
+      27.273,
+      24.6311,
+      22.6906
+     ]
+    },
+    {
+     "name": "apuesta 0.9 o más",
+     "n": 5904,
+     "real": [
+      22.5491,
+      11.8063,
+      19.4736,
+      46.171
+     ],
+     "said": [
+      39.729,
+      15.9499,
+      21.5714,
+      22.7498
+     ]
+    },
+    {
+     "name": "paga menos de 0.9 botes",
+     "n": 0,
+     "real": null,
+     "said": null
+    },
+    {
+     "name": "paga 0.9 o más",
+     "n": 0,
+     "real": null,
+     "said": null
+    }
+   ]
+  },
+  "moved": {
+   "fits": true,
+   "worst": {
+    "points": 13.3661,
+    "margin": 0.5805
+   },
+   "distance": {
+    "points": 3.9821,
+    "margin": 0.2503
+   },
+   "numbers": [
+    {
+     "name": "se retira ante una apuesta chica",
+     "who": "test",
+     "n": 17211,
+     "real": 27.7209,
+     "said": 29.1845,
+     "points": 1.4636,
+     "margin": 0.8192
+    },
+    {
+     "name": "se retira ante una media",
+     "who": "test",
+     "n": 30118,
+     "real": 51.0043,
+     "said": 37.6383,
+     "points": 13.3661,
+     "margin": 0.5805
+    },
+    {
+     "name": "se retira ante una grande",
+     "who": "test",
+     "n": 10443,
+     "real": 67.4566,
+     "said": 66.3373,
+     "points": 1.1193,
+     "margin": 0.9664
+    },
+    {
+     "name": "apuesta si es gratis, llevando",
+     "who": "test",
+     "n": 59654,
+     "real": 62.0966,
+     "said": 64.8212,
+     "points": 2.7246,
+     "margin": 0.4548
+    },
+    {
+     "name": "apuesta si es gratis, sin llevar",
+     "who": "test",
+     "n": 89770,
+     "real": 34.6555,
+     "said": 32.1508,
+     "points": 2.5047,
+     "margin": 0.4025
+    },
+    {
+     "name": "faroles si apuesta menos de 0.9 botes",
+     "who": "test",
+     "n": 22296,
+     "real": 22.8382,
+     "said": 24.1949,
+     "points": 1.3567,
+     "margin": 0.7479
+    },
+    {
+     "name": "faroles si apuesta 0.9 o más",
+     "who": "test",
+     "n": 2886,
+     "real": 22.0128,
+     "said": 29.5739,
+     "points": 7.561,
+     "margin": 1.6917
+    }
+   ],
+   "cards": [
+    {
+     "name": "apuesta menos de 0.9 botes",
+     "n": 44609,
+     "real": [
+      22.6298,
+      23.7444,
+      28.0886,
+      25.5372
+     ],
+     "said": [
+      24.1514,
+      25.1906,
+      26.2538,
+      24.4041
+     ]
+    },
+    {
+     "name": "apuesta 0.9 o más",
+     "n": 5904,
+     "real": [
+      22.5491,
+      11.8063,
+      19.4736,
+      46.171
+     ],
+     "said": [
+      29.3073,
+      11.5937,
+      28.1444,
+      30.9547
+     ]
+    },
+    {
+     "name": "paga menos de 0.9 botes",
+     "n": 0,
+     "real": null,
+     "said": null
+    },
+    {
+     "name": "paga 0.9 o más",
+     "n": 0,
+     "real": null,
+     "said": null
+    }
+   ]
+  },
+  "nine": {
+   "fits": true,
+   "worst": {
+    "points": 9.103,
+    "margin": 0.7925
+   },
+   "distance": {
+    "points": 5.811,
+    "margin": 0.2532
+   },
+   "numbers": [
+    {
+     "name": "se retira ante una apuesta chica",
+     "who": "test",
+     "n": 17211,
+     "real": 27.7209,
+     "said": 36.8239,
+     "points": 9.103,
+     "margin": 0.7925
+    },
+    {
+     "name": "se retira ante una media",
+     "who": "test",
+     "n": 30118,
+     "real": 51.0043,
+     "said": 43.4191,
+     "points": 7.5852,
+     "margin": 0.5572
+    },
+    {
+     "name": "se retira ante una grande",
+     "who": "test",
+     "n": 10443,
+     "real": 67.4566,
+     "said": 61.9608,
+     "points": 5.4958,
+     "margin": 0.917
+    },
+    {
+     "name": "apuesta si es gratis, llevando",
+     "who": "test",
+     "n": 59654,
+     "real": 62.0966,
+     "said": 66.5418,
+     "points": 4.4452,
+     "margin": 0.4572
+    },
+    {
+     "name": "apuesta si es gratis, sin llevar",
+     "who": "test",
+     "n": 89770,
+     "real": 34.6555,
+     "said": 29.1314,
+     "points": 5.5241,
+     "margin": 0.4136
+    },
+    {
+     "name": "faroles si apuesta menos de 0.9 botes",
+     "who": "test",
+     "n": 22296,
+     "real": 22.8382,
+     "said": 18.6453,
+     "points": 4.1929,
+     "margin": 0.7122
+    },
+    {
+     "name": "faroles si apuesta 0.9 o más",
+     "who": "test",
+     "n": 2886,
+     "real": 22.0128,
+     "said": 37.9289,
+     "points": 15.916,
+     "margin": 1.6513
+    }
+   ],
+   "cards": [
+    {
+     "name": "apuesta menos de 0.9 botes",
+     "n": 44609,
+     "real": [
+      22.6298,
+      23.7444,
+      28.0886,
+      25.5372
+     ],
+     "said": [
+      18.5507,
+      24.6989,
+      32.7112,
+      24.0392
+     ]
+    },
+    {
+     "name": "apuesta 0.9 o más",
+     "n": 5904,
+     "real": [
+      22.5491,
+      11.8063,
+      19.4736,
+      46.171
+     ],
+     "said": [
+      37.5546,
+      11.1766,
+      19.7741,
+      31.4947
+     ]
+    },
+    {
+     "name": "paga menos de 0.9 botes",
+     "n": 0,
+     "real": null,
+     "said": null
+    },
+    {
+     "name": "paga 0.9 o más",
+     "n": 0,
+     "real": null,
+     "said": null
+    }
+   ]
+  },
+  "ten": {
+   "fits": true,
+   "worst": {
+    "points": 9.687,
+    "margin": 0.7929
+   },
+   "distance": {
+    "points": 4.8164,
+    "margin": 0.2451
+   },
+   "numbers": [
+    {
+     "name": "se retira ante una apuesta chica",
+     "who": "test",
+     "n": 17211,
+     "real": 27.7209,
+     "said": 37.408,
+     "points": 9.687,
+     "margin": 0.7929
+    },
+    {
+     "name": "se retira ante una media",
+     "who": "test",
+     "n": 30118,
+     "real": 51.0043,
+     "said": 43.8468,
+     "points": 7.1575,
+     "margin": 0.5594
+    },
+    {
+     "name": "se retira ante una grande",
+     "who": "test",
+     "n": 10443,
+     "real": 67.4566,
+     "said": 64.2356,
+     "points": 3.221,
+     "margin": 0.9279
+    },
+    {
+     "name": "apuesta si es gratis, llevando",
+     "who": "test",
+     "n": 59654,
+     "real": 62.0966,
+     "said": 67.9026,
+     "points": 5.806,
+     "margin": 0.4534
+    },
+    {
+     "name": "apuesta si es gratis, sin llevar",
+     "who": "test",
+     "n": 89770,
+     "real": 34.6555,
+     "said": 32.0547,
+     "points": 2.6008,
+     "margin": 0.3978
+    },
+    {
+     "name": "faroles si apuesta menos de 0.9 botes",
+     "who": "test",
+     "n": 22296,
+     "real": 22.8382,
+     "said": 21.0224,
+     "points": 1.8158,
+     "margin": 0.7232
+    },
+    {
+     "name": "faroles si apuesta 0.9 o más",
+     "who": "test",
+     "n": 2886,
+     "real": 22.0128,
+     "said": 32.1573,
+     "points": 10.1445,
+     "margin": 1.7072
+    }
+   ],
+   "cards": [
+    {
+     "name": "apuesta menos de 0.9 botes",
+     "n": 44609,
+     "real": [
+      22.6298,
+      23.7444,
+      28.0886,
+      25.5372
+     ],
+     "said": [
+      20.9739,
+      25.8698,
+      29.0393,
+      24.1171
+     ]
+    },
+    {
+     "name": "apuesta 0.9 o más",
+     "n": 5904,
+     "real": [
+      22.5491,
+      11.8063,
+      19.4736,
+      46.171
+     ],
+     "said": [
+      31.8881,
+      11.9712,
+      25.6793,
+      30.4614
+     ]
+    },
+    {
+     "name": "paga menos de 0.9 botes",
+     "n": 0,
+     "real": null,
+     "said": null
+    },
+    {
+     "name": "paga 0.9 o más",
+     "n": 0,
+     "real": null,
+     "said": null
+    }
+   ],
+   "weights": [
+    {
+     "name": "normal",
+     "weight": 0.0285
+    },
+    {
+     "name": "se rinde",
+     "weight": 0.0072
+    },
+    {
+     "name": "solo paga",
+     "weight": 0.3505
+    },
+    {
+     "name": "farolero",
+     "weight": 0.0303
+    },
+    {
+     "name": "farolero sin faroles",
+     "weight": 0.0224
+    },
+    {
+     "name": "loca",
+     "weight": 0.0769
+    },
+    {
+     "name": "no suelta una pareja",
+     "weight": 0.0636
+    },
+    {
+     "name": "líder que aprieta",
+     "weight": 0.1853
+    },
+    {
+     "name": "tramposo",
+     "weight": 0.2352
+    },
+    {
+     "name": "casi no se retira",
+     "weight": 0
+    }
+   ]
+  },
+  "best": {
+   "name": "líder que aprieta",
+   "fits": true,
+   "worst": {
+    "points": 16.3554,
+    "margin": 0.7837
+   },
+   "distance": {
+    "points": 5.3266,
+    "margin": 0.2376
+   },
+   "numbers": [
+    {
+     "name": "se retira ante una apuesta chica",
+     "who": "test",
+     "n": 17211,
+     "real": 27.7209,
+     "said": 44.0763,
+     "points": 16.3554,
+     "margin": 0.7837
+    },
+    {
+     "name": "se retira ante una media",
+     "who": "test",
+     "n": 30118,
+     "real": 51.0043,
+     "said": 48.7943,
+     "points": 2.21,
+     "margin": 0.5573
+    },
+    {
+     "name": "se retira ante una grande",
+     "who": "test",
+     "n": 10443,
+     "real": 67.4566,
+     "said": 63.4847,
+     "points": 3.9719,
+     "margin": 0.907
+    },
+    {
+     "name": "apuesta si es gratis, llevando",
+     "who": "test",
+     "n": 59654,
+     "real": 62.0966,
+     "said": 72.268,
+     "points": 10.1713,
+     "margin": 0.4576
+    },
+    {
+     "name": "apuesta si es gratis, sin llevar",
+     "who": "test",
+     "n": 89770,
+     "real": 34.6555,
+     "said": 33.5314,
+     "points": 1.1241,
+     "margin": 0.393
+    },
+    {
+     "name": "faroles si apuesta menos de 0.9 botes",
+     "who": "test",
+     "n": 22296,
+     "real": 22.8382,
+     "said": 23.9785,
+     "points": 1.1403,
+     "margin": 0.7469
+    },
+    {
+     "name": "faroles si apuesta 0.9 o más",
+     "who": "test",
+     "n": 2886,
+     "real": 22.0128,
+     "said": 30.7302,
+     "points": 8.7174,
+     "margin": 1.7485
+    }
+   ],
+   "cards": [
+    {
+     "name": "apuesta menos de 0.9 botes",
+     "n": 44609,
+     "real": [
+      22.6298,
+      23.7444,
+      28.0886,
+      25.5372
+     ],
+     "said": [
+      23.9032,
+      28.7444,
+      24.4779,
+      22.8745
+     ]
+    },
+    {
+     "name": "apuesta 0.9 o más",
+     "n": 5904,
+     "real": [
+      22.5491,
+      11.8063,
+      19.4736,
+      46.171
+     ],
+     "said": [
+      30.2939,
+      26.8891,
+      21.0674,
+      21.7495
+     ]
+    },
+    {
+     "name": "paga menos de 0.9 botes",
+     "n": 0,
+     "real": null,
+     "said": null
+    },
+    {
+     "name": "paga 0.9 o más",
+     "n": 0,
+     "real": null,
+     "said": null
+    }
+   ]
+  },
+  "strengths": [
+   "menos de 0.50",
+   "de 0.50 a 0.75",
+   "de 0.75 a 0.90",
+   "0.90 o más"
+  ],
+  "cardsSeen": true
+ },
+ "exam": {
+  "decision": "measured",
+  "near": false,
+  "distance": {
+   "points": 6.995,
+   "margin": 0.0603
+  },
+  "looks": [
+   {
+    "what": "after",
+    "points": 6.995,
+    "margin": 0.0603,
+    "limit": 8,
+    "second": 12,
+    "over": 0,
+    "near": false
+   },
+   {
+    "what": "facing",
+    "points": 13.8206,
+    "margin": 0.1046,
+    "limit": 12,
+    "second": 18,
+    "over": 1,
+    "near": false
+   },
+   {
+    "what": "before",
+    "points": 12.8984,
+    "margin": 0.0664,
+    "limit": 15,
+    "second": null,
+    "over": 0,
+    "near": false
+   },
+   {
+    "what": "folds",
+    "points": 9.9709,
+    "margin": null,
+    "limit": 15,
+    "second": null,
+    "over": 0,
+    "near": false
+   },
+   {
+    "what": "enters",
+    "points": 18.0312,
+    "margin": null,
+    "limit": 18,
+    "second": null,
+    "over": 1,
+    "near": false
+   }
+  ],
+  "boxes": 36,
+  "spreads": {
+   "folds": {
+    "least": 20,
+    "players": 43787,
+    "mean": 52.9614,
+    "spread": 9.9709
+   },
+   "enters": {
+    "least": 30,
+    "players": 68455,
+    "mean": 27.3071,
+    "spread": 18.0312
+   }
+  },
+  "bySite": [
+   {
+    "site": "ABS",
+    "points": 7.4823,
+    "margin": 0.2466
+   },
+   {
+    "site": "FTP",
+    "points": 8.2285,
+    "margin": 0.2245
+   },
+   {
+    "site": "IPN",
+    "points": null,
+    "margin": null
+   },
+   {
+    "site": "ONG",
+    "points": null,
+    "margin": null
+   },
+   {
+    "site": "PS",
+    "points": 7.0536,
+    "margin": 0.0726
+   },
+   {
+    "site": "PTY",
+    "points": 6.672,
+    "margin": 0.1186
+   }
+  ]
+ },
+ "read": {
+  "decision": "enough",
+  "near": false,
+  "players": 63554,
+  "people": {
+   "points": 60.4384,
+   "margin": 0.3889
+  },
+  "strong": {
+   "points": 23.3109,
+   "margin": 0.3032
+  }
+ },
+ "people": [
+  "normal",
+  "se rinde",
+  "solo paga",
+  "farolero",
+  "farolero sin faroles",
+  "loca",
+  "no suelta una pareja",
+  "líder que aprieta",
+  "tramposo",
+  "casi no se retira"
+ ],
+ "folksAt25": 60.4384,
+ "reading": {
+  "ABS": {
+   "hands": 1270658,
+   "skipped": {
+    "bad-raise": 19,
+    "incomplete": 1
+   },
+   "repeated": 0,
+   "antes": 102815,
+   "noChips": 0,
+   "otherTables": 564965,
+   "counted": 609621
+  },
+  "FTP": {
+   "hands": 1299503,
+   "skipped": {
+    "incomplete": 154,
+    "bad-cards": 1
+   },
+   "repeated": 0,
+   "antes": 0,
+   "noChips": 0,
+   "otherTables": 529436,
+   "counted": 769912
+  },
+  "IPN": {
+   "hands": 5996745,
+   "skipped": {
+    "incomplete": 7554,
+    "bad-cards": 2
+   },
+   "repeated": 400,
+   "antes": 0,
+   "noChips": 5989189,
+   "otherTables": 1862756,
+   "counted": 0
+  },
+  "ONG": {
+   "hands": 1647765,
+   "skipped": {
+    "over-stack": 217,
+    "turn-order": 108,
+    "incomplete": 1
+   },
+   "repeated": 0,
+   "antes": 0,
+   "noChips": 0,
+   "otherTables": 60256,
+   "counted": 1587183
+  },
+  "PS": {
+   "hands": 8298718,
+   "skipped": {
+    "incomplete": 118,
+    "turn-order": 156
+   },
+   "repeated": 0,
+   "antes": 0,
+   "noChips": 0,
+   "otherTables": 4182877,
+   "counted": 4115567
+  },
+  "PTY": {
+   "hands": 3092698,
+   "skipped": {
+    "over-stack": 154,
+    "incomplete": 3144,
+    "turn-order": 1
+   },
+   "repeated": 0,
+   "antes": 0,
+   "noChips": 0,
+   "otherTables": 469043,
+   "counted": 2620356
+  }
+ },
+ "boxes": [
+  {
+   "name": "pre nadie ha subido",
+   "n": 5482501,
+   "real": [
+    58.1567,
+    25.6956,
+    16.1477
+   ],
+   "pred": [
+    [
+     43.4389,
+     24.1328,
+     32.4283
+    ],
+    [
+     43.4389,
+     24.1328,
+     32.4283
+    ],
+    [
+     57.9186,
+     42.0814,
+     0
+    ],
+    [
+     43.4389,
+     24.1328,
+     32.4283
+    ],
+    [
+     43.4389,
+     24.1328,
+     32.4283
+    ],
+    [
+     34.6908,
+     0.0002,
+     65.309
+    ],
+    [
+     43.4389,
+     24.1328,
+     32.4283
+    ],
+    [
+     42.0483,
+     22.7594,
+     35.1923
+    ],
+    [
+     55.3544,
+     44.6456,
+     0
+    ],
+    [
+     43.4389,
+     24.1328,
+     32.4283
+    ]
+   ],
+   "four": [
+    44.2308,
+    23.2278,
+    32.5414
+   ],
+   "nine": [
+    45.2452,
+    25.5723,
+    29.1825
+   ],
+   "points": 13.0348,
+   "margin": 0.0826,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "pre una subida",
+   "n": 2820660,
+   "real": [
+    66.0814,
+    29.6976,
+    4.221
+   ],
+   "pred": [
+    [
+     51.8553,
+     40.7866,
+     7.3582
+    ],
+    [
+     51.8553,
+     40.7866,
+     7.3582
+    ],
+    [
+     67.3325,
+     32.6675,
+     0
+    ],
+    [
+     51.8553,
+     40.7866,
+     7.3582
+    ],
+    [
+     51.8553,
+     40.7866,
+     7.3582
+    ],
+    [
+     49.4721,
+     22.6366,
+     27.8913
+    ],
+    [
+     51.8553,
+     40.7866,
+     7.3582
+    ],
+    [
+     51.9155,
+     39.7418,
+     8.3427
+    ],
+    [
+     66.5576,
+     33.4424,
+     0
+    ],
+    [
+     51.8553,
+     40.7866,
+     7.3582
+    ]
+   ],
+   "four": [
+    54.6121,
+    35.506,
+    9.8819
+   ],
+   "nine": [
+    54.7609,
+    37.4928,
+    7.7463
+   ],
+   "points": 11.3205,
+   "margin": 0.1431,
+   "outside": false,
+   "enough": true
+  },
+  {
+   "name": "pre dos o mas",
+   "n": 296785,
+   "real": [
+    59.7665,
+    33.1231,
+    7.1105
+   ],
+   "pred": [
+    [
+     80.8894,
+     16.2617,
+     2.8489
+    ],
+    [
+     80.8894,
+     16.2617,
+     2.8489
+    ],
+    [
+     88.7814,
+     11.1905,
+     0.0281
+    ],
+    [
+     80.8894,
+     16.2617,
+     2.8489
+    ],
+    [
+     80.8894,
+     16.2617,
+     2.8489
+    ],
+    [
+     76.4738,
+     3.9281,
+     19.5981
+    ],
+    [
+     80.8894,
+     16.2617,
+     2.8489
+    ],
+    [
+     81.3008,
+     15.8563,
+     2.8429
+    ],
+    [
+     83.5687,
+     16.4254,
+     0.006
+    ],
+    [
+     80.8894,
+     16.2617,
+     2.8489
+    ]
+   ],
+   "four": [
+    78.2534,
+    13.1414,
+    8.6052
+   ],
+   "nine": [
+    79.5958,
+    14.8957,
+    5.5086
+   ],
+   "points": 19.8293,
+   "margin": 0.2367,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "pre ciega grande gratis",
+   "n": 486828,
+   "real": [
+    0.3346,
+    86.6614,
+    13.004
+   ],
+   "pred": [
+    [
+     0,
+     67.5736,
+     32.4264
+    ],
+    [
+     0,
+     67.5736,
+     32.4264
+    ],
+    [
+     0,
+     100,
+     0
+    ],
+    [
+     0,
+     67.5736,
+     32.4264
+    ],
+    [
+     0,
+     67.5736,
+     32.4264
+    ],
+    [
+     0,
+     34.6947,
+     65.3053
+    ],
+    [
+     0,
+     67.5736,
+     32.4264
+    ],
+    [
+     0,
+     63.7406,
+     36.2594
+    ],
+    [
+     0,
+     100,
+     0
+    ],
+    [
+     0,
+     67.5736,
+     32.4264
+    ]
+   ],
+   "four": [
+    0,
+    67.4605,
+    32.5395
+   ],
+   "nine": [
+    0,
+    70.7004,
+    29.2996
+   ],
+   "points": 16.2956,
+   "margin": 0.1469,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop gratis, lleva, uno",
+   "n": 346102,
+   "real": [
+    0.0158,
+    29.5654,
+    70.4188
+   ],
+   "pred": [
+    [
+     0,
+     36.382,
+     63.618
+    ],
+    [
+     0,
+     36.382,
+     63.618
+    ],
+    [
+     0,
+     45.0736,
+     54.9264
+    ],
+    [
+     0,
+     36.382,
+     63.618
+    ],
+    [
+     0,
+     36.382,
+     63.618
+    ],
+    [
+     0,
+     18.1647,
+     81.8353
+    ],
+    [
+     0,
+     68.509,
+     31.491
+    ],
+    [
+     0,
+     34.1168,
+     65.8832
+    ],
+    [
+     0,
+     100,
+     0
+    ],
+    [
+     0,
+     36.382,
+     63.618
+    ]
+   ],
+   "four": [
+    0,
+    29.7997,
+    70.2003
+   ],
+   "nine": [
+    0,
+    36.5303,
+    63.4697
+   ],
+   "points": 6.965,
+   "margin": 0.2421,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop gratis, lleva, varios",
+   "n": 94961,
+   "real": [
+    0.0244,
+    37.9511,
+    62.0245
+   ],
+   "pred": [
+    [
+     0,
+     36.7102,
+     63.2898
+    ],
+    [
+     0,
+     36.7102,
+     63.2898
+    ],
+    [
+     0,
+     45.1138,
+     54.8862
+    ],
+    [
+     0,
+     36.7102,
+     63.2898
+    ],
+    [
+     0,
+     36.7102,
+     63.2898
+    ],
+    [
+     0,
+     18.4485,
+     81.5515
+    ],
+    [
+     0,
+     68.9571,
+     31.0429
+    ],
+    [
+     0,
+     34.465,
+     65.535
+    ],
+    [
+     0,
+     100,
+     0
+    ],
+    [
+     0,
+     36.7102,
+     63.2898
+    ]
+   ],
+   "four": [
+    0,
+    30.0038,
+    69.9962
+   ],
+   "nine": [
+    0,
+    36.8571,
+    63.1429
+   ],
+   "points": 1.1184,
+   "margin": 0.4658,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop gratis, no lleva, uno",
+   "n": 709070,
+   "real": [
+    0.0962,
+    70.2391,
+    29.6648
+   ],
+   "pred": [
+    [
+     0,
+     65.0016,
+     34.9984
+    ],
+    [
+     0,
+     73.8655,
+     26.1345
+    ],
+    [
+     0,
+     58.114,
+     41.886
+    ],
+    [
+     0,
+     65.0016,
+     34.9984
+    ],
+    [
+     0,
+     65.0016,
+     34.9984
+    ],
+    [
+     0,
+     23.0709,
+     76.9291
+    ],
+    [
+     0,
+     78.9621,
+     21.0379
+    ],
+    [
+     0,
+     61.7237,
+     38.2763
+    ],
+    [
+     0,
+     100,
+     0
+    ],
+    [
+     0,
+     65.0016,
+     34.9984
+    ]
+   ],
+   "four": [
+    0,
+    73.1679,
+    26.8321
+   ],
+   "nine": [
+    0,
+    69.7253,
+    30.2747
+   ],
+   "points": 0.6099,
+   "margin": 0.1836,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop gratis, no lleva, varios",
+   "n": 682312,
+   "real": [
+    0.1496,
+    73.594,
+    26.2564
+   ],
+   "pred": [
+    [
+     0,
+     65.6454,
+     34.3546
+    ],
+    [
+     0,
+     74.5971,
+     25.4029
+    ],
+    [
+     0,
+     58.489,
+     41.511
+    ],
+    [
+     0,
+     65.6454,
+     34.3546
+    ],
+    [
+     0,
+     65.6454,
+     34.3546
+    ],
+    [
+     0,
+     22.8914,
+     77.1086
+    ],
+    [
+     0,
+     79.6551,
+     20.3449
+    ],
+    [
+     0,
+     61.8524,
+     38.1476
+    ],
+    [
+     0,
+     100,
+     0
+    ],
+    [
+     0,
+     65.6454,
+     34.3546
+    ]
+   ],
+   "four": [
+    0,
+    75.2457,
+    24.7543
+   ],
+   "nine": [
+    0,
+    70.8672,
+    29.1328
+   ],
+   "points": 2.8763,
+   "margin": 0.1622,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn gratis, lleva, uno",
+   "n": 308234,
+   "real": [
+    0.0149,
+    36.6463,
+    63.3388
+   ],
+   "pred": [
+    [
+     0,
+     28.182,
+     71.818
+    ],
+    [
+     0,
+     23.7034,
+     76.2966
+    ],
+    [
+     0,
+     28.3925,
+     71.6075
+    ],
+    [
+     0,
+     28.182,
+     71.818
+    ],
+    [
+     0,
+     28.182,
+     71.818
+    ],
+    [
+     0,
+     19.2156,
+     80.7844
+    ],
+    [
+     0,
+     39.2847,
+     60.7153
+    ],
+    [
+     0,
+     26.5397,
+     73.4603
+    ],
+    [
+     0,
+     81.8789,
+     18.1211
+    ],
+    [
+     0,
+     28.1829,
+     71.8171
+    ]
+   ],
+   "four": [
+    0,
+    28.6009,
+    71.3991
+   ],
+   "nine": [
+    0,
+    28.3919,
+    71.6081
+   ],
+   "points": 8.2693,
+   "margin": 0.2321,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn gratis, lleva, varios",
+   "n": 39015,
+   "real": [
+    0.0327,
+    43.9949,
+    55.9724
+   ],
+   "pred": [
+    [
+     0,
+     32.1501,
+     67.8499
+    ],
+    [
+     0,
+     27.3218,
+     72.6782
+    ],
+    [
+     0,
+     32.0007,
+     67.9993
+    ],
+    [
+     0,
+     32.1501,
+     67.8499
+    ],
+    [
+     0,
+     32.1501,
+     67.8499
+    ],
+    [
+     0,
+     21.4388,
+     78.5612
+    ],
+    [
+     0,
+     48.7451,
+     51.2549
+    ],
+    [
+     0,
+     30.1007,
+     69.8993
+    ],
+    [
+     0,
+     82.2477,
+     17.7523
+    ],
+    [
+     0,
+     32.1517,
+     67.8483
+    ]
+   ],
+   "four": [
+    0,
+    32.5909,
+    67.4091
+   ],
+   "nine": [
+    0,
+    33.6078,
+    66.3922
+   ],
+   "points": 10.4198,
+   "margin": 0.5944,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn gratis, no lleva, uno",
+   "n": 450960,
+   "real": [
+    0.0434,
+    71.4817,
+    28.4749
+   ],
+   "pred": [
+    [
+     0,
+     69.5144,
+     30.4856
+    ],
+    [
+     0,
+     75.1446,
+     24.8554
+    ],
+    [
+     0,
+     68.0459,
+     31.9541
+    ],
+    [
+     0,
+     69.5144,
+     30.4856
+    ],
+    [
+     0,
+     69.5144,
+     30.4856
+    ],
+    [
+     0,
+     29.0919,
+     70.9081
+    ],
+    [
+     0,
+     80.7081,
+     19.2919
+    ],
+    [
+     0,
+     66.0023,
+     33.9977
+    ],
+    [
+     0,
+     73.2749,
+     26.7251
+    ],
+    [
+     0,
+     71.3857,
+     28.6143
+    ]
+   ],
+   "four": [
+    0,
+    67.9503,
+    32.0497
+   ],
+   "nine": [
+    0,
+    70.0306,
+    29.9694
+   ],
+   "points": 1.4945,
+   "margin": 0.1997,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn gratis, no lleva, varios",
+   "n": 246829,
+   "real": [
+    0.1552,
+    73.9392,
+    25.9056
+   ],
+   "pred": [
+    [
+     0,
+     74.3309,
+     25.6691
+    ],
+    [
+     0,
+     83.2935,
+     16.7065
+    ],
+    [
+     0,
+     72.5906,
+     27.4094
+    ],
+    [
+     0,
+     74.3309,
+     25.6691
+    ],
+    [
+     0,
+     74.3309,
+     25.6691
+    ],
+    [
+     0,
+     30.7174,
+     69.2826
+    ],
+    [
+     0,
+     86.484,
+     13.516
+    ],
+    [
+     0,
+     70.1329,
+     29.8671
+    ],
+    [
+     0,
+     77.0758,
+     22.9242
+    ],
+    [
+     0,
+     75.0031,
+     24.9969
+    ]
+   ],
+   "four": [
+    0,
+    73.8209,
+    26.1791
+   ],
+   "nine": [
+    0,
+    76.1535,
+    23.8465
+   ],
+   "points": 2.2143,
+   "margin": 0.2188,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "river gratis, lleva, uno",
+   "n": 233203,
+   "real": [
+    0.0602,
+    40.4934,
+    59.4464
+   ],
+   "pred": [
+    [
+     0,
+     28.8731,
+     71.1269
+    ],
+    [
+     0,
+     23.9776,
+     76.0224
+    ],
+    [
+     0,
+     28.2205,
+     71.7795
+    ],
+    [
+     0,
+     41.0982,
+     58.9018
+    ],
+    [
+     0,
+     62.761,
+     37.239
+    ],
+    [
+     0,
+     21.1792,
+     78.8208
+    ],
+    [
+     0,
+     39.2492,
+     60.7508
+    ],
+    [
+     0,
+     28.6084,
+     71.3916
+    ],
+    [
+     0,
+     44.1754,
+     55.8246
+    ],
+    [
+     0,
+     29.2604,
+     70.7396
+    ]
+   ],
+   "four": [
+    0,
+    30.872,
+    69.128
+   ],
+   "nine": [
+    0,
+    34.4423,
+    65.5577
+   ],
+   "points": 6.1113,
+   "margin": 0.2717,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "river gratis, lleva, varios",
+   "n": 19908,
+   "real": [
+    0.2073,
+    49.9146,
+    49.8781
+   ],
+   "pred": [
+    [
+     0,
+     33.414,
+     66.586
+    ],
+    [
+     0,
+     27.8067,
+     72.1933
+    ],
+    [
+     0,
+     32.6691,
+     67.3309
+    ],
+    [
+     0,
+     42.2571,
+     57.7429
+    ],
+    [
+     0,
+     68.3572,
+     31.6428
+    ],
+    [
+     0,
+     23.6825,
+     76.3175
+    ],
+    [
+     0,
+     47.9434,
+     52.0566
+    ],
+    [
+     0,
+     32.9218,
+     67.0782
+    ],
+    [
+     0,
+     51.1048,
+     48.8952
+    ],
+    [
+     0,
+     33.7237,
+     66.2763
+    ]
+   ],
+   "four": [
+    0,
+    35.4813,
+    64.5187
+   ],
+   "nine": [
+    0,
+    40.0104,
+    59.9896
+   ],
+   "points": 10.1115,
+   "margin": 0.84,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "river gratis, no lleva, uno",
+   "n": 315579,
+   "real": [
+    0.1492,
+    65.9692,
+    33.8816
+   ],
+   "pred": [
+    [
+     0,
+     68.6245,
+     31.3755
+    ],
+    [
+     0,
+     74.6664,
+     25.3336
+    ],
+    [
+     0,
+     68.109,
+     31.891
+    ],
+    [
+     0,
+     45.1169,
+     54.8831
+    ],
+    [
+     0,
+     85.0842,
+     14.9158
+    ],
+    [
+     0,
+     30.1281,
+     69.8719
+    ],
+    [
+     0,
+     78.2993,
+     21.7007
+    ],
+    [
+     0,
+     66.4789,
+     33.5211
+    ],
+    [
+     0,
+     80.2567,
+     19.7433
+    ],
+    [
+     0,
+     70.3795,
+     29.6205
+    ]
+   ],
+   "four": [
+    0,
+    62.3472,
+    37.6528
+   ],
+   "nine": [
+    0,
+    70.9171,
+    29.0829
+   ],
+   "points": 4.9479,
+   "margin": 0.2275,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "river gratis, no lleva, varios",
+   "n": 113564,
+   "real": [
+    0.5519,
+    75.7649,
+    23.6832
+   ],
+   "pred": [
+    [
+     0,
+     73.1657,
+     26.8343
+    ],
+    [
+     0,
+     82.0042,
+     17.9958
+    ],
+    [
+     0,
+     72.4168,
+     27.5832
+    ],
+    [
+     0,
+     42.6558,
+     57.3442
+    ],
+    [
+     0,
+     89.0457,
+     10.9543
+    ],
+    [
+     0,
+     31.8868,
+     68.1132
+    ],
+    [
+     0,
+     84.3403,
+     15.6597
+    ],
+    [
+     0,
+     70.6099,
+     29.3901
+    ],
+    [
+     0,
+     85.1871,
+     14.8129
+    ],
+    [
+     0,
+     73.834,
+     26.166
+    ]
+   ],
+   "four": [
+    0,
+    66.0184,
+    33.9816
+   ],
+   "nine": [
+    0,
+    76.3615,
+    23.6385
+   ],
+   "points": 0.5966,
+   "margin": 0.3161,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop ante chica, uno",
+   "n": 60040,
+   "real": [
+    31.2713,
+    47.5449,
+    21.1838
+   ],
+   "pred": [
+    [
+     47.7639,
+     48.2249,
+     4.0112
+    ],
+    [
+     67.2499,
+     28.7627,
+     3.9874
+    ],
+    [
+     47.0645,
+     48.385,
+     4.5505
+    ],
+    [
+     47.7639,
+     48.2249,
+     4.0112
+    ],
+    [
+     47.7639,
+     48.2249,
+     4.0112
+    ],
+    [
+     25.5727,
+     71.097,
+     3.3303
+    ],
+    [
+     43.6732,
+     52.4222,
+     3.9046
+    ],
+    [
+     47.3979,
+     48.4937,
+     4.1084
+    ],
+    [
+     39.5521,
+     60.4479,
+     0
+    ],
+    [
+     15.9213,
+     80.0675,
+     4.0112
+    ]
+   ],
+   "four": [
+    31.6522,
+    65.2929,
+    3.055
+   ],
+   "nine": [
+    45.7257,
+    50.5018,
+    3.7726
+   ],
+   "points": 17.4113,
+   "margin": 0.3897,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop ante chica, varios",
+   "n": 114893,
+   "real": [
+    48.5109,
+    40.335,
+    11.1541
+   ],
+   "pred": [
+    [
+     47.9391,
+     49.119,
+     2.9419
+    ],
+    [
+     67.5038,
+     29.5726,
+     2.9236
+    ],
+    [
+     46.2409,
+     48.9481,
+     4.811
+    ],
+    [
+     47.9391,
+     49.119,
+     2.9419
+    ],
+    [
+     47.9391,
+     49.119,
+     2.9419
+    ],
+    [
+     25.2824,
+     71.7245,
+     2.9931
+    ],
+    [
+     44.1457,
+     52.9569,
+     2.8974
+    ],
+    [
+     47.5453,
+     49.3723,
+     3.0824
+    ],
+    [
+     39.658,
+     60.342,
+     0
+    ],
+    [
+     15.9797,
+     81.0784,
+     2.9419
+    ]
+   ],
+   "four": [
+    33.7077,
+    64.3242,
+    1.9681
+   ],
+   "nine": [
+    46.6452,
+    50.5122,
+    2.8426
+   ],
+   "points": 10.1772,
+   "margin": 0.3636,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop ante media, uno",
+   "n": 393765,
+   "real": [
+    50.7067,
+    37.6939,
+    11.5993
+   ],
+   "pred": [
+    [
+     49.6959,
+     47.5933,
+     2.7109
+    ],
+    [
+     70.1196,
+     27.1966,
+     2.6838
+    ],
+    [
+     48.0291,
+     47.6456,
+     4.3252
+    ],
+    [
+     49.6959,
+     47.5933,
+     2.7109
+    ],
+    [
+     49.6959,
+     47.5933,
+     2.7109
+    ],
+    [
+     26.6606,
+     70.8827,
+     2.4567
+    ],
+    [
+     45.6678,
+     51.6942,
+     2.638
+    ],
+    [
+     49.3849,
+     47.8063,
+     2.8087
+    ],
+    [
+     40.9178,
+     59.0822,
+     0
+    ],
+    [
+     16.5653,
+     80.7239,
+     2.7109
+    ]
+   ],
+   "four": [
+    34.9851,
+    63.0863,
+    1.9286
+   ],
+   "nine": [
+    48.7474,
+    48.6372,
+    2.6154
+   ],
+   "points": 10.9433,
+   "margin": 0.1905,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop ante media, varios",
+   "n": 177331,
+   "real": [
+    63.355,
+    29.541,
+    7.104
+   ],
+   "pred": [
+    [
+     47.8298,
+     49.3295,
+     2.8407
+    ],
+    [
+     67.3242,
+     29.8519,
+     2.824
+    ],
+    [
+     46.0722,
+     49.0739,
+     4.8538
+    ],
+    [
+     47.8298,
+     49.3295,
+     2.8407
+    ],
+    [
+     47.8298,
+     49.3295,
+     2.8407
+    ],
+    [
+     25.1429,
+     71.868,
+     2.9891
+    ],
+    [
+     44.0917,
+     53.1022,
+     2.8061
+    ],
+    [
+     47.5659,
+     49.4963,
+     2.9378
+    ],
+    [
+     41.7192,
+     58.2808,
+     0
+    ],
+    [
+     15.9433,
+     81.216,
+     2.8407
+    ]
+   ],
+   "four": [
+    34.9048,
+    63.2391,
+    1.8561
+   ],
+   "nine": [
+    47.2444,
+    50.0207,
+    2.7349
+   ],
+   "points": 20.4796,
+   "margin": 0.2758,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop ante grande, uno",
+   "n": 108061,
+   "real": [
+    64.7005,
+    28.7437,
+    6.5558
+   ],
+   "pred": [
+    [
+     51.4403,
+     46.7045,
+     1.8552
+    ],
+    [
+     71.6126,
+     26.5512,
+     1.8362
+    ],
+    [
+     50.923,
+     46.1811,
+     2.8959
+    ],
+    [
+     51.4403,
+     46.7045,
+     1.8552
+    ],
+    [
+     51.4403,
+     46.7045,
+     1.8552
+    ],
+    [
+     27.3105,
+     70.6658,
+     2.0237
+    ],
+    [
+     45.1207,
+     53.0666,
+     1.8127
+    ],
+    [
+     51.1347,
+     46.9004,
+     1.9649
+    ],
+    [
+     68.5158,
+     31.4842,
+     0
+    ],
+    [
+     17.1468,
+     80.998,
+     1.8552
+    ]
+   ],
+   "four": [
+    47.0895,
+    51.6629,
+    1.2476
+   ],
+   "nine": [
+    54.6411,
+    43.5962,
+    1.7626
+   ],
+   "points": 14.8525,
+   "margin": 0.3455,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop ante grande, varios",
+   "n": 48650,
+   "real": [
+    70.8502,
+    24.2067,
+    4.9431
+   ],
+   "pred": [
+    [
+     49.8192,
+     47.6495,
+     2.5313
+    ],
+    [
+     69.0887,
+     28.3941,
+     2.5172
+    ],
+    [
+     48.7102,
+     46.9776,
+     4.3122
+    ],
+    [
+     49.8192,
+     47.6495,
+     2.5313
+    ],
+    [
+     49.8192,
+     47.6495,
+     2.5313
+    ],
+    [
+     25.8603,
+     71.1924,
+     2.9473
+    ],
+    [
+     43.6501,
+     53.8432,
+     2.5067
+    ],
+    [
+     49.5672,
+     47.7856,
+     2.6472
+    ],
+    [
+     67.3685,
+     32.6315,
+     0
+    ],
+    [
+     16.6064,
+     80.8623,
+     2.5313
+    ]
+   ],
+   "four": [
+    47.0232,
+    51.3975,
+    1.5793
+   ],
+   "nine": [
+    53.2916,
+    44.2881,
+    2.4204
+   ],
+   "points": 20.0813,
+   "margin": 0.5181,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop ante otra vez, uno",
+   "n": 100397,
+   "real": [
+    29.316,
+    56.9156,
+    13.7683
+   ],
+   "pred": [
+    [
+     26.8794,
+     73.1206,
+     0
+    ],
+    [
+     28.6998,
+     71.3002,
+     0
+    ],
+    [
+     25.7189,
+     74.2811,
+     0
+    ],
+    [
+     26.8794,
+     73.1206,
+     0
+    ],
+    [
+     26.8794,
+     73.1206,
+     0
+    ],
+    [
+     18.2735,
+     81.7265,
+     0
+    ],
+    [
+     11.8068,
+     88.1932,
+     0
+    ],
+    [
+     27.505,
+     72.495,
+     0
+    ],
+    [
+     44.8358,
+     55.1642,
+     0
+    ],
+    [
+     9.0575,
+     90.9425,
+     0
+    ]
+   ],
+   "four": [
+    19.3078,
+    80.6922,
+    0
+   ],
+   "nine": [
+    24.1838,
+    75.8162,
+    0
+   ],
+   "points": 18.9006,
+   "margin": 0.3722,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "flop ante otra vez, varios",
+   "n": 41609,
+   "real": [
+    66.3126,
+    27.6588,
+    6.0286
+   ],
+   "pred": [
+    [
+     41.4472,
+     58.5528,
+     0
+    ],
+    [
+     52.2035,
+     47.7965,
+     0
+    ],
+    [
+     40.4593,
+     59.5407,
+     0
+    ],
+    [
+     41.4472,
+     58.5528,
+     0
+    ],
+    [
+     41.4472,
+     58.5528,
+     0
+    ],
+    [
+     23.8235,
+     76.1765,
+     0
+    ],
+    [
+     33.3398,
+     66.6602,
+     0
+    ],
+    [
+     41.3842,
+     58.6158,
+     0
+    ],
+    [
+     46.5085,
+     53.4915,
+     0
+    ],
+    [
+     14.1978,
+     85.8022,
+     0
+    ]
+   ],
+   "four": [
+    32.4076,
+    67.5924,
+    0
+   ],
+   "nine": [
+    40.7815,
+    59.2185,
+    0
+   ],
+   "points": 31.5597,
+   "margin": 0.4845,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn ante chica, uno",
+   "n": 86600,
+   "real": [
+    19.2324,
+    62.9097,
+    17.8579
+   ],
+   "pred": [
+    [
+     37.2612,
+     55.0972,
+     7.6416
+    ],
+    [
+     36.4829,
+     54.2945,
+     9.2226
+    ],
+    [
+     37.1331,
+     54.4097,
+     8.4573
+    ],
+    [
+     37.2612,
+     55.0972,
+     7.6416
+    ],
+    [
+     37.2612,
+     55.0972,
+     7.6416
+    ],
+    [
+     21.7816,
+     71.9738,
+     6.2446
+    ],
+    [
+     23.7666,
+     67.7221,
+     8.5113
+    ],
+    [
+     36.9638,
+     55.1519,
+     7.8842
+    ],
+    [
+     24.5191,
+     59.097,
+     16.3839
+    ],
+    [
+     13.7365,
+     79.4296,
+     6.8339
+    ]
+   ],
+   "four": [
+    23.0216,
+    66.8435,
+    10.1348
+   ],
+   "nine": [
+    32.065,
+    58.4484,
+    9.4867
+   ],
+   "points": 12.8326,
+   "margin": 0.3154,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn ante chica, varios",
+   "n": 52480,
+   "real": [
+    42.3754,
+    48.7097,
+    8.9149
+   ],
+   "pred": [
+    [
+     41.7693,
+     53.9079,
+     4.3228
+    ],
+    [
+     49.1767,
+     45.633,
+     5.1903
+    ],
+    [
+     42.3562,
+     52.5879,
+     5.0559
+    ],
+    [
+     41.7693,
+     53.9079,
+     4.3228
+    ],
+    [
+     41.7693,
+     53.9079,
+     4.3228
+    ],
+    [
+     23.5875,
+     72.8925,
+     3.52
+    ],
+    [
+     30.9403,
+     64.41,
+     4.6497
+    ],
+    [
+     41.3701,
+     53.9676,
+     4.6623
+    ],
+    [
+     30.6368,
+     53.7881,
+     15.5752
+    ],
+    [
+     14.725,
+     81.4293,
+     3.8456
+    ]
+   ],
+   "four": [
+    28.4611,
+    62.6892,
+    8.8498
+   ],
+   "nine": [
+    38.527,
+    54.6885,
+    6.7846
+   ],
+   "points": 5.9787,
+   "margin": 0.5254,
+   "outside": false,
+   "enough": true
+  },
+  {
+   "name": "turn ante media, uno",
+   "n": 204377,
+   "real": [
+    42.5778,
+    47.0246,
+    10.3976
+   ],
+   "pred": [
+    [
+     40.5381,
+     54.9588,
+     4.5031
+    ],
+    [
+     43.6973,
+     50.6456,
+     5.6571
+    ],
+    [
+     40.7615,
+     53.951,
+     5.2875
+    ],
+    [
+     40.5381,
+     54.9588,
+     4.5031
+    ],
+    [
+     40.5381,
+     54.9588,
+     4.5031
+    ],
+    [
+     23.4127,
+     73.0885,
+     3.4988
+    ],
+    [
+     27.987,
+     66.8346,
+     5.1783
+    ],
+    [
+     40.2693,
+     55.0056,
+     4.7251
+    ],
+    [
+     32.3391,
+     53.1575,
+     14.5034
+    ],
+    [
+     14.5842,
+     81.4824,
+     3.9334
+    ]
+   ],
+   "four": [
+    28.2204,
+    64.1476,
+    7.6319
+   ],
+   "nine": [
+    37.2359,
+    56.3796,
+    6.3845
+   ],
+   "points": 9.355,
+   "margin": 0.2948,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn ante media, varios",
+   "n": 53094,
+   "real": [
+    64.1573,
+    30.7816,
+    5.0611
+   ],
+   "pred": [
+    [
+     44.3068,
+     52.294,
+     3.3992
+    ],
+    [
+     56.9219,
+     39.2584,
+     3.8197
+    ],
+    [
+     45.1058,
+     50.7856,
+     4.1086
+    ],
+    [
+     44.3068,
+     52.294,
+     3.3992
+    ],
+    [
+     44.3068,
+     52.294,
+     3.3992
+    ],
+    [
+     24.4758,
+     72.6751,
+     2.8491
+    ],
+    [
+     34.7256,
+     61.603,
+     3.6714
+    ],
+    [
+     43.9821,
+     52.3414,
+     3.6765
+    ],
+    [
+     37.135,
+     47.1875,
+     15.6775
+    ],
+    [
+     15.1647,
+     81.6732,
+     3.1621
+    ]
+   ],
+   "four": [
+    32.6385,
+    58.5105,
+    8.851
+   ],
+   "nine": [
+    42.7554,
+    51.1423,
+    6.1023
+   ],
+   "points": 21.4019,
+   "margin": 0.4881,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn ante grande, uno",
+   "n": 49801,
+   "real": [
+    61.2965,
+    32.5033,
+    6.2002
+   ],
+   "pred": [
+    [
+     49.6115,
+     47.4208,
+     2.9677
+    ],
+    [
+     59.0493,
+     37.3961,
+     3.5546
+    ],
+    [
+     50.684,
+     45.8286,
+     3.4873
+    ],
+    [
+     49.6115,
+     47.4208,
+     2.9677
+    ],
+    [
+     49.6115,
+     47.4208,
+     2.9677
+    ],
+    [
+     26.3245,
+     71.1746,
+     2.5009
+    ],
+    [
+     30.5959,
+     66.0669,
+     3.3372
+    ],
+    [
+     49.4666,
+     47.3103,
+     3.2231
+    ],
+    [
+     69.1455,
+     19.5638,
+     11.2907
+    ],
+    [
+     16.9899,
+     80.3092,
+     2.7009
+    ]
+   ],
+   "four": [
+    46.301,
+    47.6277,
+    6.0713
+   ],
+   "nine": [
+    51.0398,
+    44.3516,
+    4.6086
+   ],
+   "points": 11.8483,
+   "margin": 0.5511,
+   "outside": false,
+   "enough": true
+  },
+  {
+   "name": "turn ante grande, varios",
+   "n": 13681,
+   "real": [
+    74.3968,
+    21.9164,
+    3.6868
+   ],
+   "pred": [
+    [
+     51.0647,
+     45.8878,
+     3.0475
+    ],
+    [
+     66.0613,
+     30.6852,
+     3.2536
+    ],
+    [
+     52.7642,
+     43.6938,
+     3.542
+    ],
+    [
+     51.0647,
+     45.8878,
+     3.0475
+    ],
+    [
+     51.0647,
+     45.8878,
+     3.0475
+    ],
+    [
+     26.9156,
+     70.461,
+     2.6234
+    ],
+    [
+     35.6078,
+     61.1132,
+     3.279
+    ],
+    [
+     50.9273,
+     45.7462,
+     3.3266
+    ],
+    [
+     70.8963,
+     15.0966,
+     14.0071
+    ],
+    [
+     17.1566,
+     79.9225,
+     2.9209
+    ]
+   ],
+   "four": [
+    51.7416,
+    39.9596,
+    8.2988
+   ],
+   "nine": [
+    55.0003,
+    39.4442,
+    5.5555
+   ],
+   "points": 19.3965,
+   "margin": 0.9791,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn ante otra vez, uno",
+   "n": 49783,
+   "real": [
+    25.3466,
+    62.198,
+    12.4554
+   ],
+   "pred": [
+    [
+     27.2116,
+     72.7884,
+     0
+    ],
+    [
+     27.1267,
+     72.8733,
+     0
+    ],
+    [
+     26.4893,
+     73.5107,
+     0
+    ],
+    [
+     27.2116,
+     72.7884,
+     0
+    ],
+    [
+     27.2116,
+     72.7884,
+     0
+    ],
+    [
+     17.6545,
+     82.3455,
+     0
+    ],
+    [
+     6.3982,
+     93.6018,
+     0
+    ],
+    [
+     27.5606,
+     72.4394,
+     0
+    ],
+    [
+     9.3023,
+     90.6977,
+     0
+    ],
+    [
+     9.4239,
+     90.5761,
+     0
+    ]
+   ],
+   "four": [
+    15.5229,
+    84.4771,
+    0
+   ],
+   "nine": [
+    21.8236,
+    78.1764,
+    0
+   ],
+   "points": 15.9784,
+   "margin": 0.4926,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "turn ante otra vez, varios",
+   "n": 10771,
+   "real": [
+    59.3673,
+    35.2612,
+    5.3715
+   ],
+   "pred": [
+    [
+     36.7001,
+     63.2999,
+     0
+    ],
+    [
+     39.1445,
+     60.8555,
+     0
+    ],
+    [
+     37.0859,
+     62.9141,
+     0
+    ],
+    [
+     36.7001,
+     63.2999,
+     0
+    ],
+    [
+     36.7001,
+     63.2999,
+     0
+    ],
+    [
+     21.7289,
+     78.2711,
+     0
+    ],
+    [
+     20.4309,
+     79.5691,
+     0
+    ],
+    [
+     36.6618,
+     63.3382,
+     0
+    ],
+    [
+     29.0181,
+     70.9819,
+     0
+    ],
+    [
+     13.1746,
+     86.8254,
+     0
+    ]
+   ],
+   "four": [
+    26.6643,
+    73.3357,
+    0
+   ],
+   "nine": [
+    33.4696,
+    66.5304,
+    0
+   ],
+   "points": 31.2692,
+   "margin": 0.9905,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "river ante chica, uno",
+   "n": 70727,
+   "real": [
+    31.1796,
+    50.1747,
+    18.6457
+   ],
+   "pred": [
+    [
+     45.2692,
+     43.1059,
+     11.6249
+    ],
+    [
+     49.3369,
+     37.174,
+     13.4891
+    ],
+    [
+     44.3187,
+     43.7283,
+     11.9531
+    ],
+    [
+     42.5513,
+     45.9553,
+     11.4934
+    ],
+    [
+     44.7169,
+     43.9756,
+     11.3075
+    ],
+    [
+     25.6557,
+     64.8833,
+     9.461
+    ],
+    [
+     22.4626,
+     64.1594,
+     13.3781
+    ],
+    [
+     45.1891,
+     43.1001,
+     11.7108
+    ],
+    [
+     32.2922,
+     49.0407,
+     18.6671
+    ],
+    [
+     16.1907,
+     73.512,
+     10.2972
+    ]
+   ],
+   "four": [
+    30.0936,
+    57.5042,
+    12.4022
+   ],
+   "nine": [
+    38.3264,
+    49.0951,
+    12.5785
+   ],
+   "points": 7.1468,
+   "margin": 0.465,
+   "outside": false,
+   "enough": true
+  },
+  {
+   "name": "river ante chica, varios",
+   "n": 17907,
+   "real": [
+    58.0578,
+    30.8393,
+    11.1028
+   ],
+   "pred": [
+    [
+     51.3187,
+     40.8951,
+     7.7862
+    ],
+    [
+     61.2951,
+     29.5742,
+     9.1308
+    ],
+    [
+     50.3445,
+     41.5597,
+     8.0958
+    ],
+    [
+     48.3688,
+     43.8328,
+     7.7984
+    ],
+    [
+     50.7814,
+     41.599,
+     7.6196
+    ],
+    [
+     28.2757,
+     65.4369,
+     6.2874
+    ],
+    [
+     32.6797,
+     58.8842,
+     8.436
+    ],
+    [
+     50.9996,
+     40.9542,
+     8.0462
+    ],
+    [
+     41.0347,
+     44.9796,
+     13.9858
+    ],
+    [
+     17.8722,
+     75.2826,
+     6.8452
+    ]
+   ],
+   "four": [
+    35.04,
+    56.2954,
+    8.6647
+   ],
+   "nine": [
+    46.4616,
+    44.5553,
+    8.9831
+   ],
+   "points": 13.7159,
+   "margin": 0.8406,
+   "outside": false,
+   "enough": true
+  },
+  {
+   "name": "river ante media, uno",
+   "n": 124030,
+   "real": [
+    53.4368,
+    36.4227,
+    10.1405
+   ],
+   "pred": [
+    [
+     49.6561,
+     42.2234,
+     8.1205
+    ],
+    [
+     56.9916,
+     33.1436,
+     9.8648
+    ],
+    [
+     48.6631,
+     42.8167,
+     8.5203
+    ],
+    [
+     46.0169,
+     45.9613,
+     8.0218
+    ],
+    [
+     48.9263,
+     43.3108,
+     7.7628
+    ],
+    [
+     27.7643,
+     65.8909,
+     6.3448
+    ],
+    [
+     27.7313,
+     62.2289,
+     10.0397
+    ],
+    [
+     49.5352,
+     42.2329,
+     8.2319
+    ],
+    [
+     43.4392,
+     41.2525,
+     15.3083
+    ],
+    [
+     17.315,
+     75.3902,
+     7.2947
+    ]
+   ],
+   "four": [
+    35.1366,
+    55.7454,
+    9.118
+   ],
+   "nine": [
+    44.4692,
+    46.4676,
+    9.0631
+   ],
+   "points": 10.0449,
+   "margin": 0.3443,
+   "outside": false,
+   "enough": true
+  },
+  {
+   "name": "river ante media, varios",
+   "n": 16980,
+   "real": [
+    74.8259,
+    18.4499,
+    6.7242
+   ],
+   "pred": [
+    [
+     53.7853,
+     39.2861,
+     6.9287
+    ],
+    [
+     67.4646,
+     24.442,
+     8.0934
+    ],
+    [
+     53.0401,
+     39.9473,
+     7.0126
+    ],
+    [
+     50.9386,
+     42.0755,
+     6.986
+    ],
+    [
+     53.3188,
+     39.8739,
+     6.8074
+    ],
+    [
+     29.2818,
+     65.2598,
+     5.4584
+    ],
+    [
+     37.2509,
+     55.1685,
+     7.5806
+    ],
+    [
+     53.4695,
+     39.3567,
+     7.1738
+    ],
+    [
+     50.2944,
+     36.8196,
+     12.886
+    ],
+    [
+     18.3467,
+     75.2984,
+     6.3549
+    ]
+   ],
+   "four": [
+    38.5157,
+    53.6318,
+    7.8525
+   ],
+   "nine": [
+    51.3908,
+    40.4416,
+    8.1677
+   ],
+   "points": 23.4351,
+   "margin": 0.7597,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "river ante grande, uno",
+   "n": 46635,
+   "real": [
+    71.0431,
+    23.1099,
+    5.847
+   ],
+   "pred": [
+    [
+     64.1933,
+     29.7842,
+     6.0225
+    ],
+    [
+     77.344,
+     15.3493,
+     7.3067
+    ],
+    [
+     63.9459,
+     29.7922,
+     6.2619
+    ],
+    [
+     64.2084,
+     29.7506,
+     6.041
+    ],
+    [
+     64.4085,
+     29.7902,
+     5.8014
+    ],
+    [
+     32.7392,
+     62.5536,
+     4.7073
+    ],
+    [
+     32.1945,
+     60.5616,
+     7.244
+    ],
+    [
+     64.0967,
+     29.746,
+     6.1573
+    ],
+    [
+     84.2588,
+     4.1925,
+     11.5487
+    ],
+    [
+     21.5545,
+     72.8792,
+     5.5663
+    ]
+   ],
+   "four": [
+    52.6546,
+    40.4745,
+    6.871
+   ],
+   "nine": [
+    63.3275,
+    29.7925,
+    6.88
+   ],
+   "points": 7.7156,
+   "margin": 0.5156,
+   "outside": false,
+   "enough": true
+  },
+  {
+   "name": "river ante grande, varios",
+   "n": 7903,
+   "real": [
+    82.9653,
+    12.2098,
+    4.8249
+   ],
+   "pred": [
+    [
+     65.701,
+     28.5785,
+     5.7205
+    ],
+    [
+     83.818,
+     9.8551,
+     6.3269
+    ],
+    [
+     65.6864,
+     28.5852,
+     5.7284
+    ],
+    [
+     65.6245,
+     28.5423,
+     5.8332
+    ],
+    [
+     65.753,
+     28.5893,
+     5.6577
+    ],
+    [
+     33.2517,
+     62.0819,
+     4.6664
+    ],
+    [
+     41.2431,
+     52.6008,
+     6.1561
+    ],
+    [
+     65.5028,
+     28.4937,
+     6.0035
+    ],
+    [
+     88.877,
+     0.7251,
+     10.3979
+    ],
+    [
+     21.9793,
+     72.5932,
+     5.4275
+    ]
+   ],
+   "four": [
+    54.0612,
+    39.4217,
+    6.5171
+   ],
+   "nine": [
+    69.2655,
+    23.9818,
+    6.7528
+   ],
+   "points": 13.6999,
+   "margin": 1.0161,
+   "outside": false,
+   "enough": true
+  },
+  {
+   "name": "river ante otra vez, uno",
+   "n": 31253,
+   "real": [
+    34.4054,
+    56.272,
+    9.3226
+   ],
+   "pred": [
+    [
+     32.8758,
+     67.1242,
+     0
+    ],
+    [
+     31.7348,
+     68.2652,
+     0
+    ],
+    [
+     32.11,
+     67.89,
+     0
+    ],
+    [
+     34.1141,
+     65.8859,
+     0
+    ],
+    [
+     29.6833,
+     70.3167,
+     0
+    ],
+    [
+     22.1738,
+     77.8262,
+     0
+    ],
+    [
+     5.8708,
+     94.1292,
+     0
+    ],
+    [
+     33.0853,
+     66.9147,
+     0
+    ],
+    [
+     19.6391,
+     80.3609,
+     0
+    ],
+    [
+     11.3555,
+     88.6445,
+     0
+    ]
+   ],
+   "four": [
+    21.3444,
+    78.6556,
+    0
+   ],
+   "nine": [
+    27.4851,
+    72.5149,
+    0
+   ],
+   "points": 16.2429,
+   "margin": 0.5752,
+   "outside": true,
+   "enough": true
+  },
+  {
+   "name": "river ante otra vez, varios",
+   "n": 4004,
+   "real": [
+    73.7767,
+    20.6769,
+    5.5464
+   ],
+   "pred": [
+    [
+     50.0901,
+     49.9099,
+     0
+    ],
+    [
+     56.6575,
+     43.3425,
+     0
+    ],
+    [
+     49.3957,
+     50.6043,
+     0
+    ],
+    [
+     48.8071,
+     51.1929,
+     0
+    ],
+    [
+     49.0248,
+     50.9752,
+     0
+    ],
+    [
+     28.0668,
+     71.9332,
+     0
+    ],
+    [
+     25.0895,
+     74.9105,
+     0
+    ],
+    [
+     49.9751,
+     50.0249,
+     0
+    ],
+    [
+     49.6091,
+     50.3909,
+     0
+    ],
+    [
+     17.2949,
+     82.7051,
+     0
+    ]
+   ],
+   "four": [
+    36.9152,
+    63.0848,
+    0
+   ],
+   "nine": [
+    46.696,
+    53.304,
+    0
+   ],
+   "points": 32.6272,
+   "margin": 1.4791,
+   "outside": true,
+   "enough": true
+  }
+ ],
+ "small": {
+  "everybody": [
+   {
+    "name": "flop 1 <3",
+    "n": 101957,
+    "real": [
+     27041.4297,
+     22913.9683,
+     4732.0942
+    ]
+   },
+   {
+    "name": "flop 1 3-10",
+    "n": 30924,
+    "real": [
+     3075.2168,
+     8970.1632,
+     5111.9259
+    ]
+   },
+   {
+    "name": "flop 1 10+",
+    "n": 4214,
+    "real": [
+     82.2108,
+     879.3235,
+     817.4536
+    ]
+   },
+   {
+    "name": "turn 1 <5",
+    "n": 58699,
+    "real": [
+     12647.298,
+     17573.5686,
+     3009.1073
+    ]
+   },
+   {
+    "name": "turn 1 5-10",
+    "n": 28702,
+    "real": [
+     2093.7691,
+     12616.306,
+     3712.6118
+    ]
+   },
+   {
+    "name": "turn 1 10+",
+    "n": 10606,
+    "real": [
+     224.3447,
+     3357.4132,
+     2002.1421
+    ]
+   },
+   {
+    "name": "flop 2 10+",
+    "n": 7473,
+    "real": [
+     631.4129,
+     2173.7589,
+     1196.5154
+    ]
+   },
+   {
+    "name": "turn 2 10+",
+    "n": 6014,
+    "real": [
+     469.8586,
+     2449.3914,
+     657.437
+    ]
+   }
+  ],
+  "folks": [
+   {
+    "name": "flop 1 <3",
+    "n": 45086,
+    "real": [
+     14119.657,
+     14432.7982,
+     2789.4765
+    ]
+   },
+   {
+    "name": "flop 1 3-10",
+    "n": 13403,
+    "real": [
+     1727.7869,
+     5182.0209,
+     2618.2221
+    ]
+   },
+   {
+    "name": "flop 1 10+",
+    "n": 1281,
+    "real": [
+     35.3177,
+     454.6547,
+     346.4905
+    ]
+   },
+   {
+    "name": "turn 1 <5",
+    "n": 27873,
+    "real": [
+     6817.5466,
+     11045.0408,
+     1859.7908
+    ]
+   },
+   {
+    "name": "turn 1 5-10",
+    "n": 15206,
+    "real": [
+     1289.5405,
+     7854.3355,
+     2254.9853
+    ]
+   },
+   {
+    "name": "turn 1 10+",
+    "n": 4257,
+    "real": [
+     111.5666,
+     1834.7326,
+     1086.7559
+    ]
+   },
+   {
+    "name": "flop 2 10+",
+    "n": 3160,
+    "real": [
+     360.0963,
+     1258.4623,
+     615.6373
+    ]
+   },
+   {
+    "name": "turn 2 10+",
+    "n": 2896,
+    "real": [
+     268.7534,
+     1488.3377,
+     380.2026
+    ]
+   }
+  ],
+  "upToAThird": [
+   {
+    "name": "flop 1 <3",
+    "n": 129,
+    "real": [
+     33.0344,
+     41.8625,
+     4.3108
+    ]
+   },
+   {
+    "name": "flop 1 3-10",
+    "n": 57996,
+    "real": [
+     6660.6028,
+     15744.3491,
+     8669.0848
+    ]
+   },
+   {
+    "name": "flop 1 10+",
+    "n": 21150,
+    "real": [
+     1772.8671,
+     4829.0015,
+     3340.8284
+    ]
+   },
+   {
+    "name": "turn 1 <5",
+    "n": 16482,
+    "real": [
+     1550.0358,
+     7485.3275,
+     1560.3963
+    ]
+   },
+   {
+    "name": "turn 1 5-10",
+    "n": 60801,
+    "real": [
+     6150.3918,
+     25105.9229,
+     6692.5064
+    ]
+   },
+   {
+    "name": "turn 1 10+",
+    "n": 87846,
+    "real": [
+     7346.204,
+     30885.5245,
+     10761.8361
+    ]
+   },
+   {
+    "name": "flop 2 10+",
+    "n": 53683,
+    "real": [
+     12174.2961,
+     12738.8416,
+     5049.1636
+    ]
+   },
+   {
+    "name": "turn 2 10+",
+    "n": 42830,
+    "real": [
+     8319.0398,
+     14595.8158,
+     3108.5133
+    ]
+   }
+  ]
+ },
+ "seven": {
+  "everybody": [
+   {
+    "name": "se retira ante una apuesta chica",
+    "n": 64605,
+    "real": [
+     11074.0396,
+     27630.2974
+    ]
+   },
+   {
+    "name": "se retira ante una media",
+    "n": 114809,
+    "real": [
+     34101.0707,
+     31899.9009
+    ]
+   },
+   {
+    "name": "se retira ante una grande",
+    "n": 40765,
+    "real": [
+     15688.0806,
+     7060.9267
+    ]
+   },
+   {
+    "name": "apuesta si es gratis, llevando",
+    "n": 233121,
+    "real": [
+     81237.5251,
+     55408.2371
+    ]
+   },
+   {
+    "name": "apuesta si es gratis, sin llevar",
+    "n": 315215,
+    "real": [
+     64785.1865,
+     126383.5051
+    ]
+   },
+   {
+    "name": "faroles si apuesta menos de 0.9 botes",
+    "n": 75419,
+    "real": [
+     11005.136,
+     38555.9565
+    ]
+   },
+   {
+    "name": "faroles si apuesta 0.9 o más",
+    "n": 9724,
+    "real": [
+     1404.674,
+     5064.6223
+    ]
+   }
+  ],
+  "folks": [
+   {
+    "name": "se retira ante una apuesta chica",
+    "n": 34927,
+    "real": [
+     7383.6749,
+     18605.4149
+    ]
+   },
+   {
+    "name": "se retira ante una media",
+    "n": 60983,
+    "real": [
+     22441.4035,
+     21747.6729
+    ]
+   },
+   {
+    "name": "se retira ante una grande",
+    "n": 21012,
+    "real": [
+     10224.6217,
+     4859.9925
+    ]
+   },
+   {
+    "name": "apuesta si es gratis, llevando",
+    "n": 120233,
+    "real": [
+     54685.2774,
+     33822.835
+    ]
+   },
+   {
+    "name": "apuesta si es gratis, sin llevar",
+    "n": 181513,
+    "real": [
+     45960.3263,
+     86179.2277
+    ]
+   },
+   {
+    "name": "faroles si apuesta menos de 0.9 botes",
+    "n": 44609,
+    "real": [
+     7723.1843,
+     26405.2069
+    ]
+   },
+   {
+    "name": "faroles si apuesta 0.9 o más",
+    "n": 5904,
+    "real": [
+     1013.2834,
+     3480.3877
+    ]
+   }
+  ]
+ },
+ "distances": {
+  "afterTheFlop": [
+   {
+    "points": 8.336,
+    "margin": 0.0605
+   },
+   {
+    "points": 8.2874,
+    "margin": 0.0596
+   },
+   {
+    "points": 10.82,
+    "margin": 0.062
+   },
+   {
+    "points": 9.6392,
+    "margin": 0.0649
+   },
+   {
+    "points": 10.0421,
+    "margin": 0.0628
+   },
+   {
+    "points": 35.8446,
+    "margin": 0.0769
+   },
+   {
+    "points": 14.5837,
+    "margin": 0.0713
+   },
+   {
+    "points": 9.7283,
+    "margin": 0.0692
+   },
+   {
+    "points": 21.9239,
+    "margin": 0.084
+   },
+   {
+    "points": 17.9258,
+    "margin": 0.0637
+   },
+   {
+    "points": 10.4476,
+    "margin": 0.0633
+   },
+   {
+    "points": 6.995,
+    "margin": 0.0603
+   }
+  ],
+  "beforeTheFlop": {
+   "points": 12.8984,
+   "margin": 0.0664
+  },
+  "folks": {
+   "points": 6.0977,
+   "margin": 0.0705
+  },
+  "fewChips": 6.5873,
+  "manyChips": 7.9956,
+  "never": [
+   0.9189,
+   1.0665,
+   8.3875,
+   0.9159,
+   1.0611,
+   7.3345,
+   1.3101,
+   2.0717,
+   13.4427,
+   0.9334
+  ]
+ },
+ "everyHand": [
+  {
+   "level": "baratas",
+   "main": true,
+   "boxes": [
+    {
+     "name": "pre nadie ha subido",
+     "n": 11950627,
+     "real": [
+      58.164,
+      25.6865,
+      16.1495
+     ]
+    },
+    {
+     "name": "pre una subida",
+     "n": 6146319,
+     "real": [
+      66.0479,
+      29.74,
+      4.2121
+     ]
+    },
+    {
+     "name": "pre dos o mas",
+     "n": 646993,
+     "real": [
+      59.6406,
+      33.2596,
+      7.0998
+     ]
+    },
+    {
+     "name": "pre ciega grande gratis",
+     "n": 1060991,
+     "real": [
+      0.3278,
+      86.5949,
+      13.0773
+     ]
+    },
+    {
+     "name": "flop gratis, lleva, uno",
+     "n": 754505,
+     "real": [
+      0.0162,
+      29.635,
+      70.3488
+     ]
+    },
+    {
+     "name": "flop gratis, lleva, varios",
+     "n": 207892,
+     "real": [
+      0.027,
+      38.0273,
+      61.9457
+     ]
+    },
+    {
+     "name": "flop gratis, no lleva, uno",
+     "n": 1544419,
+     "real": [
+      0.0931,
+      70.2468,
+      29.6602
+     ]
+    },
+    {
+     "name": "flop gratis, no lleva, varios",
+     "n": 1488385,
+     "real": [
+      0.1541,
+      73.6227,
+      26.2232
+     ]
+    },
+    {
+     "name": "turn gratis, lleva, uno",
+     "n": 672031,
+     "real": [
+      0.0146,
+      36.5357,
+      63.4496
+     ]
+    },
+    {
+     "name": "turn gratis, lleva, varios",
+     "n": 85519,
+     "real": [
+      0.0323,
+      44.4863,
+      55.4813
+     ]
+    },
+    {
+     "name": "turn gratis, no lleva, uno",
+     "n": 983297,
+     "real": [
+      0.0436,
+      71.502,
+      28.4544
+     ]
+    },
+    {
+     "name": "turn gratis, no lleva, varios",
+     "n": 537421,
+     "real": [
+      0.1609,
+      73.8414,
+      25.9977
+     ]
+    },
+    {
+     "name": "river gratis, lleva, uno",
+     "n": 507277,
+     "real": [
+      0.0615,
+      40.5538,
+      59.3847
+     ]
+    },
+    {
+     "name": "river gratis, lleva, varios",
+     "n": 43513,
+     "real": [
+      0.212,
+      50.053,
+      49.735
+     ]
+    },
+    {
+     "name": "river gratis, no lleva, uno",
+     "n": 687724,
+     "real": [
+      0.149,
+      65.986,
+      33.8651
+     ]
+    },
+    {
+     "name": "river gratis, no lleva, varios",
+     "n": 246253,
+     "real": [
+      0.5663,
+      75.7816,
+      23.6521
+     ]
+    },
+    {
+     "name": "flop ante chica, uno",
+     "n": 131004,
+     "real": [
+      31.5304,
+      47.559,
+      20.9106
+     ]
+    },
+    {
+     "name": "flop ante chica, varios",
+     "n": 250655,
+     "real": [
+      48.439,
+      40.5004,
+      11.0606
+     ]
+    },
+    {
+     "name": "flop ante media, uno",
+     "n": 858486,
+     "real": [
+      50.7406,
+      37.6864,
+      11.573
+     ]
+    },
+    {
+     "name": "flop ante media, varios",
+     "n": 387415,
+     "real": [
+      63.4126,
+      29.4775,
+      7.1099
+     ]
+    },
+    {
+     "name": "flop ante grande, uno",
+     "n": 235312,
+     "real": [
+      64.7329,
+      28.5645,
+      6.7026
+     ]
+    },
+    {
+     "name": "flop ante grande, varios",
+     "n": 106389,
+     "real": [
+      71.0226,
+      24.0327,
+      4.9446
+     ]
+    },
+    {
+     "name": "flop ante otra vez, uno",
+     "n": 219089,
+     "real": [
+      29.1621,
+      56.9153,
+      13.9225
+     ]
+    },
+    {
+     "name": "flop ante otra vez, varios",
+     "n": 90385,
+     "real": [
+      66.4712,
+      27.6025,
+      5.9263
+     ]
+    },
+    {
+     "name": "turn ante chica, uno",
+     "n": 188838,
+     "real": [
+      19.2677,
+      62.8559,
+      17.8764
+     ]
+    },
+    {
+     "name": "turn ante chica, varios",
+     "n": 114260,
+     "real": [
+      42.4472,
+      48.6087,
+      8.944
+     ]
+    },
+    {
+     "name": "turn ante media, uno",
+     "n": 446280,
+     "real": [
+      42.6666,
+      46.8985,
+      10.4349
+     ]
+    },
+    {
+     "name": "turn ante media, varios",
+     "n": 116502,
+     "real": [
+      64.2855,
+      30.6439,
+      5.0706
+     ]
+    },
+    {
+     "name": "turn ante grande, uno",
+     "n": 108340,
+     "real": [
+      61.3356,
+      32.367,
+      6.2973
+     ]
+    },
+    {
+     "name": "turn ante grande, varios",
+     "n": 30090,
+     "real": [
+      74.2449,
+      22.1823,
+      3.5728
+     ]
+    },
+    {
+     "name": "turn ante otra vez, uno",
+     "n": 108952,
+     "real": [
+      25.1262,
+      62.2371,
+      12.6367
+     ]
+    },
+    {
+     "name": "turn ante otra vez, varios",
+     "n": 23599,
+     "real": [
+      59.5891,
+      34.6964,
+      5.7144
+     ]
+    },
+    {
+     "name": "river ante chica, uno",
+     "n": 154109,
+     "real": [
+      31.1033,
+      50.2098,
+      18.6869
+     ]
+    },
+    {
+     "name": "river ante chica, varios",
+     "n": 38897,
+     "real": [
+      57.9931,
+      30.9542,
+      11.0527
+     ]
+    },
+    {
+     "name": "river ante media, uno",
+     "n": 270291,
+     "real": [
+      53.594,
+      36.2454,
+      10.1606
+     ]
+    },
+    {
+     "name": "river ante media, varios",
+     "n": 36481,
+     "real": [
+      74.3727,
+      18.5788,
+      7.0485
+     ]
+    },
+    {
+     "name": "river ante grande, uno",
+     "n": 101554,
+     "real": [
+      71.0332,
+      22.9748,
+      5.992
+     ]
+    },
+    {
+     "name": "river ante grande, varios",
+     "n": 17012,
+     "real": [
+      82.7386,
+      12.5517,
+      4.7097
+     ]
+    },
+    {
+     "name": "river ante otra vez, uno",
+     "n": 68274,
+     "real": [
+      34.5302,
+      56.043,
+      9.4268
+     ]
+    },
+    {
+     "name": "river ante otra vez, varios",
+     "n": 8835,
+     "real": [
+      73.9964,
+      20.8376,
+      5.1659
+     ]
+    }
+   ]
+  },
+  {
+   "level": "medianas",
+   "main": false,
+   "boxes": [
+    {
+     "name": "pre nadie ha subido",
+     "n": 2139708,
+     "real": [
+      58.8162,
+      21.785,
+      19.3988
+     ]
+    },
+    {
+     "name": "pre una subida",
+     "n": 1336290,
+     "real": [
+      65.0937,
+      30.2007,
+      4.7057
+     ]
+    },
+    {
+     "name": "pre dos o mas",
+     "n": 179476,
+     "real": [
+      65.2834,
+      28.5267,
+      6.1899
+     ]
+    },
+    {
+     "name": "pre ciega grande gratis",
+     "n": 124601,
+     "real": [
+      0.2877,
+      85.1351,
+      14.5772
+     ]
+    },
+    {
+     "name": "flop gratis, lleva, uno",
+     "n": 153910,
+     "real": [
+      0.0083,
+      32.1008,
+      67.8909
+     ]
+    },
+    {
+     "name": "flop gratis, lleva, varios",
+     "n": 36520,
+     "real": [
+      0.0045,
+      41.9395,
+      58.056
+     ]
+    },
+    {
+     "name": "flop gratis, no lleva, uno",
+     "n": 245402,
+     "real": [
+      0.0735,
+      72.2061,
+      27.7204
+     ]
+    },
+    {
+     "name": "flop gratis, no lleva, varios",
+     "n": 196836,
+     "real": [
+      0.1429,
+      74.3199,
+      25.5373
+     ]
+    },
+    {
+     "name": "turn gratis, lleva, uno",
+     "n": 114748,
+     "real": [
+      0.0036,
+      41.2837,
+      58.7127
+     ]
+    },
+    {
+     "name": "turn gratis, lleva, varios",
+     "n": 11318,
+     "real": [
+      0,
+      49.4641,
+      50.5359
+     ]
+    },
+    {
+     "name": "turn gratis, no lleva, uno",
+     "n": 150471,
+     "real": [
+      0.0238,
+      69.935,
+      30.0412
+     ]
+    },
+    {
+     "name": "turn gratis, no lleva, varios",
+     "n": 63471,
+     "real": [
+      0.1315,
+      70.423,
+      29.4455
+     ]
+    },
+    {
+     "name": "river gratis, lleva, uno",
+     "n": 79588,
+     "real": [
+      0.0588,
+      44.927,
+      55.0141
+     ]
+    },
+    {
+     "name": "river gratis, lleva, varios",
+     "n": 4918,
+     "real": [
+      0.3039,
+      57.5165,
+      42.1796
+     ]
+    },
+    {
+     "name": "river gratis, no lleva, uno",
+     "n": 100964,
+     "real": [
+      0.1158,
+      63.7427,
+      36.1415
+     ]
+    },
+    {
+     "name": "river gratis, no lleva, varios",
+     "n": 26194,
+     "real": [
+      0.4829,
+      75.3469,
+      24.1702
+     ]
+    },
+    {
+     "name": "flop ante chica, uno",
+     "n": 16063,
+     "real": [
+      30.5474,
+      47.7128,
+      21.7398
+     ]
+    },
+    {
+     "name": "flop ante chica, varios",
+     "n": 25303,
+     "real": [
+      49.9948,
+      38.3513,
+      11.6539
+     ]
+    },
+    {
+     "name": "flop ante media, uno",
+     "n": 162313,
+     "real": [
+      49.2553,
+      38.3384,
+      12.4063
+     ]
+    },
+    {
+     "name": "flop ante media, varios",
+     "n": 59340,
+     "real": [
+      63.6758,
+      28.6404,
+      7.6837
+     ]
+    },
+    {
+     "name": "flop ante grande, uno",
+     "n": 36007,
+     "real": [
+      64.3421,
+      28.5843,
+      7.0737
+     ]
+    },
+    {
+     "name": "flop ante grande, varios",
+     "n": 15054,
+     "real": [
+      71.0487,
+      24.0565,
+      4.8947
+     ]
+    },
+    {
+     "name": "flop ante otra vez, uno",
+     "n": 39760,
+     "real": [
+      34.035,
+      52.9329,
+      13.0321
+     ]
+    },
+    {
+     "name": "flop ante otra vez, varios",
+     "n": 11733,
+     "real": [
+      72.3054,
+      21.81,
+      5.8845
+     ]
+    },
+    {
+     "name": "turn ante chica, uno",
+     "n": 22585,
+     "real": [
+      20.4812,
+      61.7842,
+      17.7346
+     ]
+    },
+    {
+     "name": "turn ante chica, varios",
+     "n": 11095,
+     "real": [
+      46.4493,
+      44.4502,
+      9.1005
+     ]
+    },
+    {
+     "name": "turn ante media, uno",
+     "n": 76981,
+     "real": [
+      43.4402,
+      45.4571,
+      11.1027
+     ]
+    },
+    {
+     "name": "turn ante media, varios",
+     "n": 16672,
+     "real": [
+      65.3976,
+      28.944,
+      5.6583
+     ]
+    },
+    {
+     "name": "turn ante grande, uno",
+     "n": 16998,
+     "real": [
+      60.6183,
+      32.2437,
+      7.138
+     ]
+    },
+    {
+     "name": "turn ante grande, varios",
+     "n": 4425,
+     "real": [
+      74.9678,
+      21.8585,
+      3.1737
+     ]
+    },
+    {
+     "name": "turn ante otra vez, uno",
+     "n": 16913,
+     "real": [
+      31.1229,
+      58.7495,
+      10.1276
+     ]
+    },
+    {
+     "name": "turn ante otra vez, varios",
+     "n": 2738,
+     "real": [
+      70.1199,
+      24.7012,
+      5.1789
+     ]
+    },
+    {
+     "name": "river ante chica, uno",
+     "n": 18936,
+     "real": [
+      31.6013,
+      51.0329,
+      17.3658
+     ]
+    },
+    {
+     "name": "river ante chica, varios",
+     "n": 3343,
+     "real": [
+      61.4963,
+      28.5269,
+      9.9768
+     ]
+    },
+    {
+     "name": "river ante media, uno",
+     "n": 43185,
+     "real": [
+      53.1917,
+      37.4169,
+      9.3914
+     ]
+    },
+    {
+     "name": "river ante media, varios",
+     "n": 3916,
+     "real": [
+      75.123,
+      18.2414,
+      6.6356
+     ]
+    },
+    {
+     "name": "river ante grande, uno",
+     "n": 13858,
+     "real": [
+      69.8413,
+      25.0278,
+      5.1308
+     ]
+    },
+    {
+     "name": "river ante grande, varios",
+     "n": 1836,
+     "real": [
+      83.678,
+      11.8512,
+      4.4708
+     ]
+    },
+    {
+     "name": "river ante otra vez, uno",
+     "n": 8471,
+     "real": [
+      40.4127,
+      51.9557,
+      7.6316
+     ]
+    },
+    {
+     "name": "river ante otra vez, varios",
+     "n": 746,
+     "real": [
+      80.5357,
+      14.4557,
+      5.0086
+     ]
+    }
+   ]
+  },
+  {
+   "level": "caras",
+   "main": false,
+   "boxes": [
+    {
+     "name": "pre nadie ha subido",
+     "n": 9867648,
+     "real": [
+      58.9536,
+      17.996,
+      23.0504
+     ]
+    },
+    {
+     "name": "pre una subida",
+     "n": 6538788,
+     "real": [
+      64.1369,
+      30.165,
+      5.6982
+     ]
+    },
+    {
+     "name": "pre dos o mas",
+     "n": 999650,
+     "real": [
+      64.9245,
+      28.5114,
+      6.5641
+     ]
+    },
+    {
+     "name": "pre ciega grande gratis",
+     "n": 439088,
+     "real": [
+      0.2229,
+      82.4096,
+      17.3675
+     ]
+    },
+    {
+     "name": "flop gratis, lleva, uno",
+     "n": 811244,
+     "real": [
+      0.0117,
+      33.1879,
+      66.8004
+     ]
+    },
+    {
+     "name": "flop gratis, lleva, varios",
+     "n": 152274,
+     "real": [
+      0.0215,
+      44.296,
+      55.6825
+     ]
+    },
+    {
+     "name": "flop gratis, no lleva, uno",
+     "n": 1066099,
+     "real": [
+      0.0617,
+      71.8891,
+      28.0492
+     ]
+    },
+    {
+     "name": "flop gratis, no lleva, varios",
+     "n": 618594,
+     "real": [
+      0.1207,
+      73.2204,
+      26.6589
+     ]
+    },
+    {
+     "name": "turn gratis, lleva, uno",
+     "n": 539007,
+     "real": [
+      0.0102,
+      43.7222,
+      56.2676
+     ]
+    },
+    {
+     "name": "turn gratis, lleva, varios",
+     "n": 41139,
+     "real": [
+      0.0157,
+      52.1211,
+      47.8632
+     ]
+    },
+    {
+     "name": "turn gratis, no lleva, uno",
+     "n": 654380,
+     "real": [
+      0.0206,
+      68.4865,
+      31.4929
+     ]
+    },
+    {
+     "name": "turn gratis, no lleva, varios",
+     "n": 192941,
+     "real": [
+      0.0874,
+      67.4766,
+      32.436
+     ]
+    },
+    {
+     "name": "river gratis, lleva, uno",
+     "n": 361606,
+     "real": [
+      0.0653,
+      46.9765,
+      52.9582
+     ]
+    },
+    {
+     "name": "river gratis, lleva, varios",
+     "n": 17545,
+     "real": [
+      0.1841,
+      59.0973,
+      40.7186
+     ]
+    },
+    {
+     "name": "river gratis, no lleva, uno",
+     "n": 430103,
+     "real": [
+      0.0881,
+      62.3213,
+      37.5906
+     ]
+    },
+    {
+     "name": "river gratis, no lleva, varios",
+     "n": 75370,
+     "real": [
+      0.5612,
+      72.9471,
+      26.4917
+     ]
+    },
+    {
+     "name": "flop ante chica, uno",
+     "n": 64056,
+     "real": [
+      28.7962,
+      49.0705,
+      22.1333
+     ]
+    },
+    {
+     "name": "flop ante chica, varios",
+     "n": 66921,
+     "real": [
+      48.5324,
+      38.8267,
+      12.6408
+     ]
+    },
+    {
+     "name": "flop ante media, uno",
+     "n": 784872,
+     "real": [
+      47.3377,
+      39.2591,
+      13.4033
+     ]
+    },
+    {
+     "name": "flop ante media, varios",
+     "n": 217361,
+     "real": [
+      62.287,
+      29.3289,
+      8.3841
+     ]
+    },
+    {
+     "name": "flop ante grande, uno",
+     "n": 113847,
+     "real": [
+      60.2416,
+      31.3328,
+      8.4256
+     ]
+    },
+    {
+     "name": "flop ante grande, varios",
+     "n": 35402,
+     "real": [
+      68.4519,
+      25.0407,
+      6.5074
+     ]
+    },
+    {
+     "name": "flop ante otra vez, uno",
+     "n": 185332,
+     "real": [
+      35.2306,
+      51.6571,
+      13.1123
+     ]
+    },
+    {
+     "name": "flop ante otra vez, varios",
+     "n": 38833,
+     "real": [
+      72.4513,
+      21.2578,
+      6.2909
+     ]
+    },
+    {
+     "name": "turn ante chica, uno",
+     "n": 69458,
+     "real": [
+      19.3167,
+      62.2958,
+      18.3875
+     ]
+    },
+    {
+     "name": "turn ante chica, varios",
+     "n": 28866,
+     "real": [
+      45.3314,
+      44.9294,
+      9.7391
+     ]
+    },
+    {
+     "name": "turn ante media, uno",
+     "n": 375739,
+     "real": [
+      43.2818,
+      45.5735,
+      11.1448
+     ]
+    },
+    {
+     "name": "turn ante media, varios",
+     "n": 64437,
+     "real": [
+      64.5463,
+      29.7483,
+      5.7054
+     ]
+    },
+    {
+     "name": "turn ante grande, uno",
+     "n": 60535,
+     "real": [
+      58.0782,
+      34.9235,
+      6.9983
+     ]
+    },
+    {
+     "name": "turn ante grande, varios",
+     "n": 10115,
+     "real": [
+      72.6039,
+      22.8685,
+      4.5276
+     ]
+    },
+    {
+     "name": "turn ante otra vez, uno",
+     "n": 69465,
+     "real": [
+      32.3975,
+      57.7506,
+      9.8518
+     ]
+    },
+    {
+     "name": "turn ante otra vez, varios",
+     "n": 8149,
+     "real": [
+      69.9246,
+      25.6409,
+      4.4344
+     ]
+    },
+    {
+     "name": "river ante chica, uno",
+     "n": 59894,
+     "real": [
+      31.3127,
+      51.95,
+      16.7373
+     ]
+    },
+    {
+     "name": "river ante chica, varios",
+     "n": 8760,
+     "real": [
+      58.8731,
+      30.1077,
+      11.0191
+     ]
+    },
+    {
+     "name": "river ante media, uno",
+     "n": 206878,
+     "real": [
+      52.9919,
+      37.9488,
+      9.0593
+     ]
+    },
+    {
+     "name": "river ante media, varios",
+     "n": 14725,
+     "real": [
+      74.0509,
+      19.1779,
+      6.7712
+     ]
+    },
+    {
+     "name": "river ante grande, uno",
+     "n": 55071,
+     "real": [
+      66.9361,
+      27.7248,
+      5.3391
+     ]
+    },
+    {
+     "name": "river ante grande, varios",
+     "n": 4284,
+     "real": [
+      80.7095,
+      15.0883,
+      4.2022
+     ]
+    },
+    {
+     "name": "river ante otra vez, uno",
+     "n": 32046,
+     "real": [
+      42.3769,
+      50.8678,
+      6.7553
+     ]
+    },
+    {
+     "name": "river ante otra vez, varios",
+     "n": 2048,
+     "real": [
+      79.071,
+      16.9565,
+      3.9725
+     ]
+    }
+   ]
+  }
+ ],
+ "sizes": [
+  {
+   "street": "flop",
+   "sizes": [
+    {
+     "size": "hasta 0.15",
+     "answers": 47703,
+     "did": [
+      21.0929,
+      51.5171,
+      27.3901
+     ],
+     "bets": 31012,
+     "used": 3.1024
+    },
+    {
+     "size": "hasta 0.25",
+     "answers": 145508,
+     "did": [
+      42.0713,
+      43.96,
+      13.9687
+     ],
+     "bets": 69501,
+     "used": 6.8023
+    },
+    {
+     "size": "hasta 0.36",
+     "answers": 188448,
+     "did": [
+      48.7724,
+      39.824,
+      11.4036
+     ],
+     "bets": 109507,
+     "used": 10.244
+    },
+    {
+     "size": "hasta 0.62",
+     "answers": 625598,
+     "did": [
+      53.0275,
+      36.3266,
+      10.6459
+     ],
+     "bets": 455993,
+     "used": 33.3649
+    },
+    {
+     "size": "menos de 0.9",
+     "answers": 620303,
+     "did": [
+      56.4921,
+      33.8378,
+      9.6701
+     ],
+     "bets": 501444,
+     "used": 25.4177
+    },
+    {
+     "size": "hasta 1.3",
+     "answers": 269795,
+     "did": [
+      65.1916,
+      28.1822,
+      6.6262
+     ],
+     "bets": 205239,
+     "used": 15.8504
+    },
+    {
+     "size": "más de 1.3",
+     "answers": 71906,
+     "did": [
+      72.8687,
+      22.9046,
+      4.2268
+     ],
+     "bets": 57142,
+     "used": 5.2183
+    }
+   ]
+  },
+  {
+   "street": "turn",
+   "sizes": [
+    {
+     "size": "hasta 0.15",
+     "answers": 55385,
+     "did": [
+      13.4747,
+      63.9898,
+      22.5355
+     ],
+     "bets": 42487,
+     "used": 6.7126
+    },
+    {
+     "size": "hasta 0.25",
+     "answers": 124616,
+     "did": [
+      26.0745,
+      59.7673,
+      14.1582
+     ],
+     "bets": 93881,
+     "used": 14.2996
+    },
+    {
+     "size": "hasta 0.36",
+     "answers": 123097,
+     "did": [
+      36.986,
+      51.8866,
+      11.1273
+     ],
+     "bets": 94145,
+     "used": 13.6292
+    },
+    {
+     "size": "hasta 0.62",
+     "answers": 328570,
+     "did": [
+      43.9913,
+      46.0776,
+      9.9311
+     ],
+     "bets": 277324,
+     "used": 32.967
+    },
+    {
+     "size": "menos de 0.9",
+     "answers": 234212,
+     "did": [
+      51.7341,
+      39.8363,
+      8.4295
+     ],
+     "bets": 198809,
+     "used": 17.5521
+    },
+    {
+     "size": "hasta 1.3",
+     "answers": 110448,
+     "did": [
+      62.3633,
+      31.3884,
+      6.2483
+     ],
+     "bets": 91681,
+     "used": 11.3004
+    },
+    {
+     "size": "más de 1.3",
+     "answers": 27982,
+     "did": [
+      71.8135,
+      24.7959,
+      3.3906
+     ],
+     "bets": 25893,
+     "used": 3.5392
+    }
+   ]
+  },
+  {
+   "street": "river",
+   "sizes": [
+    {
+     "size": "hasta 0.15",
+     "answers": 45107,
+     "did": [
+      21.5908,
+      54.3698,
+      24.0393
+     ],
+     "bets": 39792,
+     "used": 8.5153
+    },
+    {
+     "size": "hasta 0.25",
+     "answers": 71884,
+     "did": [
+      36.2836,
+      46.3356,
+      17.3809
+     ],
+     "bets": 62418,
+     "used": 12.7439
+    },
+    {
+     "size": "hasta 0.36",
+     "answers": 76015,
+     "did": [
+      46.3061,
+      41.0839,
+      12.61
+     ],
+     "bets": 65425,
+     "used": 12.6383
+    },
+    {
+     "size": "hasta 0.62",
+     "answers": 191510,
+     "did": [
+      53.0738,
+      36.3763,
+      10.5499
+     ],
+     "bets": 175659,
+     "used": 30.0234
+    },
+    {
+     "size": "menos de 0.9",
+     "answers": 115262,
+     "did": [
+      61.3453,
+      30.1721,
+      8.4826
+     ],
+     "bets": 103444,
+     "used": 15.7586
+    },
+    {
+     "size": "hasta 1.3",
+     "answers": 79333,
+     "did": [
+      69.4433,
+      23.8,
+      6.7567
+     ],
+     "bets": 71158,
+     "used": 13.1364
+    },
+    {
+     "size": "más de 1.3",
+     "answers": 39233,
+     "did": [
+      79.7628,
+      16.4463,
+      3.7909
+     ],
+     "bets": 36793,
+     "used": 7.1841
+    }
+   ]
+  }
+ ],
+ "like": [
+  3175,
+  4925,
+  6609,
+  770,
+  2438,
+  24,
+  520,
+  216,
+  578,
+  85
+ ],
+ "money": {
+  "least": 1000,
+  "reads": [
+   {
+    "players": 783,
+    "points": 2.053,
+    "margin": 1.6082
+   },
+   {
+    "players": 188,
+    "points": 8.2924,
+    "margin": 2.8965
+   },
+   {
+    "players": 3081,
+    "points": 8.4141,
+    "margin": 0.6651
+   }
+  ]
+ },
+ "styles": [
+  {
+   "players": 10545,
+   "share": 13.8977,
+   "row": [
+    0.8088,
+    0.136,
+    0.0552,
+    0.8121,
+    0.1667,
+    0.0212,
+    0.2314,
+    0.5732,
+    0.0089
+   ]
+  },
+  {
+   "players": 7609,
+   "share": 10.0282,
+   "row": [
+    0.8178,
+    0.048,
+    0.1341,
+    0.8425,
+    0.1101,
+    0.0474,
+    0.2681,
+    0.5966,
+    0.0071
+   ]
+  },
+  {
+   "players": 43077,
+   "share": 56.7729,
+   "row": [
+    0.562,
+    0.3356,
+    0.1024,
+    0.5667,
+    0.393,
+    0.0403,
+    0.2781,
+    0.4768,
+    0.0253
+   ]
+  },
+  {
+   "players": 14645,
+   "share": 19.3012,
+   "row": [
+    0.6237,
+    0.1396,
+    0.2367,
+    0.6463,
+    0.2707,
+    0.0831,
+    0.3322,
+    0.4831,
+    0.028
+   ]
+  }
+ ],
+ "reads": {
+  "main": [
+   {
+    "hands": 10,
+    "n": 450477,
+    "people": {
+     "points": 56.5783,
+     "margin": 0.2734
+    },
+    "strong": {
+     "points": 9.6321,
+     "margin": 0.1257
+    }
+   },
+   {
+    "hands": 25,
+    "n": 332824,
+    "people": {
+     "points": 55.489,
+     "margin": 0.3605
+    },
+    "strong": {
+     "points": 27.7401,
+     "margin": 0.3033
+    }
+   },
+   {
+    "hands": 50,
+    "n": 239761,
+    "people": {
+     "points": 48.9446,
+     "margin": 0.4916
+    },
+    "strong": {
+     "points": 42.4152,
+     "margin": 0.4792
+    }
+   },
+   {
+    "hands": 75,
+    "n": 187635,
+    "people": {
+     "points": 41.7035,
+     "margin": 0.5906
+    },
+    "strong": {
+     "points": 52.9991,
+     "margin": 0.6255
+    }
+   }
+  ],
+  "many": [
+   {
+    "hands": 10,
+    "n": 188962,
+    "people": {
+     "points": 32.1343,
+     "margin": 0.6938
+    },
+    "strong": {
+     "points": 19.8415,
+     "margin": 0.421
+    }
+   },
+   {
+    "hands": 25,
+    "n": 174419,
+    "people": {
+     "points": 26.8768,
+     "margin": 0.831
+    },
+    "strong": {
+     "points": 54.5852,
+     "margin": 0.8741
+    }
+   },
+   {
+    "hands": 50,
+    "n": 153898,
+    "people": {
+     "points": 20.4987,
+     "margin": 0.893
+    },
+    "strong": {
+     "points": 72.3845,
+     "margin": 0.9678
+    }
+   },
+   {
+    "hands": 75,
+    "n": 136463,
+    "people": {
+     "points": 16.8783,
+     "margin": 0.8657
+    },
+    "strong": {
+     "points": 79.353,
+     "margin": 0.941
+    }
+   }
+  ],
+  "byLevel": [
+   [
+    {
+     "hands": 10,
+     "n": 450477,
+     "people": {
+      "points": 56.5783,
+      "margin": 0.2734
+     },
+     "strong": {
+      "points": 9.6321,
+      "margin": 0.1257
+     }
+    },
+    {
+     "hands": 25,
+     "n": 332824,
+     "people": {
+      "points": 55.489,
+      "margin": 0.3605
+     },
+     "strong": {
+      "points": 27.7401,
+      "margin": 0.3033
+     }
+    },
+    {
+     "hands": 50,
+     "n": 239761,
+     "people": {
+      "points": 48.9446,
+      "margin": 0.4916
+     },
+     "strong": {
+      "points": 42.4152,
+      "margin": 0.4792
+     }
+    },
+    {
+     "hands": 75,
+     "n": 187635,
+     "people": {
+      "points": 41.7035,
+      "margin": 0.5906
+     },
+     "strong": {
+      "points": 52.9991,
+      "margin": 0.6255
+     }
+    }
+   ],
+   [
+    {
+     "hands": 10,
+     "n": 83707,
+     "people": {
+      "points": 55.6692,
+      "margin": 0.6067
+     },
+     "strong": {
+      "points": 9.7457,
+      "margin": 0.3289
+     }
+    },
+    {
+     "hands": 25,
+     "n": 70387,
+     "people": {
+      "points": 54.6995,
+      "margin": 0.8146
+     },
+     "strong": {
+      "points": 28.2322,
+      "margin": 0.7422
+     }
+    },
+    {
+     "hands": 50,
+     "n": 56621,
+     "people": {
+      "points": 49.5517,
+      "margin": 1.0204
+     },
+     "strong": {
+      "points": 41.3545,
+      "margin": 1.0326
+     }
+    },
+    {
+     "hands": 75,
+     "n": 47674,
+     "people": {
+      "points": 44.8359,
+      "margin": 1.2625
+     },
+     "strong": {
+      "points": 49.5214,
+      "margin": 1.3152
+     }
+    }
+   ],
+   [
+    {
+     "hands": 10,
+     "n": 340638,
+     "people": {
+      "points": 50.1621,
+      "margin": 0.4188
+     },
+     "strong": {
+      "points": 12.2728,
+      "margin": 0.2184
+     }
+    },
+    {
+     "hands": 25,
+     "n": 310599,
+     "people": {
+      "points": 48.6674,
+      "margin": 0.5534
+     },
+     "strong": {
+      "points": 32.362,
+      "margin": 0.4796
+     }
+    },
+    {
+     "hands": 50,
+     "n": 276288,
+     "people": {
+      "points": 44.2749,
+      "margin": 0.6543
+     },
+     "strong": {
+      "points": 45.7656,
+      "margin": 0.6665
+     }
+    },
+    {
+     "hands": 75,
+     "n": 251654,
+     "people": {
+      "points": 40.5469,
+      "margin": 0.7796
+     },
+     "strong": {
+      "points": 53.0446,
+      "margin": 0.7673
+     }
+    }
+   ]
+  ],
+  "bySite": [
+   {
+    "site": "ABS",
+    "moments": [
+     {
+      "hands": 10,
+      "n": 19107,
+      "people": {
+       "points": 65.9807,
+       "margin": 1.0999
+      },
+      "strong": {
+       "points": 5.6255,
+       "margin": 0.4105
+      }
+     },
+     {
+      "hands": 25,
+      "n": 14441,
+      "people": {
+       "points": 66.5072,
+       "margin": 1.3238
+      },
+      "strong": {
+       "points": 19.4037,
+       "margin": 1.1658
+      }
+     },
+     {
+      "hands": 50,
+      "n": 10430,
+      "people": {
+       "points": 61.8605,
+       "margin": 1.8914
+      },
+      "strong": {
+       "points": 30.1359,
+       "margin": 1.8479
+      }
+     },
+     {
+      "hands": 75,
+      "n": 8047,
+      "people": {
+       "points": 56.57,
+       "margin": 2.2828
+      },
+      "strong": {
+       "points": 38.1769,
+       "margin": 2.327
+      }
+     }
+    ]
+   },
+   {
+    "site": "FTP",
+    "moments": [
+     {
+      "hands": 10,
+      "n": 29009,
+      "people": {
+       "points": 46.454,
+       "margin": 0.8182
+      },
+      "strong": {
+       "points": 14.6364,
+       "margin": 0.4944
+      }
+     },
+     {
+      "hands": 25,
+      "n": 19936,
+      "people": {
+       "points": 41.5853,
+       "margin": 0.9749
+      },
+      "strong": {
+       "points": 40.5034,
+       "margin": 1.0134
+      }
+     },
+     {
+      "hands": 50,
+      "n": 13114,
+      "people": {
+       "points": 30.522,
+       "margin": 1.3658
+      },
+      "strong": {
+       "points": 61.8327,
+       "margin": 1.4868
+      }
+     },
+     {
+      "hands": 75,
+      "n": 9632,
+      "people": {
+       "points": 22.163,
+       "margin": 1.4861
+      },
+      "strong": {
+       "points": 73.7795,
+       "margin": 1.5432
+      }
+     }
+    ]
+   },
+   {
+    "site": "IPN",
+    "moments": [
+     {
+      "hands": 10,
+      "n": 0
+     },
+     {
+      "hands": 25,
+      "n": 0
+     },
+     {
+      "hands": 50,
+      "n": 0
+     },
+     {
+      "hands": 75,
+      "n": 0
+     }
+    ]
+   },
+   {
+    "site": "ONG",
+    "moments": [
+     {
+      "hands": 10,
+      "n": 0
+     },
+     {
+      "hands": 25,
+      "n": 0
+     },
+     {
+      "hands": 50,
+      "n": 0
+     },
+     {
+      "hands": 75,
+      "n": 0
+     }
+    ]
+   },
+   {
+    "site": "PS",
+    "moments": [
+     {
+      "hands": 10,
+      "n": 276176,
+      "people": {
+       "points": 57.0152,
+       "margin": 0.3663
+      },
+      "strong": {
+       "points": 9.1484,
+       "margin": 0.1573
+      }
+     },
+     {
+      "hands": 25,
+      "n": 195392,
+      "people": {
+       "points": 55.6904,
+       "margin": 0.4973
+      },
+      "strong": {
+       "points": 27.109,
+       "margin": 0.4147
+      }
+     },
+     {
+      "hands": 50,
+      "n": 135381,
+      "people": {
+       "points": 48.7847,
+       "margin": 0.6659
+      },
+      "strong": {
+       "points": 42.4054,
+       "margin": 0.6189
+      }
+     },
+     {
+      "hands": 75,
+      "n": 102642,
+      "people": {
+       "points": 40.2885,
+       "margin": 0.8155
+      },
+      "strong": {
+       "points": 54.2228,
+       "margin": 0.8457
+      }
+     }
+    ]
+   },
+   {
+    "site": "PTY",
+    "moments": [
+     {
+      "hands": 10,
+      "n": 126185,
+      "people": {
+       "points": 57.0773,
+       "margin": 0.5222
+      },
+      "strong": {
+       "points": 9.9698,
+       "margin": 0.2737
+      }
+     },
+     {
+      "hands": 25,
+      "n": 103055,
+      "people": {
+       "points": 57.2879,
+       "margin": 0.6934
+      },
+      "strong": {
+       "points": 26.6847,
+       "margin": 0.5933
+      }
+     },
+     {
+      "hands": 50,
+      "n": 80836,
+      "people": {
+       "points": 52.0497,
+       "margin": 0.8906
+      },
+      "strong": {
+       "points": 39.1581,
+       "margin": 0.9013
+      }
+     },
+     {
+      "hands": 75,
+      "n": 67314,
+      "people": {
+       "points": 46.469,
+       "margin": 1.1107
+      },
+      "strong": {
+       "points": 48.1683,
+       "margin": 1.1792
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "rows": [
+  {
+   "level": "baratas",
+   "hands": 23266150,
+   "row": [
+    0.6497,
+    0.2257,
+    0.1246,
+    0.6518,
+    0.3019,
+    0.0463,
+    0.281,
+    0.4944,
+    0.0203
+   ],
+   "rates": [
+    0.3636,
+    0.7813,
+    0.2727
+   ]
+  },
+  {
+   "level": "medianas",
+   "hands": 4896331,
+   "row": [
+    0.6494,
+    0.2105,
+    0.14,
+    0.6511,
+    0.2987,
+    0.0502,
+    0.2794,
+    0.5071,
+    0.0175
+   ],
+   "rates": [
+    0.4247,
+    0.6807,
+    0.2375
+   ]
+  },
+  {
+   "level": "caras",
+   "hands": 22242903,
+   "row": [
+    0.6459,
+    0.1936,
+    0.1605,
+    0.6416,
+    0.2984,
+    0.06,
+    0.2918,
+    0.484,
+    0.0241
+   ],
+   "rates": [
+    0.4486,
+    0.6315,
+    0.2183
+   ]
+  }
+ ]
+}

@@ -35,22 +35,21 @@ Lo que gana de más sobre su red. La última ronda está calculada con la apuest
 
 | Contra cinco… | Apuesta pequeña | Última ronda nueva | Las dos | La ronda del plan congelado | La ronda de hoy |
 |---|---:|---:|---:|---:|---:|
-| personas de `people.py`, mezcladas | +3.9 ±0.6 | +5.9 ±1.4 | **+9.8** | +3.9 ±1.3 | −9.3 ±2.0 |
-| gente al azar: la normal con cada número sorteado | +3.3 ±0.4 | +7.0 ±1.4 | **+10.3** | +4.3 ±1.1 | −5.5 ±1.3 |
-| desconocidos típicos | +3.9 ±0.5 | +2.3 ±0.7 | **+6.2** | +1.0 ±0.6 | −5.1 ±0.9 |
-| desconocidos flexibles | +2.8 ±0.5 | +1.4 ±0.5 | **+4.2** | −0.4 ±0.5 | −4.7 ±0.9 |
-| gente rara, con manías | +1.9 ±0.6 | +2.8 ±2.4 | **+4.7** | +0.9 ±1.0 | −7.4 ±4.1 |
+| personas de `people.py`, mezcladas | +3.9 ±0.6 | +6.0 ±1.3 | **+9.9** | +3.9 ±1.3 | −9.3 ±2.0 |
+| gente al azar: la normal con cada número sorteado | +3.3 ±0.4 | +6.4 ±1.4 | **+9.7** | +4.3 ±1.1 | −5.5 ±1.3 |
+| desconocidos típicos | +3.9 ±0.5 | +2.2 ±0.8 | **+6.1** | +1.0 ±0.6 | −5.1 ±0.9 |
+| desconocidos flexibles | +2.8 ±0.5 | +1.1 ±0.5 | **+3.9** | −0.4 ±0.5 | −4.7 ±0.9 |
+| gente rara, con manías | +1.9 ±0.6 | +1.8 ±2.8 | **+3.7** | +0.9 ±1.0 | −7.4 ±4.1 |
 | gente muy cauta | +0.6 ±0.2 | +0.3 ±0.4 | **+0.9** | +0.1 ±0.3 | −1.7 ±0.4 |
-| estilos al azar del simulador | −0.4 ±0.4 | +1.2 ±1.5 | **+0.8** | −2.6 ±1.2 | −17.7 ±3.0 |
-| copias del bot | 0.0 ±0.2 | −0.9 ±0.6 | **−0.9** | +0.5 ±0.5 | 0.0 ±0.5 |
-| `rival-autojuego-promedio` (no lo usé para diseñar) | −0.3 ±0.4 | +5.6 ±3.7 | **+5.3** | +6.2 ±3.5 | +7.1 ±3.5 |
-| `rival-autojuego-largo`, quitado de la lista | −0.6 ±0.7 | +6.9 ±4.0 | **+6.3** | +9.3 ±3.0 | +6.8 ±3.2 |
+| estilos al azar del simulador | −0.4 ±0.4 | +0.9 ±1.5 | **+0.5** | −2.6 ±1.2 | −17.7 ±3.0 |
+| copias del bot | 0.0 ±0.2 | −0.7 ±0.6 | **−0.7** | +0.5 ±0.5 | 0.0 ±0.5 |
+| `rival-autojuego-promedio` (no lo usé para diseñar) | −0.3 ±0.4 | +5.3 ±3.6 | **+5.0** | +6.2 ±3.5 | +7.1 ±3.5 |
+| `rival-autojuego-largo`, quitado de la lista | −0.6 ±0.7 | +6.5 ±3.5 | **+5.9** | +9.3 ±3.0 | +6.8 ±3.2 |
 
-- **El plan congelado lo copié a mi manera,** sin sus 300 personas sorteadas. En las mismas finales, el nuevo gana de 1.3 a 2.7 más con las cinco primeras clases de gente y 3.7 más con los estilos, y 1.4 menos con copias. Pero si el congelado acertara siempre con la persona, ganaría hasta 3 más que el nuevo. Por eso se miden los dos.
-- **C** es lo que ganaría de más quien jugara perfecto la última ronda. Entre copias: 16.5 con la red (medido en la nube, 13.0), 7.0 ±1.2 con el plan congelado, **4.2 ±0.8 con el nuevo** y 2.1 con el cálculo de hoy. Si la lectura se equivoca del todo y toma al bot por gente, 7.3 ±1.1. Aviso: el límite de la confirmación es 5, y con esta red puede no cumplirlo.
-- **La columna «Última ronda nueva» está medida con tres personas copiadas.** Con la cuarta (sección 3): personas +6.0 ±1.3, típicos +2.2 ±0.8, flexibles +1.1 ±0.5 y copias −0.7 ±0.6. Las demás filas se están midiendo.
+- **El plan congelado lo copié a mi manera,** sin sus 300 personas sorteadas. En las mismas finales, el nuevo gana de 0.9 a 2.1 más con las cinco primeras clases de gente y 3.5 más con los estilos, y 1.2 menos con copias. Pero si el congelado acertara siempre con la persona, ganaría hasta 3 más que el nuevo. Por eso se miden los dos.
+- **C** es lo que ganaría de más quien jugara perfecto la última ronda. Entre copias: 16.5 con la red (medido en la nube, 13.0), 7.0 ±1.2 con el plan congelado, **3.8 ±0.7 con el nuevo** y 2.1 con el cálculo de hoy. Si la lectura se equivoca del todo y toma al bot por gente, 7.0 ±1.0. Aviso: el límite de la confirmación es 5, y con esta red puede no cumplirlo.
 - Persona por persona, con las cuatro copiadas gana con todas: de +1.6 ±1.6 (el tramposo) a +14.0 ±6.4. Con tres perdía 2.8 con el tramposo, lo mismo que el congelado. La apuesta pequeña también gana con todas las que hay en `people.py`: de +1.0 (el tramposo) a +5.5.
-- La tabla es con 120 vueltas y de 217 a 990 finales por fila. Con las 400 de verdad: personas +6.4 ±1.4, flexibles +1.7 ±0.5 y copias −0.9 ±0.6. Los valores de C son con 400.
+- La tabla es con 120 vueltas y de 228 a 684 finales por fila. Con las 400 de verdad: personas +6.6 ±1.3, flexibles +1.5 ±0.5 y copias −0.7 ±0.6. Los valores de C son con 400.
 - Las nueve personas son las de `master`. El plan congelado ya usa otras, que pagan menos cuando no tienen nada. Si llegan con su código, mis números con ellas son una orientación, y los límites, los mismos.
 - Con gente de verdad yo contaría con la mitad (supuesto).
 
@@ -161,16 +160,16 @@ engañado:   como nuevo, con m = 0.15 sea quien sea
 
 | Contra | Espero | Para si |
 |---|---|---|
-| las nueve personas | media +6.4 ±1.4 | la media no llega a +3 o su margen toca el 0; o alguien baja de −0.5, como pide el plan congelado (el tramposo, con 800 finales) |
-| 30 desconocidos flexibles, 3,072 torneos y 800 finales | +1.7 ±0.5 | menos de −0.5 |
-| copias, también con «engañado» | C 4.2 ±0.8; engañado, 7.3 ±1.1 | C pasa de 6; engañado, de 10 |
-| `rival-autojuego-promedio` | +5.6 ±3.7 | menos de −1 |
+| las nueve personas | media +6.6 ±1.3 | la media no llega a +3 o su margen toca el 0; o alguien baja de −0.5, como pide el plan congelado (el tramposo, con 800 finales) |
+| 30 desconocidos flexibles, 3,072 torneos y 800 finales | +1.5 ±0.5 | menos de −0.5 |
+| copias, también con «engañado» | C 3.8 ±0.7; engañado, 7.0 ±1.0 | C pasa de 6; engañado, de 10 |
+| `rival-autojuego-promedio` | +5.3 ±3.6 | menos de −1 |
 | `rival-autojuego-largo --alone`, 3,072 torneos y 800 finales | deja de ganar unas 13, como hoy (medido: 13.2 ±3.1) | deja de ganar menos de 8 |
 | segundos del cálculo en el 5 % más lento | cerca de 1 (supuesto) | más de 1.5 |
 
 Si falla uno, el nuevo se para y se escribe; si lo único que falla es alguna persona por debajo de −0.5, decide el dueño (al final, en «Cierre»). No hay plan de repuesto: en el laboratorio, subir el mínimo de m a 0.30 baja C solo 0.3, y bajar el 60 % a 40 no la mueve.
 
-**Cuál se queda.** Si el nuevo pasa y el congelado también pasó su confirmación, se queda el nuevo solo si le gana por +1 o más, con el margen por encima de 0, en la media de dos números: las nueve personas y los 30 desconocidos. Laboratorio: +2.0 ±0.8 y +1.8 ±0.4; la media, +1.9 ±0.4. Si no llega, se queda el congelado, que es más simple y ya está hecho. Si el congelado falló o no se publicó, el nuevo se juzga solo con sus límites.
+**Cuál se queda.** Si el nuevo pasa y el congelado también pasó su confirmación, se queda el nuevo solo si le gana por +1 o más, con el margen por encima de 0, en la media de dos números: las nueve personas y los 30 desconocidos. Laboratorio: +2.1 ±0.8 y +1.5 ±0.4; la media, +1.8 ±0.5. Si no llega, se queda el congelado, que es más simple y ya está hecho. Si el congelado falló o no se publicó, el nuevo se juzga solo con sus límites.
 
 ### Paso 3. El examen, una sola vez (hora y media)
 
@@ -179,7 +178,7 @@ Escribe **ahora**, y no antes, los desconocidos típicos (anexo B). Semilla 101 
 | Examen | Espero | No pasa si |
 |---|---|---|
 | apuesta pequeña contra típicos | +3.9 ±0.5 | menos de 0 |
-| la última ronda que se queda, contra 30 típicos, 3,072 torneos y 800 finales | nueva +2.3 ±0.7; congelada, +1.0 ±0.6 | menos de −0.5 |
+| la última ronda que se queda, contra 30 típicos, 3,072 torneos y 800 finales | nueva +2.2 ±0.8; congelada, +1.0 ±0.6 | menos de −0.5 |
 | el rival nuevo del punto 5 de la sección 1b, con `--target-river-policy` y `--target-small-bet` | 8 o menos | la norma de `docs/encargo-rival-con-alumna.md` |
 
 Es también la única prueba contra alguien que aprende a pasar por gente. Si no pasa y llevaba la apuesta pequeña, se entrena otro sin ella, con la misma semilla: si ese gana 4 menos o más, la culpa es de la apuesta, y se quita.

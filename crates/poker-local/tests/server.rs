@@ -27,8 +27,9 @@ use poker_server::ModelFactory;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// The manifests of `local/version_2`, that are the ways in which this bot can play.
-const MODES: [&str; 4] = ["red", "apuesta", "congelado", "nuevo"];
+/// The ways in which this bot can play: the manifests of `local/version_2`, and the last one also
+/// with the network of the app.
+const MODES: [&str; 5] = ["red", "apuesta", "congelado", "nuevo", "app"];
 /// So many tournaments of each of the files of `river_cases.py`.
 const TOURNAMENTS: usize = 5;
 /// Of the decisions in which the blinds of those who are not there are taken.
@@ -171,11 +172,23 @@ fn read(name: &str) -> Vec<u8> {
     std::fs::read(beside(name)).unwrap_or_else(|error| panic!("{name}: {error}"))
 }
 
+/// The network and the manifest of one of the modes.
+fn files(mode: &str) -> [String; 2] {
+    let version_2 = |name| format!("local/version_2/{name}");
+    match mode {
+        "app" => [
+            "models/sng6_selfplay_v1.onnx",
+            "local/app/nuevo.manifest.json",
+        ]
+        .map(str::to_owned),
+        _ => ["version_2.onnx".to_owned(), format!("{mode}.manifest.json")].map(version_2),
+    }
+}
+
 fn bot(mode: &str) -> Bot {
     static BEGAN: OnceLock<Instant> = OnceLock::new();
     let people = (mode == "congelado").then(|| read("local/version_2/version_2.people.json"));
-    let manifest = read(&format!("local/version_2/{mode}.manifest.json"));
-    let network = read("local/version_2/version_2.onnx");
+    let [network, manifest] = files(mode).map(|name| read(&name));
     Bot::read(&network, &manifest, people.as_deref(), || {
         BEGAN.get_or_init(Instant::now).elapsed().as_secs_f64() * 1e3
     })
@@ -264,9 +277,7 @@ fn compared(questions: &[(usize, usize, Question)]) -> BTreeMap<(usize, usize), 
         for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
             scope.spawn(|| {
                 let mut bots = MODES.map(|mode| {
-                    let (network, manifest) = ("version_2.onnx", format!("{mode}.manifest.json"));
-                    let [network, manifest] =
-                        [network, &manifest].map(|name| beside("local/version_2").join(name));
+                    let [network, manifest] = files(mode).map(|name| beside(&name));
                     (bot(mode), ModelFactory::load(&network, &manifest).unwrap())
                 });
                 loop {
@@ -315,11 +326,11 @@ fn compared(questions: &[(usize, usize, Question)]) -> BTreeMap<(usize, usize), 
                 .unzip();
             let sides = far.iter().filter(|far| far.is_none()).count();
             let mut far: Vec<f32> = far.into_iter().flatten().collect();
-            // Two of the modes make small bets, and two work out the rivers.
+            // One of the modes makes small bets, and three others work out the rivers.
             let there = match used {
                 Used::Network | Used::AbsentRule => true,
-                Used::SmallBet => name == "apuesta" || name == "nuevo",
-                Used::RiverPlan => name == "congelado" || name == "nuevo",
+                Used::SmallBet => name == "apuesta",
+                Used::RiverPlan => !matches!(name, "red" | "apuesta"),
             };
             assert_eq!(!far.is_empty(), there, "{name}, {used:?}");
             if !there {

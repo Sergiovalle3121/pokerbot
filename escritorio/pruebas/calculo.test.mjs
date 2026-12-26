@@ -1,6 +1,6 @@
 // La última ronda entre dos, calculada: que el programa le cuente la mano al bot oficial tal como él la ve, que
 // salga lo mismo que a él, y que en lo que no sabe calcular siga jugando la red. Se prueba con el bot de este
-// programa y el plan de local/version_2/, que el programa todavía no trae puesto.
+// programa y el manifiesto de local/app/, que el programa todavía no trae puesto.
 import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,8 +27,8 @@ function prepara(nombre, manifiesto, red) {
 }
 before(() => {
   carpeta = mkdtempSync(fileURLToPath(new URL("temporal-", import.meta.url)));
-  const { manifiesto } = cargarBot(), models = new URL("../../models/", import.meta.url), plan = leer(suyo("nuevo.manifest.json")).river_plan;
-  bot = cargarBot(prepara("con-calculo", { ...manifiesto, river_plan: plan }, fileURLToPath(new URL(manifiesto.model_file, models))), SIN_PRISA);
+  const calcula = leer(fileURLToPath(new URL("app/nuevo.manifest.json", LOCAL))), red = new URL(`../../models/${calcula.model_file}`, import.meta.url);
+  bot = cargarBot(prepara("con-calculo", calcula, fileURLToPath(red)), SIN_PRISA);
 });
 after(() => rmSync(carpeta, { recursive: true, force: true }));
 

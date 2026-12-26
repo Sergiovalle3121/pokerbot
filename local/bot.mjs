@@ -1,5 +1,5 @@
 // El bot entero en Node, sin instalar nada. Hacen falta este archivo, bot.wasm y los del modelo:
-// el manifiesto y, a su lado, la red y la gente que él nombre.
+// el manifiesto y, a su lado o en la carpeta que se diga, la red y la gente que él nombre.
 //
 //   import { open } from './bot.mjs';
 //   const bot = await open('local/version_2/nuevo.manifest.json');
@@ -12,13 +12,16 @@ import { pathToFileURL } from 'node:url';
 
 let wasm; // Se abre una sola vez, aunque haya varios bots.
 
-/** `path` es la ruta o la URL de un manifiesto. */
-export async function open(path) {
-  const place = path instanceof URL ? path : pathToFileURL(path);
-  const manifest = await readFile(place);
+/**
+ * `path` es la ruta o la URL de un manifiesto, y `folder`, la de la carpeta donde está lo que él
+ * nombra, acabada en una barra, si no es la suya.
+ */
+export async function open(path, folder = path) {
+  const url = (from) => (from instanceof URL ? from : pathToFileURL(from));
+  const manifest = await readFile(url(path));
   const about = JSON.parse(manifest);
   const people = about.river_plan?.copies?.people_file;
-  const beside = (name) => readFile(new URL(encodeURIComponent(name), place));
+  const beside = (name) => readFile(new URL(encodeURIComponent(name), url(folder)));
   const files = [
     await beside(about.model_file),
     manifest,

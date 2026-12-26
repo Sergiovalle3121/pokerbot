@@ -130,10 +130,9 @@ def coins(rows: Rows) -> np.ndarray:
     ends = np.flatnonzero(rows.last)
     first = np.concatenate(([0], ends + 1))[np.searchsorted(ends, there)]
     look = Look(torch.from_numpy(rows.features[there]))
-    put = np.expm1(look.seen("total_contribution_log").numpy() / 255 * math.log(451.0))
     mark = rows.log_probability[there]
     # What it had put in does not depend on the coin, and most of the luck is in it.
-    gain = rows.result[there] + put
+    gain = rows.result[there] + look.put.numpy()
     return np.column_stack(
         (
             np.abs(mark) - 1,

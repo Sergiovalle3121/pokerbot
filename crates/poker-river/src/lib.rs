@@ -17,12 +17,18 @@
 //! A [`Solution`] is another way to play the river, worked out for one of the two instead of
 //! answered by a network. It is measured just like a network.
 
+mod changes;
+mod company;
+mod people;
 mod play;
 mod solve;
 mod spot;
 mod table;
 
-pub use play::{Help, Player, Rivers, Why, RIVER_PLAN_VERSION};
+pub use changes::{Changes, DEEDS};
+pub use company::{habits, Company, Done, Usual, HABITS};
+pub use people::{Drawn, Look, Person};
+pub use play::{Help, Player, Rivers, Why, COPYING_PLAN_VERSION, RIVER_PLAN_VERSION};
 pub use solve::{Plan, Solution};
 pub use spot::{duel, Decision, Spot};
 pub use table::{Bet, CELLS, GRADES};
@@ -37,6 +43,7 @@ use poker_policy::icm::{settled_equities, MAX_SEATS};
 use poker_policy::pots::Pots;
 use poker_policy::strength::{combo_index, every_strength, Strength, STRENGTH_LEN};
 use spot::nearest;
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// Cards that are not on the board, and the pairs a player may have among them.
@@ -167,6 +174,12 @@ pub struct River {
     /// action in each decision. The rows are the earlier decisions of the two, with every
     /// hand that they might have, and then those of the nodes.
     policies: Vec<Vec<f32>>,
+    /// Others who play in it, as rules. They come after the networks among the ways to play, and
+    /// nobody has to ask them: what they do is looked up when it matters.
+    people: Vec<Person>,
+    /// How likely each of the two is to have each pair of cards before the first of the earlier
+    /// decisions, if that is known. It does not have to add up to one.
+    began: Option<[Vec<f64>; 2]>,
     /// What has been worked out for one of the two, to play it instead of its network.
     solutions: Vec<Solution>,
     /// The level of the decisions that are being asked for, and which ones they are.
@@ -240,6 +253,8 @@ impl River {
             nodes: Vec::new(),
             ends: Vec::new(),
             policies: Vec::new(),
+            people: Vec::new(),
+            began: None,
             solutions: Vec::new(),
             level: 0,
             wanted: Vec::new(),
@@ -460,7 +475,7 @@ impl River {
         let (past, width) = (self.past(), self.hands(5).inputs.len());
         let mut wanted = vec![false; self.nodes.len() * width];
         for policy in &self.policies {
-            let ranges = self.ranges(policy)?.map(|range| {
+            let ranges = self.reaches(policy).0.map(|range| {
                 let mut weights = vec![0.0; width];
                 for (weight, hand) in range.iter().zip(&self.hands(5).of_pair) {
                     weights[usize::from(*hand)] += weight;
@@ -545,17 +560,14 @@ impl River {
     }
 
     /// How likely each player is to have each pair of cards: as likely as it was to do
-    /// with them what it did. They add up to one.
-    fn ranges(&self, policy: &[f32]) -> Result<[Vec<f64>; 2], String> {
-        Ok(self.reaches(policy)?.0)
-    }
-
-    /// The same, and how likely each one was to do all that before it saw its cards.
-    fn reaches(&self, policy: &[f32]) -> Result<([Vec<f64>; 2], [f64; 2]), String> {
-        let mut ranges = [vec![1.0; PAIRS], vec![1.0; PAIRS]];
+    /// with them what it did. They add up to one. And how likely it was to do all that before
+    /// it saw its cards. Everything is zero for one that never does it.
+    fn reaches(&self, policy: &[f32]) -> ([Vec<f64>; 2], [f64; 2]) {
+        let whole = || [vec![1.0; PAIRS], vec![1.0; PAIRS]];
+        let mut ranges = self.began.clone().unwrap_or_else(whole);
         let mut often = [1.0; 2];
         for (range, often) in ranges.iter_mut().zip(&mut often) {
-            *often = scale(range)? / PAIRS as f64;
+            *often = scale(range) / PAIRS as f64;
         }
         let mut first = 0;
         for past in &self.spot.decisions {
@@ -565,10 +577,43 @@ impl River {
                 let row = first + usize::from(*hand);
                 *weight *= f64::from(policy[row * ACTION_COUNT + usize::from(past.action)]);
             }
-            often[player] *= scale(&mut ranges[player])?;
+            often[player] *= scale(&mut ranges[player]);
             first += hands.inputs.len();
         }
-        Ok((ranges, often))
+        (ranges, often)
+    }
+
+    /// What somebody does in a decision with each of these hands.
+    fn answers(
+        &self,
+        who: &Person,
+        features: &[u8; FEATURE_COUNT],
+        hands: &Hands,
+    ) -> Vec<[f32; ACTION_COUNT]> {
+        let mut row = *features;
+        let inputs = hands.inputs.iter();
+        let each = inputs.map(|input| {
+            row[CARD_FEATURES].copy_from_slice(input);
+            who.answer(&Look::new(&row))
+        });
+        each.collect()
+    }
+
+    /// The same as [`Self::reaches`] for one of the two, if it is this person.
+    fn reached_by(&self, who: &Person, player: usize) -> (Vec<f64>, f64) {
+        let began = self.began.as_ref();
+        let mut range = began.map_or_else(|| vec![1.0; PAIRS], |began| began[player].clone());
+        let mut often = scale(&mut range) / PAIRS as f64;
+        let past = self.spot.decisions.iter();
+        for past in past.filter(|past| past.seat == self.spot.seats[player]) {
+            let hands = self.hands(past.shown);
+            let answers = self.answers(who, &past.features, hands);
+            for (weight, hand) in range.iter_mut().zip(&hands.of_pair) {
+                *weight *= f64::from(answers[usize::from(*hand)][usize::from(past.action)]);
+            }
+            often *= scale(&mut range);
+        }
+        (range, often)
     }
 
     /// The best answer of player `me` when the networks play in one of the ways.
@@ -588,18 +633,15 @@ impl River {
             return Err("that best answer was not asked for".to_owned());
         }
         let plays = [self.plays(sides[0])?, self.plays(sides[1])?];
-        let [one, other] = [0, 1].map(|player| {
-            let ranges = self.ranges(&self.policies[sides[player].way])?;
-            Ok::<_, String>(ranges.into_iter().nth(player).expect("two players"))
-        });
+        let [one, other] = [0, 1].map(|player| self.range(sides[player].way, player));
         self.best_answer(&[one?, other?], plays, me, cells)
     }
 
     /// What each of the two gets when both play as their side says.
     pub fn values(&self, sides: [Side; 2]) -> Result<Values, String> {
         let plays = [self.plays(sides[0])?, self.plays(sides[1])?];
-        let ([one, _], [often, _]) = self.reaches(&self.policies[sides[0].way])?;
-        let ([_, other], [_, other_often]) = self.reaches(&self.policies[sides[1].way])?;
+        let ([one, _], [often, _]) = self.reaches(&self.policies[sides[0].way]);
+        let ([_, other], [_, other_often]) = self.reaches(&self.policies[sides[1].way]);
         let reach = [self.possible(&one), self.possible(&other)];
         let total = self.order.met(&reach[0], &reach[1]);
         if total <= 0.0 {
@@ -664,6 +706,37 @@ impl River {
                 self.meet(next, plays, reach, found);
             }
         }
+    }
+
+    /// How likely one of the ways to play is to do something in a decision of the river, with
+    /// each pair of cards.
+    fn does(&self, way: usize, node: usize, action: usize) -> Result<Vec<f64>, String> {
+        let hands = self.hands(5);
+        let Some(who) = self.people.get(way.wrapping_sub(self.policies.len())) else {
+            return Ok(self.chances(&self.plays(Side::of(way))?, node, action));
+        };
+        let answers = self.answers(who, &self.nodes[node].features, hands);
+        let of_hand = |hand: &u16| f64::from(answers[usize::from(*hand)][action]);
+        Ok(hands.of_pair.iter().map(of_hand).collect())
+    }
+
+    /// What one of the ways to play does in the decisions of `player` on the river, as in
+    /// [`Plays::policy`].
+    fn policy(&self, way: usize, player: usize) -> Result<Cow<'_, [f32]>, String> {
+        if let Some(policy) = self.policies.get(way) {
+            return Ok(Cow::Borrowed(&policy[self.past() * ACTION_COUNT..]));
+        }
+        let who = self.people.get(way - self.policies.len());
+        let who = who.ok_or("there is no such way to play")?;
+        let hands = self.hands(5);
+        let width = hands.inputs.len() * ACTION_COUNT;
+        let mut policy = vec![0.0; self.nodes.len() * width];
+        let nodes = self.nodes.iter().zip(policy.chunks_exact_mut(width));
+        for (node, rows) in nodes.filter(|(node, _)| node.player == player) {
+            let answers = self.answers(who, &node.features, hands);
+            rows.copy_from_slice(answers.as_flattened());
+        }
+        Ok(Cow::Owned(policy))
     }
 
     fn plays(&self, side: Side) -> Result<Plays<'_>, String> {
@@ -771,14 +844,13 @@ struct Plays<'a> {
     solution: Option<&'a Solution>,
 }
 
-/// Makes some weights add up to one, and says how much they were.
-fn scale(weights: &mut [f64]) -> Result<f64, String> {
+/// Makes some weights add up to one, unless they are all zero, and says how much they were.
+fn scale(weights: &mut [f64]) -> f64 {
     let total: f64 = weights.iter().sum();
-    if total <= 0.0 {
-        return Err("a player did what it never does".to_owned());
+    if total > 0.0 {
+        weights.iter_mut().for_each(|weight| *weight /= total);
     }
-    weights.iter_mut().for_each(|weight| *weight /= total);
-    Ok(total)
+    total
 }
 
 /// What two players get when nobody looks for the best answer.
@@ -1193,7 +1265,8 @@ mod tests {
                     let observation = game.observation(seat).unwrap();
                     if waiting && observation.board.len() == 5 {
                         waiting = false;
-                        if let Some((spot, done)) = Spot::seen(&observation, &memory, |_| false) {
+                        let seen = Spot::seen(&observation, &memory, |_| false);
+                        if let Some((spot, done)) = seen.unwrap() {
                             assert!(done.is_empty());
                             found.push(played_until(&game, spot, &decisions));
                         }
@@ -1283,7 +1356,7 @@ mod tests {
         }
     }
 
-    fn legal(row: &[u8], action: usize) -> bool {
+    pub(super) fn legal(row: &[u8], action: usize) -> bool {
         row[FEATURE_COUNT - ACTION_COUNT + action] != 0
     }
 
@@ -1578,7 +1651,8 @@ mod tests {
     pub(super) fn heads_up(played: u64, pot: u64, behind: u64) -> Spot {
         let game = calm(5, played, pot, behind);
         let seen = game.observation(game.current_actor().unwrap()).unwrap();
-        let (mut spot, _) = Spot::seen(&seen, &TableMemory::new(), |_| false).unwrap();
+        let seen = Spot::seen(&seen, &TableMemory::new(), |_| false);
+        let (mut spot, _) = seen.unwrap().unwrap();
         assert_eq!(spot.start.pot, pot);
         // Nobody asks what hands they may bring.
         spot.decisions.clear();
@@ -1711,9 +1785,9 @@ mod tests {
         };
         let mut value = range(11, 11, 3);
         add(&mut value, &range(4, 3, 9));
-        scale(&mut value).unwrap();
+        scale(&mut value);
         let mut aces = range(12, 12, 6);
-        scale(&mut aces).unwrap();
+        scale(&mut aces);
         // The aces check, fold 60 % to a pot, and to less so much less that it wins less.
         let odds = feature("pot_odds[0]");
         play(&mut river, 0.0, |row| {

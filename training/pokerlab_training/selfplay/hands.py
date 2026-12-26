@@ -45,13 +45,11 @@ class Hands:
 def began_with(look: Look) -> np.ndarray:
     """The big blinds that it had when the hand began."""
 
-    def blinds(name: str) -> torch.Tensor:
-        return torch.expm1(look.seen(name).float() / 255 * math.log(451.0))
-
     # What is read from its knots is more exact, but they end there.
     small = look.stack < STACK_KNOTS[-1]
-    stack = torch.where(small, look.stack, blinds("stack_log").clamp(min=STACK_KNOTS[-1]))
-    return (stack + blinds("total_contribution_log")).numpy()
+    more = torch.expm1(look.seen("stack_log") / 255 * math.log(451.0))
+    stack = torch.where(small, look.stack, more.clamp(min=STACK_KNOTS[-1]))
+    return (stack + look.put).numpy()
 
 
 def blind_value(look: Look) -> np.ndarray:

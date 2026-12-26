@@ -151,10 +151,12 @@ juega sola, y con otro valor el modelo se rechaza.
 
 Con `river_plan`, el bot calcula la última ronda entre dos en vez de preguntarle a la red
 (`crates/poker-river`). Es un objeto con `"version": "river_plan.v1"` y los números del plan, que
-escribe `export --river-plan`. La red sigue jugando esa ronda si el cálculo pide demasiado trabajo o
-si alguna pareja de cartas del rival ganaría con él más que hoy. La app lleva además un reloj de
-tres segundos, para una computadora muy lenta. `poker-batch-eval` no lo lleva: con él, la misma
-jugada podría salir distinta en cada equipo.
+escribe `export --river-plan`. Con `"river_plan.v2"` copia además a la gente: trae un apartado más,
+`copies`, y esas personas van en `<bot>.people.json`, junto al modelo y con su SHA-256 en el
+manifiesto. La red sigue jugando esa ronda si el cálculo pide demasiado trabajo, si no se puede
+reconstruir la mano o si alguna pareja de cartas del rival ganaría con él más que hoy, con un 1 %
+del bote de margen. La app lleva además un reloj de tres segundos, para una computadora muy lenta.
+`poker-batch-eval` no lo lleva: con él, lo que se juega dependería de lo rápida que sea.
 
 En Windows, el build de `ort` copia `DirectML.dll` junto al ejecutable aunque el motor
 solo use el procesador. El paquete local debe conservar ese

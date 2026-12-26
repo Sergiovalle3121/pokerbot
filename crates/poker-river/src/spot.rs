@@ -1,6 +1,8 @@
 //! The start of a river between two players, from what one of them sees.
 
-use poker_engine::{Card, LegalAction, Observation, PlayerAction, SeatState, Street, Tournament};
+use poker_engine::{
+    Card, EngineError, LegalAction, Observation, PlayerAction, SeatState, Street, Tournament,
+};
 use poker_policy::features::{action_index, encode_with_strength, FEATURE_COUNT};
 use poker_policy::icm::{stakes, MAX_SEATS};
 use poker_policy::memory::TableMemory;
@@ -66,38 +68,49 @@ pub(crate) fn nearest(options: &[LegalAction], done: PlayerAction) -> Option<usi
 
 impl Spot {
     /// The river in which a player has to decide, and what the two of them have done in it so
-    /// far. `None` if it did not begin between two players with chips, or if the hand cannot be
-    /// played again exactly from what that player sees. `blind` says which of the earlier
-    /// decisions tell nothing of the cards.
+    /// far. `None` if it did not begin between two players with chips. It is an error if the
+    /// hand cannot be played again exactly from what that player sees. `blind` says which of
+    /// the earlier decisions tell nothing of the cards.
     pub fn seen(
         seen: &Observation,
         memory: &TableMemory,
         blind: impl Fn(&Observation) -> bool,
-    ) -> Option<(Self, Vec<PlayerAction>)> {
-        let board = seen.board[..].try_into().ok()?;
+    ) -> Result<Option<(Self, Vec<PlayerAction>)>, String> {
+        let Ok(board) = seen.board[..].try_into() else {
+            return Ok(None);
+        };
+        let refused = |error: EngineError| format!("the hand cannot be played again: {error}");
         let river = |street| street == Street::River;
         let earlier = seen
             .action_history
             .partition_point(|past| !river(past.street));
         let (earlier, done) = seen.action_history.split_at(earlier);
-        let mut game = Tournament::beginning_of(seen).ok()?;
+        let mut game = Tournament::beginning_of(seen).map_err(refused)?;
         let mut decisions = Vec::new();
         for past in earlier {
-            let now = game.observation(past.seat).ok()?;
+            let now = game.observation(past.seat).map_err(refused)?;
             if !blind(&now) {
                 let mut features = [0; FEATURE_COUNT];
-                encode_with_strength(&now, memory, &[0; STRENGTH_LEN], &mut features).ok()?;
+                encode_with_strength(&now, memory, &[0; STRENGTH_LEN], &mut features)
+                    .map_err(|error| error.to_string())?;
+                let action = nearest(&now.legal_actions, past.action);
                 decisions.push(Decision {
                     seat: past.seat,
-                    action: nearest(&now.legal_actions, past.action)? as u8,
+                    action: action.ok_or("somebody did what nobody can do there")? as u8,
                     shown: now.board.len(),
                     features,
                 });
             }
-            game.apply_action(past.seat, past.action).ok()?;
+            game.apply_action(past.seat, past.action).map_err(refused)?;
         }
-        let start = game.observation(game.current_actor()?).ok()?;
-        let seats = duel(&start).filter(|_| river(start.street))?;
+        let first = game.current_actor().ok_or("the hand had already ended")?;
+        let start = game.observation(first).map_err(refused)?;
+        if !river(start.street) {
+            return Err("that hand does not get to the river".to_owned());
+        }
+        let Some(seats) = duel(&start) else {
+            return Ok(None);
+        };
         decisions.retain(|past| seats.contains(&past.seat));
 
         let of = |players: fn(&poker_engine::ObservedPlayer) -> u64| -> Vec<f64> {
@@ -121,8 +134,11 @@ impl Spot {
             decisions,
         };
         let done: Vec<PlayerAction> = done.iter().map(|past| past.action).collect();
-        let now = spot.after(&done)?.start;
-        same(now, seen).then_some((spot, done))
+        let now = spot.after(&done).filter(|now| same(&now.start, seen));
+        match now {
+            Some(_) => Ok(Some((spot, done))),
+            None => Err("the hand that comes out is another one".to_owned()),
+        }
     }
 
     /// The same river when all this has been done in it. What came before the river is not
@@ -148,7 +164,8 @@ impl Spot {
 }
 
 /// Whether two players see the same, but for their cards and for who took each decision.
-fn same(mut one: Observation, other: &Observation) -> bool {
+fn same(one: &Observation, other: &Observation) -> bool {
+    let mut one = one.clone();
     one.hero_hole_cards = other.hero_hole_cards;
     let records = one.action_history.iter_mut().zip(&other.action_history);
     for (record, other) in records {

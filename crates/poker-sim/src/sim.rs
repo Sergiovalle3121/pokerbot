@@ -86,6 +86,9 @@ pub struct Watch {
     pub seed: u64,
     /// Only those that a player with this code gets to.
     pub code: SeatCode,
+    /// Whether the one with code 0 plays with [`takes_the_blinds`]. What a rule decides says
+    /// nothing of the cards.
+    pub absent_rule: bool,
 }
 
 /// What a table counts while its rivers are watched.
@@ -712,9 +715,10 @@ impl Env {
         out: &Outputs<'_>,
     ) -> bool {
         let seat = self.seat;
-        if shared.watch.is_some() {
+        if let Some(watch) = &shared.watch {
             let hand = self.game.privileged_hand().expect("a hand is open");
-            if hand.board.len() < 5 {
+            let ruled = watch.absent_rule && self.codes[seat] == 0 && out.blinds[slot] != NO_RAISE;
+            if hand.board.len() < 5 && !ruled {
                 self.river.decisions.push(Decision {
                     seat,
                     action,

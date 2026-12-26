@@ -32,6 +32,7 @@ from .network import (
     checked_minimum,
     parameter_count,
 )
+from .recognise import NEAREST, Named, Usual
 from .river_rule import RULES
 from .river_solve import MIXTURE, for_the_app, read_plan
 from .simulator import OTHER_INPUTS, Plan, Simulator
@@ -168,7 +169,9 @@ def export(
     minimum_probability: float = 0.0,
     river_rule: str | None = None,
     absent_rule: str | None = None,
-    river_plan: Plan | None = None,
+    river_plan: Named | None = None,
+    usual: Usual | None = None,
+    nearest: int = NEAREST,
     positions: int = 4096,
 ) -> Path:
     """Writes ``<agent_id>.onnx`` and its manifest; returns the manifest path.
@@ -176,10 +179,13 @@ def export(
     With ``river_rule`` the app plays this network with that rule of ``river_rule.py``, and
     with ``absent_rule``, with that of ``absent_rule.py``. With ``river_plan`` it works out the
     rivers between two players as ``river_solve.py`` does with that plan. The network is the
-    same: all that is in the code of the app, and the manifest asks for it.
+    same: all that is in the code of the app, and the manifest asks for it. If the plan copies
+    people, they go in ``<agent_id>.people.json``, with what ``usual`` says of them.
     """
     checked_minimum(minimum_probability)
-    plan = river_plan and for_the_app(river_plan)
+    plan, people = None, None
+    if river_plan:
+        plan, people = for_the_app(river_plan, usual, nearest=nearest)
     rules = {"river_rule": river_rule, "absent_rule": absent_rule, "river_plan": plan}
     refuse_to_lose(output_directory, rules)
     checkpoint_bytes = checkpoint_path.read_bytes()
@@ -244,9 +250,15 @@ def export(
             "pytorch_version": torch.__version__.split("+")[0],
         },
     }
+    files = {manifest["model_file"]: model}
+    if plan and people:
+        name, text = f"{agent_id}.people.json", json.dumps(people, ensure_ascii=False) + "\n"
+        files[name] = text.encode("utf-8")
+        plan["copies"] |= {"people_file": name, "people_sha256": sha256(files[name])}
     manifest.update({name: rule for name, rule in rules.items() if rule})
     output_directory.mkdir(parents=True, exist_ok=True)
-    (output_directory / manifest["model_file"]).write_bytes(model)
+    for name, content in files.items():
+        (output_directory / name).write_bytes(content)
     manifest_path = output_directory / f"{agent_id}.manifest.json"
     text = json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     # The same bytes on every system: the published results name their hash.
@@ -271,8 +283,18 @@ def main() -> None:
         metavar="PLAN",
         help="and works out the river with this plan, as in river_solve.py but without a name",
     )
+    parser.add_argument(
+        "--usual",
+        type=Path,
+        metavar="FILE",
+        help="what recognise.py says of the people that the plan copies. Those drawn at random "
+        "that are there are its crowd",
+    )
+    parser.add_argument("--nearest", type=int, default=NEAREST, help="how many of them count")
     arguments = parser.parse_args()
-    plan = arguments.river_plan
+    plan, usual = arguments.river_plan, arguments.usual
+    if plan is not None and not plan.strip():
+        parser.error("--river-plan says nothing")
     manifest_path = export(
         arguments.checkpoint,
         arguments.output_directory,
@@ -282,7 +304,9 @@ def main() -> None:
         minimum_probability=arguments.minimum_probability,
         river_rule=arguments.river_rule,
         absent_rule=arguments.absent_rule,
-        river_plan=read_plan(f"app: {plan}", Plan(mixture=MIXTURE))[1] if plan else None,
+        river_plan=read_plan(f"app: {plan}", Plan(mixture=MIXTURE)) if plan else None,
+        usual=json.loads(usual.read_text("utf-8")) if usual else None,
+        nearest=arguments.nearest,
     )
     print(manifest_path.read_text(encoding="utf-8"), end="")
 

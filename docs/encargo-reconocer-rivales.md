@@ -179,9 +179,16 @@ Escribe **ahora**, y no antes, los desconocidos típicos (anexo B). Semilla 101 
 |---|---|---|
 | apuesta pequeña contra típicos | +3.9 ±0.5 | menos de 0 |
 | la última ronda que se queda, contra 30 típicos, 3,072 torneos y 800 finales | nueva +2.2 ±0.8; congelada, +1.0 ±0.6 | menos de −0.5 |
+| la última ronda que se queda, contra cada una de las seis personas secretas (`selfplay/exam.py`, rama `examen`) | nadie lo ha medido | la media de las seis baja de 0, o alguna baja de −0.5 |
+| la apuesta pequeña contra las seis, mezcladas (`coin_tricks.py --small-bet --exam`) | nadie lo ha medido | menos de 0 |
 | el rival nuevo del punto 5 de la sección 1b, con `--target-river-policy` y `--target-small-bet` | 8 o menos | la norma de `docs/encargo-rival-con-alumna.md` |
 
 Es también la única prueba contra alguien que aprende a pasar por gente. Si no pasa y llevaba la apuesta pequeña, se entrena otro sin ella, con la misma semilla: si ese gana 4 menos o más, la culpa es de la apuesta, y se quita.
+
+**Con las seis personas secretas,** escrito antes de medir nada: tandas de 1,536 torneos y 600 finales por
+persona, con las semillas 101, 102, 103 y 104. Con cada una se para cuando su margen llega a ±0.7, nunca por
+el resultado, y como mucho a las cuatro tandas. Solo se mide el plan que se queda, con la apuesta pequeña
+puesta. La apuesta pequeña, 20,000 torneos con la semilla 101.
 
 La parte que no pasa se queda fuera, sin ajustar nada para repetir.
 

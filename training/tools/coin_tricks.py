@@ -49,6 +49,7 @@ from absent_players import LEAVES_AFTER, STAYS, leaves, seatings  # noqa: E402
 from absent_players import LEAVES as GONE  # noqa: E402
 from pokerlab_training.selfplay.absent_rule import NO_RAISE  # noqa: E402
 from pokerlab_training.selfplay.evaluate import load_policy, shape  # noqa: E402
+from pokerlab_training.selfplay.exam import EXAM  # noqa: E402
 from pokerlab_training.selfplay.hands import blind_value  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
@@ -436,6 +437,9 @@ def main() -> None:
         "--people", action="store_true", help="five of those, not the same ones at each table"
     )
     others.add_argument(
+        "--exam", action="store_true", help="the same with those of exam.py, that nobody has seen"
+    )
+    others.add_argument(
         "--strangers", choices=KINDS, help="those of strangers.py, and nobody sits at two tables"
     )
     others.add_argument(
@@ -454,14 +458,14 @@ def main() -> None:
     if not arguments.small_bet and (arguments.cut is not None or arguments.without):
         parser.error("--cut and --without are about --small-bet")
     if arguments.absent and not (arguments.person or arguments.rival):
-        for name in ("people", "strangers", "raisers", "styles"):
+        for name in ("people", "exam", "strangers", "raisers", "styles"):
             if getattr(arguments, name):
                 parser.error(f"nobody leaves with --{name}")
     torch.set_num_threads(arguments.threads)
     policy, digest = load_policy(arguments.policy)
     digests = {str(arguments.policy): digest}
-    if arguments.people:
-        company = with_people(NINE)
+    if arguments.people or arguments.exam:
+        company = with_people(tuple(EXAM) if arguments.exam else NINE)
     elif arguments.strangers:
         count = 5 * shape(arguments.tournaments)[0]
         strangers = Strangers(arguments.strangers, count, arguments.seed)

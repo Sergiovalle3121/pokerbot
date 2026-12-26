@@ -61,6 +61,7 @@ except ImportError:
 from pokerlab_training.selfplay import simulator as simulator_module  # noqa: E402
 from pokerlab_training.selfplay import train as train_module  # noqa: E402
 from pokerlab_training.selfplay.distill import distil  # noqa: E402
+from pokerlab_training.selfplay.exam import EXAM  # noqa: E402
 from pokerlab_training.selfplay.hands import began_with, by_stack  # noqa: E402
 from pokerlab_training.selfplay.network import (  # noqa: E402
     ACTION_COUNT,
@@ -2383,7 +2384,7 @@ class PeopleTests(unittest.TestCase):
 
     def test_everybody_plays_whole_tournaments(self) -> None:
         played = {}
-        for name in (*people.PEOPLE, *people.crowd(4)):
+        for name in (*people.PEOPLE, *EXAM, *people.crowd(4)):
             chances = []
 
             def watched(features: torch.Tensor, player=people.person(name)) -> torch.Tensor:

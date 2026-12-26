@@ -401,6 +401,7 @@ struct Outputs<'a> {
     privileged: &'a mut [u8],
     policy: &'a mut [SeatCode],
     blinds: &'a mut [u8],
+    punished: &'a mut [u8],
     batch: &'a mut Batch,
     tallies: &'a mut [Tally],
     spots: &'a mut Vec<Kept>,
@@ -686,6 +687,7 @@ impl Env {
         out.policy[slot] = self.codes[seat];
         out.blinds[slot] =
             takes_the_blinds(&observation, &self.memory).map_or(NO_RAISE, |raise| raise as u8);
+        out.punished[slot] = self.memory.seat(seat).punished.min(u8::MAX.into()) as u8;
         self.seat = seat;
         self.scale = typical_swing(&observation);
         let size = ((self.scale / 1.5).max(1.0).log2() as usize).min(7);
@@ -1118,6 +1120,9 @@ pub struct Simulator {
     /// The raise that [`takes_the_blinds`] would make, or [`NO_RAISE`]. Who plays with that
     /// rule and who does not is up to whoever chooses the actions.
     pub blinds: Vec<u8>,
+    /// How many times somebody has raised the smallest bet of whoever decides, as
+    /// [`poker_policy::memory::SeatTally::punished`] says.
+    pub punished: Vec<u8>,
     batches: Vec<Batch>,
     tallies: Vec<Vec<Tally>>,
     spots: Vec<Vec<Kept>>,
@@ -1178,6 +1183,7 @@ impl Simulator {
             privileged: vec![0; tables * PRIVILEGED_COUNT],
             policy: vec![0; tables],
             blinds: vec![NO_RAISE; tables],
+            punished: vec![0; tables],
             batches: (0..threads).map(|_| Batch::default()).collect(),
             spots: vec![Vec::new(); threads],
             illegal_actions: 0,
@@ -1218,24 +1224,26 @@ impl Simulator {
                 .chunks_mut(size)
                 .zip(self.features.chunks_mut(size * FEATURE_COUNT))
                 .zip(self.privileged.chunks_mut(size * PRIVILEGED_COUNT))
+                .zip(self.policy.chunks_mut(size))
                 .zip(
-                    self.policy
+                    self.blinds
                         .chunks_mut(size)
-                        .zip(self.blinds.chunks_mut(size)),
+                        .zip(self.punished.chunks_mut(size)),
                 )
                 .zip(self.batches.iter_mut().zip(self.tallies.iter_mut()))
                 .zip(&mut self.spots);
             let workers: Vec<_> = chunks
                 .enumerate()
                 .map(|(worker, (chunk, spots))| {
-                    let ((((envs, features), privileged), (policy, blinds)), (batch, tallies)) =
-                        chunk;
+                    let (chunk, (batch, tallies)) = chunk;
+                    let ((((envs, features), privileged), policy), (blinds, punished)) = chunk;
                     scope.spawn(move || {
                         let mut out = Outputs {
                             features,
                             privileged,
                             policy,
                             blinds,
+                            punished,
                             batch,
                             tallies,
                             spots,

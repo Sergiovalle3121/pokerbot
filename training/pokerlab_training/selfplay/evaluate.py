@@ -11,7 +11,7 @@ import hashlib
 import io
 import json
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +28,7 @@ from .network import (
     half_precision,
     legal_mask,
 )
+from .reads import bets_small
 from .river_rule import RULES, Player, seated
 from .simulator import (
     BASELINES,
@@ -115,10 +116,12 @@ def play_out(
     greedy: bool = False,
     rows: Callable[[Rows], None] | None = None,
     change: Callable[[Simulator, np.ndarray], None] | None = None,
+    small_bets: Collection[int] = (),
 ) -> None:
     """Plays all the tournaments of a simulator with a quota, to the last one. If it collects
     the decisions of its learner, ``rows`` gets those of the hands that end. ``change`` may
-    change the actions of every step before they are played."""
+    change the actions of every step before they are played. Whoever has a code of ``small_bets``
+    makes the small bet of ``reads.py``."""
     noise = torch.Generator().manual_seed(seed)
     features = torch.from_numpy(simulator.features)
     actions = np.empty(simulator.tables, dtype=np.uint8)
@@ -128,8 +131,11 @@ def play_out(
             selected = np.flatnonzero(simulator.policy == slot)
             if len(selected) == 0:
                 continue
+            here = features[torch.from_numpy(selected)]
             with half_precision():
-                logits = network(features[torch.from_numpy(selected)])
+                logits = network(here)
+            if slot in small_bets:
+                logits = bets_small(here, logits, torch.from_numpy(simulator.punished[selected]))
             if not greedy:
                 logits = logits - torch.empty_like(logits).exponential_(generator=noise).log_()
             actions[selected] = logits.argmax(dim=-1).numpy()
@@ -159,12 +165,14 @@ def play(
     greedy: bool = False,
     rows: Callable[[Rows], None] | None = None,
     change: Callable[[Simulator, np.ndarray], None] | None = None,
+    small_bets: Collection[int] = (),
 ) -> dict[str, dict[str, float]]:
     """Results of seat code 0 in about ``tournaments`` per lineup.
 
     Every table plays the same number of tournaments to the end, so long ones
     are not left out. ``rows`` gets the decisions of seat code 0. With it, only the
-    first tournament of each table is the same as without it. For ``change`` see ``play_out``.
+    first tournament of each table is the same as without it. For ``change`` and ``small_bets``
+    see ``play_out``.
     """
     names = list(lineups)
     tables, each = shape(tournaments * len(names), tables)
@@ -177,7 +185,15 @@ def play(
         odd_sizes=odd_sizes,
         quota=each,
     ) as simulator:
-        play_out(simulator, networks, seed=seed, greedy=greedy, rows=rows, change=change)
+        play_out(
+            simulator,
+            networks,
+            seed=seed,
+            greedy=greedy,
+            rows=rows,
+            change=change,
+            small_bets=small_bets,
+        )
         tallies = simulator.tallies()
         return {
             name: summarise(simulator.tally(tallies, index, LEARNER))

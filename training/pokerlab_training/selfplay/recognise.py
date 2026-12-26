@@ -22,7 +22,7 @@ import numpy as np
 import torch
 
 from .evaluate import load_policy, play_out, shape
-from .people import CROWD, ODD_SIZES, crowd, person, somebody
+from .people import CROWD, ODD_SIZES, crowd, person, roughly, somebody
 from .river_rule import Player
 from .simulator import LEARNER, Lineup, Plan, Simulator
 
@@ -35,6 +35,11 @@ MIXTURE = (0.95, 0.0, 0.05)
 others that it knows, all of them together, and any pair at all."""
 NEAREST = 12
 """How many of those drawn at random are copied, the most like the one in front."""
+HIMSELF = "el de verdad"
+"""The one who is really in front, for a plan that is told who it is. It says how much there
+would be to win."""
+READ = "read"
+"""For a plan that asks ``reads.py`` in each river how strong the other one seems."""
 Usual = Mapping[str, Sequence[float]]
 """How often the bot and each of the others does each thing that is remembered."""
 
@@ -75,6 +80,12 @@ class Named(NamedTuple):
     """The only players that it knows. If there are none, it knows them all."""
     remembers: bool = False
     """It believes more in those who have done things as often as the other one."""
+    strong: float | str | None = None
+    """How likely the other one is to be a strong player, or ``READ``. Then what the plan knows
+    is about strong players and those that it copies are not, so each part is that much less."""
+    roughly: bool = False
+    """It does not trust so much what the ones that it copies did before the river: see
+    ``people.roughly``."""
 
 
 def complete(
@@ -85,13 +96,15 @@ def complete(
 ) -> list[Named]:
     """The same plans, but each one has the names of all those that it knows. It is an error if
     a plan needs somebody, or something, that is not there."""
-    everybody = {*known, *(CROWD,) * bool(crowd)}
+    everybody = {*known, HIMSELF, *(CROWD,) * bool(crowd)}
     output: list[Named] = []
     for named in plans:
         among = named.among or (*known, *(CROWD,) * bool(crowd))
         about = f"the plan {named.name!r}"
         if missing := {*among} - everybody:
             raise ValueError(f"{about} knows {', '.join(sorted(missing))}, and nobody is called so")
+        if named.roughly and CROWD in among:
+            raise ValueError(f"{about} copies roughly, and nobody does that with «{CROWD}»")
         if not among and sum(named.plan.copied[1:]) > 0:
             raise ValueError(f"{about} has nobody to copy")
         if not among and (named.plan.mixture or MIXTURE)[1] > 0:
@@ -104,6 +117,18 @@ def complete(
             raise ValueError(f"nobody says how often {', '.join(sorted(missing))} does things")
         output.append(named._replace(among=among))
     return output
+
+
+def exact_and_rough(
+    plans: Sequence[Named], known: Mapping[str, Player]
+) -> tuple[dict[str, Player], dict[str, Player]]:
+    """The ``known`` ones that play just as they are, and those that some plan copies
+    ``roughly``. These do not bring the same hands, so they are other ways to play, and somebody
+    may be in both places."""
+    rough = {name: roughly(known[name]) for each in plans if each.roughly for name in each.among}
+    asked_for = {name for each in plans if not each.roughly for name in each.among}
+    exact = {name: way for name, way in known.items() if name in asked_for or name not in rough}
+    return exact, rough
 
 
 class Company:
@@ -119,13 +144,16 @@ class Company:
         places: Mapping[str, int],
         ways: int,
         *,
+        rough: Mapping[str, int] | None = None,
         crowd: Sequence[str] = (),
         usual: Usual | None = None,
         nearest: int = NEAREST,
     ) -> None:
-        """``places`` has the way to play of each of those that are known. Of the crowd only
-        so many count in each river, the ``nearest``."""
-        self.plans = complete(plans, places, crowd, usual)
+        """``places`` has the way to play of each of those that are known, and ``rough`` that of
+        those that are copied ``roughly``. Of the crowd only so many count in each river, the
+        ``nearest``."""
+        self.rough = rough or {}
+        self.plans = complete(plans, {**places, **self.rough}, crowd, usual)
         self.places, self.ways, self.usual = places, ways, usual
         self.crowd = crowd if any(CROWD in named.among for named in self.plans) else ()
         self.nearest = min(nearest, len(self.crowd))
@@ -159,8 +187,9 @@ class Company:
         near = [self.alike(index, player)[1] for player in self.in_front(index)]
         return [self.crowd[place] for part in near for place in part]
 
-    def shares(self, index: int, me: int) -> list[Plan]:
-        """The plans for one of the players of a river, with a share for each way to play."""
+    def shares(self, index: int, me: int, strong: float | None = None) -> list[Plan]:
+        """The plans for one of the players of a river, with a share for each way to play. What
+        is read of the other one says how likely it is to be a ``strong`` player."""
         front = self.in_front(index)
         first = self.ways + front.index(1 - me) * self.nearest
         mine = np.arange(first, first + self.nearest)
@@ -172,10 +201,11 @@ class Company:
         def each(named: Named, own: float, others: float) -> tuple[float, ...]:
             shares = np.zeros(len(like))
             shares[0] = own
+            places = self.rough if named.roughly else self.places
             several = sum(len(self.crowd) if name == CROWD else 1 for name in named.among)
             for name in named.among if others else ():
                 if name != CROWD:
-                    shares[self.places[name]] += others / several
+                    shares[places[name]] += others / several
                 elif named.remembers:
                     shares[mine] += others / several
                 else:
@@ -190,6 +220,12 @@ class Company:
             plan = named.plan
             mixture = each(named, *(plan.mixture or MIXTURE)[:2])
             copied = each(named, *plan.copied) if plan.copied else ()
+            if named.strong is not None:
+                sure = strong if named.strong == READ else named.strong
+                if sure is None:
+                    raise ValueError(f"nobody has read who is in front, for {named.name!r}")
+                plan = replace(plan, known=plan.known * sure)
+                copied = tuple((1 - sure) * share for share in copied)
             output.append(replace(plan, mixture=mixture, copied=copied))
         return output
 

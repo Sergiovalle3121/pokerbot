@@ -87,8 +87,12 @@ Al bot de la app, el rival guardado que más le gana es `rival-1`, 22.2 (±1.4),
 - `python -m pokerlab_training.selfplay.against_people X/checkpoint.pt`: lo que le gana a gente
   inventada, y lo que deja sin ganar.
 - `python -m pokerlab_training.selfplay.river_habits X/checkpoint.pt`: lo que le saca en la última
-  ronda quien sigue una costumbre sencilla.
+  ronda quien sigue una costumbre sencilla. Con `--plan`, si el bot calcula esa ronda, y con
+  `--small-bet`, si hace la apuesta pequeña.
 - `python training/tools/coin_tricks.py X/checkpoint.pt`: lo mismo, con trucos en las otras rondas.
+  Con `--small-bet` el truco es la apuesta pequeña de `reads.py`, que solo se hace a quien parece
+  gente. Contra quién se dice con `--strangers flexible` (o `pesimista`, o `castigador`),
+  `--people`, `--raisers`, `--styles` o `--rival NOMBRE=RUTA`; sin nada, contra copias suyas.
 
 **En todas ellas el bot de la app juega solo con su red**, sea el medido o el rival, sin la regla de
 los ausentes que lleva en la app (sección 4). Con todos sentados casi no cambia nada: un +0.1 %
@@ -97,7 +101,8 @@ los ausentes que lleva en la app (sección 4). Con todos sentados casi no cambia
 `rival.sh` acepta además semilla, decisiones y opciones del entrenador. Con
 `--target-river-rule river_rule.v1` (o `v2`) el bot medido juega con esa regla de la última
 ronda, como si estuviera en su código, y con `--target-river-policy Y/checkpoint.pt`, la última
-ronda contra un solo rival la juega otra red:
+ronda contra un solo rival la juega otra red; con `--target-small-bet`, hace la apuesta pequeña
+(`cross_table.py` mide a un bot que la hace con `--small-bet`):
 `bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x 2 3.78e7 --target-river-rule river_rule.v1`.
 `medida.py` enseña además cuánto gana el rival según cuántos juegan y con cuántas fichas.
 
@@ -424,9 +429,10 @@ entrenador todavía no sabe medirla ni seguirla, y las versiones de 512 no le si
 El bot ya recuerda ocho números de cada rival: cuánto entra, cuánto sube, cuánto se retira… Con
 ellos se calcula lo probable que es que sea un jugador fuerte. A quien parece gente se le cobran sus
 errores de dos maneras: con una apuesta pequeña en el flop y en el turn, y copiándolos más en el
-cálculo de la última ronda. El encargo, con los límites escritos antes de medir, está en la rama
-`claude/reconocer`; el código irá en su propia pull request. **Nada de esto está en el bot de la
-app.**
+cálculo de la última ronda. El encargo, con los límites escritos antes de medir, es
+`docs/encargo-reconocer-rivales.md`. El código está en `selfplay/`: `reads.py`, la lectura y la
+apuesta; `strangers.py`, los desconocidos, y `river_solve.py`, cuánto copiar. **Nada de esto está en
+el bot de la app.**
 
 **Paso 1, la apuesta pequeña: pasa.** Si nadie ha apostado y la red iba a pasar con una mano floja o
 media, apuesta lo mínimo, pero solo si todos los que quedan parecen gente y se retiran a menudo. Una
@@ -460,6 +466,22 @@ semilla 1, en ciegas por cada 100 manos:
 - Las filas de la lista, contadas otra vez aquí, se parecen a las del encargo, menos dos: `promedio`
   entra menos de lo que dice la suya (el 25 % de las manos, no el 34 %) y «solo paga», más (el 45 %,
   no el 32 %). No se cambian.
+
+**Paso 2, cuánto copiar en la última ronda: se está midiendo.** A quien parece fuerte, el cálculo lo
+trata como a alguien que juega perfecto; a quien parece gente le supone los errores de cuatro
+personas, de 3 a 51 de cada 100 veces según la lectura.
+
+**Cómo se repite,** el Paso 1 y el Paso 2:
+
+```bash
+X=entrenamiento/autojuego-promedio/checkpoint.pt
+python training/tools/coin_tricks.py $X --small-bet --strangers flexible --json flexibles.json
+python -m pokerlab_training.selfplay.river_solve $X --small-bet \
+  --plan "nuevo: known=0.6 copied=0/60 roughly=1 strong=read near=0.02 exit=0 least=0 plays=3-5-7-9 iterations=400 mixture=95/0/5 among=normal+loca+casi_no_se_retira+tramposo" \
+  --known-person normal --known-person loca --known-person "casi no se retira" \
+  --known-person tramposo --tournaments 1536 --rivers 0 --rival-rivers 400 \
+  --person "solo paga" --json nuevo.json
+```
 
 ### Más tipos de mesa (lo pidió el dueño)
 

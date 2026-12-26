@@ -124,7 +124,7 @@ mod tests {
             faced_bet: hands / 3,
             folded_to_bet: times(usual[5], hands / 3),
             jammed: times(usual[6], hands),
-            idle: 0,
+            ..SeatTally::default()
         }
     }
 

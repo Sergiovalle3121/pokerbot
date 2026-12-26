@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
@@ -39,7 +40,8 @@ from .people import (
     person,
     somebody,
 )
-from .recognise import NEAREST, Company, Named, Usual, complete
+from .reads import looks_in_front, small_bet
+from .recognise import NEAREST, READ, Company, Named, Usual, complete, exact_and_rough
 from .river import LINES, PLAYS, RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
 from .river_solve import named, read_plan
@@ -275,22 +277,29 @@ def work_out(
     drawn = list(dict.fromkeys(draws.tolist()))
     asked, look = remembered(in_parts(bot)), remembered(Look)
     ways = [asked, *(with_habit(asked, habit, look) for habit in HABITS.values())]
-    known, crowd = known or {}, crowd or {}
+    plans, crowd = [plan] if plan else [], crowd or {}
+    known, rough = exact_and_rough(plans, known or {})
+    several = [*known.values(), *rough.values()]
     company = Company(
         rivers,
-        [plan] if plan else [],
+        plans,
         {name: place for place, name in enumerate(known, len(ways))},
-        len(ways) + len(known),
+        len(ways) + len(several),
+        rough={name: place for place, name in enumerate(rough, len(ways) + len(known))},
         crowd=list(crowd),
         usual=usual,
         nearest=nearest,
     )
+    strong: dict[int, dict[int, float]] = defaultdict(dict)
     results: dict[int, dict[int, Line]] = {}
 
     def finish(index: int, river: River, tables: Sequence[np.ndarray]) -> None:
         with river:
-            plans = [company.shares(index, me)[0] if plan else None for me in range(2)]
-            results[index] = try_all(river, plans, tables)
+            each = [
+                company.shares(index, me, strong[index].get(me))[0] if plan else None
+                for me in range(2)
+            ]
+            results[index] = try_all(river, each, tables)
 
     def go_through(indexes: Sequence[int], tables: Sequence[np.ndarray] = ()) -> None:
         with ThreadPoolExecutor(helpers) as pool:
@@ -303,8 +312,11 @@ def work_out(
                 # One at a time: each habit has to answer for every hand. A table may do what
                 # the bot never does with some of them, and then it has to go on.
                 river = opened(len(ways))
-                ask(pool, [river], [{LEARNER: way} for way in ways], -1.0)
-                more = [*known.values(), *(crowd[name] for name in company.nearest_ones(index))]
+                first = ways[0]
+                if plan and plan.strong == READ:
+                    first = looks_in_front(first, strong[index])
+                ask(pool, [river], [{LEARNER: way} for way in (first, *ways[1:])], -1.0)
+                more = [*several, *(crowd[name] for name in company.nearest_ones(index))]
                 if plan and more:
                     with opened(len(more)) as other:
                         answers = [{LEARNER: in_parts(player)} for player in more]
@@ -510,6 +522,11 @@ def main() -> None:
     parser.add_argument(
         "--iterations", type=int, default=Plan.iterations, help="if the plan does not say"
     )
+    parser.add_argument(
+        "--small-bet",
+        action="store_true",
+        help="the bot makes that of reads.py: see river_solve.py",
+    )
     parser.add_argument("--tournaments", type=int, default=3072)
     parser.add_argument("--rivers", type=int, default=3000)
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")
@@ -533,6 +550,8 @@ def main() -> None:
 
     torch.set_num_threads(arguments.threads)
     bot, digest = load_policy(arguments.policy)
+    if arguments.small_bet:
+        bot = small_bet(bot)
     loaded = {name: load_policy(path) for name, path in arguments.known}
     people = {name: person(name) for name in (*arguments.known_person, *drawn)}
     known = {name: player for name, (player, _) in loaded.items()}
@@ -578,8 +597,7 @@ def main() -> None:
             "options": json.loads(json.dumps(vars(arguments), default=str)),
             "plan": {
                 **asdict(plan.plan),
-                "among": list(plan.among),
-                "remembers": plan.remembers,
+                **{key: value for key, value in plan._asdict().items() if key != "plan"},
             }
             if plan
             else None,

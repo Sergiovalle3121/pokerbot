@@ -16,7 +16,8 @@ nothing else, can take from it. It starts as a copy of that policy, so it does
 not go through the early exploration of an ordinary run again. The run keeps the
 target as ``target.pt``, whatever happens to the original file afterwards. With
 ``--target-river-policy`` another policy plays the river against one opponent for
-the target, and the run keeps it as ``target-river.pt``. With ``--seats 2,3`` half of
+the target, and the run keeps it as ``target-river.pt``. With ``--target-small-bet`` the
+target makes the small bet of ``reads.py``. With ``--seats 2,3`` half of
 the tables begin with two players and half with three, instead of six, and with ``--cash``
 they do not play tournaments: see ``Lineup`` in ``simulator``.
 
@@ -54,6 +55,7 @@ from .network import (
     legal_mask,
     parameter_count,
 )
+from .reads import bets_small
 from .river_rule import RULES, Player, forbidden_folds, seated
 from .simulator import (
     BASELINES,
@@ -188,6 +190,9 @@ class TrainConfig:
     """The target plays with this rule of ``river_rule``, as if its code had it."""
     target_river_policy: str = ""
     """Checkpoint whose averaged policy plays the river against one opponent for the target."""
+    target_small_bet: bool = False
+    """The target makes the small bet of ``reads.py``, until it has been raised twice in the
+    same tournament."""
     seats: str = str(SEATS)
     """How many players the tables of ``against`` begin with. Several, such as ``2,3``, are as
     frequent as each other."""
@@ -422,8 +427,12 @@ class Trainer:
                 selected = np.flatnonzero(simulator.policy == slot)
                 if len(selected) == 0:
                     continue
+                here = features[torch.from_numpy(selected)]
                 with self._autocast():
-                    logits = play(features[torch.from_numpy(selected)])
+                    logits = play(here)
+                    if self.config.target_small_bet and slot != LEARNER:
+                        punished = torch.from_numpy(simulator.punished[selected])
+                        logits = bets_small(here, logits, punished)
                 noise = torch.empty_like(logits).exponential_().log_()
                 choice = (logits - noise).argmax(dim=-1)
                 actions[selected] = choice.numpy()
@@ -681,6 +690,7 @@ ABOUT_TARGET = (
     "target_minimum_probability",
     "target_river_rule",
     "target_river_policy",
+    "target_small_bet",
     "seats",
     "cash",
 )

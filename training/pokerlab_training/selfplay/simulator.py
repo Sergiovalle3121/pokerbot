@@ -13,7 +13,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 9
+INTERFACE_VERSION = 10
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 DEEDS = 6
 """What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
@@ -213,6 +213,7 @@ def _load(path: Path) -> ctypes.CDLL:
         "sim_privileged": (u8, [pointer]),
         "sim_policy": (i8, [pointer]),
         "sim_blinds": (u8, [pointer]),
+        "sim_punished": (u8, [pointer]),
         "sim_set_lineups": (ctypes.c_int32, [pointer, f32, i8, u8, ctypes.c_uint32]),
         "sim_step": (ctypes.c_uint64, [pointer, u8, f32]),
         "sim_illegal_actions": (ctypes.c_uint64, [pointer]),
@@ -394,6 +395,8 @@ class Simulator:
         self.policy = view(self._library.sim_policy(handle), (tables,))
         # The raise of ``absent_rule.py`` in each decision, whoever plays with it.
         self.blinds = view(self._library.sim_blinds(handle), (tables,))
+        # How many times whoever decides has made the smallest bet and somebody has raised it.
+        self.punished = view(self._library.sim_punished(handle), (tables,))
         self.ready_rows = 0
 
     @staticmethod
@@ -483,6 +486,11 @@ class Simulator:
     def tally(self, tallies: np.ndarray, lineup: int, code: int) -> dict[str, float]:
         return dict(zip(TALLY_FIELDS, tallies[lineup, code + _CODE_OFFSET].tolist()))
 
+    def everywhere(self, code: int) -> dict[str, float]:
+        """What somebody has done until now at all the tables together."""
+        tallies = self.tallies()[:, code + _CODE_OFFSET].sum(axis=0)
+        return dict(zip(TALLY_FIELDS, tallies.tolist()))
+
     def hands(self) -> np.ndarray:
         """How many hands each table has dealt. As long as it is the same, so is the hand."""
         output = np.zeros(self.tables, dtype=np.uint32)
@@ -550,6 +558,7 @@ class Simulator:
         if self._handle is not None:
             # Views into the simulator's memory must not outlive it.
             self.features = self.privileged = self.policy = np.empty(0)
+            self.blinds = self.punished = np.empty(0)
             self._library.sim_destroy(self._handle)
             self._handle = None
 

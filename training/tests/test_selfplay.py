@@ -44,9 +44,11 @@ from pokerlab_training.selfplay import (  # noqa: E402
     evaluate,
     people,
     publish,
+    reads,
     recognise,
     river_habits,
     river_solve,
+    strangers,
 )
 from pokerlab_training.selfplay import river as river_module  # noqa: E402
 
@@ -964,7 +966,10 @@ class ToolTests(unittest.TestCase):
                     "one 13.0 ±13.0 12.0 11.0 ±11.0 13.0 ±13.0",
                     "other 14.0 ±14.0 13.0 12.0 ±12.0 14.0 ±14.0",
                 ])  # fmt: skip
-                for other in (("--seed", 5), ("--seed", 4, "--seats", 2), ("--seed", 4, "--cash")):
+                for other in (
+                    ("--seed", 5), ("--seed", 4, "--seats", 2), ("--seed", 4, "--cash"),
+                    ("--seed", 4, "--small-bet"),
+                ):  # fmt: skip
                     with self.assertRaises(SystemExit):
                         call(cross_table, *bots, *rivals, "--json", output, *other)
                 # The same files, but not the same player: it has a rule, or another place.
@@ -977,6 +982,10 @@ class ToolTests(unittest.TestCase):
                 self.assertEqual(printed.count("without --parts"), 4)
                 self.assertEqual(len(played), 5)
                 self.assertFalse(any(options["rows"] for options in asked))
+                call(cross_table, *bots[:2], *rivals[:2], "--small-bet")
+                # Only the bots make it, and nobody if it is not asked for.
+                small = [options["small_bets"] for options in asked]
+                self.assertEqual(small, [()] * 5 + [(cross_table.BOT,)])
                 with self.assertRaisesRegex(ValueError, "is not a place"):
                     call(cross_table, "--bot", f"mix={paths[0]}@{paths[1]}", *rivals)
                 torch.save({**about, "average": Policy(SPEC).state_dict()}, paths[2])
@@ -1695,6 +1704,120 @@ class RiverSolveTests(unittest.TestCase):
         self.assertGreater(sum(bets["now"]), sum(bets["before"]))
         self.assertIn("pasa → apuesta", " ".join(text))
 
+    def test_whoever_seems_strong_is_known_and_the_rest_are_copied(self) -> None:
+        network, quits = self.player(1), people.person("se rinde")
+        players, known = {0: network, 1: quits}, {"se rinde": quits}
+        plan = Plan(iterations=50, known=0.6, copied=(0.0, 0.6), exit=0.0, mixture=(0.95, 0.0, 0.05))
+
+        def named(name: str, strong=None, among="se rinde", **changes) -> recognise.Named:
+            changed = dataclasses.replace(plan, **changes)
+            return recognise.Named(name, changed, (among,), strong=strong)
+
+        plans = [
+            named("nobody is strong", 0.0), named("only copies", known=0.0),
+            named("half", 0.5), named("a part of each", known=0.3, copied=(0.0, 0.3)),
+            named("everybody is strong", 1.0), named("copies nobody", copied=()),
+            named("it reads", recognise.READ), named("half", 0.5),
+            named("whoever it is", 0.0, recognise.HIMSELF), named("only copies", known=0.0),
+        ]  # fmt: skip
+        # Two of them with the same name would be one.
+        plans = [each._replace(name=f"{each.name} {place}") for place, each in enumerate(plans)]
+        looks, strong_in_front = [], reads.strong_in_front
+
+        def reads_half(look: people.Look, without) -> torch.Tensor:
+            looks.append(look)
+            self.assertEqual((len(strong_in_front(look)), without), (1, ["normal"]))
+            return torch.tensor([0.5])
+
+        with self.tables(players, lineup=(0, 1, 1, 1, 1, 1), tables=60) as simulator:
+            with mock.patch.object(reads, "strong_in_front", reads_half):
+                found = river_solve.work_out(
+                    simulator, players, known, plans, count=8, without=["normal"], **self.SMALL
+                )
+            # What they would bring is not exactly the same if they are not so well known.
+            rough = [plans[1], plans[1]._replace(name="roughly", roughly=True)]
+            two = river_solve.work_out(simulator, players, known, rough, count=8, **self.SMALL)
+        self.assertEqual(len(looks), len(set(found.about["river"].tolist())))
+        self.assertTrue(all(int(look.street) == people.RIVER for look in looks))
+        gains = [self.column(lines, "gain") for lines in found.plans.values()]
+        for one, other in zip(gains[::2], gains[1::2]):
+            np.testing.assert_allclose(one, other, atol=1e-6)
+        self.assertGreater(np.abs(gains[0] - gains[4]).max(), 1e-3)
+        exact, rough = (self.column(lines, "gain") for lines in two.plans.values())
+        np.testing.assert_allclose(exact, gains[1], atol=1e-6)
+        self.assertGreater(np.abs(exact - rough).max(), 1e-3)
+
+    def test_when_both_are_the_bot_each_one_reads_the_other(self) -> None:
+        network, normal = self.player(1), people.person("normal")
+        plan = Plan(iterations=50, known=0.6, copied=(0.0, 0.6), exit=0.0, mixture=(0.95, 0.0, 0.05))
+        plans = [
+            recognise.Named(name, plan, ("normal",), strong=strong, roughly=True)
+            for name, strong in (("reads", recognise.READ), ("0", 0.2), ("1", 0.9))
+        ]
+
+        def by_place(look: people.Look, without=()) -> torch.Tensor:
+            """Who speaks first seems to be a strong player, and the other one does not."""
+            slot = [bool(look.flag("rival_live", 0, slot)) for slot in range(5)].index(True)
+            first = look.flag("rival_in_position", 0, slot)
+            return torch.tensor([0.2 if first else 0.9], dtype=torch.float64)
+
+        known = {"normal": normal}
+        with self.tables({0: network}, lineup=(0,) * 6, tables=60) as simulator:
+            with mock.patch.object(reads, "strong_in_front", by_place):
+                found = river_solve.work_out(
+                    simulator, {0: network}, known, plans, count=8, **self.SMALL
+                )
+                habits = [
+                    river_habits.work_out(
+                        simulator, network, count=8, plan=each, known=known, **self.SMALL
+                    ).best
+                    for each in plans
+                ]
+        first = found.about["speaks first"].astype(bool)
+        self.assertEqual(len(first), 16)
+        read, *fixed = (self.column(found.plans[name], "gain") for name in ("reads", "0", "1"))
+        np.testing.assert_allclose(read, np.where(first, *fixed), atol=1e-9)
+        self.assertGreater(np.abs(fixed[0] - fixed[1]).max(), 1e-3)
+        # There a line is for whoever has the plan in front, which is the other one.
+        np.testing.assert_allclose(habits[0], np.where(first, habits[2], habits[1]), atol=1e-9)
+        self.assertGreater(np.abs(habits[1] - habits[2]).max(), 1e-3)
+
+    def test_several_strangers_are_one_way_to_play(self) -> None:
+        network, several = self.player(1), strangers.Strangers("flexible", 10, seed=3)
+        players = {0: network} | {code: several.one(code - 1) for code in range(1, 11)}
+        plans = [recognise.Named("copies", Plan(iterations=30, copied=(0.0, 0.3)), ("normal",))]
+        known = {"normal": people.person("normal")}
+        lineups = [Lineup((0, *range(first, first + 5))) for first in (1, 6)]
+        with Simulator(
+            lineups, tables=60, threads=2, seed=5, collect=False, quota=1, odd_sizes=0.5
+        ) as simulator:
+            simulator.watch_rivers(1.0, seed=5)
+            evaluate.play_out(simulator, players, seed=5)
+            found = river_solve.work_out(simulator, players, known, plans, count=12, **self.SMALL)
+            rivers = simulator.rivers()
+            tallies = simulator.tallies()
+            entries = sum(simulator.tally(tallies, table, 0)["tournaments"] for table in (0, 1))
+            codes = np.maximum(rivers["code/0"], rivers["code/1"])[found.about["river"].astype(int)]
+            # The same as if each one of them was the only other that there is.
+            weight, draws = river_solve.draw(rivers, 12, 1)
+            for code in np.unique(codes).tolist():
+                pair, here = {0: network, code: players[code]}, codes == code
+                with mock.patch.object(river_solve, "draw", return_value=(weight, draws[here])):
+                    alone = river_solve.work_out(
+                        simulator, pair, known, plans, count=12, **self.SMALL
+                    )
+                for field in ("gain", "exposed"):
+                    np.testing.assert_allclose(
+                        self.column(alone.plans["copies"], field),
+                        self.column(found.plans["copies"], field)[here],
+                        atol=1e-6,
+                    )
+            with self.assertRaisesRegex(ValueError, "only one player"):
+                himself = [plans[0]._replace(among=(recognise.HIMSELF,))]
+                river_solve.work_out(simulator, players, known, himself, count=1, **self.SMALL)
+        self.assertGreater(len(np.unique(codes)), 2)
+        self.assertEqual((found.entries, entries), (60, 60))
+
     def test_somebody_is_like_whoever_does_the_same_as_often(self) -> None:
         numbers = np.array([[0.3, 0.6], [0.3, 0.1]])
         # Nobody has done anything yet, and then this one folds to one bet out of ten.
@@ -1788,11 +1911,44 @@ class RiverSolveTests(unittest.TestCase):
                     parts = "by_players" if unit == "bb_per_100" else f"{unit}_by_players"
                     self.assertAlmostEqual(sum(number[parts].values()), number[unit])
 
+    def test_the_command_reads_and_knows_who_is_there(self) -> None:
+        network, spec = RiverTests.network()
+        about = {"spec": spec.to_json(), "layout_sha256": layout_sha256()}
+        common = "exit=0 least=0 iterations=20 plays=4-9 mixture=95/0/5 near=0.02 roughly=1"
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "plans.json")
+            torch.save({**about, "average": network.state_dict()}, checkpoint)
+            command = [
+                river_solve, checkpoint, "--small-bet", "--tournaments", 24, "--rivers", 0,
+                "--rival-rivers", 3, "--sizes", 1, "--all-in", 2, "--threads", 1, "--json", output,
+            ]  # fmt: skip
+            for person in ("normal", "loca", "casi no se retira", "tramposo"):
+                command += ["--known-person", person]
+            printed = call(
+                *command, "--strangers", "flexible", "--rival", f"copias={checkpoint}", "--without", "rival-1",
+                "--plan", f"nuevo: known=0.6 copied=0/60 strong=read {common}",
+            )  # fmt: skip
+            results = json.loads(output.read_text(encoding="utf-8"))
+            call(
+                *command, "--person", "solo paga",
+                "--plan", f"techo: known=0 copied=0/60 among=el_de_verdad {common}",
+            )  # fmt: skip
+            most = json.loads(output.read_text(encoding="utf-8"))
+            with self.assertRaises(SystemExit):
+                call(*command, "--strangers", "flexible", "--alone")
+        self.assertIn("contra 30 desconocidos (flexible): 3 finales sorteados de 24", printed)
+        self.assertEqual(set(results["against"]), {"copias", "30 desconocidos (flexible)"})
+        plan = results["plans"]["nuevo"]
+        self.assertEqual((plan["strong"], plan["roughly"]), ("read", True))
+        self.assertEqual(plan["among"], ["normal", "loca", "casi no se retira", "tramposo"])
+        self.assertEqual(most["plans"]["techo"]["among"], ["el de verdad"])
+        self.assertEqual(set(most["against"]), {"solo paga"})
+
     def test_a_plan_is_read_from_what_it_changes(self) -> None:
         name, plan, *rest = river_solve.read_plan(
             "la de hoy: known=0.35 exit=0 plays=2-9 mixture=95/0/5", Plan(iterations=7)
         )
-        self.assertEqual((name, *rest), ("la de hoy", (), False))
+        self.assertEqual((name, *rest), ("la de hoy", (), False, None, False))
         self.assertEqual(
             plan, Plan(iterations=7, known=0.35, exit=0.0, plays=(2, 9), mixture=(0.95, 0.0, 0.05))
         )
@@ -1800,10 +1956,18 @@ class RiverSolveTests(unittest.TestCase):
             "copia: known=0.2 copied=5/15 recognised=1 among=v1+se_rinde remembers=1", Plan()
         )
         self.assertEqual(plan, Plan(known=0.2, copied=(0.05, 0.15), recognised=True))
-        self.assertEqual(rest, [("v1", "se rinde"), True])
+        self.assertEqual(rest, [("v1", "se rinde"), True, None, False])
+        # Who seems strong is known and the others are copied, so each share may be a whole.
+        text = "lee: known=0.6 copied=0/60 roughly=1 among=el_de_verdad strong="
+        _, plan, *rest = river_solve.read_plan(text + "read", Plan())
+        self.assertEqual(plan, Plan(known=0.6, copied=(0.0, 0.6)))
+        self.assertEqual(rest, [(recognise.HIMSELF,), False, recognise.READ, True])
+        self.assertEqual(river_solve.read_plan(text + "0.15", Plan()).strong, 0.15)
+        with self.assertRaisesRegex(ValueError, "between 0 and 1"):
+            river_solve.read_plan(text + "1.5", Plan())
         with self.assertRaisesRegex(ValueError, "three shares"):
             river_solve.read_plan("mal: mixture=60/30", Plan())
-        for text in ("mal: known=0.5 copied=10/50", "mal: copied=10"):
+        for text in ("mal: known=0.5 copied=10/50", "mal: copied=10", "mal: copied=50/60 strong=1"):
             with self.assertRaisesRegex(ValueError, "two shares"):
                 river_solve.read_plan(text, Plan())
 
@@ -1848,6 +2012,8 @@ class RiverSolveTests(unittest.TestCase):
             (named, {name: usual[name] for name in names[:3]}, "how often se rinde"),
             (named._replace(among=("nadie",)), usual, "how often nadie"),
             (named._replace(remembers=False), usual, "believes more"),
+            (named._replace(strong=0.5), usual, "how strong somebody seems"),
+            (named._replace(roughly=True), usual, "how strong somebody seems"),
             (named._replace(plan=dataclasses.replace(plan, recognised=False)), usual, "believes more"),
             (named._replace(plan=dataclasses.replace(plan, copied=(0.3, 0.7))), usual, "refuses"),
             (named._replace(plan=dataclasses.replace(plan, copied=(0.3, 0.0))), usual, "refuses"),
@@ -2029,6 +2195,44 @@ class PeopleTests(unittest.TestCase):
         self.assertAlmostEqual(float(look.stack), 7.5, delta=0.05)
         self.assertAlmostEqual(float(look.behind), 1.6, delta=0.05)
 
+    def test_whoever_is_not_well_known_did_a_kind_of_thing(self) -> None:
+        does = {0: 0.20, 1: 0.50, 3: 0.10, 5: 0.10, 6: 0.05, 9: 0.05}
+        chances = torch.zeros(1, ACTION_COUNT)
+        chances[0, list(does)] = torch.tensor(list(does.values()))
+
+        def player(features: torch.Tensor) -> torch.Tensor:
+            return chances.log().masked_fill(chances == 0, ILLEGAL_LOGIT).expand(len(features), -1)
+
+        before, river = (
+            people.roughly(player)(self.decision(street=street, legal=list(does)))[0].exp()
+            for street in (people.RIVER - 1, people.RIVER)
+        )
+        rough = {0: 0.205, 1: 0.475, 3: 0.25 / 3, 5: 0.25 / 3, 6: 0.25 / 3, 9: 0.07}
+        for action in range(ACTION_COUNT):
+            self.assertAlmostEqual(float(before[action]), rough.get(action, 0.0), places=5)
+            self.assertAlmostEqual(float(river[action]), does.get(action, 0.0), places=5)
+
+    def test_two_more_that_can_be_copied(self) -> None:
+        self.assertFalse(people.PEOPLE.keys() & people.TO_COPY.keys())
+        late, soon = ({"rival_read": (7, read)} for read in (200, 0))
+        options = {
+            "legal": [list(range(ACTION_COUNT))], "street": [0, 1, 2, 3], "raises_this_street": [0, 1],
+            "strength": [(0, value) for value in (40, 140, 230)], "hero_has_initiative": [[], [0]],
+            "preflop_strength": [([0, 5, 8], value) for value in (60, 115, 200)], "stack": [3, 8],
+        }  # fmt: skip
+        for values in itertools.product(*options.values()):
+            inputs = dict(zip(options, values))
+            if inputs["raises_this_street"]:
+                inputs |= {"to_call_log": (0, 60), "pot_odds": (0, 64)}
+            row, first = self.decision(**inputs, **late), self.decision(**inputs, **soon)
+            wild = people.person("loca")(first).exp()
+            torch.testing.assert_close(wild, people.person("cambia")(row).exp(), msg=str(inputs))
+        faced = {"raises_this_street": 1, "to_call_log": (0, 60), "pot_odds": (0, 64), "stack": 8}
+        row = self.decision(street=1, legal=list(range(ACTION_COUNT)), **faced)
+        usual, hardly = (float(people.person(name)(row).exp()[0, 0]) for name in ("normal", "casi no se retira"))
+        self.assertAlmostEqual(usual, people.GIVES_UP[1], places=5)
+        self.assertAlmostEqual(hardly, usual / 3, places=5)
+
     def test_a_size_that_is_not_legal_is_the_nearest_smaller_one(self) -> None:
         def size(legal: list[int], wanted: int) -> int:
             return int(people.Look(self.decision(legal=legal)).size(wanted))
@@ -2172,6 +2376,225 @@ class PeopleTests(unittest.TestCase):
         people.forgetful(remembers, people.RIVER)(features)
         self.assertEqual(seen["inputs"][3, memory[:8]].tolist(), list(people.UNKNOWN))
         torch.testing.assert_close(seen["inputs"][4:], features[4:])
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class ReadsTests(unittest.TestCase):
+    """Who seems to be a strong player, and the small bet to those who do not."""
+
+    UNKNOWN = (77, 51, 38, 153, 89, 115, 20, 0)
+    FOLDS = (126, 61, 16, 138, 82, 100, 5, 146)
+    STRONG = (110, 45, 34, 146, 91, 79, 30, 185)
+    KNOWN = (
+        (UNKNOWN, 0.300, True),
+        (FOLDS, 0.026, True),
+        ((126, 61, 16, 138, 82, 53, 5, 146), 0.095, False),
+        ((88, 51, 23, 165, 79, 123, 8, 185), 0.502, False),
+        ((76, 51, 35, 175, 76, 120, 15, 146), 0.852, False),
+        (STRONG, 0.983, False),
+    )
+
+    @staticmethod
+    def decision(*opponents: tuple[int, ...], **inputs) -> torch.Tensor:
+        """The flop with nothing special, where nobody has bet yet, against some opponents with
+        what is remembered of each one."""
+        row = PeopleTests.decision(**{
+            "street": 1, "live_opponents": len(opponents) - 1, "strength": (0, 127),
+            "legal": list(range(ACTION_COUNT)), "pot_log": (0, 100),
+        } | inputs)  # fmt: skip
+        for slot, read in enumerate(opponents):
+            about = {"rival_live": [255], "rival_dealt": [255], "rival_read": read}
+            for name, values in about.items():
+                for index, value in enumerate(values):
+                    row[0, people._places()[f"{name}[{index}]"][slot]] = value
+        return row
+
+    def bets(self, *opponents: tuple[int, ...], **inputs) -> bool:
+        look = people.Look(self.decision(*opponents, **inputs))
+        return bool(reads.worth_a_small_bet(look))
+
+    def test_what_is_remembered_says_how_strong_somebody_seems(self) -> None:
+        for read, expected, worth_it in self.KNOWN:
+            with self.subTest(read):
+                self.assertAlmostEqual(float(reads.strong(torch.tensor(read))), expected, places=3)
+                self.assertEqual(self.bets(read), worth_it)
+        # Nobody has been seen for so long that it cannot be counted.
+        many = torch.tensor([(*read[:7], 255) for read, *_ in self.KNOWN])
+        self.assertTrue(((reads.strong(many) >= 0) & (reads.strong(many) <= 1)).all())
+
+    def test_it_can_be_compared_with_fewer(self) -> None:
+        self.assertGreater(reads.strong(torch.tensor(self.STRONG)), 0.95)
+        alone = reads.strong(torch.tensor(self.STRONG), without=("rival-autojuego-largo",))
+        self.assertLess(alone, 0.95)
+        with self.assertRaisesRegex(ValueError, "nobody is compared with alguien"):
+            reads.strong(torch.tensor(self.STRONG), without=("alguien",))
+
+    def test_who_is_in_front_in_the_river_is_never_surely_anything(self) -> None:
+        for read, expected in ((self.FOLDS, 0.15), (self.UNKNOWN, 0.30), (self.STRONG, 0.95)):
+            look = people.Look(self.decision(read, street=3))
+            self.assertAlmostEqual(float(reads.strong_in_front(look)), expected, places=3)
+        # Those who are not in the hand any more do not count.
+        row = self.decision(self.FOLDS, self.STRONG, street=3, live_opponents=0)
+        row[0, people._places()["rival_live[0]"][0]] = 0
+        self.assertAlmostEqual(float(reads.strong_in_front(people.Look(row))), 0.95, places=3)
+        with self.assertRaisesRegex(ValueError, "more than one opponent"):
+            reads.strong_in_front(people.Look(self.decision(self.FOLDS, self.STRONG)))
+
+    def test_the_small_bet_is_for_bad_hands_and_people_who_fold(self) -> None:
+        self.assertTrue(self.bets(self.FOLDS))
+        self.assertTrue(self.bets(self.FOLDS, street=2))
+        for no in (
+            {"street": 0}, {"street": 3}, {"strength": (0, 166)}, {"legal": [1, 3, 4, 9]},
+            {"raises_this_street": 1, "to_call_log": (0, 60)},
+        ):  # fmt: skip
+            with self.subTest(no):
+                self.assertFalse(self.bets(self.FOLDS, **no))
+        # With two opponents both have to be like that, and the pot cannot be small.
+        self.assertTrue(self.bets(self.FOLDS, self.UNKNOWN))
+        self.assertFalse(self.bets(self.FOLDS, self.UNKNOWN, pot_log=(0, 99)))
+        self.assertTrue(self.bets(self.FOLDS, pot_log=(0, 20)))
+        self.assertFalse(self.bets(self.FOLDS, self.STRONG))
+        self.assertFalse(self.bets(self.FOLDS, self.FOLDS, self.UNKNOWN))
+        # Somebody who is not in the hand any more does not matter.
+        gone = self.decision(self.FOLDS, self.STRONG, live_opponents=0)
+        gone[0, people._places()["rival_live[0]"][1]] = 0
+        self.assertTrue(reads.worth_a_small_bet(people.Look(gone)))
+
+    def test_the_player_with_the_small_bet_makes_it_instead_of_checking(self) -> None:
+        random = np.random.default_rng(4)
+        logits = torch.from_numpy(random.normal(size=(200, ACTION_COUNT))).float()
+        rows = self.decision(self.FOLDS).repeat(200, 1)
+        legal = torch.from_numpy(random.integers(0, 2, (200, ACTION_COUNT)))
+        legal[:, people.CALL] = 1
+        rows[:, -ACTION_COUNT:] = legal.to(torch.uint8)
+        rows[:50, people._places()["strength[0]"][0]] = 200
+        logits[legal == 0] = ILLEGAL_LOGIT
+        before = logits.softmax(dim=-1)
+        after = reads.small_bet(lambda features: logits)(rows).softmax(dim=-1)
+        changed = (rows[:, -ACTION_COUNT + people.SMALLEST] > 0) & (torch.arange(200) >= 50)
+        self.assertGreater(int(changed.sum()), 50)
+        torch.testing.assert_close(after[~changed], before[~changed])
+        moved = before[changed].clone()
+        moved[:, people.SMALLEST] += moved[:, people.CALL]
+        moved[:, people.CALL] = 0
+        torch.testing.assert_close(after[changed], moved)
+        self.assertEqual(float(after[legal == 0].sum()), 0.0)
+
+    def test_somebody_may_make_the_small_bet_in_a_match(self) -> None:
+        def nobody_likes_bets(features: torch.Tensor) -> torch.Tensor:
+            """After the flop, it checks, or it answers to a bet with a raise or not at all."""
+            look, rows = people.Look(features), torch.arange(len(features))
+            logits = torch.full((len(rows), ACTION_COUNT), ILLEGAL_LOGIT)
+            logits[:, people.CALL] = 0.0
+            bet = (look.street >= people.FLOP) & ~look.free & look.legal[:, FOLD]
+            logits[bet, people.CALL] = ILLEGAL_LOGIT
+            logits[rows[bet], look.size(people.HALF)[bet]] = 0.0
+            logits[bet, FOLD] = 0.0
+            return logits
+
+        checks = []
+
+        def seen(simulator: Simulator, actions: np.ndarray) -> None:
+            features = torch.from_numpy(simulator.features)
+            where = reads.worth_a_small_bet(people.Look(features)).numpy()
+            stopped = simulator.punished >= reads.RAISES_TO_STOP
+            for row in np.flatnonzero(where & (simulator.policy != IDLE)):
+                who = (int(simulator.policy[row]), bool(stopped[row]))
+                checks.append((*who, bool(actions[row] == people.CALL)))
+
+        evaluate.play(
+            {0: nobody_likes_bets, 1: nobody_likes_bets}, {"": Lineup((0, 0, 1, 1, EMPTY, EMPTY))},
+            tournaments=64, threads=2, change=seen, small_bets=(1,),
+        )  # fmt: skip
+        for makes_it, stopped in itertools.product((False, True), repeat=2):
+            there = [check for *who, check in checks if who == [int(makes_it), stopped]]
+            if makes_it or not stopped:
+                self.assertGreater(len(there), 20)
+            self.assertEqual(all(there), stopped or not makes_it)
+            self.assertEqual(any(there), bool(there) and (stopped or not makes_it))
+
+
+@unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
+class StrangersTests(unittest.TestCase):
+    """People that nobody has used to decide anything."""
+
+    @staticmethod
+    def turn(**known) -> strangers.Turn:
+        """One decision before the flop with 40 blinds, but for what is ``known``."""
+        usual = {
+            "street": 0, "raises": 0, "free": False, "stack": 40.0, "dear": False, "worse": 0.6,
+            "beats": 0.0, "several": False, "leads": False, "draw": False, "own": False,
+            "bet": 0.0,
+        } | known  # fmt: skip
+        return strangers.Turn(**{name: torch.tensor([value]) for name, value in usual.items()})
+
+    def assert_does(self, chances: torch.Tensor, *expected: float) -> None:
+        np.testing.assert_allclose(chances[0].numpy(), expected, atol=0.0006)
+
+    def test_the_average_one_does_what_it_should(self) -> None:
+        dials = torch.zeros(1, strangers.DIALS, dtype=torch.float64)
+        folds_more = dials.clone()
+        # It gives up, what it has matters less to it and the price matters more.
+        folds_more[0, [2, 7, 8]] = torch.tensor([1.0, -1.0, 1.0], dtype=torch.float64)
+        pair = {"street": 1, "raises": 1, "own": True, "beats": 0.55, "bet": 0.25}
+        for known, who, expected in (
+            ({}, dials, (0.056, 0.892, 0.049, 0, 0.002)),
+            ({"raises": 1, "bet": 1.5}, dials, (0.314, 0.684, 0, 0, 0.002)),
+            (
+                {"street": 1, "free": True, "leads": True, "beats": 0.5},
+                dials,
+                (0, 0.656, 0.256, 0.088, 0),
+            ),
+            (pair, dials, (0.071, 0.925, 0, 0.004, 0)),
+            (
+                {"street": 3, "raises": 1, "beats": 0.3, "bet": 1.0},
+                folds_more,
+                (0.935, 0.031, 0, 0.033, 0),
+            ),
+        ):
+            with self.subTest(known):
+                self.assert_does(strangers.flexible(self.turn(**known), who), *expected)
+        # Whoever does not like small bets gives up half as often to one, and raises twice.
+        does = strangers.does_not_like_small_bets
+        self.assert_does(does(self.turn(**pair), dials), 0.0355, 0.9565, 0, 0.008, 0)
+        for other in ({"street": 3}, {"raises": 2}, {"bet": 0.4}):
+            turn = self.turn(**pair | other)
+            torch.testing.assert_close(does(turn, dials), strangers.flexible(turn, dials))
+
+    def test_a_number_is_always_the_same_one_and_plays_what_is_legal(self) -> None:
+        few, many = (strangers.Strangers("flexible", count, seed=5) for count in (4, 50))
+        features = torch.cat([
+            ReadsTests.decision(ReadsTests.FOLDS, street=street, legal=legal)
+            for street in range(4) for legal in ([1, 2, 5, 9], [0, 1, 2, 4, 6, 9], [0, 1])
+        ])  # fmt: skip
+        who = torch.arange(len(features)) % 4
+        answers = few.answer(features, who)
+        torch.testing.assert_close(answers, many.answer(features, who))
+        torch.testing.assert_close(answers[who == 3], few.one(3)(features)[who == 3])
+        self.assertFalse(torch.equal(few.one(1)(features), few.one(2)(features)))
+        chances = answers.exp()
+        torch.testing.assert_close(chances.sum(dim=-1), torch.ones(len(features)))
+        self.assertTrue((chances[features[:, -ACTION_COUNT:] == 0] == 0).all())
+
+    def test_whoever_punishes_raises_the_smallest_bet_of_the_one_that_is_measured(self) -> None:
+        small = {"to_call_log": (0, 40), "pot_odds": (0, round(255 * 0.2 / 1.4))}
+        bet = ReadsTests.decision(ReadsTests.FOLDS, raises_this_street=1, **small)
+        first = ReadsTests.decision(ReadsTests.FOLDS, street=0, raises_this_street=1, **small)
+        features, theirs = torch.cat((bet, bet, first)), torch.tensor([True, False, True])
+        who = torch.zeros(3, dtype=torch.long)
+        chances = strangers.Strangers("castigador", 1, 1).answer(features, who, theirs).exp()
+        self.assertEqual(float(chances[0, people.POT]), 1.0)
+        usual = strangers.Strangers("flexible", 1, 1).answer(features, who, theirs).exp()
+        torch.testing.assert_close(chances[1:], usual[1:])
+        # A network that does it to everybody, and only then.
+        logits = torch.zeros(1, ACTION_COUNT)
+        raises = strangers.raises_small_bets(lambda features: logits.expand(len(features), -1))
+        self.assertEqual(float(raises(bet).softmax(dim=-1)[0, people.POT]), 1.0)
+        large = ReadsTests.decision(
+            ReadsTests.FOLDS, raises_this_street=1, to_call_log=(0, 90), pot_odds=(0, 64)
+        )
+        for other in (first, large, ReadsTests.decision(ReadsTests.FOLDS)):
+            torch.testing.assert_close(raises(other), logits)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -2416,11 +2839,12 @@ class CoinTricksTests(unittest.TestCase):
             logits[legal[:, -1] & many, -1] = 0.0
             return logits
 
-        rows, hands = coin_tricks.play(folds, tournaments=256, tables=256, threads=2, seed=3)
+        played = coin_tricks.play(folds, tournaments=256, tables=256, threads=2, seed=3)
+        rows = played.coins
         steals = rows[rows[:, 0] == 1]
         self.assertEqual(set(steals[:, 2]), {3.0})
         self.assertGreater(len(steals), 100)
-        self.assertLess(len(rows), hands)
+        self.assertLess(len(rows), played.hands)
         self.assertAlmostEqual((rows[:, 1] == 1).mean(), 0.5, delta=1.5 / len(rows) ** 0.5)
         # Nobody answers, so it is always the two blinds and the antes. But with three left and
         # two prizes, what is won is worth less than what one has.
@@ -2445,7 +2869,8 @@ class CoinTricksTests(unittest.TestCase):
                     coin_tricks, checkpoint, "--tournaments", 8, "--threads", 1,
                     "--absent", 0, "--rival", checkpoint,
                 )  # fmt: skip
-            self.assertIsInstance(play.call_args.kwargs["other"], Policy)
+            company = play.call_args.args[2]
+            self.assertIsInstance(company.players[coin_tricks.STAYS], Policy)
         self.assertEqual(list(results["tricks"]), self.NAMES)
         for name, result in results["tricks"].items():
             self.assertIn(f"{name}: ", printed)
@@ -2457,15 +2882,75 @@ class CoinTricksTests(unittest.TestCase):
             return evaluate.never_bets(features)
 
         trick, sizes = coin_tricks.OF_THE_ABSENT, {"tables": 64, "threads": 1, "seed": 3}
-        for options in ({}, {"other": people.person("se rinde"), "after": 25}):
+        for options in ((), (people.person("se rinde"), 25)):
             with self.subTest(options):
-                rows, _ = coin_tricks.play(
-                    folds, trick, tournaments=64, absent=5, **sizes, **options
-                )
+                company = coin_tricks.with_absent(folds, 5, *options)
+                rows = coin_tricks.play(folds, trick, company, tournaments=64, **sizes).coins
                 gain, margin = coin_tricks.difference(rows, "gain")
                 # The blinds and the antes, and what it had put in of them itself.
                 self.assertGreater(gain, 1.0)
                 self.assertLess(margin, 0.4)
+
+    def test_the_small_bet_is_over_when_somebody_has_raised_one(self) -> None:
+        look = people.Look(ReadsTests.decision(ReadsTests.FOLDS).repeat(3, 1))
+        checks, zeros = torch.full((3,), people.CALL), torch.zeros(3, dtype=torch.long)
+        turn = coin_tricks.Turn(look, checks, checks, zeros, punished=torch.arange(3))
+        for cut, expected in (
+            (0, [True, True, True]), (1, [True, False, False]), (2, [True, True, False]),
+        ):  # fmt: skip
+            (trick,) = coin_tricks.of_the_small_bet(cut).values()
+            where, plays = trick(turn)
+            self.assertEqual(where.tolist(), expected)
+            self.assertEqual(plays.tolist(), [people.SMALLEST] * 3)
+        where, _ = trick(turn._replace(wanted=torch.full((3,), people.HALF)))
+        self.assertFalse(where.any())
+
+        def calls(features: torch.Tensor) -> torch.Tensor:
+            logits = torch.full((len(features), ACTION_COUNT), ILLEGAL_LOGIT)
+            logits[:, people.CALL] = 0.0
+            return logits
+
+        def heads(cut: int) -> int:
+            """How many small bets there are in 64 tournaments of three, against two who raise
+            every one of them."""
+            company = coin_tricks.Company(
+                [Lineup((LEARNER, 1, 2, EMPTY, EMPTY, EMPTY))],
+                strangers=strangers.Strangers("castigador", 5 * 64, 2),
+                odd_sizes=people.ODD_SIZES,
+            )
+            tricks, sizes = coin_tricks.of_the_small_bet(cut), {"threads": 1, "seed": 3}
+            played = coin_tricks.play(calls, tricks, company, tournaments=64, **sizes)
+            self.assertLess(played.like_people, played.opponents)
+            self.assertGreater(played.like_people, played.opponents / 3)
+            return int(played.coins[:, 1].sum())
+
+        self.assertLessEqual(heads(1), 64)
+        self.assertGreater(heads(0), 64)
+
+    def test_the_command_seats_everybody_that_it_knows(self) -> None:
+        network, spec = RiverTests.network()
+        about = {"spec": spec.to_json(), "layout_sha256": layout_sha256()}
+        with tempfile.TemporaryDirectory() as name:
+            checkpoint, output = Path(name, "checkpoint.pt"), Path(name, "bet.json")
+            torch.save({**about, "average": network.state_dict()}, checkpoint)
+            command = (coin_tricks, checkpoint, "--tournaments", 16, "--threads", 1)
+            for others in (
+                ["--people"], ["--styles"], ["--raisers"], ["--rival", f"otra={checkpoint}"],
+                ["--strangers", "pesimista", "--cut", 0, "--without", "loca"],
+            ):  # fmt: skip
+                with self.subTest(others):
+                    printed = call(*command, "--small-bet", *others, "--json", output)
+                    results = json.loads(output.read_text(encoding="utf-8"))
+                    self.assertIn(f"gente el {100 * results['like_people']:.1f} %", printed)
+                    (trick,) = results["tricks"].values()
+                    self.assertAlmostEqual(
+                        trick["bb_per_100"], trick["times_per_100_hands"] * trick["big_blinds"]
+                    )
+            for wrong in (
+                ["--small-bet", "--absent", 1], ["--cut", 2], ["--absent", 1, "--styles"],
+            ):  # fmt: skip
+                with self.subTest(wrong), self.assertRaises(SystemExit):
+                    call(*command, *wrong)
 
 
 @unittest.skipUnless(_simulator_is_ready(), "the simulator is not built")
@@ -3023,6 +3508,35 @@ class TrainerTests(unittest.TestCase):
             self.assertGreater(trained.progress.iteration, 0)
             again = Trainer(config, directory / "rival", resume=True)
             self.assertEqual(again.config.target_river_rule, RULES[1])
+
+    def test_a_target_can_make_the_small_bet(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.train(directory / "target", self.CONFIG)
+            config = dataclasses.replace(
+                self.CONFIG, against=str(directory / "target" / "checkpoint.pt"), target_small_bet=True
+            )
+            rival = Trainer(config, directory / "rival", resume=False)
+            simulator, step, checks = rival.simulator, rival.simulator.step, []
+            # At every other table somebody has already raised that bet twice.
+            twice = np.arange(simulator.tables) % 2 == 1
+            simulator.punished = (twice * reads.RAISES_TO_STOP).astype(np.uint8)
+
+            def seen(actions, *rest):
+                where = reads.worth_a_small_bet(people.Look(torch.from_numpy(simulator.features))).numpy()
+                for target in (True, False):
+                    these = where & ((simulator.policy > LEARNER) if target else (simulator.policy == LEARNER))
+                    checks.extend((target, *pair) for pair in zip(twice[these], actions[these] == people.CALL))
+                return step(actions, *rest)
+
+            with mock.patch.object(simulator, "step", seen):
+                for _ in range(4):
+                    rival.collect()
+        for target, stopped in itertools.product((True, False), repeat=2):
+            there = [check for *who, check in checks if who == [target, stopped]]
+            self.assertGreater(len(there), 20)
+            # Nobody else makes it, not even the one that learns.
+            self.assertEqual(any(there), stopped or not target)
 
     def test_a_target_can_have_another_network_for_the_river(self) -> None:
         with tempfile.TemporaryDirectory() as name:

@@ -1377,6 +1377,44 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn who_is_copied_alone_pays_all_that_there_is_to_win() {
+        // It calls or checks most of the time, whatever it has.
+        let calls = |row: &[u8]| {
+            let whims = whims(row);
+            std::array::from_fn(|action| {
+                0.3 * whims[action] + if action == CHECK_OR_CALL { 0.7 } else { 0.0 }
+            })
+        };
+        let mut most = 0.0_f64;
+        for spot in rivers(&[1_500; 2], 70, 6) {
+            let mut river = whole(spot.clone());
+            play(&mut river, 0.0, whims);
+            let mut other = whole(spot);
+            play(&mut other, 0.0, calls);
+            river.take(&mut other).unwrap();
+            for me in 0..2 {
+                let plan = Plan {
+                    known: 0.0,
+                    copied: vec![0.0, 1.0],
+                    exit: Some(0.0),
+                    ..against(400)
+                };
+                let solution = Some(river.solve(me, &plan).unwrap());
+                let mut sides = [Side::of(1); 2];
+                sides[me] = Side::of(0);
+                let best = river.compare(sides, me).unwrap();
+                sides[me].solution = solution;
+                let found = river.values(sides).unwrap().worth[me];
+                let pot = river.spot.pot();
+                let missed = (best.best - found) / pot;
+                assert!(missed.abs() < 0.01, "{missed} of {best:?}");
+                most = most.max((best.best - best.usual) / pot);
+            }
+        }
+        assert!(most > 0.1, "{most}");
+    }
+
+    #[test]
     fn who_would_not_have_come_is_not_here() {
         // One of the two has bet or raised before the river, and the other one never did.
         let raised = |spot: &Spot, player: usize| {

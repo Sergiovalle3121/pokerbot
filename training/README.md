@@ -126,6 +126,13 @@ Runs and tables belong outside the repository. What is needed to go on with the 
 ships, its earlier versions and the rivals trained against it are in `entrenamiento/`,
 with the scripts that measure and save a run.
 
+## Are the invented people like real ones?
+
+`real_hands/` compares the nine invented people of `selfplay/people.py`, who measure the bot, with 21.6
+million real hands. It needs Node and nothing else. Its README has the commands, and
+`docs/encargo-manos-reales.md` (in Spanish) the four questions and their limits, written before anybody
+saw the data.
+
 ## Tests
 
 In a window prepared as above:

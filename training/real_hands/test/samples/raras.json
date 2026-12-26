@@ -1,0 +1,175 @@
+{
+  "about": "Cada mano tiene un defecto. NO se han visto así en los datos: son para probar que el lector las salta diciendo el motivo y sigue con la siguiente. Lo importante es que skipped no sea null; el código es el que propone formato.md.",
+  "info": {"file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs", "site": "PS"},
+  "hands": [
+    {
+      "covers": "acción que no existe en el formato",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 1,
+        "site": "PS",
+        "skipped": "unknown-action"
+      }
+    },
+    {
+      "covers": "habla quien no toca (p1 antes que p4)",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 2,
+        "site": "PS",
+        "skipped": "turn-order"
+      }
+    },
+    {
+      "covers": "habla alguien que ya se había ido",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 3,
+        "site": "PS",
+        "skipped": "turn-order"
+      }
+    },
+    {
+      "covers": "subida que no sube (0.60 sobre 0.75)",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 4,
+        "site": "PS",
+        "skipped": "bad-raise"
+      }
+    },
+    {
+      "covers": "carta repetida en la mesa",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 5,
+        "site": "PS",
+        "skipped": "bad-cards"
+      }
+    },
+    {
+      "covers": "alguien pone más de lo que tiene (7.50 con 5)",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 6,
+        "site": "PS",
+        "skipped": "over-stack"
+      }
+    },
+    {
+      "covers": "falta la línea starting_stacks",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 7,
+        "site": "PS",
+        "skipped": "bad-fields"
+      }
+    },
+    {
+      "covers": "listas de distinto largo: cuatro nombres y cinco pilas",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 8,
+        "site": "PS",
+        "skipped": "bad-fields"
+      }
+    },
+    {
+      "covers": "no es Hold'em sin límite",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 9,
+        "site": "PS",
+        "skipped": "variant"
+      }
+    },
+    {
+      "covers": "un solo jugador",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 10,
+        "site": "PS",
+        "skipped": "bad-fields"
+      }
+    },
+    {
+      "covers": "sin ninguna acción",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 11,
+        "site": "PS",
+        "skipped": "incomplete"
+      }
+    },
+    {
+      "covers": "flop de dos cartas",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 12,
+        "site": "PS",
+        "skipped": "bad-cards"
+      }
+    },
+    {
+      "covers": "nadie puso ninguna ciega",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 13,
+        "site": "PS",
+        "skipped": "bad-fields"
+      }
+    },
+    {
+      "covers": "el mismo nombre dos veces en la mesa",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 14,
+        "site": "PS",
+        "skipped": "bad-fields"
+      }
+    },
+    {
+      "covers": "mano sana después de las rotas (el número salta de 14 a 16): se tiene que leer bien",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 16,
+        "site": "PS",
+        "bigBlind": 0.25,
+        "sb": 0.4,
+        "antes": [0, 0, 0, 0],
+        "names": ["DD8oyMt8Xb2CTbrXfgjiKQ", "vX9r349RRzoDRlagacVZlA", "pcFK6Q/bYEcU7HOuExunpQ", "n1e3/sMBOPNSUjK0/ZbiVA"],
+        "stacks": [100, 100, 100, 20],
+        "blinds": [0.4, 1, 0, 0],
+        "button": 3,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "raise", "to": 3, "adds": 3, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.4, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false}
+        ],
+        "board": [],
+        "shown": [null, null, null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "59950000016",
+        "day": 3,
+        "dead": [0, 0, 0, 0],
+        "put": [0.4, 1, 0, 3],
+        "returned": {"who": 3, "amount": 2},
+        "pot": 2.4,
+        "alive": [3],
+        "showdown": false
+      }
+    },
+    {
+      "covers": "el archivo se corta a mitad de una línea",
+      "expected": {
+        "file": "data/handhq/PS-2009-07-01_2009-07-23_25NLH_OBFU/0.25/ps NLH handhq_9002-OBFUSCATED.phhs",
+        "index": 17,
+        "site": "PS",
+        "skipped": "bad-fields"
+      }
+    }
+  ]
+}

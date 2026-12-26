@@ -1,0 +1,64 @@
+[1]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0, 0]
+blinds_or_straddles = [5, 10, 0, 0, 0, 0]
+min_bet = 10
+starting_stacks = [1015, 1342.50, 388.75, 1000, 2210.25, 965]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 cbr 35', 'p4 f', 'p5 cc', 'p6 f', 'p1 f', 'p2 f', 'd db 6d5dKs', 'p3 cbr 60', 'p5 cbr 180', 'p3 cc', 'd db 2h', 'p3 cc', 'p5 cbr 400', 'p3 cc', 'p5 sm 7d8d', 'p3 sm KhQh', 'd db Jc']
+venue = 'Full Tilt Poker'
+time = 23:01:12
+day = 21
+month = 7
+year = 2009
+hand = 27160000871
+seats = [3, 4, 5, 6, 1, 2]
+seat_count = 6
+table = 'xH59Rf7T2ocxy3nezfifVw'
+players = ['iZkC5R4sW4QEQVPa6ZIZ3w', 'DsKQDBwmg/tUAh4+kYYS3w', '9S829jvDNx7CpMqUiXa5qQ', 'zcufL138+t2akyZP0dYjSg', 'WsnVrDooZArLXMULqODs1w', 'xqJKIYo4SwFMTLLD6YvzHQ']
+winnings = [0, 0, 0, 0, 0, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[2]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0]
+blinds_or_straddles = [5, 10]
+min_bet = 10
+starting_stacks = [1254.50, 998]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 30', 'p1 cc', 'd db Ac7h7d', 'p1 cc', 'p2 cbr 35', 'p1 f']
+venue = 'Full Tilt Poker'
+time = 23:02:40
+day = 21
+month = 7
+year = 2009
+hand = 27160000905
+seats = [2, 1]
+table = '9fyZQJ9BD3KpxLs3cRkA7Q'
+players = ['2BrsKpb22aBRPJL5pS30og', '9S829jvDNx7CpMqUiXa5qQ']
+winnings = [0, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[3]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0]
+blinds_or_straddles = [5, 10, 0]
+min_bet = 10
+starting_stacks = [1000, 1507.50, 1120.25]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'p3 cbr 30', 'p1 f', 'p2 cbr 110', 'p3 cc', 'd db QcQh4d', 'p2 cbr 130', 'p3 cc', 'd db 9s', 'p2 cc', 'p3 cc', 'd db 9c', 'p2 cc', 'p3 cc', 'p2 sm AdKd', 'p3 sm AsKh']
+venue = 'Full Tilt Poker'
+time = 23:05:18
+day = 21
+month = 7
+year = 2009
+hand = 27160000966
+seats = [6, 2, 4]
+seat_count = 6
+table = 'swW6bOMjFS4t0yqWHMHX8g'
+players = ['xqJKIYo4SwFMTLLD6YvzHQ', 'DsKQDBwmg/tUAh4+kYYS3w', 'ewXbH+6es21Z7mh6evGc8Q']
+winnings = [0, 0, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'

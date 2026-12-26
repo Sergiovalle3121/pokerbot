@@ -1,0 +1,123 @@
+[1]
+variant = 'NT'
+ante_trimming_status = false
+antes = [1.50, 1.50, 1.50, 1.50, 1.50]
+blinds_or_straddles = [3, 6, 0, 0, 0]
+min_bet = 6
+starting_stacks = [588.40, 1204.75, 600, 312.10, 745]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'p3 f', 'p4 cbr 21', 'p5 f', 'p1 f', 'p2 cc', 'd db 8h8c3d', 'p2 cc', 'p4 cbr 27.50', 'p2 cbr 84', 'p4 f']
+venue = 'Absolute Poker'
+time = 14:20:05
+day = 11
+month = 7
+year = 2009
+hand = 3085900110
+seats = [2, 3, 5, 6, 8]
+table = 'RIVERTON'
+players = ['QOQ+urBX6tUUNZMaXr7OBA', 'uRNcTyPRQj3YrSJJoQ8VxA', 'a/ez8wX+f5CelXJpsKyrWg', 'D2qJBewCHfHNeLv3c8etVA', 'WgSsR46rvjpjdBql/CzTgw']
+winnings = [0, 104, 0, 0, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[2]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0]
+blinds_or_straddles = [3, 6]
+min_bet = 6
+starting_stacks = [730.25, 655]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 15', 'p1 f', 'p2 sm 9c4d']
+venue = 'Absolute Poker'
+time = 14:21:33
+day = 11
+month = 7
+year = 2009
+hand = 3085900127
+seats = [4, 7]
+table = 'RIVERTON'
+players = ['JEX9vQmp9z07rl0N2wYR+A', 'T1CgOmqDGVMY+rWTwxCRgQ']
+winnings = [0, 12]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[3]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0]
+blinds_or_straddles = [3, 6, 0, 0]
+min_bet = 6
+starting_stacks = [402.15, 618, 597.30, 1310.45]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'p3 cbr 18', 'p4 cc', 'p1 f', 'p2 cc', 'd db Td6s2c', 'p2 cc', 'p3 cbr 36', 'p4 cc', 'p2 f', 'd db 6h', 'p3 cc', 'p4 cbr 75', 'p3 cc', 'd db Ah', 'p3 cc', 'p4 cc', 'p3 sm TcKs', 'p4 sm ????']
+venue = 'Absolute Poker'
+time = 14:24:10
+day = 11
+month = 7
+year = 2009
+hand = 3085900160
+seats = [6, 8, 2, 3]
+table = 'RIVERTON'
+players = ['D2qJBewCHfHNeLv3c8etVA', 'WgSsR46rvjpjdBql/CzTgw', 'QOQ+urBX6tUUNZMaXr7OBA', 'uRNcTyPRQj3YrSJJoQ8VxA']
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[4]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0]
+blinds_or_straddles = [3, 4.25, 0, 0]
+min_bet = 6
+starting_stacks = [600, 4.25, 871.50, 655.05]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'p3 cbr 18', 'p4 f', 'p1 cc', 'd db 5c9hQd', 'p1 cc', 'p3 cbr 24', 'p1 f', 'p3 sm ????', 'p2 sm ????', 'd db 2s', 'p2 sm ????', 'p3 sm ????', 'd db Jh', 'p2 sm JcTc', 'p3 sm QhAh']
+venue = 'Absolute Poker'
+time = 14:26:47
+day = 11
+month = 7
+year = 2009
+hand = 3085900185
+seats = [8, 2, 3, 6]
+table = 'RIVERTON'
+players = ['WgSsR46rvjpjdBql/CzTgw', 'w1VclPdZEZNkvLhJskeTFQ', 'uRNcTyPRQj3YrSJJoQ8VxA', 'D2qJBewCHfHNeLv3c8etVA']
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[5]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0]
+blinds_or_straddles = [3, 6, 0, 0]
+min_bet = 6
+starting_stacks = [600, 891.74, 655.05, 582]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'p3 f', 'p4 f', 'p1 f']
+venue = 'Absolute Poker'
+time = 14:29:02
+day = 11
+month = 7
+year = 2009
+hand = 3085900201
+seats = [2, 3, 6, 8]
+table = 'RIVERTON'
+players = ['w1VclPdZEZNkvLhJskeTFQ', 'uRNcTyPRQj3YrSJJoQ8VxA', 'D2qJBewCHfHNeLv3c8etVA', 'WgSsR46rvjpjdBql/CzTgw']
+winnings = [0, 9, 0, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'
+
+[6]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0]
+blinds_or_straddles = [3, 6, 0, 0, 0]
+min_bet = 6
+starting_stacks = [894.74, 600, 655.05, 412.30, 597]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'p3 f', 'p4 cc', 'p5 cbr 21', 'p1 f', 'p2 f', 'p4 f']
+venue = 'Absolute Poker'
+time = 14:30:21
+day = 11
+month = 7
+year = 2009
+hand = 3085900214
+seats = [3, 5, 6, 7, 2]
+table = 'RIVERTON'
+players = ['uRNcTyPRQj3YrSJJoQ8VxA', 'a/ez8wX+f5CelXJpsKyrWg', 'D2qJBewCHfHNeLv3c8etVA', 'OOonON6dZCqhJF67myj+fw', 'w1VclPdZEZNkvLhJskeTFQ']
+winnings = [0, 0, 0, 0, 24]
+currency_symbol = '$'
+time_zone_abbreviation = 'ET'

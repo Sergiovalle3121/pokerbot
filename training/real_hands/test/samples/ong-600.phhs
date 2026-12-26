@@ -1,0 +1,87 @@
+[1]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0]
+blinds_or_straddles = [6, 0, 0, 0]
+min_bet = 6
+starting_stacks = [588.20, 604.40, 1121.85, 600]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'p2 f', 'p3 cbr 21', 'p4 cc', 'p1 cc', 'd db JsTs5h', 'p1 cc', 'p3 cbr 39', 'p4 f', 'p1 cc', 'd db 5d', 'p1 cc', 'p3 cbr 96', 'p1 f']
+venue = 'Ongame Network'
+time = 05:41:00
+day = 9
+month = 7
+year = 2009
+hand = 'R5-3911111-208'
+seats = [9, 1, 3, 6]
+table = 'KASqdU0kjvKi+9usPtPNig'
+players = ['bDddzzRzmfRTzcPOeJgzWw', 'xFWDZB0XmGG/Ja7xX0OrEQ', 'yl78cfa2/tD53itmja2AtQ', 'Ofal7FJnw/o/L3BZSZCTQA']
+finishing_stacks = [528.2, 604.4, 1199.85, 579]
+winnings = [0, 0, 138, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'GMT-0910'
+
+[2]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0]
+blinds_or_straddles = [3, 6, 0, -3, 0]
+min_bet = 6
+starting_stacks = [600, 417.65, 702.30, 642, 1088.50]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'p3 f', 'p4 cc', 'p5 f', 'p1 f', 'p2 cc', 'd db Qd8d4c', 'p2 cc', 'p4 cbr 12', 'p2 cc', 'd db 7s', 'p2 cc', 'p4 cc', 'd db Ks', 'p2 cbr 24', 'p4 f']
+venue = 'Ongame Network'
+time = 05:43:00
+day = 9
+month = 7
+year = 2009
+hand = 'R5-3911111-210'
+seats = [3, 6, 7, 9, 1]
+table = '38yzunbyE8pGxTWM70eGPg'
+players = ['yl78cfa2/tD53itmja2AtQ', 'Ofal7FJnw/o/L3BZSZCTQA', '/7uR9Pon5XFCYNQaOgHtWg', 'bDddzzRzmfRTzcPOeJgzWw', 'xFWDZB0XmGG/Ja7xX0OrEQ']
+finishing_stacks = [597, 439.55, 702.3, 621, 1088.5]
+winnings = [0, 39.90, 0, 0, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'GMT-0910'
+
+[3]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0, 0, 0, 0, 0]
+blinds_or_straddles = [3, 6, 0, 0, 0, 0]
+min_bet = 6
+starting_stacks = [214.35, 1302.60, 600, 87.15, 455.70, 621]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 f', 'p4 cbr 21', 'p5 cbr 66', 'p6 f', 'p1 f', 'p2 cc', 'p4 cbr 87.15', 'p5 cc', 'p2 cc', 'd db 3h9cAd', 'p2 cbr 120', 'p5 cbr 368.55', 'p2 cc', 'p5 sm ????', 'p2 sm ????', 'p4 sm ????', 'd db 9s', 'p2 sm ????', 'p4 sm ????', 'p5 sm ????', 'd db Jd', 'p2 sm ????', 'p4 sm 3c3s', 'p5 sm AhKs']
+venue = 'Ongame Network'
+time = 05:47:00
+day = 9
+month = 7
+year = 2009
+hand = 'R5-3911111-214'
+seats = [2, 4, 5, 7, 8, 10]
+table = 'ieXNWCnyuhZTZcmP2xOdgA'
+players = ['vXkseSgw817Nsj9cdK6kVg', 'iy6TJLmDNImUTUr5JpDRaQ', '/7uR9Pon5XFCYNQaOgHtWg', 'hUZyJnpOqEb2cZsjb4cymA', '7kXtq6L82+8g4XbJhi90Ww', 'Ofal7FJnw/o/L3BZSZCTQA']
+finishing_stacks = [211.35, 846.9, 600, 261.45, 737.1, 621]
+winnings = [0, 0, 0, 261.45, 737.10, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'GMT-0910'
+
+[4]
+variant = 'NT'
+ante_trimming_status = false
+antes = [0, 0]
+blinds_or_straddles = [3, 6]
+min_bet = 6
+starting_stacks = [151.80, 612.45]
+actions = ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 612.45', 'p1 cc', 'p2 sm ????', 'p1 sm ????', 'd db 6c6dTh', 'p1 sm ????', 'p2 sm ????', 'd db 2h', 'p1 sm ????', 'p2 sm ????', 'd db Kc', 'p1 sm AdTd', 'p2 sm ????']
+venue = 'Ongame Network'
+time = 05:52:00
+day = 9
+month = 7
+year = 2009
+hand = 'R5-3911111-219'
+seats = [7, 3]
+table = 'lQ0Hl9jSw0vXqbHjsW9deg'
+players = ['hUZyJnpOqEb2cZsjb4cymA', 'yl78cfa2/tD53itmja2AtQ']
+finishing_stacks = [301.6, 460.65]
+winnings = [301.60, 0]
+currency_symbol = '$'
+time_zone_abbreviation = 'GMT-0910'

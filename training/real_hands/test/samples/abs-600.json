@@ -1,0 +1,225 @@
+{
+  "about": "Manos inventadas con la escritura de este sitio. expected: los campos del contrato (cartas 0..51, cantidades en ciegas grandes, jugadores desde 0; null en stacks = fichas desconocidas = Infinity). extra: lo que ayuda a comprobar las cuentas. Comparar con tolerancia 1e-6.",
+  "info": {"file": "data/handhq/ABS-2009-07-01_2009-07-23_600NLH_OBFU/6/abs NLH handhq_9001-OBFUSCATED.phhs", "site": "ABS"},
+  "hands": [
+    {
+      "covers": "antes: cada uno pone 1.50 además de las ciegas; salen de sus fichas y van al bote, pero no cuentan para igualar; quien gana no enseña; el premio no incluye lo que nadie pagó",
+      "expected": {
+        "file": "data/handhq/ABS-2009-07-01_2009-07-23_600NLH_OBFU/6/abs NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 1,
+        "site": "ABS",
+        "bigBlind": 6,
+        "sb": 0.5,
+        "antes": [0.25, 0.25, 0.25, 0.25, 0.25],
+        "names": ["QOQ+urBX6tUUNZMaXr7OBA", "uRNcTyPRQj3YrSJJoQ8VxA", "a/ez8wX+f5CelXJpsKyrWg", "D2qJBewCHfHNeLv3c8etVA", "WgSsR46rvjpjdBql/CzTgw"],
+        "stacks": [98.06666666666666, 200.79166666666666, 100, 52.016666666666666, 124.16666666666667],
+        "blinds": [0.5, 1, 0, 0, 0],
+        "button": 4,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "raise", "to": 3.5, "adds": 3.5, "allIn": false},
+          {"who": 4, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.5, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "call", "to": 3.5, "adds": 2.5, "allIn": false},
+          {"who": 1, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 1, "kind": "bet", "to": 4.583333333333333, "adds": 4.583333333333333, "allIn": false},
+          {"who": 1, "street": 1, "kind": "raise", "to": 14, "adds": 14, "allIn": false},
+          {"who": 3, "street": 1, "kind": "fold", "to": 4.583333333333333, "adds": 0, "allIn": false}
+        ],
+        "board": [32, 6, 14],
+        "shown": [null, null, null, null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "3085900110",
+        "day": 11,
+        "dead": [0, 0, 0, 0, 0],
+        "put": [0.75, 17.75, 0.25, 8.333333333333334, 0.25],
+        "returned": {"who": 1, "amount": 9.416666666666666},
+        "pot": 17.916666666666668,
+        "alive": [1],
+        "showdown": false
+      }
+    },
+    {
+      "covers": "entre dos; el otro se va y el ganador enseña porque quiere: hay cartas vistas, pero no hubo enfrentamiento",
+      "expected": {
+        "file": "data/handhq/ABS-2009-07-01_2009-07-23_600NLH_OBFU/6/abs NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 2,
+        "site": "ABS",
+        "bigBlind": 6,
+        "sb": 0.5,
+        "antes": [0, 0],
+        "names": ["JEX9vQmp9z07rl0N2wYR+A", "T1CgOmqDGVMY+rWTwxCRgQ"],
+        "stacks": [121.70833333333333, 109.16666666666667],
+        "blinds": [1, 0.5],
+        "button": 1,
+        "acts": [
+          {"who": 1, "street": 0, "kind": "raise", "to": 2.5, "adds": 2, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false}
+        ],
+        "board": [],
+        "shown": [null, [7, 15]],
+        "skipped": null
+      },
+      "extra": {
+        "id": "3085900127",
+        "day": 11,
+        "dead": [0, 0],
+        "put": [1, 2.5],
+        "returned": {"who": 1, "amount": 1.5},
+        "pot": 2,
+        "alive": [1],
+        "showdown": false
+      }
+    },
+    {
+      "covers": "enfrentamiento normal: uno enseña y el otro tira sin enseñar; no hay línea winnings",
+      "expected": {
+        "file": "data/handhq/ABS-2009-07-01_2009-07-23_600NLH_OBFU/6/abs NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 3,
+        "site": "ABS",
+        "bigBlind": 6,
+        "sb": 0.5,
+        "antes": [0, 0, 0, 0],
+        "names": ["D2qJBewCHfHNeLv3c8etVA", "WgSsR46rvjpjdBql/CzTgw", "QOQ+urBX6tUUNZMaXr7OBA", "uRNcTyPRQj3YrSJJoQ8VxA"],
+        "stacks": [67.025, 103, 99.55, 218.40833333333333],
+        "blinds": [0.5, 1, 0, 0],
+        "button": 3,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "raise", "to": 3, "adds": 3, "allIn": false},
+          {"who": 3, "street": 0, "kind": "call", "to": 3, "adds": 3, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.5, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "call", "to": 3, "adds": 2, "allIn": false},
+          {"who": 1, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 2, "street": 1, "kind": "bet", "to": 6, "adds": 6, "allIn": false},
+          {"who": 3, "street": 1, "kind": "call", "to": 6, "adds": 6, "allIn": false},
+          {"who": 1, "street": 1, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 2, "street": 2, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 2, "kind": "bet", "to": 12.5, "adds": 12.5, "allIn": false},
+          {"who": 2, "street": 2, "kind": "call", "to": 12.5, "adds": 12.5, "allIn": false},
+          {"who": 2, "street": 3, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 3, "kind": "check", "to": 0, "adds": 0, "allIn": false}
+        ],
+        "board": [21, 43, 0, 30, 38],
+        "shown": [null, null, [8, 50], null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "3085900160",
+        "day": 11,
+        "dead": [0, 0, 0, 0],
+        "put": [0.5, 3, 21.5, 21.5],
+        "returned": null,
+        "pot": 46.5,
+        "alive": [2, 3],
+        "showdown": true
+      }
+    },
+    {
+      "covers": "SUPUESTO (no lo he visto escrito): la ciega grande solo tiene 4.25 y se queda dentro con ella; no habla en toda la mano",
+      "expected": {
+        "file": "data/handhq/ABS-2009-07-01_2009-07-23_600NLH_OBFU/6/abs NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 4,
+        "site": "ABS",
+        "bigBlind": 6,
+        "sb": 0.5,
+        "antes": [0, 0, 0, 0],
+        "names": ["WgSsR46rvjpjdBql/CzTgw", "w1VclPdZEZNkvLhJskeTFQ", "uRNcTyPRQj3YrSJJoQ8VxA", "D2qJBewCHfHNeLv3c8etVA"],
+        "stacks": [100, 0.7083333333333334, 145.25, 109.175],
+        "blinds": [0.5, 0.7083333333333334, 0, 0],
+        "button": 3,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "raise", "to": 3, "adds": 3, "allIn": false},
+          {"who": 3, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 0, "kind": "call", "to": 3, "adds": 2.5, "allIn": false},
+          {"who": 0, "street": 1, "kind": "check", "to": 0, "adds": 0, "allIn": false},
+          {"who": 2, "street": 1, "kind": "bet", "to": 4, "adds": 4, "allIn": false},
+          {"who": 0, "street": 1, "kind": "fold", "to": 0, "adds": 0, "allIn": false}
+        ],
+        "board": [3, 33, 23, 39, 35],
+        "shown": [null, [9, 8], [36, 38], null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "3085900185",
+        "day": 11,
+        "dead": [0, 0, 0, 0],
+        "put": [3, 0.7083333333333334, 7, 0],
+        "returned": {"who": 2, "amount": 4},
+        "pot": 6.708333333333333,
+        "alive": [1, 2],
+        "showdown": true
+      }
+    },
+    {
+      "covers": "todos se van y la ciega grande gana sin hablar; en este sitio el premio trae entonces su ciega entera (9 = 3 + 6)",
+      "expected": {
+        "file": "data/handhq/ABS-2009-07-01_2009-07-23_600NLH_OBFU/6/abs NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 5,
+        "site": "ABS",
+        "bigBlind": 6,
+        "sb": 0.5,
+        "antes": [0, 0, 0, 0],
+        "names": ["w1VclPdZEZNkvLhJskeTFQ", "uRNcTyPRQj3YrSJJoQ8VxA", "D2qJBewCHfHNeLv3c8etVA", "WgSsR46rvjpjdBql/CzTgw"],
+        "stacks": [100, 148.62333333333333, 109.175, 97],
+        "blinds": [0.5, 1, 0, 0],
+        "button": 3,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.5, "adds": 0, "allIn": false}
+        ],
+        "board": [],
+        "shown": [null, null, null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "3085900201",
+        "day": 11,
+        "dead": [0, 0, 0, 0],
+        "put": [0.5, 1, 0, 0],
+        "returned": {"who": 1, "amount": 0.5},
+        "pot": 1,
+        "alive": [1],
+        "showdown": false
+      }
+    },
+    {
+      "covers": "ciega atrasada PERDIDA: p4 pagó las dos a la vez (6 que cuentan y 3 muertas) y el archivo no lo dice. Su «cc» fue en realidad pasar; el lector no puede saberlo y le sale un pago. Se nota en el premio: trae 3 más de lo que se ve puesto",
+      "expected": {
+        "file": "data/handhq/ABS-2009-07-01_2009-07-23_600NLH_OBFU/6/abs NLH handhq_9001-OBFUSCATED.phhs",
+        "index": 6,
+        "site": "ABS",
+        "bigBlind": 6,
+        "sb": 0.5,
+        "antes": [0, 0, 0, 0, 0],
+        "names": ["uRNcTyPRQj3YrSJJoQ8VxA", "a/ez8wX+f5CelXJpsKyrWg", "D2qJBewCHfHNeLv3c8etVA", "OOonON6dZCqhJF67myj+fw", "w1VclPdZEZNkvLhJskeTFQ"],
+        "stacks": [149.12333333333333, 100, 109.175, 68.71666666666667, 99.5],
+        "blinds": [0.5, 1, 0, 0, 0],
+        "button": 4,
+        "acts": [
+          {"who": 2, "street": 0, "kind": "fold", "to": 0, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "call", "to": 1, "adds": 1, "allIn": false},
+          {"who": 4, "street": 0, "kind": "raise", "to": 3.5, "adds": 3.5, "allIn": false},
+          {"who": 0, "street": 0, "kind": "fold", "to": 0.5, "adds": 0, "allIn": false},
+          {"who": 1, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false},
+          {"who": 3, "street": 0, "kind": "fold", "to": 1, "adds": 0, "allIn": false}
+        ],
+        "board": [],
+        "shown": [null, null, null, null, null],
+        "skipped": null
+      },
+      "extra": {
+        "id": "3085900214",
+        "day": 11,
+        "dead": [0, 0, 0, 0, 0],
+        "put": [0.5, 1, 0, 1, 3.5],
+        "returned": {"who": 4, "amount": 2.5},
+        "pot": 3.5,
+        "alive": [4],
+        "showdown": false
+      }
+    }
+  ]
+}

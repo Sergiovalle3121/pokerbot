@@ -85,6 +85,29 @@ test("lo calcula una vez, lo explica y lo recuerda al volver a abrir la partida"
   assert.equal(mesa.consejo().porque, "calculo");
 });
 
+test("si el plan calcula también el turn, se le pide y se explica", () => {
+  const { manifiesto } = bot, red = fileURLToPath(new URL(`../../models/${cargarBot().manifiesto.model_file}`, import.meta.url));
+  const turns = { rounds: 8, rivers: 12, bets: [5], raises: [], later: [5], all_in: 4, others: 0.6, near: 0 };
+  const suyo = cargarBot(prepara("con-turn", { ...manifiesto, river_plan: { ...manifiesto.river_plan, version: "river_plan.v4", turns } }, red));
+  const enElTurn = (con) => {
+    const mesa = nuevaMesa({ bot: con, jugadores: ["Yo", "Ana"].map((nombre) => ({ nombre, fichas: 1500 })), ciegas: [10, 20], premios: [390, 210], semilla: 1 });
+    mesa.empezarMano({ boton: 0, cartas: ["Ah", "Ad"] });
+    for (const salen of [["Kc", "7d", "2s"], ["9h"]]) {
+      while (mesa.situacion().falta === "accion") mesa.accion(null, mesa.situacion().igualar > 0 ? "igualar" : "pasar");
+      mesa.cartas(salen);
+      if (salen.length === 3) assert.equal(hastaMi(mesa).consejo().porque, "red", "en el flop");
+    }
+    return hastaMi(mesa);
+  };
+  assert.equal(enElTurn(bot).consejo().porque, "red", "el plan de siempre solo calcula la última ronda");
+  const mesa = enElTurn(suyo), c = mesa.consejo();
+  assert.equal(c.porque, "calculo");
+  assert.match(porQue(c, mesa.situacion()).join(" "), /Quedan dos y falta una carta: lo calculé con todas las manos que puede tener Ana y todas las cartas que pueden salir\./);
+  while (mesa.situacion().falta === "accion") mesa.accion(null, "pasar");
+  mesa.cartas(["4c"]);
+  assert.equal(hastaMi(mesa).consejo().porque, "calculo", "y la última ronda sigue desde ahí");
+});
+
 test("calcula con otros premios y sin torneo", () => {
   for (const premios of [[65, 35], [49.5, 30.25, 20.25], null]) assert.equal(hastaMi(hastaLaUltima({ cartas: ["Kh", "Jd"], mesa: { premios } })).consejo().porque, "calculo", JSON.stringify(premios));
 });

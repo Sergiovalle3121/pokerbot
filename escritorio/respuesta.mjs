@@ -1,5 +1,5 @@
 // Cómo se dice un consejo: qué hacer, cuántas veces lo hace con esa mano, el aviso que toque y el porqué.
-import { juntaConO, miles } from "./texto.mjs";
+import { juntaConO, mayuscula, miles } from "./texto.mjs";
 
 const POCO = 0.005; // las jugadas que hace menos de una vez de cada 200 no se enseñan
 
@@ -49,6 +49,10 @@ export function lineasDelConsejo({ elegida, jugadas, porque }, situacion) {
 /** Con quién se juega la última ronda, cuando el bot la calcula. */
 export const elOtro = ({ asientos, yo }) => asientos.find((a) => vivo(a) && a.asiento !== yo)?.nombre ?? "el otro";
 
+/** Cuándo la calcula, y con qué. El turn también, si lo pide el plan del bot. */
+export const calculada = ({ calle }) => (calle === "river" ? "es la última carta y quedan dos" : "quedan dos y falta una carta");
+export const conQue = (situacion) => `todas las manos que puede tener ${elOtro(situacion)}${situacion.calle === "river" ? "" : " y todas las cartas que pueden salir"}`;
+
 /** De dónde sale el consejo: lo que enseña «porque». */
 export function porQue({ fuerza, precio, bote, igualar, jugadas, porque }, situacion) {
   const cien = (p) => Math.round(100 * p), lineas = [`Contra una mano cualquiera, la tuya gana ${cien(fuerza.final)} de cada 100 veces.`];
@@ -57,7 +61,7 @@ export function porQue({ fuerza, precio, bote, igualar, jugadas, porque }, situa
     lineas.push(`Pones ${miles(igualar)} para ganar ${miles(bote)}: te sale a cuenta si ganas ${cien(precio.fichas)} de cada 100${premios}.`);
   }
   const hago = jugadas.filter((j) => j.probabilidad >= POCO).map((j) => `${enPrimera(j, situacion)}, ${cien(j.probabilidad)}`);
-  if (porque === "calculo") lineas.push(`Es la última carta y quedan dos: lo calculé con todas las manos que puede tener ${elOtro(situacion)}.`);
+  if (porque === "calculo") lineas.push(`${mayuscula(calculada(situacion))}: lo calculé con ${conQue(situacion)}.`);
   return [...lineas, `De cada 100 veces: ${hago.join(" · ")}.`];
 }
 

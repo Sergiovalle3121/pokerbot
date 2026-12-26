@@ -379,8 +379,8 @@ export class Mesa {
   /**
    * Qué jugaría el bot ahora: todas sus jugadas con su probabilidad, y la que le ha salido esta vez. Si se
    * pregunta otra vez lo mismo, sale lo mismo. Con `asiento` y `cartas`, lo que haría en el lugar de otro.
-   * Si el bot calcula la última ronda entre dos, `calcula` dice qué hacer ahí: true, la calcula, y puede tardar
-   * un par de segundos; false, contesta la red, que es lo normal si se pregunta por muchas cartas seguidas;
+   * Si el bot calcula la última ronda entre dos, o el turn, `calcula` dice qué hacer ahí: true, la calcula, y puede
+   * tardar unos segundos; false, contesta la red, que es lo normal si se pregunta por muchas cartas seguidas;
    * "recordado", lo calculado si ya se calculó y, si no, la red.
    */
   consejo({ asiento, cartas, calcula = !cartas } = {}) {

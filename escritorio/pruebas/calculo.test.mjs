@@ -1,0 +1,114 @@
+// La última ronda entre dos, calculada: que el programa le cuente la mano al bot oficial tal como él la ve, que
+// salga lo mismo que a él, y que en lo que no sabe calcular siga jugando la red. Se prueba con el bot de este
+// programa y el plan de local/version_2/, que el programa todavía no trae puesto.
+import assert from "node:assert/strict";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { abrirMesa, nuevaMesa } from "../nucleo.mjs";
+import { observacion } from "../nucleo/calculo.mjs";
+import { cargarBot } from "../nucleo/modelo.mjs";
+import { avisoDe, porQue } from "../respuesta.mjs";
+import { LOCAL, decisionesOficiales } from "./oficiales.mjs";
+
+const suyo = (nombre) => fileURLToPath(new URL(`version_2/${nombre}`, LOCAL)), leer = (ruta) => JSON.parse(readFileSync(ruta, "utf8"));
+const COMO = ["fold", "check_call", "raise_min", "pot33", "pot50", "pot75", "pot100", "pot150", "pot200", "all_in"];
+let carpeta, bot;
+/** Una carpeta con un manifiesto cambiado, la red que nombra y la gente que copia. */
+function prepara(nombre, manifiesto, red) {
+  const donde = mkdtempSync(join(carpeta, `${nombre}-`));
+  writeFileSync(join(donde, `${nombre}.manifest.json`), JSON.stringify({ ...manifiesto, model_file: `${nombre}.onnx` }));
+  copyFileSync(red, join(donde, `${nombre}.onnx`));
+  copyFileSync(suyo("version_2.people.json"), join(donde, "version_2.people.json"));
+  return donde;
+}
+before(() => {
+  carpeta = mkdtempSync(fileURLToPath(new URL("temporal-", import.meta.url)));
+  const { manifiesto } = cargarBot(), models = new URL("../../models/", import.meta.url), plan = leer(suyo("nuevo.manifest.json")).river_plan;
+  bot = cargarBot(prepara("con-calculo", { ...manifiesto, river_plan: plan }, fileURLToPath(new URL(manifiesto.model_file, models))));
+});
+after(() => rmSync(carpeta, { recursive: true, force: true }));
+
+/** Una mano entre `quienes`, pasando todos, hasta la última carta. */
+function hastaLaUltima({ nombres = ["Yo", "Ana"], cartas = ["Ah", "Ad"], mesa: opciones = {} } = {}) {
+  const mesa = nuevaMesa({ bot, jugadores: nombres.map((nombre) => ({ nombre, fichas: 1500 })), ciegas: [10, 20], premios: [390, 210], semilla: 1, ...opciones });
+  mesa.empezarMano({ boton: 0, cartas });
+  for (const salen of [["Kc", "7d", "2s"], ["9h"], ["4c"]]) {
+    while (mesa.situacion().falta === "accion") mesa.accion(null, mesa.situacion().igualar > 0 ? "igualar" : "pasar");
+    mesa.cartas(salen);
+  }
+  return mesa;
+}
+const hastaMi = (mesa) => { while (mesa.situacion().turno !== 0) mesa.accion(null, "pasar"); return mesa; };
+
+test("le cuenta al bot oficial cada decisión tal como él la ve", () => {
+  let cuantas = 0;
+  for (const { o, mano, partida } of decisionesOficiales()) {
+    for (const h of o.action_history) Object.assign(h, { decision_latency_micros: null, decision_model_hash: null });
+    for (const p of o.players) p.name = "";
+    assert.deepEqual(observacion(mano, o.hero_hole_cards, partida), o);
+    cuantas++;
+  }
+  assert.equal(cuantas, 500);
+});
+
+test("en la última ronda sale lo mismo que al bot oficial", () => {
+  const oficial = cargarBot(prepara("congelado", leer(suyo("congelado.manifest.json")), suyo("version_2.onnx")));
+  let quedan = 3, k = 0;
+  for (const { o, mano, partida, respuestas: { congelado } } of decisionesOficiales()) {
+    if (quedan === 0) break;
+    if (o.street !== "river" || k++ % 5 !== 0) continue;
+    const partes = oficial.calculo(mano, o.hero_hole_cards, partida);
+    assert.equal(partes !== null, congelado.used === "river_plan", `mano ${o.hand_number}`);
+    if (!partes) continue;
+    for (const { action, bucket, is_all_in, probability } of congelado.actions) assert.ok(Math.abs(partes[action.kind === "raise_to" && is_all_in ? 9 : COMO.indexOf(bucket)] - probability) < 1e-6);
+    quedan--;
+  }
+  assert.equal(quedan, 0);
+});
+
+test("lo calcula una vez, lo explica y lo recuerda al volver a abrir la partida", () => {
+  const mesa = hastaMi(hastaLaUltima()), c = mesa.consejo(), s = mesa.situacion();
+  assert.equal(c.porque, "calculo");
+  assert.ok(Math.abs(c.jugadas.reduce((suma, j) => suma + j.probabilidad, 0) - 1) < 1e-5);
+  assert.match(porQue(c, s).join(" "), /quedan dos: lo calculé con todas las manos que puede tener Ana\./);
+  assert.equal(avisoDe(s, c.elegida, c.porque), null);
+  assert.ok(!c.avisos.some(({ codigo }) => codigo === "ultima_ronda"));
+  assert.ok(mesa.consejo().milisegundos < 50, "la segunda vez no se calcula");
+  // Otro programa que abre la partida guardada, sin haberlo calculado él: el repaso dice lo mismo.
+  const otra = abrirMesa(JSON.parse(JSON.stringify(mesa.guardar())), { bot: { ...bot, calculo: (mano, mias, e) => bot.calculo({ ...mano }, mias, e, { soloSiYaEsta: true }) } });
+  assert.deepEqual(otra.consejo({ calcula: "recordado" }).jugadas, c.jugadas);
+  // Muchas cartas seguidas las contesta la red; una pregunta suelta se puede calcular.
+  assert.equal(mesa.consejo({ cartas: ["Qs", "Js"] }).porque, "red");
+  assert.equal(mesa.consejo({ cartas: ["Qs", "Js"], calcula: true }).porque, "calculo");
+  assert.equal(mesa.consejo().porque, "calculo");
+});
+
+test("calcula con otros premios y sin torneo", () => {
+  for (const premios of [[65, 35], [49.5, 30.25, 20.25], null]) assert.equal(hastaMi(hastaLaUltima({ cartas: ["Kh", "Jd"], mesa: { premios } })).consejo().porque, "calculo", JSON.stringify(premios));
+});
+
+test("donde no sabe calcular, juega la red", () => {
+  for (const [nombre, mesa] of Object.entries({
+    "tres en la última": hastaMi(hastaLaUltima({ nombres: ["Yo", "Ana", "Luis"] })),
+    "con ante": hastaMi(hastaLaUltima({ mesa: { ante: 5 } })),
+  })) assert.equal(mesa.consejo().porque, "red", nombre);
+  // Luis se retira sin que nadie haya apostado: en el bot oficial no se puede.
+  const rara = hastaLaUltima({ nombres: ["Yo", "Ana", "Luis"] });
+  rara.accion(null, "pasar");
+  rara.accion(null, "retirarse");
+  assert.equal(rara.consejo().porque, "red", "uno se retira sin apuesta");
+  const antes = nuevaMesa({ bot, jugadores: ["Yo", "Ana"].map((nombre) => ({ nombre, fichas: 1500 })), ciegas: [10, 20], premios: [390, 210], semilla: 1 });
+  antes.empezarMano({ boton: 0, cartas: ["Ah", "Ad"] });
+  assert.equal(antes.consejo().porque, "red", "antes del flop");
+});
+
+test("si falta algo de lo que pide el plan, se dice y no se juega", () => {
+  const { manifiesto } = bot, red = fileURLToPath(new URL(`../../models/${cargarBot().manifiesto.model_file}`, import.meta.url));
+  const plan = (cambios) => prepara("otro", { ...manifiesto, river_plan: { ...manifiesto.river_plan, ...cambios } }, red);
+  assert.throws(() => cargarBot(plan({ version: "river_plan.v99" })), { codigo: "bot", message: /«river_plan»/ });
+  const copias = manifiesto.river_plan.copies;
+  assert.throws(() => cargarBot(plan({ copies: { ...copias, people_file: "no-esta.json" } })), { codigo: "bot", message: /no-esta\.json/ });
+  assert.throws(() => cargarBot(plan({ copies: { ...copias, people_file: "../fuera.json" } })), { codigo: "bot", message: /fuera\.json/ });
+});

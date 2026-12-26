@@ -2,7 +2,7 @@
 // Prueba manifiestos cambiados, archivos rotos y redes inventadas con otros tamaños. Las escribe en una carpeta
 // al lado de esta prueba, y la borra al acabar.
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nuevaMesa } from "../nucleo.mjs";
@@ -10,7 +10,7 @@ import { cargarBot } from "../nucleo/modelo.mjs";
 import { Cuenta, esElGuardado } from "./comun.mjs";
 import { dado } from "./personas.mjs";
 
-const cuenta = new Cuenta("Abrir otro bot"), aqui = fileURLToPath(new URL("../bot/", import.meta.url)), temporal = mkdtempSync(fileURLToPath(new URL("temporal-", import.meta.url)));
+const cuenta = new Cuenta("Abrir otro bot"), aqui = ["../bot/", "../../models/"].map((c) => fileURLToPath(new URL(c, import.meta.url))).find((c) => existsSync(c)), temporal = mkdtempSync(fileURLToPath(new URL("temporal-", import.meta.url)));
 const original = cargarBot(), manifiesto = original.manifiesto, nombre = manifiesto.model_file.replace(".onnx", ""), red = readFileSync(join(aqui, manifiesto.model_file));
 const huella = (datos) => createHash("sha256").update(datos).digest("hex");
 let carpetas = 0;

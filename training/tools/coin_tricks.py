@@ -14,7 +14,11 @@ again. It has to win nothing.
 
 With ``--absent`` the trick is to take the blinds of the players who are not there, as in
 ``absent_rule.py``. So many of the others leave after 25 hands; with 0, nobody does, and it tells
-what that rule does to a table where everybody is there.
+what that rule does to a table where everybody is there. The others can also be five copies of a
+saved rival, or of a made-up person:
+
+    python training/tools/coin_tricks.py entrenamiento/bot/checkpoint.pt --absent 0 \\
+        --rival entrenamiento/rival-1/snapshots/000144.pt
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ import torch
 from torch import Tensor
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
-from absent_players import LEAVES_AFTER, STAYS, codes, leaves  # noqa: E402
+from absent_players import LEAVES_AFTER, STAYS, leaves, seatings  # noqa: E402
 from absent_players import LEAVES as GONE  # noqa: E402
 from pokerlab_training.selfplay.absent_rule import NO_RAISE  # noqa: E402
 from pokerlab_training.selfplay.evaluate import load_policy, shape  # noqa: E402
@@ -52,7 +56,6 @@ from pokerlab_training.selfplay.river_rule import Player  # noqa: E402
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
     IDLE,
     LEARNER,
-    Lineup,
     Rows,
     Simulator,
 )
@@ -157,7 +160,7 @@ def play(
 ) -> tuple[np.ndarray, float]:
     """The columns of ``FIELDS`` for every coin, and the hands that the one with tricks was
     dealt. The others are copies of ``other``, if it is not the same policy, and so many of
-    them are ``absent`` after some hands."""
+    them, wherever they sit, are ``absent`` after some hands."""
     tables, each = shape(tournaments, tables)
     noise, random = torch.Generator().manual_seed(seed), np.random.default_rng(seed)
     hand, trick, coin = (np.zeros(tables, dtype=np.int64) for _ in range(3))
@@ -166,8 +169,8 @@ def play(
     others = {STAYS: other} if other is not None else {}
     if absent:
         others[GONE] = leaves(other or policy, after)
-    lineup = Lineup(codes(absent))
-    with Simulator([lineup], tables=tables, threads=threads, seed=seed, quota=each) as simulator:
+    lineups = seatings(absent)
+    with Simulator(lineups, tables=tables, threads=threads, seed=seed, quota=each) as simulator:
         while np.any(simulator.policy != IDLE):
             marks = np.zeros(tables, dtype=np.float32)
             asked = np.flatnonzero(simulator.policy != IDLE)
@@ -203,8 +206,9 @@ def play(
                 found.append(coins(simulator.take_rows()))
         if simulator.illegal_actions:
             raise RuntimeError("a trick chose an illegal action")
-        hands = simulator.tally(simulator.tallies(), 0, LEARNER)["hands"]
-    return np.concatenate(found), hands
+        tallies = simulator.tallies()
+        hands = [simulator.tally(tallies, way, LEARNER)["hands"] for way in range(len(lineups))]
+    return np.concatenate(found), sum(hands)
 
 
 def difference(rows: np.ndarray, field: str) -> tuple[float, float]:
@@ -272,7 +276,9 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--absent", type=int, choices=range(6), help="only their blinds")
-    parser.add_argument("--person", choices=PEOPLE, help="who the others are; if not, copies")
+    others = parser.add_mutually_exclusive_group()
+    others.add_argument("--person", choices=PEOPLE, help="who the others are; if not, copies")
+    others.add_argument("--rival", type=Path, help="the same, with the file of a network")
     parser.add_argument(
         "--after", type=int, default=LEAVES_AFTER, help="hands before the absent ones leave"
     )
@@ -280,6 +286,9 @@ def main() -> None:
     arguments = parser.parse_args()
     torch.set_num_threads(arguments.threads)
     policy, digest = load_policy(arguments.policy)
+    other = person(arguments.person) if arguments.person else None
+    if arguments.rival:
+        other, _ = load_policy(arguments.rival)
     tricks = TRICKS if arguments.absent is None else OF_THE_ABSENT
     rows, hands = play(
         policy,
@@ -287,7 +296,7 @@ def main() -> None:
         tournaments=arguments.tournaments,
         threads=arguments.threads,
         seed=arguments.seed,
-        other=person(arguments.person) if arguments.person else None,
+        other=other,
         absent=arguments.absent or 0,
         after=arguments.after,
     )

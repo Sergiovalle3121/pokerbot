@@ -1858,6 +1858,62 @@ class AbsentPlayersTests(unittest.TestCase):
         self.assertGreater(len(never[0]), len(alone))
         self.assertEqual(len(nobody[0]), 0)
 
+    def test_whoever_leaves_may_sit_anywhere(self) -> None:
+        for absent, ways in enumerate((1, 5, 10, 10, 5, 1)):
+            tables = {lineup.codes for lineup in absent_players.seatings(absent)}
+            self.assertEqual(len(tables), ways)
+            for first, *others in tables:
+                self.assertEqual((first, len(others)), (LEARNER, 5))
+                self.assertEqual(others.count(absent_players.LEAVES), absent)
+                self.assertEqual(others.count(absent_players.STAYS), 5 - absent)
+
+    def test_what_the_rule_wins_is_measured_with_the_same_luck(self) -> None:
+        options = {"tournaments": 512, "threads": 2, "seed": 1, "after": 0, "absent": (4,)}
+
+        def count(*rule: int) -> dict[int, absent_players.Found]:
+            return absent_players.count(self.raises, self.raises, rule=rule, **options)
+
+        alone, again, one = count(), count(), count(LEARNER)
+        every = count(LEARNER, absent_players.STAYS)
+        np.testing.assert_array_equal(alone[4][1], again[4][1])
+        self.assertEqual(absent_players.more(again[4][1], alone[4][1]), (0.0, 0.0))
+        played = alone[4][1][:, 0]
+        self.assertEqual(played.sum(), 512)
+        for other in (one, every):
+            np.testing.assert_array_equal(other[4][1][:, 0], played)
+        self.assertFalse(np.array_equal(one[4][1], every[4][1]))
+        mean, margin = absent_players.more(one[4][1], alone[4][1])
+        self.assertGreater(mean, margin)
+        self.assertIn(" puntos (±", absent_players.report(one, alone))
+
+    def test_the_luck_of_a_hand_does_not_depend_on_the_ones_before(self) -> None:
+        lineup, tables = Lineup((LEARNER,) * 6), np.arange(64)
+        draws: list[dict[tuple[int, int], np.ndarray]] = []
+        for action in (FOLD, 1):
+            found, asked = {}, np.zeros(64, dtype=int)
+            with Simulator([lineup], tables=64, threads=1, seed=5, quota=1) as simulator:
+                luck, dealt = absent_players.Luck(64), simulator.hands()
+                for _ in range(60):
+                    if np.any(simulator.policy == IDLE):
+                        break
+                    hands = simulator.hands()
+                    asked, dealt = np.where(hands == dealt, asked + 1, 0), hands
+                    for table, draw in enumerate(luck(simulator, tables).numpy()):
+                        found[table, hands[table], asked[table]] = draw
+                    legal = simulator.features[:, -ACTION_COUNT:] != 0
+                    plays = np.where(legal[:, action], action, 1)
+                    simulator.step(plays.astype(np.uint8), np.zeros(64, dtype=np.float32))
+            draws.append(found)
+        both = sorted(set(draws[0]) & set(draws[1]))
+        self.assertGreater(len(both), 64)
+        for place in both:
+            np.testing.assert_array_equal(draws[0][place], draws[1][place])
+        everything = np.concatenate(list(draws[0].values()))
+        self.assertEqual(len(np.unique(everything)), len(everything))
+        # The mean and the spread of the noise that chooses with the chances of a network.
+        self.assertAlmostEqual(everything.mean(), 0.577, delta=0.05)
+        self.assertAlmostEqual(everything.std(), 1.283, delta=0.05)
+
     def test_the_rule_takes_their_blinds_and_changes_nothing_else(self) -> None:
         changed = []
 
@@ -1876,7 +1932,7 @@ class AbsentPlayersTests(unittest.TestCase):
             np.testing.assert_array_equal(actions[there & mine], simulator.blinds[there & mine])
             changed.append(before[there & mine] != actions[there & mine])
 
-        table = {"": Lineup(absent_players.codes(5))}
+        table = {"": absent_players.seatings(5)[0]}
         gone = absent_players.leaves(self.raises, 0)
         networks = {LEARNER: self.raises, absent_players.LEAVES: gone}
         options = {"tournaments": 48, "threads": 1, "seed": 1}
@@ -1926,6 +1982,12 @@ class CoinTricksTests(unittest.TestCase):
                 coin_tricks, checkpoint, "--tournaments", 48, "--threads", 1, "--json", output
             )
             results = json.loads(output.read_text(encoding="utf-8"))
+            with mock.patch.object(coin_tricks, "play", wraps=coin_tricks.play) as play:
+                call(
+                    coin_tricks, checkpoint, "--tournaments", 8, "--threads", 1,
+                    "--absent", 0, "--rival", checkpoint,
+                )  # fmt: skip
+            self.assertIsInstance(play.call_args.kwargs["other"], Policy)
         self.assertEqual(list(results["tricks"]), self.NAMES)
         for name, result in results["tricks"].items():
             self.assertIn(f"{name}: ", printed)

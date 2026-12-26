@@ -2,13 +2,17 @@
 """Several bots against the same people, in the same tournaments.
 
     python training/tools/same_people.py entrenamiento/autojuego-promedio/checkpoint.pt \\
-      --other "nueva=$HOME/ejecuciones/nueva/snapshots/000144.pt" --seed 101
+      --other "nueva=$HOME/ejecuciones/nueva/checkpoint.pt" --seed 101
 
 The first bot is the usual one. What is said of the others is how much more or less than it they
 win: big blinds of each 100 hands, and parts of an entry of each tournament. The people are the
 nine of ``people.py``, the six of ``exam.py`` and the strangers of ``strangers.py``, five at each
 table. The cards are the same for all the bots, and so are the people and the luck of whoever
 decides. Only the networks play: nothing here works out the river.
+
+With ``--forget-people`` each bot plays also as if it had never seen whoever is surely like
+people, by ``reads.py``. With ``--rival`` it says too what each of those wins alone from five
+copies of each bot, in the same tournaments again.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ import argparse
 import json
 import math
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -27,7 +31,7 @@ from torch import Tensor
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from absent_players import GROUPS, TABLES, Luck  # noqa: E402
-from coin_tricks import NINE, named, with_people  # noqa: E402
+from coin_tricks import NINE, Company, named, with_people  # noqa: E402
 from pokerlab_training.selfplay.evaluate import (  # noqa: E402
     ENTRY_FEE,
     load_policy,
@@ -36,7 +40,7 @@ from pokerlab_training.selfplay.evaluate import (  # noqa: E402
 from pokerlab_training.selfplay.exam import EXAM  # noqa: E402
 from pokerlab_training.selfplay.network import half_precision  # noqa: E402
 from pokerlab_training.selfplay.people import ODD_SIZES, Look  # noqa: E402
-from pokerlab_training.selfplay.reads import bets_small  # noqa: E402
+from pokerlab_training.selfplay.reads import bets_small, forgetting_people  # noqa: E402
 from pokerlab_training.selfplay.river_rule import Player  # noqa: E402
 from pokerlab_training.selfplay.simulator import (  # noqa: E402
     IDLE,
@@ -45,18 +49,18 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
     TALLY_FIELDS,
     Lineup,
     Simulator,
+    Table,
 )
 from pokerlab_training.selfplay.strangers import Strangers  # noqa: E402
 
 LEARNED = "desconocidos flexibles"
 """Those that ``train --strangers`` learns from, so they are not in the mean of the others."""
-PEOPLE_BY_GROUP: Mapping[str, tuple[str, ...] | str] = {
+PEOPLE_BY_GROUP = {
     "las nueve": NINE,
     "las seis del examen": tuple(EXAM),
     "desconocidos típicos": "tipico",
     LEARNED: "flexible",
 }
-"""Some people with a name, or a kind of strangers."""
 APART = 1_000_003
 """Between the seeds of two sets of tournaments that have nothing to do with each other."""
 BLINDS, ENTRIES = "ciegas por cada 100 manos", "% de una entrada por torneo"
@@ -66,6 +70,8 @@ MEASURES = {
 }
 """What is won, of what, and by how much it is multiplied."""
 
+People = tuple[str, ...] | str
+"""Some of them, five at each table, or a kind of strangers."""
 Answers = Callable[[Tensor, Tensor], Tensor]
 """What the bot answers to what it sees and to how often its small bets have been raised."""
 Number = tuple[float, float]
@@ -76,15 +82,15 @@ def alone(network: Player) -> Answers:
     return lambda features, punished: network(features)
 
 
-def betting_small(network: Player) -> Answers:
+def betting_small(network: Player, without: Collection[str] = ()) -> Answers:
     """The same one with the small bet of ``reads.py``."""
-    return lambda features, punished: bets_small(features, network(features), punished)
+    return lambda features, punished: bets_small(features, network(features), punished, without)
 
 
 @torch.inference_mode()
 def play(
     bot: Answers,
-    people: tuple[str, ...] | str,
+    others: People | Player,
     *,
     tournaments: int,
     threads: int,
@@ -92,50 +98,45 @@ def play(
     watch: Callable[[Look], None] | None = None,
 ) -> np.ndarray:
     """What the bot does in each group of tables, as in ``TALLY_FIELDS``. ``watch`` sees all its
-    decisions."""
-    named_ones = with_people(people) if isinstance(people, tuple) else None
+    decisions. If the others are a player, it is what that one does alone among five bots."""
+    company = Company([Lineup((LEARNER, *range(1, SEATS)))], odd_sizes=ODD_SIZES)
+    if isinstance(others, tuple):
+        company = with_people(others)
+    elif not isinstance(others, str):
+        company = Company([Table().one_among(LEARNER, 1)], {LEARNER: others})
+    bot_code = 1 if LEARNER in company.players else LEARNER
 
     def part(tables: int, seed: int) -> list[list[float]]:
         luck = Luck(tables)
-        lineups = named_ones.lineups if named_ones else [Lineup((LEARNER, *range(1, SEATS)))]
-        lineups = [*lineups] * max(1, min(GROUPS, tables) // len(lineups))
-        strangers = None if named_ones else Strangers(people, (SEATS - 1) * tables, seed)
-
-        def others(features: Tensor, asked: np.ndarray, codes: np.ndarray) -> Tensor:
-            if strangers is not None:
-                return strangers.answer(features, torch.from_numpy((SEATS - 1) * asked + codes - 1))
-            logits = None
-            for code, player in named_ones.players.items():
-                if (its := torch.from_numpy(codes == code)).any():
-                    found = player(features[its]).float()
-                    if logits is None:
-                        logits = found.new_empty((len(codes), found.shape[1]))
-                    logits[its] = found
-            return logits
+        groups = [*company.lineups] * max(1, min(GROUPS, tables) // len(company.lineups))
+        strangers = None
+        if isinstance(others, str):
+            strangers = Strangers(others, (SEATS - 1) * tables, seed)
 
         def decide(simulator: Simulator, actions: np.ndarray) -> None:
             asked = np.flatnonzero(simulator.policy != IDLE)
             draws, codes = luck(simulator, asked), simulator.policy[asked].astype(np.int64)
-            for where, own in ((codes == LEARNER, True), (codes != LEARNER, False)):
-                if not where.any():
-                    continue
-                rows = asked[where]
+            for code in np.unique(codes).tolist():
+                rows = asked[codes == code]
                 features = torch.from_numpy(simulator.features[rows])
                 with half_precision():
-                    if own:
+                    if code == bot_code:
                         if watch is not None:
                             watch(Look(features))
                         logits = bot(features, torch.from_numpy(simulator.punished[rows]))
+                    elif strangers is not None:
+                        who = torch.from_numpy((SEATS - 1) * rows + code - 1)
+                        logits = strangers.answer(features, who)
                     else:
-                        logits = others(features, rows, codes[where])
-                actions[rows] = (logits.float() + draws[where]).argmax(dim=-1).numpy()
+                        logits = company.players[code](features)
+                actions[rows] = (logits.float() + draws[codes == code]).argmax(dim=-1).numpy()
 
-        options = {"tables": tables, "threads": threads, "seed": seed, "odd_sizes": ODD_SIZES}
-        with Simulator(lineups, quota=1, collect=False, **options) as simulator:
+        options = {"tables": tables, "threads": threads, "odd_sizes": company.odd_sizes}
+        with Simulator(groups, quota=1, collect=False, seed=seed, **options) as simulator:
             play_out(simulator, {}, change=decide)
             tallies = simulator.tallies()
-            groups = [simulator.tally(tallies, group, LEARNER) for group in range(len(lineups))]
-        return [list(group.values()) for group in groups]
+            each = [simulator.tally(tallies, group, LEARNER) for group in range(len(groups))]
+        return [list(tally.values()) for tally in each]
 
     parts = [
         part(min(TABLES, tournaments - begun), seed + begun)
@@ -182,11 +183,12 @@ def table(title: str, rows: Mapping[str, Mapping[str, Number]]) -> str:
 
 
 def compared(
-    bots: Mapping[str, Answers], people: tuple[str, ...] | str, **options: int
+    bots: Mapping[str, Answers], others: People | Player, **options: int
 ) -> dict[str, dict[str, Number]]:
-    """For each measure, what the first one wins, and how much more or less the others."""
+    """For each measure, what is won with the first one, and how much more or less with the
+    rest."""
     first, *_ = bots
-    played = {name: play(bot, people, **options) for name, bot in bots.items()}
+    played = {name: play(bot, others, **options) for name, bot in bots.items()}
     return {
         measure: {
             name: more(groups, None if name == first else played[first], measure)
@@ -206,7 +208,28 @@ def main() -> None:
         "--small-bet", action="store_true", help="all of them make the small bet of reads.py"
     )
     parser.add_argument(
+        "--forget-people",
+        action="store_true",
+        help="also each one as if it had never seen whoever is surely like people",
+    )
+    parser.add_argument(
+        "--without",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="leave this one out of those of reads.py",
+    )
+    parser.add_argument(
         "--group", action="append", choices=PEOPLE_BY_GROUP, help="if not, all of them"
+    )
+    parser.add_argument("--rivals-only", action="store_true", help="nobody of any group")
+    parser.add_argument(
+        "--rival",
+        type=named,
+        action="append",
+        default=[],
+        metavar="NAME=PATH",
+        help="also what this one wins alone from five of each bot",
     )
     parser.add_argument("--tournaments", type=int, default=20_000, help="with each group")
     parser.add_argument("--threads", type=int, default=4)
@@ -219,26 +242,41 @@ def main() -> None:
         if name in networks:
             parser.error(f"two bots have the same name: {name}")
         networks[name], digests[str(path)] = load_policy(path)
-    plays = betting_small if options.small_bet else alone
-    bots = {name: plays(network) for name, network in networks.items()}
+    rivals = {}
+    for name, path in options.rival:
+        rivals[name], digests[str(path)] = load_policy(path)
+    if options.forget_people:
+        networks |= {
+            f"{name}, sin recordar a la gente": forgetting_people(network, options.without)
+            for name, network in networks.items()
+        }
+    bots = {
+        name: betting_small(network, options.without) if options.small_bet else alone(network)
+        for name, network in networks.items()
+    }
     found: dict[str, dict[str, dict[str, Number]]] = {}
-    for number, (name, people) in enumerate(PEOPLE_BY_GROUP.items()):
-        if options.group and name not in options.group:
+    won: dict[str, dict[str, dict[str, Number]]] = {}
+    groups = {} if options.rivals_only else PEOPLE_BY_GROUP
+    for number, (name, others) in enumerate({**PEOPLE_BY_GROUP, **rivals}.items()):
+        if name not in rivals and name not in (options.group or groups):
             continue
         sizes = {"tournaments": options.tournaments, "threads": options.threads}
-        found[name] = compared(bots, people, seed=options.seed + number * APART, **sizes)
-        print(f"{name}: {found[name]}", file=sys.stderr, flush=True)
+        numbers = compared(bots, others, seed=options.seed + number * APART, **sizes)
+        (won if name in rivals else found)[name] = numbers
+        print(f"{name}: {numbers}", file=sys.stderr, flush=True)
     unseen = [name for name in found if name != LEARNED]
-    for measure in MEASURES:
-        rows = {name: row[measure] for name, row in found.items()}
-        if len(unseen) > 1:
-            rows[f"la media de los {len(unseen)} primeros"] = {
-                bot: together([found[name][measure][bot] for name in unseen]) for bot in bots
-            }
-        print(table(measure, rows))
+    for title, those in (("", found), ("lo que gana cada rival, ", won)):
+        for measure in MEASURES if those else ():
+            rows = {name: row[measure] for name, row in those.items()}
+            if those is found and len(unseen) > 1:
+                rows[f"la media de los {len(unseen)} primeros"] = {
+                    bot: together([found[name][measure][bot] for name in unseen]) for bot in bots
+                }
+            print(table(title + measure, rows))
     if options.json:
         about = {"options": json.loads(json.dumps(vars(options), default=str)), "sha256": digests}
-        text = json.dumps(about | {"against": found}, indent=2, ensure_ascii=False)
+        about |= {"against": found, "rivals": won}
+        text = json.dumps(about, indent=2, ensure_ascii=False)
         options.json.write_text(text + "\n", encoding="utf-8")
 
 

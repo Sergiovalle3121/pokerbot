@@ -2558,6 +2558,28 @@ class ReadsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "nobody is compared with alguien"):
             reads.strong(torch.tensor(self.STRONG), without=("alguien",))
 
+    def test_only_whoever_is_surely_like_people_is_forgotten(self) -> None:
+        seen = []
+
+        def remembers(features: torch.Tensor) -> torch.Tensor:
+            seen.append(people.Look(features))
+            return evaluate.never_bets(features)
+
+        rows = torch.cat([self.decision(self.FOLDS, self.STRONG), self.decision(self.UNKNOWN, self.FOLDS)])
+        surely = reads.surely_people(people.Look(rows))
+        self.assertEqual(surely[:, :2].tolist(), [[True, False], [False, True]])
+        reads.forgetting_people(remembers)(rows)
+        (look,) = seen
+        found = reads.seen_of_each(look)[:, :2].tolist()
+        self.assertEqual(found, [[list(self.UNKNOWN), list(self.STRONG)], [list(self.UNKNOWN)] * 2])
+        # The rest of what it sees is the same, and so is what the others see.
+        apart = (look.features != rows).any(dim=0).nonzero()[:, 0].tolist()
+        names = feature_names()
+        self.assertTrue(apart and all(names[place].startswith("rival_read[") for place in apart))
+        # Somebody may be there only because of one of those that it is compared with.
+        with self.assertRaisesRegex(ValueError, "nobody is compared with alguien"):
+            reads.forgetting_people(remembers, without=("alguien",))(rows)
+
     def test_who_is_in_front_in_the_river_is_never_surely_anything(self) -> None:
         for read, expected in ((self.FOLDS, 0.15), (self.UNKNOWN, 0.30), (self.STRONG, 0.95)):
             look = people.Look(self.decision(read, street=3))
@@ -3070,6 +3092,18 @@ class SamePeopleTests(unittest.TestCase):
             same_people.play(same_people.alone(evaluate.never_bets), "tipico", **options)
         self.assertEqual(asked, set(range(5 * 32)))
 
+    def test_a_rival_may_be_alone_among_five_of_the_bot(self) -> None:
+        def jams(features: torch.Tensor) -> torch.Tensor:
+            logits, able = evaluate.never_bets(features), people.Look(features).legal[:, -1]
+            logits[able] = torch.tensor([-1.0e9] * (ACTION_COUNT - 1) + [0.0])
+            return logits
+
+        # Nobody goes with it, so it takes all the blinds of five that never bet.
+        won = same_people.play(same_people.alone(evaluate.never_bets), jams, **self.OPTIONS)
+        self.assertGreater(won[:, same_people.TALLY_FIELDS.index("wins")].sum(), 80)
+        same = same_people.play(same_people.alone(evaluate.never_bets), evaluate.never_bets, **self.OPTIONS)
+        self.assertGreater(same_people.more(won, same)[0], 50)
+
     def test_the_margin_is_that_of_the_same_tournaments(self) -> None:
         hands, gain = (same_people.TALLY_FIELDS.index(name) for name in ("hands", "gain"))
         before, after = np.zeros((2, 4, len(same_people.TALLY_FIELDS)))
@@ -3100,13 +3134,16 @@ class SamePeopleTests(unittest.TestCase):
                 network, spec = RiverTests.network()
                 torch.save({**about, "spec": spec.to_json(), "average": network.state_dict()}, path)
             output = Path(name, "same.json")
-            printed = call(
-                same_people, paths[0], "--other", f"nueva={paths[1]}", "--small-bet",
-                "--tournaments", 32, "--threads", 1, "--json", output,
+            sizes = ("--tournaments", 32, "--threads", 1, "--json", output)
+            printed = call(same_people, paths[0], "--other", f"nueva={paths[1]}", "--small-bet", *sizes)
+            results = json.loads(output.read_text(encoding="utf-8"))
+            call(
+                same_people, paths[0], "--forget-people", "--rivals-only", "--rival", f"otro={paths[1]}",
+                "--without", "promedio", *sizes,
             )  # fmt: skip
+            alone = json.loads(output.read_text(encoding="utf-8"))
             with self.assertRaises(SystemExit):
                 call(same_people, paths[0], "--other", f"la de siempre={paths[1]}")
-            results = json.loads(output.read_text(encoding="utf-8"))
         groups = list(same_people.PEOPLE_BY_GROUP)
         for title in (*groups, *same_people.MEASURES, "nueva", "la media de los 3 primeros"):
             self.assertIn(title, printed)
@@ -3114,6 +3151,9 @@ class SamePeopleTests(unittest.TestCase):
         self.assertEqual(len(results["sha256"]), 2)
         for measures in results["against"].values():
             self.assertTrue(all(list(found) == ["la de siempre", "nueva"] for found in measures.values()))
+        self.assertEqual((alone["against"], list(alone["rivals"])), ({}, ["otro"]))
+        for found in alone["rivals"]["otro"].values():
+            self.assertEqual(list(found), ["la de siempre", "la de siempre, sin recordar a la gente"])
 
 
 class CoinTricksTests(unittest.TestCase):

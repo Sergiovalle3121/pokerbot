@@ -18,7 +18,7 @@ import torch
 from torch import Tensor
 
 from .network import ILLEGAL_LOGIT
-from .people import CALL, FLOP, OPPONENTS, RIVER, SMALLEST, Look
+from .people import CALL, FLOP, OPPONENTS, RIVER, SMALLEST, UNKNOWN, Look, remembering
 from .river_rule import Player
 
 STRONG = {
@@ -152,6 +152,19 @@ def like_people(look: Look, without: Collection[str] = ()) -> Tensor:
     seen yet does."""
     # A bit more than what it is at first, which is not exact.
     return strong(seen_of_each(look), without) <= STRONG_AT_FIRST + 0.001
+
+
+def surely_people(look: Look, without: Collection[str] = ()) -> Tensor:
+    """Which opponents are like people almost surely, for each decision. Nobody who has hardly
+    been seen is."""
+    return strong(seen_of_each(look), without) <= LEAST
+
+
+def forgetting_people(player: Player, without: Collection[str] = ()) -> Player:
+    """The same player, but whoever is surely like people is somebody new to it. What it sees
+    of the others, a network learned to use against networks: of people it misleads it."""
+    forgets = remembering(UNKNOWN, whom=lambda look: surely_people(look, without))
+    return lambda features: player(forgets(features))
 
 
 def worth_a_small_bet(look: Look, without: Collection[str] = ()) -> Tensor:

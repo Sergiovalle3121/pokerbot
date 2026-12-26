@@ -638,9 +638,11 @@ def roughly(player: Player) -> Player:
     return play
 
 
-def remembering(reads: Sequence[int], since: int = 0) -> Callable[[Tensor], Tensor]:
+def remembering(
+    reads: Sequence[int], since: int = 0, whom: Callable[[Look], Tensor] | None = None
+) -> Callable[[Tensor], Tensor]:
     """What somebody sees if, from that street on, those eight numbers are all that it remembers
-    of each opponent."""
+    of each opponent, or of those that ``whom`` chooses, each of them in its column."""
     places = [
         [_places()[f"rival_read[{index}]"][slot] for index in range(len(UNKNOWN))]
         for slot in range(OPPONENTS)
@@ -648,12 +650,15 @@ def remembering(reads: Sequence[int], since: int = 0) -> Callable[[Tensor], Tens
     dealt = [_places()["rival_dealt[0]"][slot] for slot in range(OPPONENTS)]
 
     def change(features: Tensor) -> Tensor:
-        there = (Look(features).street >= since)[:, None]
+        look = Look(features)
+        there = (look.street >= since)[:, None].expand(-1, OPPONENTS)
+        if whom is not None:
+            there = there & whom(look)
         features = features.clone()
         numbers = torch.tensor(reads, dtype=features.dtype)
-        for where, here in zip(places, dealt):
+        for slot, (where, here) in enumerate(zip(places, dealt)):
             fresh = (features[:, here] > 0)[:, None] * numbers
-            features[:, where] = torch.where(there, fresh, features[:, where])
+            features[:, where] = torch.where(there[:, slot, None], fresh, features[:, where])
         return features
 
     return change

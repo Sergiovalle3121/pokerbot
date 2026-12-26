@@ -1717,14 +1717,16 @@ class RiverSolveTests(unittest.TestCase):
         plans = [each._replace(name=f"{each.name} {place}") for place, each in enumerate(plans)]
         looks = []
 
-        def reads_half(look: people.Look) -> torch.Tensor:
+        def reads_half(look: people.Look, without) -> torch.Tensor:
             looks.append(look)
-            self.assertEqual(len(reads.strong_in_front(look)), 1)
+            self.assertEqual((len(reads.strong_in_front(look)), without), (1, ["normal"]))
             return torch.tensor([0.5])
 
         with self.tables(players, lineup=(0, 1, 1, 1, 1, 1), tables=60) as simulator:
             with mock.patch.object(river_solve, "strong_in_front", reads_half):
-                found = river_solve.work_out(simulator, players, known, plans, count=8, **self.SMALL)
+                found = river_solve.work_out(
+                    simulator, players, known, plans, count=8, without=["normal"], **self.SMALL
+                )
             # What they would bring is not exactly the same if they are not so well known.
             rough = [plans[1], plans[1]._replace(name="roughly", roughly=True)]
             two = river_solve.work_out(simulator, players, known, rough, count=8, **self.SMALL)
@@ -1884,7 +1886,7 @@ class RiverSolveTests(unittest.TestCase):
             for person in ("normal", "loca", "casi no se retira", "tramposo"):
                 command += ["--known-person", person]
             printed = call(
-                *command, "--strangers", "flexible", "--rival", f"copias={checkpoint}",
+                *command, "--strangers", "flexible", "--rival", f"copias={checkpoint}", "--without", "rival-1",
                 "--plan", f"nuevo: known=0.6 copied=0/60 strong=read {common}",
             )  # fmt: skip
             results = json.loads(output.read_text(encoding="utf-8"))

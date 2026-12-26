@@ -18,7 +18,7 @@ import json
 import math
 import time
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -43,7 +43,7 @@ from .people import (
     somebody,
 )
 from .people import RIVER as LAST
-from .reads import small_bet, strong_in_front
+from .reads import OTHERS, STRONG, small_bet, strong_in_front
 from .recognise import (
     BOT,
     HIMSELF,
@@ -231,12 +231,14 @@ def work_out(
     rare: float = RARE,
     helpers: int = 3,
     code: int = LEARNER,
+    without: Collection[str] = (),
 ) -> Solved:
     """Works out ``count`` rivers of a simulator that has finished, for the player with code
     zero. ``known`` are those that a plan may know, and it may know too the ``nearest`` of the
     ``crowd`` to the one in front. ``usual`` is what ``recognise.py`` says of all of them. With
     ``changes`` each line says what is done instead of what the network would do. The totals
-    are for the hands of whoever has ``code``."""
+    are for the hands of whoever has ``code``. ``without`` leaves out some of those that
+    ``reads.py`` compares everybody with."""
     rivers = simulator.rivers()
     weight, draws = draw(rivers, count, seed)
     left = list(dict.fromkeys(draws.tolist()))
@@ -285,7 +287,7 @@ def work_out(
             if index not in strong:
                 there = Look(features[Look(features).street == LAST][:1])
                 if len(there.features):
-                    strong[index] = float(strong_in_front(there))
+                    strong[index] = float(strong_in_front(there, without))
             return parts[bot](features)
 
         river = simulator.river(index, sizes=sizes, all_in=all_in, ways=len(some))
@@ -712,6 +714,13 @@ def main() -> None:
         action="store_true",
         help="the bot makes that of reads.py, also after somebody has raised it",
     )
+    parser.add_argument(
+        "--without",
+        action="append",
+        choices=(*STRONG, *OTHERS),
+        default=[],
+        help="reads.py compares nobody with that one: to play against it as if it were new",
+    )
     Table.options(parser)
     parser.add_argument("--sizes", type=int, default=2, help="see river.py")
     parser.add_argument("--all-in", type=int, default=3)
@@ -743,7 +752,7 @@ def main() -> None:
 
     bot = load(arguments.policy)
     if arguments.small_bet:
-        bot = small_bet(bot)
+        bot = small_bet(bot, arguments.without)
     people = {name: person(name) for name in {*arguments.person, *arguments.known_person, *drawn}}
     rivals = {name: {RIVAL: load(path)} for name, path in arguments.rival}
     rivals |= {name: {RIVAL: people[name]} for name in arguments.person}
@@ -812,6 +821,7 @@ def main() -> None:
                     rare=arguments.rare,
                     helpers=arguments.threads,
                     code=who,
+                    without=arguments.without,
                 )
         text, output = report(found, itself=not rival)
         print(

@@ -40,7 +40,7 @@ from .people import (
     person,
     somebody,
 )
-from .reads import OTHERS, STRONG, looks_in_front, small_bet
+from .reads import LEAST, MOST, OTHERS, STRONG, looks_in_front, small_bet
 from .recognise import (
     BOT,
     HIMSELF,
@@ -521,8 +521,8 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
 
 def read_plan(text: str, default: Plan) -> Named:
     """From «name: known=0.1 exit=0 plays=3-5-9 mixture=60/30/10 copied=5/15 recognised=1
-    among=v1+se_rinde remembers=1», or «name: known=0.6 copied=0/60 strong=read roughly=1
-    among=normal+loca»."""
+    among=v1+se_rinde remembers=1», or «name: known=0.6 copied=0/60 strong=read most=0.9
+    roughly=1 among=normal+loca+loca»."""
     name, _, rest = text.partition(":")
     changes: dict[str, Any] = {}
     about: dict[str, Any] = {}
@@ -534,6 +534,8 @@ def read_plan(text: str, default: Plan) -> Named:
             about[key] = value == "1"
         elif key == "strong":
             about[key] = value if value == READ else float(value)
+        elif key == "most":
+            about[key] = float(value)
         elif key == "plays":
             changes[key] = tuple(int(play) for play in value.split("-"))
         elif key in ("mixture", "copied"):
@@ -551,6 +553,8 @@ def read_plan(text: str, default: Plan) -> Named:
         raise ValueError("two shares are copied, and with the known one they are at most 100")
     if isinstance(strong, float) and not 0.0 <= strong <= 1.0:
         raise ValueError("somebody is strong between 0 and 1")
+    if "most" in about and (strong != READ or not LEAST <= about["most"] <= MOST):
+        raise ValueError(f"nobody that is read is taken for more than {LEAST} to {MOST}")
     return Named(name.strip(), plan, **about)
 
 
@@ -582,6 +586,7 @@ def for_the_app(
         and (not plan.copied or plan.copied[1] > 0.0)
         and plan.least >= 0.0
         and (plan.exit is None or math.isfinite(plan.exit))
+        and LEAST <= named.most <= MOST
         and nearest > 0
     ):
         raise ValueError(f"the app refuses a plan like that: {plan}")
@@ -604,9 +609,7 @@ def for_the_app(
         return asked, None
     if reads:
         if plan.copied[0] or named.remembers or plan.recognised or CROWD in named.among:
-            raise ValueError(
-                "in the app whoever reads who is in front copies some people, all as much"
-            )
+            raise ValueError("in the app whoever reads who is in front copies some people")
         for name in named.among:
             person(name)
         asked["reads"] = {
@@ -615,6 +618,8 @@ def for_the_app(
             "near": plan.near,
             "limit": LIMIT_OF_READING,
         }
+        if named.most != MOST:
+            asked["reads"]["most"] = named.most
         return asked, None
     if not (usual and named.remembers and plan.recognised):
         raise ValueError(
@@ -695,10 +700,11 @@ def main() -> None:
         "exit, near, recognised=1, plays=2-5-9, mixture=60/30/10 (the bot, the known ones and any "
         "pair) and copied=5/15 (the bot and the known ones, in %% of all the time); "
         f"among=v1+se_rinde, the ones that it knows, where «{CROWD}» is all those drawn at random "
-        f"and «{HIMSELF}» the one who is there; remembers=1, to believe more in those who are "
-        "like the other one so far, by what --usual says; strong=0.15, or strong=read for what "
-        "reads.py says, to believe so much in what is known and the rest in what is copied; and "
-        "roughly=1, not to trust so much what those who are copied did before. Without any, "
+        f"and «{HIMSELF}» the one who is there, and whoever is twice counts twice; remembers=1, to "
+        "believe more in those who are like the other one so far, by what --usual says; "
+        "strong=0.15, or strong=read for what reads.py says, to believe so much in what is known "
+        "and the rest in what is copied; most=0.5, never to read more than that; and roughly=1, "
+        "not to trust so much what those who are copied did before. Without any, "
         + "; ".join(PLANS).replace("%", "%%"),
     )
     parser.add_argument(

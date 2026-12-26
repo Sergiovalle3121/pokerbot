@@ -17,7 +17,6 @@ use poker_policy::features::{
 };
 use poker_policy::icm::MAX_SEATS;
 use poker_policy::memory::{SeatTally, TableMemory};
-use poker_policy::reads::strong_in_front;
 use poker_policy::river_rule::{forbids_fold, RIVER_RULE_VERSION};
 use poker_policy::small_bet::{self, SMALL_BET_VERSION};
 use poker_policy::strength::hand_strength;
@@ -435,14 +434,13 @@ impl Bot {
 
     /// How strong the only one that is left besides this bot seems, if its plan looks at that.
     fn strong(&self, seen: &Observation, memory: &TableMemory) -> Option<f64> {
-        self.manifest.river_plan.as_ref()?.reads.as_ref()?;
+        let reads = self.manifest.river_plan.as_ref()?.reads.as_ref()?;
         let mut others = seen.players.iter().filter(|player| {
             let there = matches!(player.state, SeatState::InHand | SeatState::AllIn);
             there && player.seat != seen.acting_seat
         });
-        others
-            .next()
-            .map(|other| strong_in_front(&memory.seen(other.seat)))
+        let other = others.next()?;
+        Some(reads.strong(&memory.seen(other.seat)))
     }
 }
 

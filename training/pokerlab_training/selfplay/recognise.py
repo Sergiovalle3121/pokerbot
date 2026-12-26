@@ -23,6 +23,7 @@ import torch
 
 from .evaluate import load_policy, play_out, shape
 from .people import CROWD, ODD_SIZES, crowd, person, roughly, somebody
+from .reads import MOST
 from .river_rule import Player
 from .simulator import LEARNER, Lineup, Plan, Simulator
 
@@ -83,6 +84,8 @@ class Named(NamedTuple):
     strong: float | str | None = None
     """How likely the other one is to be a strong player, or ``READ``. Then what the plan knows
     is about strong players and those that it copies are not, so each part is that much less."""
+    most: float = MOST
+    """However strong it reads that the other one is, it takes it for this at the most."""
     roughly: bool = False
     """It does not trust so much what the ones that it copies did before the river: see
     ``people.roughly``."""
@@ -221,9 +224,11 @@ class Company:
             mixture = each(named, *(plan.mixture or MIXTURE)[:2])
             copied = each(named, *plan.copied) if plan.copied else ()
             if named.strong is not None:
-                sure = strong if named.strong == READ else named.strong
-                if sure is None:
-                    raise ValueError(f"nobody has read who is in front, for {named.name!r}")
+                sure = named.strong
+                if sure == READ:
+                    if strong is None:
+                        raise ValueError(f"nobody has read who is in front, for {named.name!r}")
+                    sure = min(strong, named.most)
                 plan = replace(plan, known=plan.known * sure)
                 copied = tuple((1 - sure) * share for share in copied)
             output.append(replace(plan, mixture=mixture, copied=copied))

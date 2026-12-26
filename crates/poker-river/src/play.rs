@@ -31,7 +31,7 @@ use super::{
 use crate::solve::Rival;
 use poker_engine::{Card, Observation, PlayerAction, Street};
 use poker_policy::eval::cards_mask;
-use poker_policy::memory::TableMemory;
+use poker_policy::memory::{TableMemory, READ_LEN};
 use poker_policy::reads::strong_in_front;
 use poker_policy::strength::{every_strength, Strength};
 use std::sync::Arc;
@@ -119,8 +119,30 @@ enum Copied {
     Nobody,
     /// The most like the other one.
     Alike(Arc<Company>),
-    /// Always the same ones, all as much, but less if the other one seems strong.
-    Same(Vec<Person>),
+    Same(Same),
+}
+
+/// Always the same people, each of them so many times, but less if the other one seems strong.
+#[derive(Default)]
+struct Same {
+    people: Vec<(Person, f64)>,
+    /// How strong somebody can seem.
+    most: f64,
+}
+
+impl Same {
+    fn people(&self) -> Vec<Person> {
+        self.people.iter().map(|(who, _)| who.clone()).collect()
+    }
+
+    /// How strong somebody seems, and how often it does as each of the people.
+    fn shares(&self, seen: &[u8; READ_LEN]) -> (f64, Vec<f64>) {
+        let strong = strong_in_front(seen).min(self.most);
+        let all: f64 = self.people.iter().map(|(_, times)| times).sum();
+        let each = self.people.iter();
+        let each = each.map(|(_, times)| (1.0 - strong) * times / all);
+        (strong, each.collect())
+    }
 }
 
 /// Somebody who works out its rivers. It remembers the last one, to go on with it.
@@ -221,13 +243,24 @@ impl Player {
     /// The same for one that reads how likely the other one is to be a strong player.
     /// `plan.known` is for somebody who is strong for sure and `plan.copied`, for somebody who
     /// is not: how often it does as its own network does, and how often as one of these people.
-    /// What it reads says how much of each there is. Nobody knows them well, so before the river
-    /// they are copied [`Person::Roughly`]. A pair may win `limit` more than from the network.
-    pub fn reading(plan: Plan, people: Vec<Person>, limit: f64) -> Self {
-        let people = people.into_iter();
-        let people = people.map(|who| Person::Roughly(Box::new(who)));
+    /// What it reads says how much of each there is, and nobody seems stronger than `most`.
+    /// Whoever is there several times is copied so many times as much. Nobody knows them well,
+    /// so before the river they are copied [`Person::Roughly`]. A pair may win `limit` more than
+    /// from the network.
+    pub fn reading(plan: Plan, people: Vec<Person>, most: f64, limit: f64) -> Self {
+        let mut several: Vec<(Person, f64)> = Vec::new();
+        for who in people {
+            let who = Person::Roughly(Box::new(who));
+            match several.iter_mut().find(|(other, _)| *other == who) {
+                Some((_, times)) => *times += 1.0,
+                None => several.push((who, 1.0)),
+            }
+        }
         Self {
-            knows: Copied::Same(people.collect()),
+            knows: Copied::Same(Same {
+                people: several,
+                most,
+            }),
             limit,
             ..Self::new(plan)
         }
@@ -333,11 +366,12 @@ impl Player {
         let worked = match last {
             Some(last) => last.worked,
             None => {
-                let people = match &self.knows {
-                    Copied::Same(people) => people.clone(),
-                    _ => Vec::new(),
+                let nobody = Same::default();
+                let copied = match &self.knows {
+                    Copied::Same(people) => people,
+                    _ => &nobody,
                 };
-                works.begin(seen, memory, people, self.most_asked, help)
+                works.begin(seen, memory, copied, self.most_asked, help)
             }
         };
         let ready = worked.is_ok();
@@ -439,12 +473,11 @@ impl Player {
                 river.people = there.into_iter().map(|(who, _)| who.clone()).collect();
             }
             Copied::Same(people) => {
-                let strong = strong_in_front(&river.spot.memory.seen(seat));
-                let each = others / people.len() as f64;
-                let shares = std::iter::once(own).chain(people.iter().map(|_| each));
-                plan.copied = shares.map(|share| (1.0 - strong) * share).collect();
+                let (strong, each) = people.shares(&river.spot.memory.seen(seat));
+                let each = each.into_iter().map(|share| others * share);
+                plan.copied = std::iter::once((1.0 - strong) * own).chain(each).collect();
                 plan.known *= strong;
-                river.people = people.clone();
+                river.people = people.people();
             }
         }
         Ok(plan)
@@ -758,15 +791,27 @@ mod tests {
         })
     }
 
-    /// Those that one copies who reads how strong the other one is.
+    /// Those that one copies who reads how strong the other one is, one of them three times.
     fn some_people() -> Vec<Person> {
-        ["normal", "loca", "casi no se retira", "tramposo"]
-            .map(|name| Person::named(name).unwrap())
-            .to_vec()
+        let names = ["normal", "gente real", "loca", "gente real", "gente real"];
+        names.map(|name| Person::named(name).unwrap()).to_vec()
+    }
+
+    /// However strong the other one seems, that one takes it for this.
+    const MOST_STRONG: f64 = 0.35;
+
+    /// The same ones as they are copied, what that one makes of the other one, and how often
+    /// that is each of them if six of every ten that are not strong are.
+    pub(super) fn copied(memory: &TableMemory, other: usize) -> (Vec<Person>, f64, [f64; 3]) {
+        let people = ["normal", "gente real", "loca"].map(|name| Person::named(name).unwrap());
+        let people = people.map(|who| Person::Roughly(Box::new(who)));
+        let strong = strong_in_front(&memory.seen(other)).min(MOST_STRONG);
+        let each = [0.2, 0.6, 0.2].map(|share| 0.6 * share * (1.0 - strong));
+        (people.to_vec(), strong, each)
     }
 
     /// One that copies nobody, one that copies these, and one that reads the other one first.
-    fn players() -> [(Plan, Player); 3] {
+    pub(super) fn players() -> [(Plan, Player); 3] {
         let copies = Plan {
             known: 0.1,
             copied: vec![0.05, 0.2],
@@ -783,7 +828,7 @@ mod tests {
             near: 0.02,
             ..plan()
         };
-        let mut reader = Player::reading(reads.clone(), some_people(), 0.2);
+        let mut reader = Player::reading(reads.clone(), some_people(), MOST_STRONG, 0.2);
         reader.most_asked *= 2;
         [
             (plan(), Player::new(plan())),
@@ -813,7 +858,7 @@ mod tests {
     #[test]
     fn what_was_worked_out_is_what_is_played() {
         let mut random = SplitMix64(2);
-        let (mut turns, mut later) = ([0; 3], [0; 3]);
+        let (mut turns, mut later, mut believed) = ([0; 3], [0; 3], [0; 2]);
         for (number, found) in played(&[1_500; 6], 0, 72).into_iter().enumerate() {
             let copies = number / 6 % 3;
             let Played {
@@ -839,12 +884,11 @@ mod tests {
                 let shares = there.iter().map(|(_, share)| *share);
                 plan.copied = std::iter::once(own).chain(shares).collect();
             } else if copies == 2 {
-                let strong = strong_in_front(&memory.seen(other));
-                let people = some_people().into_iter();
-                river.people = people.map(|who| Person::Roughly(Box::new(who))).collect();
+                let (people, strong, each) = copied(&memory, other);
+                river.people = people;
                 plan.known = 0.6 * strong;
-                plan.copied = vec![0.15 * (1.0 - strong); 5];
-                plan.copied[0] = 0.0;
+                plan.copied = std::iter::once(0.0).chain(each).collect();
+                believed[usize::from(strong < MOST_STRONG)] += 1;
             }
             let solution = river.solve(me, &plan).unwrap();
             let [today, met] = river.by_pair(Side::of(0), 1 - me).unwrap();
@@ -898,6 +942,7 @@ mod tests {
         for (turns, later) in turns.into_iter().zip(later) {
             assert!(turns > 24 && later > 5, "{turns} {later}");
         }
+        assert!(believed.iter().all(|count| *count > 3), "{believed:?}");
     }
 
     /// Something that a player may do, often in a size that nobody offers.

@@ -42,7 +42,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 12;
+const INTERFACE_VERSION: usize = 13;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -91,6 +91,14 @@ pub unsafe extern "C" fn sim_forbids_fold(features: *const u8, rows: u64, forbid
     for (decision, answer) in decisions.chunks_exact(FEATURE_COUNT).zip(forbidden) {
         *answer = u8::from(forbids_fold(decision.try_into().expect("a whole decision")));
     }
+}
+
+/// The numbers of those who play by a table: see [`poker_river::TABLES`].
+#[no_mangle]
+pub extern "C" fn people_tables() -> *const c_char {
+    static TEXT: OnceLock<CString> = OnceLock::new();
+    TEXT.get_or_init(|| CString::new(poker_river::TABLES).expect("a text has no NUL"))
+        .as_ptr()
 }
 
 /// What somebody that the app may copy does in these encoded decisions, for the test that

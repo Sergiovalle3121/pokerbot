@@ -14,7 +14,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 12
+INTERFACE_VERSION = 13
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 DEEDS = 6
 """What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
@@ -192,6 +192,7 @@ def _load(path: Path) -> ctypes.CDLL:
         "sim_last_error": (ctypes.c_char_p, []),
         "sim_dimension": (ctypes.c_uint32, [ctypes.c_uint32]),
         "sim_layout": (ctypes.c_char_p, []),
+        "people_tables": (ctypes.c_char_p, []),
         "sim_create": (
             pointer,
             [
@@ -388,6 +389,11 @@ def layout_sha256(library: str | os.PathLike[str] | None = None) -> str:
 def feature_names(library: str | os.PathLike[str] | None = None) -> tuple[str, ...]:
     """Names of those features, in the order in which every decision is encoded."""
     return tuple(_load(find_library(library)).sim_layout().decode().split("\n")[1:])
+
+
+def people_tables() -> str:
+    """The numbers of those who play by a table, from ``crates/poker-river/src/people``."""
+    return _load(find_library()).people_tables().decode()
 
 
 def _pointer(array: np.ndarray, kind: type) -> object:

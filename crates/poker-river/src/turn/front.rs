@@ -80,10 +80,6 @@ impl Turn {
         Self { people, ..self }
     }
 
-    pub fn people(&self) -> usize {
-        self.people.len()
-    }
-
     /// When `me` has the hands of the first way to play and the other one plays well with those
     /// that `mixture` says, see [`Turn::expected`], or so often is each of its people. Those that
     /// would hardly have played the hand like this count less, and none if nobody would.

@@ -753,6 +753,10 @@ mod tests {
             ("others", json!(1.1), false),
             ("near", json!(-0.1), false),
             ("limit", json!(1.5), false),
+            ("most", json!(0.5), true),
+            ("most", json!(0.96), false),
+            ("most", json!(0.14), false),
+            ("people", json!(["gente real", "normal", "gente real"]), true),
             ("people", json!([]), false),
             ("people", json!(["normal", "nadie"]), false),
         ] {

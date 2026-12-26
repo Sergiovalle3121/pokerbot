@@ -1002,6 +1002,7 @@ dependencies = [
  "poker-engine",
  "poker-policy",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

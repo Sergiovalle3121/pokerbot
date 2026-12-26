@@ -56,8 +56,8 @@ const SURE: f64 = 0.02;
 /// How likely it is to be a strong player before it has been seen.
 pub const STRONG_AT_FIRST: f64 = 0.30;
 /// Whoever acts on it is never so sure that somebody is one thing or the other.
-const LEAST: f64 = 0.15;
-const MOST: f64 = 0.95;
+pub const LEAST: f64 = 0.15;
+pub const MOST: f64 = 0.95;
 
 /// How many times somebody has done each of those things, and how many it could. How often it
 /// had a raise or a bet to answer, or spoke after the flop, is not remembered: it is what is

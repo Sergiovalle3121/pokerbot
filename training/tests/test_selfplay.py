@@ -1587,6 +1587,16 @@ class RiverTests(unittest.TestCase):
         self.assertEqual(result["learned"], 12 * 400)
         self.assertLess(result["after"], 0.9 * result["before"])
 
+    def test_whoever_seems_strong_is_copied_less_on_the_turn(self) -> None:
+        def shares(read: float, **changes) -> tuple[float, ...]:
+            copies = turn_solve.Copies(("normal", "loca"), 0.6, **changes)
+            return copies.against(TurnPlan(), read).people
+
+        np.testing.assert_allclose(shares(0.2), (0.24, 0.24))
+        np.testing.assert_allclose(shares(0.9), (0.03, 0.03))
+        np.testing.assert_allclose(shares(0.9, most=0.5), (0.15, 0.15))
+        np.testing.assert_allclose(shares(0.2, strong=0.4), (0.18, 0.18))
+
     def test_the_command_says_what_the_turn_is_worth(self) -> None:
         network, spec = self.network()
         about = {"spec": spec.to_json(), "layout_sha256": layout_sha256()}
@@ -1600,7 +1610,7 @@ class RiverTests(unittest.TestCase):
             results = json.loads(output.read_text(encoding="utf-8"))
             with np.load(output.with_suffix(".npz")) as saved:
                 self.assertEqual(saved["values"].shape, (6, len(saved["fields"])))
-            copies = ("--among", "loca", "casi no se retira", "--strong", "read")
+            copies = ("--among", "loca", "casi no se retira", "--strong", "read", "--most", 0.5)
             for people in (("--person", "solo paga", *copies), ("--strangers", "tipico")):
                 told = call(turn_solve, checkpoint, *people, "--json", output, *small)
                 self.assertIn("3 turns sorteados de 12 torneos, en los que el bot gana", told)
@@ -1926,6 +1936,7 @@ class RiverSolveTests(unittest.TestCase):
             named("everybody is strong", 1.0), named("copies nobody", copied=()),
             named("it reads", recognise.READ), named("half", 0.5),
             named("whoever it is", 0.0, recognise.HIMSELF), named("only copies", known=0.0),
+            named("it reads less", recognise.READ)._replace(most=0.3), named("hardly", 0.3),
         ]  # fmt: skip
         # Two of them with the same name would be one.
         plans = [each._replace(name=f"{each.name} {place}") for place, each in enumerate(plans)]
@@ -2155,7 +2166,7 @@ class RiverSolveTests(unittest.TestCase):
         name, plan, *rest = river_solve.read_plan(
             "la de hoy: known=0.35 exit=0 plays=2-9 mixture=95/0/5", Plan(iterations=7)
         )
-        self.assertEqual((name, *rest), ("la de hoy", (), False, None, False))
+        self.assertEqual((name, *rest), ("la de hoy", (), False, None, reads.MOST, False))
         self.assertEqual(
             plan, Plan(iterations=7, known=0.35, exit=0.0, plays=(2, 9), mixture=(0.95, 0.0, 0.05))
         )
@@ -2163,13 +2174,17 @@ class RiverSolveTests(unittest.TestCase):
             "copia: known=0.2 copied=5/15 recognised=1 among=v1+se_rinde remembers=1", Plan()
         )
         self.assertEqual(plan, Plan(known=0.2, copied=(0.05, 0.15), recognised=True))
-        self.assertEqual(rest, [("v1", "se rinde"), True, None, False])
+        self.assertEqual(rest, [("v1", "se rinde"), True, None, reads.MOST, False])
         # Who seems strong is known and the others are copied, so each share may be a whole.
         text = "lee: known=0.6 copied=0/60 roughly=1 among=el_de_verdad strong="
         _, plan, *rest = river_solve.read_plan(text + "read", Plan())
         self.assertEqual(plan, Plan(known=0.6, copied=(0.0, 0.6)))
-        self.assertEqual(rest, [(recognise.HIMSELF,), False, recognise.READ, True])
+        self.assertEqual(rest, [(recognise.HIMSELF,), False, recognise.READ, reads.MOST, True])
+        self.assertEqual(river_solve.read_plan(text + "read most=0.5", Plan()).most, 0.5)
         self.assertEqual(river_solve.read_plan(text + "0.15", Plan()).strong, 0.15)
+        for wrong in ("0.15 most=0.5", "read most=0.1", "read most=0.96"):
+            with self.assertRaisesRegex(ValueError, "for more than"):
+                river_solve.read_plan(text + wrong, Plan())
         with self.assertRaisesRegex(ValueError, "between 0 and 1"):
             river_solve.read_plan(text + "1.5", Plan())
         with self.assertRaisesRegex(ValueError, "three shares"):
@@ -2234,15 +2249,21 @@ class RiverSolveTests(unittest.TestCase):
         told, nobody = river_solve.for_the_app(named)
         self.assertIsNone(nobody)
         self.assertEqual((told["version"], told["known"]), ("river_plan.v3", 0.6))
-        self.assertEqual(told["reads"], {"others": 0.6, "people": ["normal", "loca"], "near": 0.02, "limit": 0.2})
+        read = {"others": 0.6, "people": ["normal", "loca"], "near": 0.02, "limit": 0.2}
+        self.assertEqual(told["reads"], read)
+        # Whoever is there several times counts several times, and the ceiling is only told if it is another one.
+        several = ("normal", people.REAL, people.REAL)
+        told, _ = river_solve.for_the_app(named._replace(among=several, most=0.5))
+        self.assertEqual(told["reads"], read | {"people": list(several), "most": 0.5})
         for wrong, problem in (
             (named._replace(roughly=False), "copies roughly"),
             (named._replace(strong=0.15), "how strong somebody seems"),
-            (named._replace(remembers=True), "all as much"),
-            (named._replace(among=("normal", people.CROWD)), "all as much"),
+            (named._replace(remembers=True), "copies some people"),
+            (named._replace(among=("normal", people.CROWD)), "copies some people"),
             (named._replace(among=("nadie",)), "'nadie' is nobody"),
-            (named._replace(plan=dataclasses.replace(plan, copied=(0.1, 0.5))), "all as much"),
-            (named._replace(plan=dataclasses.replace(plan, recognised=True)), "all as much"),
+            (named._replace(plan=dataclasses.replace(plan, copied=(0.1, 0.5))), "copies some people"),
+            (named._replace(plan=dataclasses.replace(plan, recognised=True)), "copies some people"),
+            (named._replace(most=1.0), "refuses"),
             (named._replace(plan=dataclasses.replace(plan, copied=(0.0, 1.1))), "refuses"),
             (named._replace(plan=Plan(known=0.6)), "has to copy somebody"),
             (named._replace(among=()), "has to copy somebody"),
@@ -2448,7 +2469,7 @@ class PeopleTests(unittest.TestCase):
             self.assertAlmostEqual(float(before[action]), rough.get(action, 0.0), places=5)
             self.assertAlmostEqual(float(river[action]), does.get(action, 0.0), places=5)
 
-    def test_two_more_that_can_be_copied(self) -> None:
+    def test_those_who_are_only_copied(self) -> None:
         self.assertFalse(people.PEOPLE.keys() & people.TO_COPY.keys())
         late, soon = ({"rival_read": (7, read)} for read in (200, 0))
         options = {
@@ -2468,6 +2489,44 @@ class PeopleTests(unittest.TestCase):
         usual, hardly = (float(people.person(name)(row).exp()[0, 0]) for name in ("normal", "casi no se retira"))
         self.assertAlmostEqual(usual, people.GIVES_UP[1], places=5)
         self.assertAlmostEqual(hardly, usual / 3, places=5)
+
+    def test_real_people_play_the_river_by_a_table(self) -> None:
+        def answers(name: str, street: int = people.RIVER, bet: float = 0.0, **inputs) -> list[float]:
+            faced = {"to_call_log": (0, 60), "pot_odds": (0, round(255 * bet / (1 + 2 * bet)))} if bet else {}
+            faced |= {"raises_this_street": 1} if bet else {}
+            row = {"street": street, "legal": list(range(1 - bool(bet), ACTION_COUNT)), "stack": 8} | faced | inputs
+            return people.person(name)(self.decision(**row)).exp()[0].tolist()
+
+        little, much, again = {2: 0.266, 3: 0.158, 4: 0.377, 5: 0.199}, {6: 0.645, 7: 0.355}, {6: 0.75, 2: 0.25}
+        nothing, some, fair, good, best = ({"strength": (0, value)} for value in (50, 120, 153, 200, 240))
+        # Checks, bets little and bets much; and folds, calls and raises. Of each 1,000 times.
+        for often, kinds, inputs in (
+            ((602, 315, 83), ({1: 1.0}, little, much), nothing),
+            ((288, 648, 65), ({1: 1.0}, little, much), {"strength": (0, 170), "hero_has_initiative": 0}),
+            ((243, 699, 58), ({0: 1.0}, {1: 1.0}, again), some | {"bet": 0.3}),
+            ((144, 818, 38), ({0: 1.0}, {1: 1.0}, again), fair | {"bet": 0.5}),
+            ((64, 429, 507), ({0: 1.0}, {1: 1.0}, again), good | {"bet": 1.0}),
+            ((16, 379, 605), ({0: 1.0}, {1: 1.0}, again), best | {"bet": 0.5, "raises_this_street": 2}),
+        ):
+            expected = np.zeros(ACTION_COUNT)
+            for share, kind in zip(often, kinds):
+                for action, part in kind.items():
+                    expected[action] += share * part / sum(often)
+            np.testing.assert_allclose(answers(people.REAL, **inputs), expected, atol=1e-5, err_msg=str(inputs))
+        # A size that it cannot bet is the nearest smaller one.
+        short = answers(people.REAL, bet=1.0, legal=[0, 1, 2, 3, 9], **good)
+        np.testing.assert_allclose(short, np.array([64, 429, 507 / 4, 507 * 3 / 4, *(0,) * 6]) / 1000, atol=1e-5)
+        # Nobody knows how they play before that: in each decision, as any of four.
+        likely = ("normal", "loca", "casi no se retira", "tramposo")
+        for inputs in ({"street": 0}, {"street": 1, "bet": 0.5}, {"street": 2, **best}):
+            mean = np.mean([answers(name, **inputs) for name in likely], axis=0)
+            np.testing.assert_allclose(answers(people.REAL, **inputs), mean, atol=1e-5)
+        # And anybody else can play the river like them.
+        for name in ("solo paga", "alguien 3"):
+            for street, same in ((2, name), (3, people.REAL)):
+                inputs = {"street": street, "bet": 0.5, **fair}
+                self.assertEqual(answers(name + people.UNTIL_THE_TURN, **inputs), answers(same, **inputs))
+                self.assertNotEqual(answers(name, **inputs), answers(people.REAL, **inputs))
 
     def test_a_size_that_is_not_legal_is_the_nearest_smaller_one(self) -> None:
         def size(legal: list[int], wanted: int) -> int:
@@ -2578,7 +2637,7 @@ class PeopleTests(unittest.TestCase):
         features = np.concatenate(seen)
         self.assertGreater(len(features), 3_000)
         known = ("normal", "se rinde", "solo paga", "farolero", "cambia")
-        known += ("loca", "casi no se retira", "tramposo")
+        known += (*people.TO_COPY, "tramposo")
         crowd = {f"alguien {seed}": people.drawn(seed) for seed in range(1, 25)}
         for name in (*known, *crowd):
             for roughly in (False, True)[: 1 + (name in known)]:

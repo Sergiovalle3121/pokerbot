@@ -29,7 +29,7 @@ mod turn;
 
 pub use changes::{Changes, DEEDS};
 pub use company::{habits, Company, Done, Usual, HABITS};
-pub use people::{Drawn, Look, Person};
+pub use people::{ByTable, Drawn, Look, Person, TABLES};
 pub use play::{
     Help, Player, Rivers, Turns, Why, COPYING_PLAN_VERSION, READING_PLAN_VERSION,
     RIVER_PLAN_VERSION, TURNING_PLAN_VERSION,

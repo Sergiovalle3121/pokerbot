@@ -24,7 +24,7 @@ import torch
 from torch import Tensor
 
 from .network import ACTION_COUNT, FOLD, ILLEGAL_LOGIT
-from .people import ALL_IN, CALL, FLOP, HALF, MOST_OF_IT, OPPONENTS, POT, RIVER, Look
+from .people import ALL_IN, CALL, FLOP, HALF, MOST_OF_IT, OPPONENTS, POT, RIVER, SMALL, Look
 from .river_rule import Player
 
 HANDS = (
@@ -38,8 +38,6 @@ DIALS = 10
 """Those of each flexible one."""
 SPREADS = (0.5, 0.8, 1.0, 1.0, 0.8, 0.5)
 """How much each number of the typical ones changes from one to another."""
-SMALL = 0.36
-"""A bet of so many pots is small."""
 
 
 class Turn(NamedTuple):

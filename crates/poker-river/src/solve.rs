@@ -29,8 +29,8 @@ use super::{
 use std::ops::Range;
 
 /// Ends that are added up at the same time.
-const LANES: usize = 16;
-const WIDTH: usize = PAIRS.next_multiple_of(LANES);
+pub(super) const LANES: usize = 16;
+pub(super) const WIDTH: usize = PAIRS.next_multiple_of(LANES);
 /// The least that the other player does each thing that it may do, at first and in the end.
 /// What it never did would be left without an answer.
 const LEAST: [f64; 2] = [5e-3, 5e-4];
@@ -90,6 +90,8 @@ pub struct Plan {
 /// What one of the two does in its decisions of the river, for each pair of cards.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solution {
+    /// How many pairs of cards there are.
+    pub(super) pairs: usize,
     /// Where the probabilities of each action are, in the nodes that were worked out.
     pub(super) places: Vec<Option<[u32; ACTION_COUNT]>>,
     /// The first of them are zeros, for what it never does.
@@ -100,19 +102,19 @@ impl Solution {
     /// `None` in the decisions that were not worked out.
     pub(super) fn chances(&self, node: usize, action: usize) -> Option<&[f32]> {
         let place = self.places[node]?[action] as usize;
-        Some(&self.chances[place * PAIRS..][..PAIRS])
+        Some(&self.chances[place * self.pairs..][..self.pairs])
     }
 }
 
-/// A number for each pair of cards, from the weakest pair to the strongest one.
+/// A number for each pair of cards. On the river they go from the weakest pair to the strongest.
 #[derive(Clone)]
 #[repr(align(64))]
-struct Line([f32; WIDTH]);
+pub(super) struct Line<const W: usize = WIDTH>(pub(super) [f32; W]);
 
-impl Line {
-    const ZERO: Self = Self([0.0; WIDTH]);
+impl<const W: usize> Line<W> {
+    pub(super) const ZERO: Self = Self([0.0; W]);
 
-    fn read(order: &Order, values: &[f64]) -> Self {
+    pub(super) fn read(order: &Order, values: &[f64]) -> Self {
         let mut line = Self::ZERO;
         for (place, (_, pair)) in line.0.iter_mut().zip(&order.sorted) {
             *place = values[usize::from(*pair)] as f32;
@@ -120,12 +122,48 @@ impl Line {
         line
     }
 
-    fn write(&self, order: &Order) -> Vec<f64> {
-        let mut values = vec![0.0; PAIRS];
+    /// The pairs that are not among those of `order` have nothing.
+    pub(super) fn write(&self, order: &Order, pairs: usize) -> Vec<f64> {
+        let mut values = vec![0.0; pairs];
         for (value, (_, pair)) in self.0.iter().zip(&order.sorted) {
             values[usize::from(*pair)] = f64::from(*value);
         }
         values
+    }
+}
+
+/// Decisions that two players may have to take, as somebody else has them.
+pub(super) trait Tree {
+    fn player(&self, node: usize) -> usize;
+
+    /// What may be done in a node, and what comes after each of those things.
+    fn next(&self, node: usize) -> Vec<(usize, Next)>;
+
+    /// What each of the two gets at an end if it wins, ties or loses. `None` if that is not
+    /// for the cards on the board to say.
+    fn end(&self, end: usize) -> Option<[[f64; 3]; 2]>;
+}
+
+/// A river where only some things may be done.
+struct Allowed<'a, F> {
+    river: &'a River,
+    allow: F,
+}
+
+impl<F: Fn(usize, usize) -> bool> Tree for Allowed<'_, F> {
+    fn player(&self, node: usize) -> usize {
+        self.river.nodes[node].player
+    }
+
+    fn next(&self, node: usize) -> Vec<(usize, Next)> {
+        (0..ACTION_COUNT)
+            .filter(|action| (self.allow)(node, *action))
+            .filter_map(|action| Some((action, self.river.nodes[node].next[action]?)))
+            .collect()
+    }
+
+    fn end(&self, end: usize) -> Option<[[f64; 3]; 2]> {
+        Some(self.river.ends[end].0)
     }
 }
 
@@ -152,6 +190,138 @@ struct Ends {
     reach: usize,
     fold: Option<(usize, f32)>,
     show: Option<(usize, [f32; 3])>,
+}
+
+/// An end that somebody else has to say what it is worth.
+pub(super) struct Outside {
+    /// Which one it is in the tree.
+    pub end: usize,
+    /// For each of the two, the line that says how often it gets there.
+    pub above: [usize; 2],
+    /// The line for what it is worth.
+    pub value: usize,
+}
+
+/// The decisions of a tree in the order in which they are worked out. It does not depend on the
+/// cards of the board, so several rivers may share it.
+pub(super) struct Shape {
+    moments: Vec<Moment>,
+    plays: Vec<Play>,
+    /// For each of the two when it learns.
+    ends: [Vec<Ends>; 2],
+    pub outside: Vec<Outside>,
+    /// The tree may begin in several places at once. The line for what each of them is worth.
+    pub tops: Vec<usize>,
+    /// How many lines there are for that.
+    values: usize,
+}
+
+impl Shape {
+    pub(super) fn new(tree: &impl Tree, tops: &[Next]) -> Self {
+        let mut shape = Self {
+            moments: Vec::new(),
+            plays: Vec::new(),
+            ends: Default::default(),
+            outside: Vec::new(),
+            tops: vec![0; tops.len()],
+            values: 0,
+        };
+        // What was done before each end, or where it begins if that is all.
+        let mut ended = Vec::new();
+        for (place, top) in tops.iter().enumerate() {
+            let above = [2 * place, 2 * place + 1];
+            match *top {
+                Next::Node(node) => shape.tops[place] = shape.grow(tree, node, above, &mut ended),
+                Next::End(end) => ended.push((Err(place), above, end)),
+            }
+        }
+        shape.values = shape.moments.len() + ended.len();
+        for (value, (after, above, end)) in (shape.moments.len()..).zip(ended) {
+            match after {
+                Ok(play) => {
+                    let play: &mut Play = &mut shape.plays[play];
+                    play.value = value;
+                }
+                Err(place) => shape.tops[place] = value,
+            }
+            let Some(worth) = tree.end(end) else {
+                shape.outside.push(Outside { end, above, value });
+                continue;
+            };
+            for (learner, worth) in worth.iter().enumerate() {
+                let [won, tied, lost] = worth.map(|value| value as f32);
+                let folded = won == tied && tied == lost;
+                let reach = above[1 - learner];
+                let free = |ends: &Ends| {
+                    ends.reach == reach
+                        && if folded {
+                            ends.fold.is_none()
+                        } else {
+                            ends.show.is_none()
+                        }
+                };
+                let known = &mut shape.ends[learner];
+                let place = match known.iter().rposition(free) {
+                    Some(place) => place,
+                    None => {
+                        known.push(Ends {
+                            reach,
+                            ..Ends::default()
+                        });
+                        known.len() - 1
+                    }
+                };
+                if folded {
+                    known[place].fold = Some((value, won));
+                } else {
+                    known[place].show = Some((value, [won, tied, lost]));
+                }
+            }
+        }
+        for ends in &mut shape.ends {
+            // Those that end without showing the cards are simpler, so they go apart.
+            ends.sort_by_key(|ends| ends.show.is_none());
+        }
+        shape
+    }
+
+    fn grow(
+        &mut self,
+        tree: &impl Tree,
+        node: usize,
+        above: [usize; 2],
+        ended: &mut Vec<(Result<usize, usize>, [usize; 2], usize)>,
+    ) -> usize {
+        let index = self.moments.len();
+        let first = self.plays.len();
+        let player = tree.player(node);
+        let next = tree.next(node);
+        self.plays.extend(next.iter().map(|(action, _)| Play {
+            action: *action,
+            value: 0,
+        }));
+        self.moments.push(Moment {
+            node,
+            player,
+            plays: first..self.plays.len(),
+            above,
+        });
+        for (play, (_, next)) in (first..).zip(next) {
+            let mut above = above;
+            above[player] = self.place(play);
+            match next {
+                Next::End(end) => ended.push((Ok(play), above, end)),
+                Next::Node(node) => self.plays[play].value = self.grow(tree, node, above, ended),
+            }
+        }
+        index
+    }
+
+    /// The line that says how often a player does this. Before those are the ones of the hands
+    /// with which each of the two begins, in each place where the tree does.
+    fn place(&self, play: usize) -> usize {
+        2 * self.tops.len() + play
+    }
 }
 
 /// Sums of weights for several ends at once: see [`super::Sums`].
@@ -191,7 +361,7 @@ impl Sums {
     }
 }
 
-type Wide = [[f32; LANES]; WIDTH];
+type Wide<const W: usize> = [[f32; LANES]; W];
 
 /// The same as `max(0.0)`, which WebAssembly only does one by one.
 #[inline(always)]
@@ -203,160 +373,104 @@ fn positive(value: f32) -> f32 {
     }
 }
 
-/// Two players who learn to play a river against each other.
-pub(super) struct Solver {
-    cards: Vec<[u8; 2]>,
-    groups: Vec<Range<usize>>,
-    moments: Vec<Moment>,
-    plays: Vec<Play>,
-    /// For each of the two when it learns.
-    ends: [Vec<Ends>; 2],
-    /// How often each player gets to its first decision and through each of its plays.
-    reach: Vec<Line>,
-    /// What to add to that for the times when a player only does as somebody that is known.
-    /// Nothing, if there are none.
-    copied: [Vec<Line>; 2],
-    /// What each play costs the one who computes, for not being what its network does. It is
-    /// below zero. Nothing, if that does not matter.
-    costs: Vec<Line>,
-    chances: Vec<Line>,
-    regrets: Vec<Line>,
-    totals: Vec<Line>,
+/// What is only good for one round, so several rivers may use the same room for it.
+pub(super) struct Room<const W: usize = WIDTH> {
+    /// How often each player gets to where the tree begins and through each of its plays.
+    pub reach: Vec<Line<W>>,
     /// What each moment and each end is worth to the one who learns.
-    values: Vec<Line>,
+    pub values: Vec<Line<W>>,
 }
 
-impl Solver {
-    /// `allow` says what may be done in a node of the river.
-    fn new(river: &River, allow: impl Fn(usize, usize) -> bool) -> Self {
-        let mut solver = Self {
-            cards: river.order.sorted.iter().map(|(cards, _)| *cards).collect(),
-            groups: Vec::new(),
-            moments: Vec::new(),
-            plays: Vec::new(),
-            ends: Default::default(),
-            reach: Vec::new(),
+impl<const W: usize> Room<W> {
+    /// With place for any of these, but only for one at a time.
+    pub(super) fn new(shapes: &[&Shape]) -> Self {
+        let most = |of: fn(&Shape) -> usize| shapes.iter().map(|shape| of(shape)).max();
+        let reach = most(|shape| shape.place(shape.plays.len()));
+        let values = most(|shape| shape.values);
+        Self {
+            reach: vec![Line::ZERO; reach.unwrap_or(0)],
+            values: vec![Line::ZERO; values.unwrap_or(0)],
+        }
+    }
+}
+
+/// Two players who learn to play the decisions of a [`Shape`] against each other.
+pub(super) struct Solver<const W: usize = WIDTH> {
+    /// What to add to how often a player gets to each place, for the times when it only does as
+    /// somebody that is known. Nothing, if there are none.
+    copied: [Vec<Line<W>>; 2],
+    /// What each play costs the one who computes, for not being what its network does. It is
+    /// below zero. Nothing, if that does not matter.
+    costs: Vec<Line<W>>,
+    chances: Vec<Line<W>>,
+    regrets: Vec<Line<W>>,
+    /// Nothing, if nobody will ask what they have done on average.
+    totals: Vec<Line<W>>,
+}
+
+impl<const W: usize> Solver<W> {
+    pub(super) fn new(shape: &Shape, remembers: bool) -> Self {
+        let count = shape.plays.len();
+        let mut chances = vec![Line::ZERO; count];
+        for moment in &shape.moments {
+            let alike = 1.0 / moment.plays.len() as f32;
+            for chances in &mut chances[moment.plays.clone()] {
+                chances.0 = [alike; W];
+            }
+        }
+        Self {
             copied: Default::default(),
             costs: Vec::new(),
-            chances: Vec::new(),
-            regrets: Vec::new(),
-            totals: Vec::new(),
-            values: Vec::new(),
-        };
-        let mut start = 0;
-        for end in &river.order.groups {
-            solver.groups.push(start..*end);
-            start = *end;
+            chances,
+            regrets: vec![Line::ZERO; count],
+            totals: vec![Line::ZERO; if remembers { count } else { 0 }],
         }
-        let mut ended = Vec::new();
-        solver.grow(river, &allow, 0, [0, 1], &mut ended);
-        let moments = solver.moments.len();
-        let mut of_play = vec![None; solver.plays.len()];
-        for (index, (play, end)) in ended.iter().enumerate() {
-            solver.plays[*play].value = moments + index;
-            of_play[*play] = Some(*end);
-        }
-        for learner in 0..2 {
-            for moment in &solver.moments {
-                let mine = moment.player == learner;
-                let mut together = Ends {
-                    reach: moment.above[1 - learner],
-                    ..Ends::default()
-                };
-                for play in moment.plays.clone() {
-                    let Some(end) = of_play[play] else { continue };
-                    let [won, tied, lost] = river.ends[end].0[learner].map(|value| value as f32);
-                    let mut ends = Ends {
-                        reach: 2 + play,
-                        ..Ends::default()
-                    };
-                    let place = if mine { &mut together } else { &mut ends };
-                    let value = solver.plays[play].value;
-                    if won == tied && tied == lost {
-                        place.fold = Some((value, won));
-                    } else {
-                        place.show = Some((value, [won, tied, lost]));
-                    }
-                    if !mine {
-                        solver.ends[learner].push(ends);
-                    }
-                }
-                if together.fold.is_some() || together.show.is_some() {
-                    solver.ends[learner].push(together);
-                }
-            }
-            // Those that end without showing the cards are simpler, so they go apart.
-            solver.ends[learner].sort_by_key(|ends| ends.show.is_none());
-        }
-        let count = solver.plays.len();
-        solver.reach = vec![Line::ZERO; 2 + count];
-        solver.regrets = vec![Line::ZERO; count];
-        solver.totals = vec![Line::ZERO; count];
-        solver.values = vec![Line::ZERO; moments + ended.len()];
-        solver.chances = vec![Line::ZERO; count];
-        for moment in &solver.moments {
-            let alike = 1.0 / moment.plays.len() as f32;
-            for chances in &mut solver.chances[moment.plays.clone()] {
-                chances.0 = [alike; WIDTH];
-            }
-        }
-        solver
     }
 
-    fn grow(
+    /// Has `player` do what `does` says in each node, unless it says nothing.
+    pub(super) fn fix(
         &mut self,
-        river: &River,
-        allow: &impl Fn(usize, usize) -> bool,
-        node: usize,
-        above: [usize; 2],
-        ended: &mut Vec<(usize, usize)>,
-    ) -> usize {
-        let index = self.moments.len();
-        let first = self.plays.len();
-        let player = river.nodes[node].player;
-        let next: Vec<(usize, Next)> = (0..ACTION_COUNT)
-            .filter(|action| allow(node, *action))
-            .filter_map(|action| Some((action, river.nodes[node].next[action]?)))
-            .collect();
-        self.plays.extend(next.iter().map(|(action, _)| Play {
-            action: *action,
-            value: 0,
-        }));
-        self.moments.push(Moment {
-            node,
-            player,
-            plays: first..self.plays.len(),
-            above,
-        });
-        for (play, (_, next)) in (first..).zip(next) {
-            match next {
-                Next::End(end) => ended.push((play, end)),
-                Next::Node(node) => {
-                    let mut above = above;
-                    above[player] = 2 + play;
-                    self.plays[play].value = self.grow(river, allow, node, above, ended);
+        shape: &Shape,
+        order: &Order,
+        player: usize,
+        does: impl Fn(usize, usize) -> Option<Vec<f64>>,
+    ) {
+        let mine = shape.moments.iter();
+        for moment in mine.filter(|moment| moment.player == player) {
+            for play in moment.plays.clone() {
+                if let Some(chances) = does(moment.node, shape.plays[play].action) {
+                    self.chances[play] = Line::read(order, &chances);
                 }
             }
         }
-        index
     }
 
-    /// How often `player` gets to each place when it starts with these hands, does each thing
-    /// at least so often and otherwise plays as it has learned. That counts `weight` times
-    /// for its average play.
-    fn spread(&mut self, player: usize, hands: &Line, least: f32, weight: f32) {
-        self.reach[player] = hands.clone();
-        for moment in self.moments.iter().filter(|moment| moment.player == player) {
+    /// How often `player` gets to each place when it starts with the hands that are already in
+    /// the room, does each thing at least so often and otherwise plays as it has learned. That
+    /// counts `weight` times for its average play.
+    pub(super) fn spread(
+        &mut self,
+        shape: &Shape,
+        room: &mut Room<W>,
+        player: usize,
+        least: f32,
+        weight: f32,
+    ) {
+        for moment in shape
+            .moments
+            .iter()
+            .filter(|moment| moment.player == player)
+        {
             let rest = 1.0 - least * moment.plays.len() as f32;
             for play in moment.plays.clone() {
-                let (before, after) = self.reach.split_at_mut(2 + play);
+                let (before, after) = room.reach.split_at_mut(shape.place(play));
                 let (from, to) = (&before[moment.above[player]].0, &mut after[0].0);
                 let chances = &self.chances[play].0;
                 for ((to, from), chance) in to.iter_mut().zip(from).zip(chances) {
                     *to = from * (rest * chance + least);
                 }
-                if weight > 0.0 {
-                    for (total, reach) in self.totals[play].0.iter_mut().zip(to) {
+                if let Some(totals) = self.totals.get_mut(play).filter(|_| weight > 0.0) {
+                    for (total, reach) in totals.0.iter_mut().zip(to) {
                         *total += weight * *reach;
                     }
                 }
@@ -364,80 +478,22 @@ impl Solver {
         }
     }
 
-    /// How often somebody that is known does each thing in a moment, with each pair. As
-    /// everywhere else, what is not in the tree becomes a call.
-    fn does(&self, river: &River, moment: &Moment, plays: &Plays<'_>) -> Vec<Vec<f64>> {
-        let chances = |action: usize| river.chances(plays, moment.node, action);
-        let of_play = |play: usize| self.plays[play].action;
-        let mut missing = vec![0.0; PAIRS];
-        for action in 0..ACTION_COUNT {
-            if moment.plays.clone().all(|play| of_play(play) != action) {
-                add(&mut missing, &chances(action));
-            }
-        }
-        let each = moment.plays.clone().map(|play| {
-            let mut chances = chances(of_play(play));
-            if of_play(play) == CHECK_OR_CALL {
-                add(&mut chances, &missing);
-            }
-            chances
-        });
-        each.collect()
-    }
-
-    /// From now on it costs `player` so much to do something else than this.
-    fn stay_near(&mut self, river: &River, player: usize, near: f64, plays: &Plays<'_>) {
-        let mut costs = vec![Line::ZERO; self.plays.len()];
-        for moment in self.moments.iter().filter(|moment| moment.player == player) {
-            for (play, chances) in moment.plays.clone().zip(self.does(river, moment, plays)) {
-                let cost = |chance: &f64| near * libm::log(chance.max(HARDLY));
-                let of_pair: Vec<f64> = chances.iter().map(cost).collect();
-                costs[play] = Line::read(&river.order, &of_pair);
-            }
-        }
-        self.costs = costs;
-    }
-
-    /// Adds the times when `player` has these hands and does as somebody that is known.
-    fn copy(&mut self, river: &River, player: usize, hands: &[f64], plays: &Plays<'_>) {
-        let mut reach = vec![Line::ZERO; self.reach.len()];
-        reach[player] = Line::read(&river.order, hands);
-        for moment in self.moments.iter().filter(|moment| moment.player == player) {
-            for (play, chances) in moment.plays.clone().zip(self.does(river, moment, plays)) {
-                let chances = Line::read(&river.order, &chances);
-                let (before, after) = reach.split_at_mut(2 + play);
-                let from = before[moment.above[player]].0.iter().zip(&chances.0);
-                for (to, (from, chance)) in after[0].0.iter_mut().zip(from) {
-                    *to = from * chance;
-                }
-            }
-        }
-        if self.copied[player].is_empty() {
-            self.copied[player] = reach;
-            return;
-        }
-        for (total, reach) in self.copied[player].iter_mut().zip(&reach) {
-            for (total, weight) in total.0.iter_mut().zip(&reach.0) {
-                *total += weight;
-            }
-        }
-    }
-
     /// What `learner` gets where the hand ends, times how often the other one is there.
-    fn finish(&mut self, learner: usize) {
-        let ends = &self.ends[learner];
+    pub(super) fn finish(&self, order: &Order, shape: &Shape, room: &mut Room<W>, learner: usize) {
+        let sorted = &order.sorted[..];
+        let ends = &shape.ends[learner];
         let shown = ends.partition_point(|ends| ends.show.is_some());
-        let mut wide = Box::new([[0.0; LANES]; WIDTH]);
-        let mut outputs = Box::new([[[0.0; LANES]; WIDTH]; 2]);
+        let mut wide = Box::new([[0.0; LANES]; W]);
+        let mut outputs = Box::new([[[0.0; LANES]; W]; 2]);
         for (index, together) in ends[..shown]
             .chunks(LANES)
             .chain(ends[shown..].chunks(LANES))
             .enumerate()
         {
             let show = index * LANES < shown;
-            load(&mut wide, &self.reach, &self.copied[1 - learner], together);
+            load(&mut wide, &room.reach, &self.copied[1 - learner], together);
             let mut all = Sums::new();
-            for (cards, weights) in self.cards.iter().zip(wide.iter()) {
+            for ((cards, _), weights) in sorted.iter().zip(wide.iter()) {
                 all.add(*cards, weights);
             }
             let folded: [f32; LANES] = lanes(together, |ends| ends.fold.map(|(_, value)| value));
@@ -454,16 +510,19 @@ impl Solver {
                     std::array::from_fn(|lane| tied[lane] - lost[lane]),
                 );
                 let mut worse = Sums::new();
-                for group in &self.groups {
+                let mut start = 0;
+                for end in &order.groups {
+                    let group = start..*end;
+                    start = *end;
                     for pair in group.clone() {
-                        showed[pair] = worse.without(self.cards[pair]);
+                        showed[pair] = worse.without(sorted[pair].0);
                     }
                     for pair in group.clone() {
-                        worse.add(self.cards[pair], &wide[pair]);
+                        worse.add(sorted[pair].0, &wide[pair]);
                     }
-                    for pair in group.clone() {
-                        let not_better = worse.without(self.cards[pair]);
-                        let met = all.without(self.cards[pair]);
+                    for pair in group {
+                        let not_better = worse.without(sorted[pair].0);
+                        let met = all.without(sorted[pair].0);
                         for lane in 0..LANES {
                             let own = wide[pair][lane];
                             let met = met[lane] + own;
@@ -474,38 +533,38 @@ impl Solver {
                         }
                     }
                 }
-                store(&mut self.values, showed, together, |ends| {
+                store(&mut room.values, showed, together, |ends| {
                     ends.show.map(|(place, _)| place)
                 });
             } else {
-                for (pair, cards) in self.cards.iter().enumerate() {
+                for (pair, (cards, _)) in sorted.iter().enumerate() {
                     let met = all.without(*cards);
                     for lane in 0..LANES {
                         folds[pair][lane] = folded[lane] * (met[lane] + wide[pair][lane]);
                     }
                 }
             }
-            store(&mut self.values, folds, together, |ends| {
+            store(&mut room.values, folds, together, |ends| {
                 ends.fold.map(|(place, _)| place)
             });
         }
     }
 
     /// How often each pair meets a hand of the other player, when that one gets to a place.
-    fn met(&self, place: usize, copied: &[Line]) -> Line {
-        let mut weights = self.reach[place].clone();
+    fn met(order: &Order, room: &Room<W>, place: usize, copied: &[Line<W>]) -> Line<W> {
+        let mut weights = room.reach[place].clone();
         if let Some(more) = copied.get(place) {
             for (weight, more) in weights.0.iter_mut().zip(&more.0) {
                 *weight += more;
             }
         }
         let (mut all, mut with) = (0.0, [0.0; 64]);
-        for ([low, high], weight) in self.cards.iter().zip(&weights.0) {
+        for (([low, high], _), weight) in order.sorted.iter().zip(&weights.0) {
             all += weight;
             with[usize::from(low & 63)] += weight;
             with[usize::from(high & 63)] += weight;
         }
-        for ([low, high], weight) in self.cards.iter().zip(&mut weights.0) {
+        for (([low, high], _), weight) in order.sorted.iter().zip(&mut weights.0) {
             *weight += all - with[usize::from(low & 63)] - with[usize::from(high & 63)];
         }
         weights
@@ -514,22 +573,31 @@ impl Solver {
     /// Takes those values back to the first decision, while `learner` moves towards what
     /// would have been better with each pair. If it is the one who computes, `costly`, its
     /// plays cost it what it is to be far from its network.
-    fn learn(&mut self, learner: usize, round: usize, costly: bool) {
+    pub(super) fn learn(
+        &mut self,
+        order: &Order,
+        shape: &Shape,
+        room: &mut Room<W>,
+        learner: usize,
+        round: usize,
+        costly: bool,
+    ) {
         let [above, below] = remembered(round);
-        for (index, moment) in self.moments.iter().enumerate().rev() {
+        for (index, moment) in shape.moments.iter().enumerate().rev() {
             if costly && moment.player == learner && !self.costs.is_empty() {
-                let met = self.met(moment.above[1 - learner], &self.copied[1 - learner]);
+                let above = moment.above[1 - learner];
+                let met = Self::met(order, room, above, &self.copied[1 - learner]);
                 for play in moment.plays.clone() {
-                    let worth = self.values[self.plays[play].value].0.iter_mut();
+                    let worth = room.values[shape.plays[play].value].0.iter_mut();
                     for ((worth, cost), met) in worth.zip(&self.costs[play].0).zip(&met.0) {
                         *worth += cost * met;
                     }
                 }
             }
-            let (before, after) = self.values.split_at_mut(index + 1);
+            let (before, after) = room.values.split_at_mut(index + 1);
             let total = &mut before[index].0;
-            *total = [0.0; WIDTH];
-            let worth = |play: usize| &after[self.plays[play].value - index - 1].0;
+            *total = [0.0; W];
+            let worth = |play: usize| &after[shape.plays[play].value - index - 1].0;
             if moment.player != learner {
                 for play in moment.plays.clone() {
                     for (total, value) in total.iter_mut().zip(worth(play)) {
@@ -544,7 +612,7 @@ impl Solver {
                     *total += value * chance;
                 }
             }
-            let mut sum = Line::ZERO;
+            let mut sum = Line::<W>::ZERO;
             for play in moment.plays.clone() {
                 let regrets = self.regrets[play].0.iter_mut().zip(&mut sum.0);
                 for (((regret, sum), value), total) in regrets.zip(worth(play)).zip(&*total) {
@@ -567,12 +635,77 @@ impl Solver {
         }
     }
 
+    /// How likely whoever decides in a node is to do each thing there with the pair in a place.
+    #[cfg(test)]
+    pub(super) fn now(&self, shape: &Shape, node: usize, place: usize) -> Vec<f64> {
+        let mut moments = shape.moments.iter();
+        let moment = moments.find(|moment| moment.node == node).unwrap();
+        let plays = self.chances[moment.plays.clone()].iter();
+        plays.map(|chances| f64::from(chances.0[place])).collect()
+    }
+
+    /// From now on the two do what they have done on average.
+    pub(super) fn settle(&mut self, shape: &Shape) {
+        for moment in &shape.moments {
+            let mut sum = Line::<W>::ZERO;
+            for totals in &self.totals[moment.plays.clone()] {
+                for (sum, total) in sum.0.iter_mut().zip(&totals.0) {
+                    *sum += total;
+                }
+            }
+            for play in moment.plays.clone() {
+                let totals = self.totals[play].0.iter().zip(&sum.0);
+                for (chance, (total, sum)) in self.chances[play].0.iter_mut().zip(totals) {
+                    if *sum > 0.0 {
+                        *chance = total / sum;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Takes the values of the ends back to the first decision, if `me` does what it does now or
+    /// the best that there is for each pair.
+    pub(super) fn judge(&self, shape: &Shape, room: &mut Room<W>, me: usize, best: bool) {
+        for (index, moment) in shape.moments.iter().enumerate().rev() {
+            let (before, after) = room.values.split_at_mut(index + 1);
+            let total = &mut before[index].0;
+            *total = [if best && moment.player == me {
+                f32::MIN
+            } else {
+                0.0
+            }; W];
+            for play in moment.plays.clone() {
+                let worth = &after[shape.plays[play].value - index - 1].0;
+                let each = total.iter_mut().zip(worth).zip(&self.chances[play].0);
+                for ((total, worth), chance) in each {
+                    *total = match (moment.player == me, best) {
+                        (false, _) => *total + worth,
+                        (true, false) => *total + worth * chance,
+                        (true, true) => total.max(*worth),
+                    };
+                }
+            }
+        }
+    }
+
     /// The average of all that `player` has done.
-    pub(super) fn average(&self, order: &Order, player: usize, nodes: usize) -> Solution {
+    pub(super) fn average(
+        &self,
+        shape: &Shape,
+        order: &Order,
+        player: usize,
+        nodes: usize,
+    ) -> Solution {
+        let pairs = order.sorted.len();
         let mut places = vec![None; nodes];
-        let mut chances = vec![0.0; PAIRS];
-        for moment in self.moments.iter().filter(|moment| moment.player == player) {
-            let mut sum = Line::ZERO;
+        let mut chances = vec![0.0; pairs];
+        for moment in shape
+            .moments
+            .iter()
+            .filter(|moment| moment.player == player)
+        {
+            let mut sum = Line::<W>::ZERO;
             for play in moment.plays.clone() {
                 for (sum, total) in sum.0.iter_mut().zip(&self.totals[play].0) {
                     *sum += total;
@@ -580,9 +713,9 @@ impl Solver {
             }
             let mut place = [0; ACTION_COUNT];
             for play in moment.plays.clone() {
-                place[self.plays[play].action] = (chances.len() / PAIRS) as u32;
+                place[shape.plays[play].action] = (chances.len() / pairs) as u32;
                 let start = chances.len();
-                chances.resize(start + PAIRS, 0.0);
+                chances.resize(start + pairs, 0.0);
                 for (index, (_, pair)) in order.sorted.iter().enumerate() {
                     let sum = sum.0[index];
                     // It never gets here with this pair.
@@ -593,7 +726,104 @@ impl Solver {
             }
             places[moment.node] = Some(place);
         }
-        Solution { places, chances }
+        Solution {
+            pairs,
+            places,
+            chances,
+        }
+    }
+}
+
+impl<const W: usize> Solver<W> {
+    /// How often somebody that is known does each thing in a moment, with each pair, if `does`
+    /// says it for each node and action. As everywhere else, what is not in the tree becomes a
+    /// call.
+    fn does(
+        shape: &Shape,
+        moment: &Moment,
+        does: impl Fn(usize, usize) -> Vec<f64>,
+    ) -> Vec<Vec<f64>> {
+        let chances = |action: usize| does(moment.node, action);
+        let of_play = |play: usize| shape.plays[play].action;
+        let mut missing = vec![0.0; chances(CHECK_OR_CALL).len()];
+        for action in 0..ACTION_COUNT {
+            if moment.plays.clone().all(|play| of_play(play) != action) {
+                add(&mut missing, &chances(action));
+            }
+        }
+        let each = moment.plays.clone().map(|play| {
+            let mut chances = chances(of_play(play));
+            if of_play(play) == CHECK_OR_CALL {
+                add(&mut chances, &missing);
+            }
+            chances
+        });
+        each.collect()
+    }
+
+    /// From now on it costs `player` so much to do something else than this.
+    pub(super) fn stay_near(
+        &mut self,
+        shape: &Shape,
+        order: &Order,
+        player: usize,
+        near: f64,
+        does: impl Fn(usize, usize) -> Vec<f64>,
+    ) {
+        let mut costs = vec![Line::ZERO; shape.plays.len()];
+        for moment in shape
+            .moments
+            .iter()
+            .filter(|moment| moment.player == player)
+        {
+            let does = Self::does(shape, moment, &does);
+            for (play, chances) in moment.plays.clone().zip(does) {
+                let cost = |chance: &f64| near * libm::log(chance.max(HARDLY));
+                let of_pair: Vec<f64> = chances.iter().map(cost).collect();
+                costs[play] = Line::read(order, &of_pair);
+            }
+        }
+        self.costs = costs;
+    }
+}
+
+impl Solver {
+    /// Adds the times when `player` has these hands and does as somebody that is known.
+    fn copy(
+        &mut self,
+        shape: &Shape,
+        river: &River,
+        player: usize,
+        hands: &[f64],
+        plays: &Plays<'_>,
+    ) {
+        let mut reach = vec![Line::ZERO; shape.place(shape.plays.len())];
+        reach[player] = Line::read(&river.order, hands);
+        for moment in shape
+            .moments
+            .iter()
+            .filter(|moment| moment.player == player)
+        {
+            let does = |node, action| river.chances(plays, node, action);
+            let does = Self::does(shape, moment, does);
+            for (play, chances) in moment.plays.clone().zip(does) {
+                let chances: Line = Line::read(&river.order, &chances);
+                let (before, after) = reach.split_at_mut(shape.place(play));
+                let from = before[moment.above[player]].0.iter().zip(&chances.0);
+                for (to, (from, chance)) in after[0].0.iter_mut().zip(from) {
+                    *to = from * chance;
+                }
+            }
+        }
+        if self.copied[player].is_empty() {
+            self.copied[player] = reach;
+            return;
+        }
+        for (total, reach) in self.copied[player].iter_mut().zip(&reach) {
+            for (total, weight) in total.0.iter_mut().zip(&reach.0) {
+                *total += weight;
+            }
+        }
     }
 }
 
@@ -602,7 +832,12 @@ fn lanes(together: &[Ends], value: impl Fn(&Ends) -> Option<f32>) -> [f32; LANES
 }
 
 /// Puts the hands that the other player brings to each end side by side.
-fn load(wide: &mut Wide, reach: &[Line], copied: &[Line], together: &[Ends]) {
+fn load<const W: usize>(
+    wide: &mut Wide<W>,
+    reach: &[Line<W>],
+    copied: &[Line<W>],
+    together: &[Ends],
+) {
     for (block, rows) in wide.chunks_exact_mut(LANES).enumerate() {
         for (lane, ends) in together.iter().enumerate() {
             let from = &reach[ends.reach].0[block * LANES..][..LANES];
@@ -622,9 +857,9 @@ fn load(wide: &mut Wide, reach: &[Line], copied: &[Line], together: &[Ends]) {
     }
 }
 
-fn store(
-    values: &mut [Line],
-    wide: &Wide,
+fn store<const W: usize>(
+    values: &mut [Line<W>],
+    wide: &Wide<W>,
     together: &[Ends],
     place: impl Fn(&Ends) -> Option<usize>,
 ) {
@@ -634,6 +869,19 @@ fn store(
                 *value = row[lane];
             }
         }
+    }
+}
+
+/// A river that has been worked out.
+pub(super) struct Found {
+    shape: Shape,
+    solver: Solver,
+}
+
+impl Found {
+    /// The average of all that `player` has done.
+    pub(super) fn average(&self, order: &Order, player: usize, nodes: usize) -> Solution {
+        self.solver.average(&self.shape, order, player, nodes)
     }
 }
 
@@ -846,7 +1094,7 @@ impl River {
         own: &[f64],
         rival: &Rival,
         mut goes_on: impl FnMut() -> bool,
-    ) -> Result<Option<Solver>, String> {
+    ) -> Result<Option<Found>, String> {
         let other = 1 - me;
         let Rival {
             mixture,
@@ -881,7 +1129,10 @@ impl River {
                 .collect()
         };
 
-        let mut solver = Solver::new(self, self.allowed(me, plan));
+        let allow = self.allowed(me, plan);
+        let shape = Shape::new(&Allowed { river: self, allow }, &[Next::Node(0)]);
+        let mut solver = Solver::new(&shape, true);
+        let mut room = Room::new(&[&shape]);
         for (way, hands) in copied {
             let hands: Vec<f64> = hands.iter().map(|hand| copies * hand / copying).collect();
             let policy = self.policy(*way, other)?;
@@ -889,11 +1140,14 @@ impl River {
                 policy: &policy,
                 solution: None,
             };
-            solver.copy(self, other, &hands, &plays);
+            solver.copy(&shape, self, other, &hands, &plays);
         }
         if plan.near > 0.0 {
             let network = self.plays(Side::of(0))?;
-            solver.stay_near(self, me, plan.near * self.spot.pot(), &network);
+            let near = plan.near * self.spot.pot();
+            solver.stay_near(&shape, &self.order, me, near, |node, action| {
+                self.chances(&network, node, action)
+            });
         }
         let own = Line::read(&self.order, own);
         let mut choice = Choice::new(allowed, plan.exit.is_some());
@@ -904,15 +1158,16 @@ impl River {
                 return Ok(None);
             }
             let least = LEAST[0] * libm::pow(LEAST[1] / LEAST[0], round as f64 / rounds);
-            let hands = Line::read(&self.order, &bring(&choice));
-            solver.spread(other, &hands, least as f32, counted(round));
-            solver.finish(me);
-            solver.learn(me, round, true);
-            solver.spread(me, &own, 0.0, counted(round));
-            solver.finish(other);
-            solver.learn(other, round, false);
+            room.reach[other] = Line::read(&self.order, &bring(&choice));
+            solver.spread(&shape, &mut room, other, least as f32, counted(round));
+            solver.finish(&self.order, &shape, &mut room, me);
+            solver.learn(&self.order, &shape, &mut room, me, round, true);
+            room.reach[me] = own.clone();
+            solver.spread(&shape, &mut room, me, 0.0, counted(round));
+            solver.finish(&self.order, &shape, &mut room, other);
+            solver.learn(&self.order, &shape, &mut room, other, round, false);
             if alone > 0.0 {
-                let worth = solver.values[0].write(&self.order);
+                let worth = room.values[0].write(&self.order, PAIRS);
                 let margin = |pair: usize| match met[pair] > 0.0 {
                     true => worth[pair] / met[pair] - today[pair],
                     false => 0.0,
@@ -921,7 +1176,7 @@ impl River {
                 choice.learn(&margins.collect::<Vec<_>>(), round);
             }
         }
-        Ok(Some(solver))
+        Ok(Some(Found { shape, solver }))
     }
 }
 
@@ -1023,17 +1278,23 @@ pub(super) mod tests {
         let mut random = SplitMix64(4);
         for spot in rivers(&[1_500; 6], 50, 4) {
             let river = whole(spot);
-            let mut solver = Solver::new(&river, |_, _| true);
+            let everything = Allowed {
+                river: &river,
+                allow: |_, _| true,
+            };
+            let shape = Shape::new(&everything, &[Next::Node(0)]);
+            let solver: Solver = Solver::new(&shape, true);
+            let mut room = Room::new(&[&shape]);
             let mut seen = 0;
             for learner in 0..2 {
-                let reach: Vec<Vec<f64>> = (0..solver.reach.len())
+                let reach: Vec<Vec<f64>> = (0..room.reach.len())
                     .map(|_| (0..PAIRS).map(|_| f64::from(random.unit())).collect())
                     .collect();
-                for (line, reach) in solver.reach.iter_mut().zip(&reach) {
+                for (line, reach) in room.reach.iter_mut().zip(&reach) {
                     *line = Line::read(&river.order, reach);
                 }
-                solver.finish(learner);
-                for ends in &solver.ends[learner] {
+                solver.finish(&river.order, &shape, &mut room, learner);
+                for ends in &shape.ends[learner] {
                     let folded = ends
                         .fold
                         .map(|(place, value)| (place, [f64::from(value); 3]));
@@ -1043,9 +1304,8 @@ pub(super) mod tests {
                     for (place, values) in folded.into_iter().chain(shown) {
                         let mut slow = vec![0.0; PAIRS];
                         river.order.end(values, &reach[ends.reach], &mut slow);
-                        for (fast, slow) in
-                            solver.values[place].write(&river.order).iter().zip(&slow)
-                        {
+                        let fast = room.values[place].write(&river.order, PAIRS);
+                        for (fast, slow) in fast.iter().zip(&slow) {
                             let size = values
                                 .iter()
                                 .fold(0.0, |most: f64, value| most.max(value.abs()));
@@ -1324,12 +1584,19 @@ pub(super) mod tests {
                     };
                     let index = river.solve(me, &plan).unwrap();
                     let network = river.plays(Side::of(0)).unwrap();
-                    let solver = Solver::new(&river, river.allowed(me, &plan));
+                    let allow = river.allowed(me, &plan);
+                    let tree = Allowed {
+                        river: &river,
+                        allow,
+                    };
+                    let shape = Shape::new(&tree, &[Next::Node(0)]);
                     let (mut done, mut count) = (0.0, 0.0);
-                    for moment in solver.moments.iter().filter(|moment| moment.player == me) {
-                        let usual = solver.does(&river, moment, &network);
+                    for moment in shape.moments.iter().filter(|moment| moment.player == me) {
+                        let usual = Solver::<WIDTH>::does(&shape, moment, |node, action| {
+                            river.chances(&network, node, action)
+                        });
                         let now = moment.plays.clone().map(|play| {
-                            let action = solver.plays[play].action;
+                            let action = shape.plays[play].action;
                             river.solutions[index].chances(moment.node, action).unwrap()
                         });
                         let now: Vec<_> = now.collect();

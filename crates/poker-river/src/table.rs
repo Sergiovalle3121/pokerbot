@@ -122,7 +122,11 @@ impl River {
             }
             places[index] = Some(place);
         }
-        self.solutions.push(Solution { places, chances });
+        self.solutions.push(Solution {
+            pairs: PAIRS,
+            places,
+            chances,
+        });
         Ok(self.solutions.len() - 1)
     }
 

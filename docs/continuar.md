@@ -619,11 +619,39 @@ python -m pokerlab_training.selfplay.river_solve $X --small-bet \
 
 ### La memoria del bot, y una red que solo aprende de la gente (en marcha)
 
-**Olvidar solo a quien seguro es gente** (`same_people.py --forget-people`). Lo que el bot ve de
-cada persona lo aprendió a usar contra otras redes, y con la gente suelta lo engaña: sin recordar
-nada les gana más. Contra quien juega bien, recordar le ayuda. La idea es que a quien la lectura da
-por gente casi seguro (0.15 o menos) lo trate como a alguien nuevo. Las normas, escritas antes de
-medir, con 20,000 torneos por grupo y por rival y los mismos torneos con y sin la idea:
+**Recordar a cada amigo de una noche a otra no vale la pena: el bot perdería.** Lleva unas cuentas
+de cada persona (cuánto entra, sube y se retira) y las borra al acabar la noche. `old_friends.py` lo
+sienta con cinco copias de cada una de las nueve personas y con tres memorias: la de hoy, ninguna, y
+una que ya los conocía de otras noches. Son 20,000 torneos por persona, los mismos para las tres,
+con la apuesta pequeña. La primera columna es lo que gana, en ciegas por cada 100 manos; las demás,
+cuánto más o menos:
+
+| Contra cinco copias de | Gana con la memoria de hoy | Sin recordar nada | Como si los conociera de otras noches | Sin recordar nada, en % por torneo | De otras noches, en % por torneo |
+|---|---:|---:|---:|---:|---:|
+| normal | +56.6 ±1.2 | +8.4 ±1.0 | −1.3 ±1.1 | se está midiendo | se está midiendo |
+| se rinde | +46.3 ±1.0 | +7.0 ±0.9 | −3.1 ±0.9 | se está midiendo | se está midiendo |
+| solo paga | +83.6 ±1.5 | +7.7 ±1.3 | −4.3 ±1.4 | se está midiendo | se está midiendo |
+| farolero | +56.7 ±1.3 | +8.5 ±1.1 | −2.3 ±1.2 | se está midiendo | se está midiendo |
+| farolero sin faroles | +57.7 ±1.2 | +7.2 ±1.0 | −2.3 ±1.1 | +9.4 ±2.6 | +2.6 ±2.7 |
+| cambia | +70.6 ±1.5 | +5.1 ±1.3 | −5.9 ±1.5 | +4.7 ±2.3 | −4.1 ±2.4 |
+| no suelta una pareja | +98.6 ±2.1 | +4.5 ±1.5 | −6.5 ±1.7 | +7.7 ±2.4 | +2.2 ±2.5 |
+| líder que aprieta | +62.9 ±1.2 | +6.5 ±1.1 | −0.0 ±1.2 | +6.1 ±2.5 | +3.1 ±2.6 |
+| tramposo | +47.6 ±1.2 | −0.6 ±0.9 | −0.7 ±1.0 | −6.9 ±2.6 | +1.3 ±2.6 |
+| **De media** | **+64.5 ±0.5** | **+6.0 ±0.4** | **−2.9 ±0.4** | **se está midiendo** | **se está midiendo** |
+
+- **La norma,** escrita antes de medir: se construye si gana 1 ciega más con su margen por encima de
+  0. Pierde 2.9 (±0.4) de media y no gana con ninguna: no se construye.
+- **Sin recordar nada le va mejor** con ocho de las nueve: 6.0 (±0.4) de media. Lo que ve de cada
+  persona lo aprendió a usar contra otras redes, y con la gente suelta lo engaña: cuanto más cree
+  conocerla, peor juega.
+- **Pero quitarle la memoria no es la solución,** porque ayuda contra quien juega bien. Sin ella,
+  `rival-autojuego-largo` gana 8.4 (±6.4) más por cada 100 manos y `rival-autojuego-promedio`, 5.4
+  (±4.1) más. Lo midió la otra sesión en la computadora del dueño, con su propio simulador.
+
+**Olvidar solo a quien seguro es gente** (`same_people.py --forget-people`). La idea que sale de
+ahí: a quien la lectura da por gente casi seguro (0.15 o menos), tratarlo como a alguien nuevo, y de
+los demás seguir recordando todo. Las normas, escritas antes de medir, con 20,000 torneos por grupo
+y por rival y los mismos torneos con y sin la idea:
 
 - **Se queda si** gana al menos 1 ciega más por cada 100 manos de media con los tres grupos que no
   dieron la idea (las seis personas del examen, los desconocidos típicos y los flexibles), con su

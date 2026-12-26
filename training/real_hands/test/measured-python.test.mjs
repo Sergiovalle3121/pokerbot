@@ -53,7 +53,7 @@ function compare(saved, look, options, where) {
 
 /** A decision of the simulator, as `looksOf` and `withMore` give it, from the bytes that the app shows. */
 function lookOf(one) {
-  const { price: odds, stack, behind, put, cost, legal, ...rest } = one, price = odds / 255;
+  const { price: odds, stack, behind, put, cost, ...rest } = one, price = odds / 255;
   const between = (shares, knots) => shares.reduce((all, share, k) => all + (share / 255) * knots[k], 0);
   return {
     ...rest, price, free: !!one.free, leads: !!one.leads, raised: !!one.raised, isSmall: !!one.isSmall, isBig: !!one.isBig,

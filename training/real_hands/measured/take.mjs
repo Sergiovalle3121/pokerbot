@@ -233,7 +233,7 @@ export async function take({ zip, out, threads = 1, sets = SETS, files = 40, apa
     }
   };
   const keep = (what) => writeWhole(index, serialize(
-    { ...what, players: what.players.copy(), sets: what.sets.map(({ file, ...set }) => set) }));
+    { ...what, players: what.players.copy(), sets: what.sets.map((set) => ({ ...set, file: undefined })) }));
   let known = open();
   if (known?.whole) return known;
   if (known === null && existsSync(place("de-quien.txt")) && readFileSync(place("de-quien.txt"), "utf8") !== print)

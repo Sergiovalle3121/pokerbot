@@ -1,0 +1,365 @@
+Los recorridos de diseno.md, sección 9, tal cual: lo que se ve en la pantalla y, detrás de «> », lo que se teclea.
+
+### 1. Empezar: cinco amigos con fichas distintas
+¿Quiénes juegan? Sin ti, empezando por tu izquierda> ana beto rey dani
+«Rey» no me sirve de nombre: se confunde con una carta, una jugada o una orden. Ponle otro, por ejemplo un apodo.
+¿Quiénes juegan? Sin ti, empezando por tu izquierda> ana beto caro dani
+¿Fichas? Un número para todos, o uno por persona y tú primero (1500)> 1500 2000 1200 1500
+Son 5 personas y leo 4 números. El orden es: tú, Ana, Beto, Caro, Dani.
+¿Fichas? Un número para todos, o uno por persona y tú primero (1500)> 1500 2000 1200 1500 1800
+¿Ciegas? (10 20)> 
+¿Premios? 65 35, uno, sin torneo (65 35)> uno
+¿Cuándo suben las ciegas? 12 manos, 15 min, nunca, yo te aviso (yo te aviso)> u
+¿Premios? 65 35, uno, sin torneo (65 35)> 
+¿Cuándo suben las ciegas? 12 manos, 15 min, nunca, yo te aviso (yo te aviso)> 15 min
+¿Quién reparte? (tú)> dani
+Nombres cortos: an (Ana), be (Beto), ca (Caro), da (Dani). Suman 8,000 fichas.
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+
+### 2. Una mano normal, de principio a fin
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> ac jc be60 .
+Tus cartas: A♥ as de corazones · J♥ jota de corazones
+Beto sube a 60 · Caro y Dani se retiran
+>> IGUALA: pon 50
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú igualas 60
+Ana> v
+Ana iguala 60
+Flop> jp 7d 2t
+Flop: J♠ 7♦ 2♣ · bote 180
+>> APUESTA 140
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú apuestas 140
+Ana> v p
+Ana iguala 140 · Beto se retira
+Turn> 9c
+Turn: J♠ 7♦ 2♣ 9♥ · bote 460
+>> APUESTA 350
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú apuestas 350
+Ana> v
+Ana iguala 350
+River> 3t
+River: J♠ 7♦ 2♣ 9♥ 3♣ · bote 1,160
+>> TODO: pon 950
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú vas con todo: 950
+Ana> v
+Ana iguala 950
+¿Quién ganó los 3,060?> yo
+Tú 3,060 (+1,560) · Ana 500 (−1,500) · Beto 1,140 (−60)
+Mano 2 · ciegas 10/20 · repartes tú · chica Ana, grande Beto
+
+### 3. Una mano que no juegas, y la siguiente
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> 9t4d be60 .
+Tus cartas: 9♣ nueve de tréboles · 4♦ cuatro de diamantes
+Beto sube a 60 · Caro y Dani se retiran
+>> RETÍRATE
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú te retiras
+Tus cartas (o sigue: Ana)> kdkc p 60
+Mano 1 sin terminar: supongo que ganó Beto (90). Si no: gano y el nombre.
+Mano 2 · ciegas 10/20 · repartes tú · chica Ana, grande Beto
+Tus cartas: K♦ rey de diamantes · K♥ rey de corazones
+Caro se retira · Dani sube a 60
+>> SUBE A 170
+   Con esta mano, siempre.
+
+### 4. Alguien apuesta una cantidad rara
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> ac jc
+Tus cartas: A♥ as de corazones · J♥ jota de corazones
+Beto> be45
+Beto sube a 45
+Caro> ca60
+Caro sube a 60 (la subida mínima era a 70; lo apunto igual)
+Dani> da 50
+No apunté nada. 50 es menos que los 60 que hay que igualar. Si son 50 más: da +50. Si iguala: da v. Si fue con todo: da t50.
+Dani> da v
+Dani iguala 60
+>> IGUALA: pon 50
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú igualas 60
+
+### 5. Un «todo» corto, con bote lateral
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> qp qd ca t da t430
+Tus cartas: Q♠ reina de picas · Q♦ reina de diamantes
+Beto se retira · Caro va con todo: 1,500 · Dani iguala 430 con todo (corrijo: le quedaban 430, no 1,800)
+>> IGUALA CON TODO: pon 1,490
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú igualas 1,500 con todo
+Ana> .
+Ana se retira
+Botes: principal 1,310 (tú, Caro y Dani) · lateral 2,140 (tú y Caro)
+¿Quién ganó el bote de 1,310?> da
+¿Quién ganó los 2,140?> yo
+Tú 2,140 (+640) · Ana 1,980 (−20) · Caro 0 (−1,500) · Dani 1,310 (+880)
+Caro se queda sin fichas: fuera del torneo.
+Mano 2 · ciegas 10/20 · repartes tú · chica Ana, grande Beto
+
+### 6. Me equivoqué y quiero deshacer
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> 10c 9c be60 .
+Tus cartas: 10♥ diez de corazones · 9♥ nueve de corazones
+Beto sube a 60 · Caro y Dani se retiran
+>> IGUALA: pon 50
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú igualas 60
+Ana> v
+Ana iguala 60
+Flop> u 2
+Quitado: «Enter», «v».
+>> IGUALA: pon 50
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú igualas 60
+Ana> .
+Ana se retira
+
+### 7. Alguien se levanta un rato y vuelve
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> levanta ana
+Ana no está: paga sus ciegas y pasa siempre, hasta que escribas: vuelve an.
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> 7c 2d .
+Tus cartas: 7♥ siete de corazones · 2♦ dos de diamantes
+Beto, Caro y Dani se retiran
+>> SUBE A 40 (pon 30 más)
+   Los que faltan no están: con lo mínimo te llevas las ciegas.
+Tú (Enter = hecho)> 
+Tú subes a 40 · Ana se retira (no está)
+Tú 1,520 (+20) · Ana 1,980 (−20)
+Mano 2 · ciegas 10/20 · repartes tú · chica Ana, grande Beto
+Tus cartas> vuelve ana
+Ana vuelve a jugar.
+Mano 2 · ciegas 10/20 · repartes tú · chica Ana, grande Beto
+
+### 8. Alguien se va del todo
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> adios caro
+Caro se va con 1,500. Quedan 4 jugadores y 6,500 fichas.
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+
+### 9. Llega un jugador nuevo
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> llega eva 1500 detras de beto
+Eva (ev) entra con 1,500, entre Beto y Caro.
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> mesa
+yo  Tú        1,500
+an  Ana       2,000
+be  Beto      1,200
+ev  Eva       1,500
+ca  Caro      1,500
+da  Dani      1,800   reparte
+
+### 10. Las ciegas suben por tiempo, no por manos
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> 7c 2d .
+Tus cartas: 7♥ siete de corazones · 2♦ dos de diamantes
+Beto, Caro y Dani se retiran
+>> RETÍRATE
+   Casi siempre: 99 de cada 100 veces. Las demás, igualo.
+Tú (Enter = hecho)> 
+Tú te retiras
+Tú 1,490 (−10) · Ana 2,010 (+10)
+Ya pasaron 15 minutos con estas ciegas. Cuando suban, escribe: suben.
+Mano 2 · ciegas 10/20 · repartes tú · chica Ana, grande Beto
+Tus cartas> suben
+Ciegas 15/30 desde esta mano.
+Mano 2 · ciegas 15/30 · repartes tú · chica Ana, grande Beto
+Tus cartas> ciegas 20 40
+Ciegas 20/40 desde esta mano.
+Mano 2 · ciegas 20/40 · repartes tú · chica Ana, grande Beto
+
+### 11. Quedan dos
+Mano 1 · ciegas 50/100 · reparte Ana · chica Beto, grande tú
+Tus cartas> ap kd p t
+Tus cartas: A♠ as de picas · K♦ rey de diamantes
+Ana se retira · Beto va con todo: 300
+>> IGUALA: pon 200
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú igualas 300
+¿Quién ganó los 600?> yo
+Tú 3,600 (+300) · Beto 0 (−300)
+Beto se queda sin fichas: fuera del torneo.
+Mano 2 · ciegas 50/100 · repartes tú · chica tú, grande Ana
+Tus cartas> kc 6t
+Tus cartas: K♥ rey de corazones · 6♣ seis de tréboles
+>> IGUALA: pon 50
+   Con esta mano, siempre.
+   Ojo: entre dos es donde más flojo juego. A gente normal le gano; un experto me ganaría.
+Tú (Enter = hecho)> 
+Tú igualas 100
+Ana> v
+Ana pasa
+
+### 12. No viste cuánto apostó alguien
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> ap 10p be?
+Tus cartas: A♠ as de picas · 10♠ diez de picas
+¿Cuánto tendrías que poner tú para igualar a Beto? (Enter = ni idea)> 60
+Beto sube a 70
+Caro> u 2
+Quitado: «ap 10p be?», «60».
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> ap 10p be? .
+Tus cartas: A♠ as de picas · 10♠ diez de picas
+¿Cuánto tendrías que poner tú para igualar a Beto? (Enter = ni idea)> 
+Beto sube a 50 (no lo viste: pongo medio bote) · Caro y Dani se retiran
+>> IGUALA: pon 40
+   Con esta mano, siempre.
+Tú (Enter = hecho)> mesa
+yo  Tú        1,490   ciega chica
+an  Ana       1,980   ciega grande
+be  Beto     ~1,150
+ca  Caro      1,500   retirado
+da  Dani      1,800   reparte, retirado
+
+### 13. Son siete en la mesa
+¿Quiénes juegan? Sin ti, empezando por tu izquierda> ana beto caro dani eva fer
+Contigo son 7, y solo sé jugar con 6 como mucho. Lo que sí puedes: esperar a que en la mano queden 6 o menos y preguntármela suelta, contando solo a esos: pregunta 6 1500 25/50 2.
+
+### 14. Corregir las fichas de alguien
+Tus cartas (o sigue: Ana)> gano ana
+Mano 1: ganó Ana (90 que yo sepa).
+Mano 2 · ciegas 10/20 · repartes tú · chica Ana, grande Beto
+Tus cartas> fichas ana 2150
+Apuntado: Ana 2,150.
+Beto se queda con 1,060, para que sumen 8,000.
+Mano 2 · ciegas 10/20 · repartes tú · chica Ana, grande Beto
+Tus cartas> fichas 1490 2150 1060 1400 1800
+Apuntado: tú 1,490, Ana 2,150, Beto 1,060, Caro 1,400, Dani 1,800.
+Ojo: suman 7,900 y deberían ser 8,000 (faltan 100).
+Mano 2 · ciegas 10/20 · repartes tú · chica Ana, grande Beto
+
+### 15. Partida sin torneo, con recompra
+¿Quiénes juegan? Sin ti, empezando por tu izquierda> ana beto caro
+¿Fichas? Un número para todos, o uno por persona y tú primero (1500)> 1000 1000 1000 160
+¿Ciegas? (10 20)> 5 10
+¿Premios? 65 35, uno, sin torneo (65 35)> sin torneo
+¿Quién reparte? (tú)> beto
+Nombres cortos: an (Ana), be (Beto), ca (Caro). Suman 3,160 fichas.
+Ojo: aprendí jugando torneos. Sin torneo a gente normal le gano, pero un experto me ganaría.
+Mano 1 · ciegas 5/10 · reparte Beto · chica Caro, grande tú
+Tus cartas> kp kd p p t
+Tus cartas: K♠ rey de picas · K♦ rey de diamantes
+Ana y Beto se retiran · Caro va con todo: 160
+>> IGUALA: pon 150
+   Con esta mano, siempre.
+Tú (Enter = hecho)> 
+Tú igualas 160
+¿Quién ganó los 320?> yo
+Tú 1,160 (+160) · Caro 0 (−160)
+Caro se queda sin fichas. Si recompra: recompra ca 1000.
+Mano 2 · ciegas 5/10 · repartes tú · chica Ana, grande Beto
+Tus cartas> recompra caro 1000
+Caro: 1,000 más, 1,000 en total.
+Mano 2 · ciegas 5/10 · reparte Caro · chica tú, grande Ana
+Tus cartas> levanta beto
+Beto no está: no se le reparte, hasta que escribas: vuelve be.
+Mano 2 · ciegas 5/10 · reparte Caro · chica tú, grande Ana
+
+### 16. Solo quiero preguntar una mano, sin haber anotado nada
+¿Quiénes juegan? Sin ti, empezando por tu izquierda> pregunta 6 1500 25/50 2
+Mano suelta. Hablan en este orden: J1, J2, tú, J4 (reparte), J5 (chica), J6 (grande).
+Mano 1 · ciegas 25/50 · reparte J4 · chica J5, grande J6
+Tus cartas> jpjd j2 150
+Tus cartas: J♠ jota de picas · J♦ jota de diamantes
+J1 se retira · J2 sube a 150
+>> SUBE A 425
+   Con esta mano, siempre.
+Tú (Enter = hecho)> porque
+Contra una mano cualquiera, la tuya gana 78 de cada 100 veces.
+Pones 150 para ganar 225: te sale a cuenta si ganas 40 de cada 100.
+De cada 100 veces: subo a 425, 62 · subo a 350, 38.
+
+### 16. Solo quiero preguntar una mano, sin haber anotado nada
+¿Quiénes juegan? Sin ti, empezando por tu izquierda> pregunta 6 1500 25/50 2
+Mano suelta. Hablan en este orden: J1, J2, tú, J4 (reparte), J5 (chica), J6 (grande).
+Mano 1 · ciegas 25/50 · reparte J4 · chica J5, grande J6
+Tus cartas> jpjd j2 150 v . 7c 8c 2d j2 200 v ac p p 3p j2 600
+Tus cartas: J♠ jota de picas · J♦ jota de diamantes
+J1 se retira · J2 sube a 150 · Tú igualas 150 · J4, J5 y J6 se retiran
+Flop: 7♥ 8♥ 2♦ · bote 375
+J2 apuesta 200 · Tú igualas 200
+Turn: 7♥ 8♥ 2♦ A♥ · bote 775
+J2 pasa · Tú pasas
+River: 7♥ 8♥ 2♦ A♥ 3♠ · bote 775
+J2 apuesta 600
+>> RETÍRATE
+   Con esta mano, siempre.
+
+### 17. Muchas fichas
+¿Quiénes juegan? Sin ti, empezando por tu izquierda> ana beto caro dani
+¿Fichas? Un número para todos, o uno por persona y tú primero (1500)> 6000
+¿Ciegas? (10 20)> 
+¿Premios? 65 35, uno, sin torneo (65 35)> 
+¿Cuándo suben las ciegas? 12 manos, 15 min, nunca, yo te aviso (yo te aviso)> 
+¿Quién reparte? (tú)> dani
+Nombres cortos: an (Ana), be (Beto), ca (Caro), da (Dani). Suman 30,000 fichas.
+Ojo: son 300 ciegas por persona, y me va mejor con 100 o menos. Con estas fichas: ciegas 40 80.
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> ac jc be60 .
+Tus cartas: A♥ as de corazones · J♥ jota de corazones
+Beto sube a 60 · Caro y Dani se retiran
+>> IGUALA: pon 50
+   Con esta mano, siempre.
+   CUIDADO: 300 ciegas. Nunca practiqué con más de 200: tómalo como una idea.
+Tú (Enter = hecho)> 
+Tú igualas 60
+Ana> .
+Ana se retira
+Flop> jp 7d 2t
+Flop: J♠ 7♦ 2♣ · bote 140
+>> APUESTA 210
+   Casi siempre: 96 de cada 100 veces. Las demás, voy con todo.
+   (cuidado: 300 ciegas)
+
+### 18. Cosas que se escriben mal
+Mano 1 · ciegas 10/20 · reparte Dani · chica tú, grande Ana
+Tus cartas> ac kh
+No apunté nada. Escribiste una c y una h. ¿La c es de corazones, o de clubs (tréboles)? Escribe «palos español» o «palos ingles», y repite.
+Tus cartas> ac
+No apunté nada. Leo una sola carta, A♥. Escribe las dos.
+Tus cartas> ac ac
+No apunté nada. Las dos cartas son la misma: as de corazones.
+Tus cartas> ac kd
+Tus cartas: A♥ as de corazones · K♦ rey de diamantes
+Beto> 
+No apunté nada. Falta Beto: p pasa, v iguala, un número sube, punto pasan todos.
+Beto> v
+Beto iguala 20
+Caro> xx
+No apunté nada. No entiendo «xx».
+Caro> bev
+No apunté nada. «bev» no lo entiendo. ¿Querías decir be v?
+Caro> 60 .
+Caro sube a 60 · Dani se retira
+>> IGUALA: pon 50
+   Con esta mano, siempre.
+Tú (Enter = hecho)> p
+Tú te retiras (yo te dije: IGUALA, pon 50)
+
+### 19. Te quedas sin fichas
+Mano 1 · ciegas 10/20 · reparte Caro · chica tú, grande Ana
+Tus cartas> ap kd p p t
+Tus cartas: A♠ as de picas · K♦ rey de diamantes
+Beto y Caro se retiran · Tú vas con todo: 300
+Ana> v
+Ana iguala 300
+¿Quién ganó los 600?> an
+Tú 0 (−300) · Ana 2,300 (+300)
+Te quedaste sin fichas: acabas en el lugar 4.

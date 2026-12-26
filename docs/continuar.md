@@ -14,6 +14,9 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
 
 - **El bot** `models/sng6_selfplay_v1` ya juega en la app y en la versión del navegador
   (`browser/`). Aprendió jugando contra sí mismo, 503 millones de decisiones.
+- **El programa para la computadora del dueño** es `escritorio/`: una mesa dibujada y un chat para
+  partidas con cartas de verdad, con el mismo bot de `models/` leído con JavaScript. El dueño ya lo
+  tiene instalado, y lo que cambie aquí no llega solo a su copia.
 - **Su entrenamiento** está en `entrenamiento/`: el punto de control para seguirlo, sus
   versiones anteriores, los rivales que le ganan y `promedio`, una versión mejorada que aún
   no está en la app. Su README tiene la tabla de resultados, que se va completando.
@@ -750,6 +753,9 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 (cd training && python -m pytest)
 npm run lint && npx tsc --noEmit && npm test
 cargo build --release -p poker-server && node --test "browser/tests/*.test.mjs"
+# Las que miran la página necesitan Edge y sin él no corren. «Si deja de poder guardar» falla con root,
+# que escribe donde no debería poder: setpriv --bounding-set=-dac_override,-dac_read_search node --test …
+node --test "escritorio/pruebas/*.test.mjs" "escritorio/pruebas/mesa/*.test.mjs" "escritorio/pruebas/hablar/*.test.mjs"
 bash local/build.sh && node local/check.mjs 25    # si falla: local/README.md
 ```
 

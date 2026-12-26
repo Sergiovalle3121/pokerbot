@@ -54,6 +54,13 @@ ocupados y reconstruye lo que esté desactualizado. Para jugar contra otro model
 `$env:POKERLAB_DATA_ROOT = "C:\PokerLab"` antes de iniciar, y otra vez antes de detener
 si lo haces en una ventana nueva.
 
+### Con cartas de verdad: el bot en tu computadora
+
+`escritorio/` es una mesa dibujada para jugar entre amigos que saben que lo usas: tocas lo
+que va pasando y te dice qué jugar y por qué, y puedes preguntarle en un chat. En Windows,
+doble clic en **Abrir el bot**; solo hacen falta Node y Edge, y no usa internet. Cómo se
+usa, en `escritorio/LEEME.md`.
+
 ### En Linux o en una sesión en la nube
 
 ```bash
@@ -183,6 +190,7 @@ entrenamiento/             punto de control del bot, versiones anteriores y riva
 models/                    modelos, manifiestos y resultados
 docs/                      contratos, límites y revisión
 browser/                   la misma mesa dentro de una página web, sin servidor
+escritorio/                el bot en tu computadora: una mesa dibujada y un chat, con Node y Edge
 local/                     la versión 2, en pruebas, para Node y sin instalar nada
 scripts/                   arranque en Windows y Linux, entrenamiento en Linux y pruebas
 ```

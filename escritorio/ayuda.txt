@@ -1,0 +1,15 @@
+TUS CARTAS  ac 10p   c corazones, d diamantes, t tréboles, p picas
+ELLOS       § 60 sube a 60 · § v iguala · § p pasa o se retira · § t con todo
+            § ? no viste cuánto apostó · § a secas: los de antes pasan
+            . pasan todos los que faltan hasta ti
+TÚ          Enter: hiciste lo que te dije. Si no: p, v, t o la cantidad
+MESA        jp 7d 2t   las cartas que van saliendo
+FINAL       yo, § o los dos nombres: quién ganó
+ERROR       u quita la última línea · u 3 las tres últimas · borra quita la mano
+VER         mesa · porque
+CAMBIOS     fichas § 1200 · ciegas 15 30 · suben · reparte §
+GENTE       levanta § · vuelve § · adios § · llega eva 1500 detras de §
+            recompra § 1000
+SUELTA      pregunta 6 1500 25/50 2
+            juegan 6 con 1,500 fichas, ciegas 25/50, y 2 hablan antes que tú
+CERRAR      fin guarda y cierra · nueva empieza otra partida

@@ -290,10 +290,11 @@ por `measured-`). Las de Python son `training/tests/test_measured.py`, y solo co
 
 ## 10. Lo que falta por comprobar
 
-- **Python.** `measured.py` se comparó con `model.mjs` en 3,001 decisiones y son iguales, pero con un sustituto de torch
-  hecho para eso, no con torch ni con el simulador. En `training/`, con el simulador compilado y
-  `POKERLAB_STRENGTH_TABLE`: `python tests/test_measured.py --save`, `python tests/test_measured.py` y
-  `node --test real_hands/test/measured-python.test.mjs`. Se repite cada vez que cambie `measured.json`.
+- **Python: comprobado el mismo día en la nube,** con torch y el simulador de verdad. Las cinco pruebas pasan a la
+  primera, y las 2,386 decisiones guardadas, de 112 de las 114 situaciones, son iguales en los dos programas. En
+  `training/`, con el simulador compilado y `POKERLAB_STRENGTH_TABLE`: `python tests/test_measured.py --save`,
+  `python tests/test_measured.py` y `node --test real_hands/test/measured-python.test.mjs`. Se repite cada vez que
+  cambie `measured.json`.
 - **El zip de verdad:** el tiempo, la memoria, cuántas manos hay por jugador y si pasa los límites.
 - **La tabla para la app:** ni Rust ni Python la han abierto. Tiene los mismos campos y formas que la que hay.
 - La mezcla para otros sitios se calcula y se escribe, pero no se vuelve a juzgar.

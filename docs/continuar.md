@@ -419,6 +419,48 @@ Si se corta, repite la línea de los tramos: lo ya hecho termina al momento. La 
 Una red más grande es otra idea sin probar. `selfplay.distill --width 1024` la crea, pero el
 entrenador todavía no sabe medirla ni seguirla, y las versiones de 512 no le sirven.
 
+### Reconocer a cada rival y cobrar sus errores (en marcha)
+
+El bot ya recuerda ocho números de cada rival: cuánto entra, cuánto sube, cuánto se retira… Con
+ellos se calcula lo probable que es que sea un jugador fuerte. A quien parece gente se le cobran sus
+errores de dos maneras: con una apuesta pequeña en el flop y en el turn, y copiándolos más en el
+cálculo de la última ronda. El encargo, con los límites escritos antes de medir, está en la rama
+`claude/reconocer`; el código irá en su propia pull request. **Nada de esto está en el bot de la
+app.**
+
+**Paso 1, la apuesta pequeña: pasa.** Si nadie ha apostado y la red iba a pasar con una mano floja o
+media, apuesta lo mínimo, pero solo si todos los que quedan parecen gente y se retiran a menudo. Una
+moneda decide en cada mano si lo hace. Con `autojuego-promedio`, 20,000 torneos por fila y la
+semilla 1, en ciegas por cada 100 manos:
+
+| Contra cinco… | Se esperaba | Gana | Límite | Parecen gente |
+|---|---:|---:|---:|---:|
+| desconocidos, cada uno con sus costumbres | +2.8 ±0.5 | **+2.5 ±0.6** | +1.5 | 67.6 % |
+| los mismos, si ante esa apuesta se retiran la mitad y suben el doble | +1.3 ±0.5 | **+1.4 ±0.5** | 0 | 66.9 % |
+| los mismos, si la suben siempre, con lo que tengan | −3.6 ±0.3 | **−2.7 ±0.3** | −6 | 67.7 % |
+| estos últimos, si el bot no para cuando se la suben | −10.4 | −8.8 ±0.5 | solo se apunta | 67.4 % |
+| copias del bot | 0.0 ±0.2 | **−0.1 ±0.2** | −1 | 14.7 % |
+| `rival-autojuego-promedio` | −0.3 ±0.4 | **−0.4 ±0.3** | −3 | 22.9 % |
+| `rival-autojuego-largo`, como si nadie lo conociera | −0.6 ±0.7 | **−1.0 ±0.5** | −3 | 51.5 % |
+| copias que suben un bote a toda apuesta pequeña | −0.8 ±0.3 | **−0.4 ±0.2** | −3 | 17.1 % |
+| estilos al azar del simulador | −0.4 ±0.4 | **−0.3 ±0.6** | −1.5 | 33.5 % |
+| las nueve personas, mezcladas | +3.9 ±0.6 | **+5.0 ±0.5** | solo se apunta | 80.8 % |
+
+- **La lectura también tenía límites:** tomar por gente al menos al 45 % de los desconocidos, y como
+  mucho al 40 % de las copias y de los rivales guardados. Falla con uno: `rival-autojuego-largo`,
+  51.5 %. Esa fila se mide quitándolo de la lista de diez jugadores con la que se compara a cada
+  rival. Con la lista entera, la que usa el bot, sale 30.6 % (1,536 torneos), y pasa. Quien escribió
+  el límite dice que pensaba en la lista entera, y por eso esperaba de 13 a 28 %. **Lo aclaró
+  después de ver el resultado:** que lo juzgue quien lo lea.
+- **Lo que enseña esa fila:** a un jugador fuerte que no está en la lista y juega suelto, la lectura
+  lo toma por gente la mitad de las veces. Por eso la apuesta tiene dos frenos, y por eso en el Paso
+  2 se mide también qué pasa si la lectura se equivoca siempre.
+- **Los frenos valen la pena.** A quien la sube siempre, el bot le pierde 2.7 en vez de 8.8: tras la
+  primera subida deja de hacerla en ese torneo. El otro la quita con dos rivales y el bote pequeño.
+- Las filas de la lista, contadas otra vez aquí, se parecen a las del encargo, menos dos: `promedio`
+  entra menos de lo que dice la suya (el 25 % de las manos, no el 34 %) y «solo paga», más (el 45 %,
+  no el 32 %). No se cambian.
+
 ### Más tipos de mesa (lo pidió el dueño; sin empezar)
 
 Hoy el bot sabe jugar torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas

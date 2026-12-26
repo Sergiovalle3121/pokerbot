@@ -43,7 +43,8 @@ const MET: f64 = 1e-5;
 
 /// How much of what each play regretted is left after a round, if it is above and below zero.
 fn remembered(round: usize) -> [f32; 2] {
-    let power = (round as f32).powf(1.5);
+    // The square root is the same number on every computer, and other powers are not.
+    let power = (round as f64 * (round as f64).sqrt()) as f32;
     [power / (power + 1.0), 0.5]
 }
 
@@ -191,6 +192,16 @@ impl Sums {
 }
 
 type Wide = [[f32; LANES]; WIDTH];
+
+/// The same as `max(0.0)`, which WebAssembly only does one by one.
+#[inline(always)]
+fn positive(value: f32) -> f32 {
+    if value > 0.0 {
+        value
+    } else {
+        0.0
+    }
+}
 
 /// Two players who learn to play a river against each other.
 pub(super) struct Solver {
@@ -379,7 +390,7 @@ impl Solver {
         let mut costs = vec![Line::ZERO; self.plays.len()];
         for moment in self.moments.iter().filter(|moment| moment.player == player) {
             for (play, chances) in moment.plays.clone().zip(self.does(river, moment, plays)) {
-                let cost = |chance: &f64| near * chance.max(HARDLY).ln();
+                let cost = |chance: &f64| near * libm::log(chance.max(HARDLY));
                 let of_pair: Vec<f64> = chances.iter().map(cost).collect();
                 costs[play] = Line::read(&river.order, &of_pair);
             }
@@ -539,7 +550,7 @@ impl Solver {
                 for (((regret, sum), value), total) in regrets.zip(worth(play)).zip(&*total) {
                     let left = if *regret > 0.0 { above } else { below };
                     *regret = *regret * left + value - total;
-                    *sum += regret.max(0.0);
+                    *sum += positive(*regret);
                 }
             }
             let alike = 1.0 / moment.plays.len() as f32;
@@ -547,7 +558,7 @@ impl Solver {
                 let regrets = self.regrets[play].0.iter().zip(&sum.0);
                 for (chance, (regret, sum)) in self.chances[play].0.iter_mut().zip(regrets) {
                     *chance = if *sum > 0.0 {
-                        regret.max(0.0) / sum
+                        positive(*regret) / sum
                     } else {
                         alike
                     };
@@ -892,7 +903,7 @@ impl River {
             if !goes_on() {
                 return Ok(None);
             }
-            let least = LEAST[0] * (LEAST[1] / LEAST[0]).powf(round as f64 / rounds);
+            let least = LEAST[0] * libm::pow(LEAST[1] / LEAST[0], round as f64 / rounds);
             let hands = Line::read(&self.order, &bring(&choice));
             solver.spread(other, &hands, least as f32, counted(round));
             solver.finish(me);

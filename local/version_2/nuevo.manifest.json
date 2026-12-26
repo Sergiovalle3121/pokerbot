@@ -1,0 +1,65 @@
+{
+  "absent_rule": "absent_rule.v1",
+  "action_schema_version": "discrete_bets.v2",
+  "agent_id": "version_2",
+  "artifact_status": "trained_candidate",
+  "description": "Versión 2, en pruebas: lee a cada rival, hace la apuesta pequeña y calcula la última ronda con el plan nuevo",
+  "feature_count": 546,
+  "feature_schema_version": "observation.v2",
+  "layout_sha256": "7abe20c7782c130a0fa6a86286cc4ab7f599a26afacffbf2d16eae3267f03aa0",
+  "manifest_version": "agent_manifest.v2",
+  "minimum_probability": 0.0,
+  "model_file": "version_2.onnx",
+  "model_format": "onnx-fp32",
+  "model_sha256": "0f78bf5fdb41303a749e12323bd30941149ffbf05c26df8aca4d46c7630709c0",
+  "parameter_count": 810506,
+  "river_plan": {
+    "any": 0.05,
+    "exit": 0.0,
+    "iterations": 400,
+    "known": 0.6,
+    "least": 0.0,
+    "own_hands": 0.95,
+    "plays": [
+      3,
+      5,
+      7,
+      9
+    ],
+    "reads": {
+      "limit": 0.2,
+      "near": 0.02,
+      "others": 0.6,
+      "people": [
+        "normal",
+        "loca",
+        "casi no se retira",
+        "tramposo"
+      ]
+    },
+    "version": "river_plan.v3"
+  },
+  "ruleset_id": "sng6_regular_65_35_v1",
+  "small_bet": "small_bet.v1",
+  "training": {
+    "algorithm": "ppo_selfplay",
+    "checkpoint_sha256": "37cda41107bc4b5cddcc7ddece485b285fd2fdb5b16204f2cdbaa1416024b115",
+    "decisions": 663253826,
+    "iterations": 2503,
+    "seconds": 20673,
+    "seed": 20261224,
+    "trained": true,
+    "weights": "average"
+  },
+  "verification": {
+    "max_logit_error": 5.7220458984375e-06,
+    "max_probability_error": 8.221081201353897e-07,
+    "onnx_opset": 17,
+    "onnx_version": "1.24.0",
+    "onnxruntime_version": "1.32.0",
+    "parity_passed": true,
+    "positions": 4096,
+    "pytorch_version": "2.16.0",
+    "training_checkpoint_verified": true
+  }
+}

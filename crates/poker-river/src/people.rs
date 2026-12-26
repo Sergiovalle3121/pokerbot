@@ -119,6 +119,8 @@ pub struct Look {
     put: f32,
     /// How good a starting hand is, from 0 to 1,020.
     worth: i32,
+    /// The share of all the starting hands that it beats, in 255 parts.
+    rank: i32,
     /// The share of all the hands that this one beats with this board.
     beats: f32,
     /// It has at least a pair with one of its own cards.
@@ -160,8 +162,9 @@ impl Look {
             stack: stack
                 .map(|(place, knot)| share(at.stack + place) * knot)
                 .sum(),
-            put: (share(at.put) * 451.0_f32.ln()).exp_m1(),
+            put: libm::expm1f(share(at.put) * libm::logf(451.0)),
             worth: 2 * strength(0) + strength(5) + strength(8),
+            rank: strength(0),
             beats,
             own: street >= FLOP && has_its_own(row, street, beats),
             draw: set(at.flush_draw) || set(at.straight_draw),
@@ -376,10 +379,10 @@ fn bluffs(rules: &mut Rules<'_>) {
     normal(rules);
 }
 
-/// A normal player for 25 hands, and after that a wild one.
-fn changes(rules: &mut Rules<'_>) {
+/// Plays most of its hands, bets the pot with anything and folds half as often.
+fn goes_wild(rules: &mut Rules<'_>) {
     let look = rules.look;
-    let start = look.late && look.street == 0;
+    let start = look.street == 0;
     rules.when(start && look.stack <= 10.0 && look.worth >= 394, ALL_IN);
     rules.when(start && look.raises == 0 && look.worth >= 394, POT);
     rules.when(start && look.raises == 1 && look.worth >= 496, POT);
@@ -389,16 +392,51 @@ fn changes(rules: &mut Rules<'_>) {
     let invested = 2.0 * look.put >= look.stack;
     rules.when(start && look.raises >= 2 && invested, CALL);
     rules.folds_before_the_flop(start);
-    let later = look.late && look.street >= FLOP;
-    rules.when(later && look.free && look.beats >= 0.50, POT);
-    rules.sometimes(later && look.free, POT, 0.60);
-    rules.when(later && look.free, CALL);
-    if later {
-        // The rest is an answer to a bet: half as many folds.
-        answers_bets(rules, 0.5);
-        rules.when(true, FOLD);
+    rules.when(look.free && look.beats >= 0.50, POT);
+    rules.sometimes(look.free, POT, 0.60);
+    rules.when(look.free, CALL);
+    // The rest is an answer to a bet: half as many folds.
+    answers_bets(rules, 0.5);
+}
+
+/// A normal player for 25 hands, and after that a wild one.
+fn changes(rules: &mut Rules<'_>) {
+    if rules.look.late {
+        goes_wild(rules);
+    } else {
+        normal(rules);
     }
-    normal(rules);
+}
+
+/// The normal one, but after the flop it folds a third of the times. Big bets are the same for
+/// it when it has nothing.
+fn hardly_folds(rules: &mut Rules<'_>) {
+    bets_before_the_flop(rules);
+    bets_first(rules);
+    answers_bets(rules, 1.0 / 3.0);
+}
+
+/// Never raises before the flop, unless it is short and goes all in, waits on it with a good
+/// hand and raises later.
+fn traps(rules: &mut Rules<'_>) {
+    let look = rules.look;
+    let start = look.street == 0;
+    let short = start && look.stack <= 8.0;
+    rules.when(short && look.rank >= 142, ALL_IN);
+    rules.folds_before_the_flop(short);
+    let enough = match look.raises {
+        0 => 131,
+        1 => 142,
+        _ => 155,
+    };
+    rules.when(start && look.rank >= enough, CALL);
+    rules.folds_before_the_flop(start);
+    let later = look.street > FLOP && look.beats >= 0.80;
+    rules.when(look.street == FLOP && look.beats >= 0.70, CALL);
+    rules.when(later && look.raises < 2, POT);
+    rules.when(later || look.free, CALL);
+    rules.when(look.beats >= 0.50 && look.bet <= 0.75 + 0.02, CALL);
+    rules.when(look.draw && look.street < RIVER, CALL);
 }
 
 /// Somebody drawn at random among the many ways that there are to play without knowing how:
@@ -495,7 +533,43 @@ pub enum Person {
     OnlyCalls,
     Bluffs,
     Changes,
+    Wild,
+    HardlyFolds,
+    Traps,
     Drawn(Drawn),
+    /// One of them for whoever does not know it so well: see [`roughly`].
+    Roughly(Box<Person>),
+}
+
+/// For whoever does not look at how large it is, all the raises are the same but going all in.
+fn kind(action: usize) -> usize {
+    match action {
+        FOLD | CALL | ALL_IN => action,
+        _ => SMALLEST,
+    }
+}
+
+/// How often somebody who is not that well known does anything at all.
+const DOUBT: f32 = 0.1;
+
+/// Of what somebody does before the river only what kind of thing it is counts, and now and
+/// then it does anything. So somebody who is not quite like it could have brought the same
+/// hands.
+fn roughly(look: &Look, chances: [f32; ACTION_COUNT]) -> [f32; ACTION_COUNT] {
+    let (mut often, mut many) = ([0.0f32; ACTION_COUNT], [0.0f32; ACTION_COUNT]);
+    for (action, chance) in chances.into_iter().enumerate() {
+        often[kind(action)] += chance;
+        many[kind(action)] += f32::from(u8::from(look.legal(action)));
+    }
+    let kinds = many.iter().filter(|many| **many > 0.0).count() as f32;
+    std::array::from_fn(|action| {
+        let of = kind(action);
+        if look.legal(action) {
+            ((1.0 - DOUBT) * often[of] + DOUBT / kinds) / many[of]
+        } else {
+            0.0
+        }
+    })
 }
 
 impl Person {
@@ -507,6 +581,9 @@ impl Person {
             "solo paga" => Self::OnlyCalls,
             "farolero" => Self::Bluffs,
             "cambia" => Self::Changes,
+            "loca" => Self::Wild,
+            "casi no se retira" => Self::HardlyFolds,
+            "tramposo" => Self::Traps,
             _ => return None,
         })
     }
@@ -520,7 +597,12 @@ impl Person {
             Self::OnlyCalls => only_calls(&mut rules),
             Self::Bluffs => bluffs(&mut rules),
             Self::Changes => changes(&mut rules),
+            Self::Wild => goes_wild(&mut rules),
+            Self::HardlyFolds => hardly_folds(&mut rules),
+            Self::Traps => traps(&mut rules),
             Self::Drawn(of) => drawn(&mut rules, of),
+            Self::Roughly(who) if look.street < RIVER => return roughly(look, who.answer(look)),
+            Self::Roughly(who) => return who.answer(look),
         }
         rules.finish()
     }
@@ -558,10 +640,21 @@ pub(crate) mod tests {
     /// whatever comes out is something that can be done.
     #[test]
     fn everybody_does_something_that_is_legal() {
-        let named = ["normal", "se rinde", "solo paga", "farolero", "cambia"];
+        let named = [
+            "normal",
+            "se rinde",
+            "solo paga",
+            "farolero",
+            "cambia",
+            "loca",
+            "casi no se retira",
+            "tramposo",
+        ];
         let named = named.map(|name| Person::named(name).unwrap());
-        let people: Vec<Person> = named.into_iter().chain((0..6).map(somebody)).collect();
-        assert_eq!(Person::named("tramposo"), None);
+        let rough = Person::Roughly(Box::new(Person::Traps));
+        let people = named.into_iter().chain((0..6).map(somebody)).chain([rough]);
+        let people: Vec<Person> = people.collect();
+        assert_eq!(Person::named("nadie"), None);
         let (mut seen, mut kinds) = (0, vec![[0.0; ACTION_COUNT]; people.len()]);
         for found in played(&[1_500; 6], 30, 30) {
             let game = found.game;

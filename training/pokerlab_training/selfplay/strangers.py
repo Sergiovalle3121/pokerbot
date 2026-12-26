@@ -8,6 +8,10 @@ answer in proportion, and now and then they do something for no reason.
 Two more are the same people, but they do not like small bets: the ``pesimista`` gives up half
 as often to them and raises twice as often, and the ``castigador`` raises every smallest bet of
 the one that is measured, with anything.
+
+The ``tipico`` ones are for the last exam, and they were written when everything else had been
+decided. They have six numbers each and play by the book: before the flop they look at what they
+hold and at the price, they bet half a pot with something and hardly ever raise.
 """
 
 from __future__ import annotations
@@ -31,6 +35,9 @@ HANDS = (
 )
 """For ``Look.worth``, the share of the starting hands that are worse, in straight lines."""
 DIALS = 10
+"""Those of each flexible one."""
+SPREADS = (0.5, 0.8, 1.0, 1.0, 0.8, 0.5)
+"""How much each number of the typical ones changes from one to another."""
 SMALL = 0.36
 """A bet of so many pots is small."""
 
@@ -53,6 +60,8 @@ class Turn(NamedTuple):
     draw: Tensor
     own: Tensor
     bet: Tensor
+    raised: Tensor
+    """It has already bet or raised on this street."""
 
     @staticmethod
     def of(look: Look) -> Turn:
@@ -70,6 +79,7 @@ class Turn(NamedTuple):
             draw=look.draw,
             own=look.own,
             bet=look.bet,
+            raised=look.raised,
         )
 
     @property
@@ -180,10 +190,66 @@ def does_not_like_small_bets(turn: Turn, dials: Tensor) -> Tensor:
     return torch.where(turn.answers_a_small_bet[:, None], other, chances)
 
 
-KINDS: dict[str, Callable[[Turn, Tensor], Tensor]] = {
-    "flexible": flexible,
-    "pesimista": does_not_like_small_bets,
-    "castigador": flexible,
+def typical(turn: Turn, dials: Tensor) -> Tensor:
+    """The same for the typical ones, from their six ``dials``."""
+    enters, opens, gives_up, bluffs, bets, price = (
+        dials * torch.tensor(SPREADS, dtype=torch.float64)
+    ).unbind(-1)
+    price, zero = price.exp(), torch.zeros_like(price)
+
+    def by_street(*values: float) -> Tensor:
+        return torch.tensor((0.0, *values), dtype=torch.float64)[turn.street]
+
+    def best(share: float, more: Tensor) -> Tensor:
+        """Whether it has one of its best hands: that share of them, or some more."""
+        return turn.worse >= 1 - _often(_odds(share) + more)
+
+    # Before the flop each hand is always played in the same way.
+    first = turn.raises == 1
+    unraised, raised = turn.raises == 0, turn.raises > 0
+    short, dear = unraised & (turn.stack <= 10), raised & turn.dear
+    pushes = short | dear
+    bet = turn.bet.double()
+    asked = (bet / (1 + 2 * bet)).clamp(0.08, 0.5)
+    pays = best(0.184, enters + price * (0.30 / asked).log())
+    pays |= first & best(0.469, enters + price * (0.33 / asked).log())
+    all_in = (short & best(0.281, enters)) | (dear & best(0.184, enters))
+    size = unraised & ~pushes & best(0.324, enters + opens)
+    pot = first & ~pushes & best(0.083, enters + opens)
+    calls = torch.where(unraised, turn.free | (~pushes & best(0.566, enters)), ~pushes & pays)
+    calls &= ~(all_in | size | pot)
+    folds = ~(all_in | size | pot | calls)
+    before = torch.stack((folds, calls, size, pot, all_in), dim=-1).double()
+
+    # When nobody has bet.
+    good = turn.beats >= torch.where(turn.leads, 0.60, 0.65)
+    bluff = _often(torch.where(turn.leads, _odds(0.35), _odds(0.12)) + bluffs)
+    size = torch.where(good, _often(_odds(0.80) + bets), bluff)
+    free = torch.stack((zero, 1 - size, size, zero, zero), dim=-1)
+
+    # And to a bet.
+    top, draw = turn.beats >= 0.85, turn.draw & (turn.street < RIVER)
+    nothing = torch.where(draw, 0.15, by_street(0.58, 0.68, 0.80))
+    usual = _odds(torch.where(turn.own, by_street(0.10, 0.22, 0.36), nothing))
+    folds = _often(usual + price * (bet.clamp(min=0.2) / 0.5).log() + gives_up)
+    folds = torch.where(top, zero, folds)
+    again = torch.where(top & first & ~turn.raised, 0.5, zero)
+    faced = torch.stack((folds, 1 - folds - again, zero, again, zero), dim=-1)
+
+    start, unasked = (turn.street == 0)[:, None], turn.free[:, None]
+    return torch.where(start, before, torch.where(unasked, free, faced))
+
+
+class Kind(NamedTuple):
+    does: Callable[[Turn, Tensor], Tensor]
+    dials: int = DIALS
+
+
+KINDS = {
+    "flexible": Kind(flexible),
+    "pesimista": Kind(does_not_like_small_bets),
+    "castigador": Kind(flexible),
+    "tipico": Kind(typical, len(SPREADS)),
 }
 
 
@@ -202,9 +268,9 @@ class Strangers:
 
     def __init__(self, kind: str, count: int, seed: int) -> None:
         self.kind = kind
-        self._does = KINDS[kind]
+        self._does, dials = KINDS[kind]
         self._dials = torch.from_numpy(
-            np.random.default_rng(seed).standard_normal((count, DIALS), dtype=np.float64)
+            np.random.default_rng(seed).standard_normal((count, dials), dtype=np.float64)
         )
 
     @torch.autocast("cpu", enabled=False)

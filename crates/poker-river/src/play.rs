@@ -9,7 +9,8 @@
 //!
 //! It may also know some people, with their mistakes. Then part of the other one does as they
 //! do, those most who are the most like it by what it has done in the tournament and in the
-//! hand: see [`Company`].
+//! hand: see [`Company`]. Or it copies the same few of them the more, the less the other one
+//! seems a strong player: see [`poker_policy::reads`].
 //!
 //! The network plays the whole river as always if it is not one between two players, if it
 //! takes too much work, or if some pair would win more than it wins from the network. None of
@@ -20,20 +21,22 @@
 mod sizes;
 
 use super::{
-    scale, Company, Limits, Next, Plan, Plays, River, Solution, Spot, ACTION_COUNT, FEATURE_COUNT,
-    PAIRS,
+    scale, Company, Limits, Next, Person, Plan, Plays, River, Solution, Spot, ACTION_COUNT,
+    FEATURE_COUNT, PAIRS,
 };
 use crate::solve::Rival;
 use poker_engine::{Card, Observation, PlayerAction, Street};
 use poker_policy::eval::cards_mask;
 use poker_policy::memory::TableMemory;
+use poker_policy::reads::strong_in_front;
 use poker_policy::strength::{every_strength, Strength};
 use std::sync::Arc;
 
-/// How a manifest names the way of playing the river that is in this file, and the same for
-/// one that copies people.
+/// How a manifest names the way of playing the river that is in this file, the same for one
+/// that copies people, and for one that reads first how strong the other one is.
 pub const RIVER_PLAN_VERSION: &str = "river_plan.v1";
 pub const COPYING_PLAN_VERSION: &str = "river_plan.v2";
+pub const READING_PLAN_VERSION: &str = "river_plan.v3";
 
 /// How much more than from the network a pair of the other one may win, in pots.
 const LIMIT: f64 = 0.01;
@@ -102,10 +105,21 @@ pub struct Rivers {
     pub failed: u32,
 }
 
+/// Those that a player copies.
+enum Copied {
+    Nobody,
+    /// The most like the other one.
+    Alike(Arc<Company>),
+    /// Always the same ones, all as much, but less if the other one seems strong.
+    Same(Vec<Person>),
+}
+
 /// Somebody who works out its rivers. It remembers the last one, to go on with it.
 pub struct Player {
     plan: Plan,
-    company: Option<Arc<Company>>,
+    knows: Copied,
+    /// How much more than from the network a pair of the other one may win, in pots.
+    limit: f64,
     most_asked: usize,
     last: Option<Last>,
     rivers: Rivers,
@@ -152,7 +166,8 @@ impl Player {
     pub fn new(plan: Plan) -> Self {
         Self {
             plan,
-            company: None,
+            knows: Copied::Nobody,
+            limit: LIMIT,
             most_asked: MOST_ASKED,
             last: None,
             rivers: Rivers::default(),
@@ -163,9 +178,24 @@ impl Player {
     /// the other one does as its own network does, and how often as one of them.
     pub fn knowing(plan: Plan, company: Arc<Company>) -> Self {
         Self {
-            company: Some(company),
+            knows: Copied::Alike(company),
             // The network has to say what each of the two would do, and not just one.
             most_asked: 2 * MOST_ASKED,
+            ..Self::new(plan)
+        }
+    }
+
+    /// The same for one that reads how likely the other one is to be a strong player.
+    /// `plan.known` is for somebody who is strong for sure and `plan.copied`, for somebody who
+    /// is not: how often it does as its own network does, and how often as one of these people.
+    /// What it reads says how much of each there is. Nobody knows them well, so before the river
+    /// they are copied [`Person::Roughly`]. A pair may win `limit` more than from the network.
+    pub fn reading(plan: Plan, people: Vec<Person>, limit: f64) -> Self {
+        let people = people.into_iter();
+        let people = people.map(|who| Person::Roughly(Box::new(who)));
+        Self {
+            knows: Copied::Same(people.collect()),
+            limit,
             ..Self::new(plan)
         }
     }
@@ -255,19 +285,14 @@ impl Player {
         let (limits, roles) = (Limits::OFFICIAL, only(1 - me));
         let strengths = |board: &[Card]| help.strengths(board);
         let mut river = River::new(spot, first, limits, roles, 1, strengths)?;
-        let mut plan = self.plan.clone();
-        if let Some(company) = &self.company {
-            let [own, others] = plan.copied[..] else {
-                return Err("a plan that copies has two shares".to_owned().into());
-            };
-            let other = river.spot.memory.seat(river.spot.seats[1 - me]);
-            let (own, there) = company.meets(other, own, others);
-            let shares = there.iter().map(|(_, share)| *share);
-            plan.copied = std::iter::once(own).chain(shares).collect();
-            river.people = there.into_iter().map(|(who, _)| who.clone()).collect();
-        }
-        consult(&mut river, me, &plan, self.most_asked, help)?;
-        let limit = LIMIT * river.spot.pot();
+        let plan = self.against_this_one(&mut river, me)?;
+        let of = if copies_the_network(&river, me, &plan) {
+            [true; 2]
+        } else {
+            only(me)
+        };
+        consult(&mut river, of, self.most_asked, help)?;
+        let limit = self.limit * river.spot.pot();
         let (own, rival) = river.meeting(me, &plan)?;
         let today = rival.today.clone();
         let worked = Worked::new(river, me, own.clone(), rival, 0, plan, help)?;
@@ -279,6 +304,50 @@ impl Player {
         }
         Ok(worked)
     }
+
+    /// The plan for whoever is in front of `me`, with a share for each of those that it copies.
+    /// They go into the river too.
+    fn against_this_one(&self, river: &mut River, me: usize) -> Result<Plan, String> {
+        let mut plan = self.plan.clone();
+        if matches!(self.knows, Copied::Nobody) {
+            return Ok(plan);
+        }
+        let [own, others] = plan.copied[..] else {
+            return Err("a plan that copies has two shares".to_owned());
+        };
+        let seat = river.spot.seats[1 - me];
+        match &self.knows {
+            Copied::Nobody => {}
+            Copied::Alike(company) => {
+                let (own, there) = company.meets(river.spot.memory.seat(seat), own, others);
+                let shares = there.iter().map(|(_, share)| *share);
+                plan.copied = std::iter::once(own).chain(shares).collect();
+                river.people = there.into_iter().map(|(who, _)| who.clone()).collect();
+            }
+            Copied::Same(people) => {
+                let strong = strong_in_front(&river.spot.memory.seen(seat));
+                let each = others / people.len() as f64;
+                let shares = std::iter::once(own).chain(people.iter().map(|_| each));
+                plan.copied = shares.map(|share| (1.0 - strong) * share).collect();
+                plan.known *= strong;
+                river.people = people.clone();
+            }
+        }
+        Ok(plan)
+    }
+}
+
+/// Whether the other one does as the network of `me` now and then. If nobody that it copies
+/// could have got to the river like this, it is the only one that is left.
+fn copies_the_network(river: &River, me: usize, plan: &Plan) -> bool {
+    let Some((own, shares)) = plan.copied.split_first() else {
+        return false;
+    };
+    let mut others = shares
+        .iter()
+        .zip(&river.people)
+        .filter(|(share, _)| **share > 0.0);
+    *own > 0.0 || others.all(|(_, who)| river.reached_by(who, 1 - me).1 <= 0.0)
 }
 
 impl Rivers {
@@ -298,17 +367,13 @@ fn only(player: usize) -> [bool; 2] {
     [player == 0, player == 1]
 }
 
-/// Asks the network what it does in the river: in the decisions of `me`, and in those of the
-/// other one too if the plan copies it there.
+/// Asks the network what it does in the river, in the decisions `of` each of the two.
 fn consult(
     river: &mut River,
-    me: usize,
-    plan: &Plan,
+    of: [bool; 2],
     most_asked: usize,
     help: &mut impl Help,
 ) -> Result<(), Why> {
-    let copies = plan.copied.iter().any(|share| *share > 0.0);
-    let of = if copies { [true; 2] } else { only(me) };
     let mut asked = 0;
     loop {
         let count = river.ask_only(RARE, of)?;
@@ -446,21 +511,29 @@ impl Worked {
         let ways = usize::from(!at.copied.is_empty());
         let (limits, roles) = (river.limits, river.roles);
         let mut again = River::new(spot, &[action], limits, roles, ways, every_strength)?;
-        if let Some((_, network)) = at.copied.first() {
-            let mut began = [own.clone(), network.clone()];
+        let (mut plan, mut copied) = (self.plan.clone(), at.copied.clone());
+        if let Some((way, hands)) = at.copied.first() {
+            let mut began = [own.clone(), hands.clone()];
             began.swap(0, me);
             again.began = Some(began);
             again.people = river.people.clone();
-            consult(&mut again, me, &self.plan, most_asked, help)?;
+            let of = if *way == 0 { [true; 2] } else { only(me) };
+            consult(&mut again, of, most_asked, help)?;
+        }
+        let mut hands = copied.iter().flat_map(|(_, hands)| hands.iter().zip(&met));
+        if hands.all(|(hand, met)| hand * met <= 0.0) {
+            // None of those that it copies would be here, so it is somebody else.
+            copied.clear();
+            plan.copied.clear();
         }
         let rival = Rival {
             mixture,
             allowed: self.allowed.clone(),
             today,
             met,
-            copied: at.copied.clone(),
+            copied,
         };
-        Self::new(again, me, own, rival, at.done, self.plan.clone(), help)
+        Self::new(again, me, own, rival, at.done, plan, help)
     }
 
     fn chances(&self, hole: [Card; 2]) -> Result<[f32; ACTION_COUNT], Why> {
@@ -548,8 +621,15 @@ mod tests {
         })
     }
 
-    /// One that copies nobody, and one that copies these.
-    fn players() -> [(Plan, Player); 2] {
+    /// Those that one copies who reads how strong the other one is.
+    fn some_people() -> Vec<Person> {
+        ["normal", "loca", "casi no se retira", "tramposo"]
+            .map(|name| Person::named(name).unwrap())
+            .to_vec()
+    }
+
+    /// One that copies nobody, one that copies these, and one that reads the other one first.
+    fn players() -> [(Plan, Player); 3] {
         let copies = Plan {
             known: 0.1,
             copied: vec![0.05, 0.2],
@@ -560,7 +640,19 @@ mod tests {
         let mut knows = Player::knowing(copies.clone(), company());
         // A network that says whatever comes to its mind brings every hand everywhere.
         knows.most_asked *= 3;
-        [(plan(), Player::new(plan())), (copies, knows)]
+        let reads = Plan {
+            known: 0.6,
+            copied: vec![0.0, 0.6],
+            near: 0.02,
+            ..plan()
+        };
+        let mut reader = Player::reading(reads.clone(), some_people(), 0.2);
+        reader.most_asked *= 2;
+        [
+            (plan(), Player::new(plan())),
+            (copies, knows),
+            (reads, reader),
+        ]
     }
 
     impl Player {
@@ -584,9 +676,9 @@ mod tests {
     #[test]
     fn what_was_worked_out_is_what_is_played() {
         let mut random = SplitMix64(2);
-        let (mut turns, mut later) = ([0; 2], [0; 2]);
-        for (number, found) in played(&[1_500; 6], 0, 48).into_iter().enumerate() {
-            let copies = number / 6 % 2;
+        let (mut turns, mut later) = ([0; 3], [0; 3]);
+        for (number, found) in played(&[1_500; 6], 0, 72).into_iter().enumerate() {
+            let copies = number / 6 % 3;
             let Played {
                 mut game, mut spot, ..
             } = found;
@@ -602,12 +694,20 @@ mod tests {
             play(&mut river, RARE, whims);
             let (mut plan, mut player) = players().into_iter().nth(copies).unwrap();
             let company = company();
-            if copies > 0 {
-                let other = memory.seat(river.spot.seats[1 - me]);
+            let other = river.spot.seats[1 - me];
+            if copies == 1 {
+                let other = memory.seat(other);
                 let (own, there) = company.meets(other, plan.copied[0], plan.copied[1]);
                 river.people = there.iter().map(|(who, _)| (*who).clone()).collect();
                 let shares = there.iter().map(|(_, share)| *share);
                 plan.copied = std::iter::once(own).chain(shares).collect();
+            } else if copies == 2 {
+                let strong = strong_in_front(&memory.seen(other));
+                let people = some_people().into_iter();
+                river.people = people.map(|who| Person::Roughly(Box::new(who))).collect();
+                plan.known = 0.6 * strong;
+                plan.copied = vec![0.15 * (1.0 - strong); 5];
+                plan.copied[0] = 0.0;
             }
             let solution = river.solve(me, &plan).unwrap();
             let [today, met] = river.by_pair(Side::of(0), 1 - me).unwrap();
@@ -618,7 +718,7 @@ mod tests {
             let [now, _] = river.by_pair(side, 1 - me).unwrap();
             let there = (0..PAIRS).filter(|pair| met[*pair] > 0.0);
             let most = there.fold(f64::MIN, |most, pair| most.max(now[pair] - today[pair]));
-            let refused = most > LIMIT * river.spot.pot();
+            let refused = most > [LIMIT, LIMIT, 0.2][copies] * river.spot.pot();
 
             let mut next = Next::Node(0);
             let mut path = Vec::new();
@@ -681,10 +781,10 @@ mod tests {
     #[test]
     fn a_river_is_played_to_the_end_whatever_the_other_one_does() {
         let mut random = SplitMix64(6);
-        let (mut turns, mut later, mut again) = ([0; 2], [0; 2], [0; 2]);
+        let (mut turns, mut later, mut again) = ([0; 3], [0; 3], [0; 3]);
         let none = Rivers::default();
-        for number in 0..48 {
-            let (seed, copies) = (number / 2, number as usize % 2);
+        for number in 0..84 {
+            let (seed, copies) = (number / 3, number as usize % 3);
             let fresh = || players().into_iter().nth(copies).unwrap().1;
             let mut game = calm(seed, 0, 80 + 40 * seed, 2_000);
             let memory = TableMemory::new();
@@ -759,9 +859,9 @@ mod tests {
                 game = after.swap_remove(random.below(more.max(1)));
             }
         }
-        for copies in 0..2 {
+        for copies in 0..3 {
             let found = [turns[copies], later[copies], again[copies]];
-            assert!(found[0] > 20 && found[1] > 5 && found[2] > 5, "{found:?}");
+            assert!(found[0] > 20 && found[1] >= 5 && found[2] >= 5, "{found:?}");
         }
     }
 

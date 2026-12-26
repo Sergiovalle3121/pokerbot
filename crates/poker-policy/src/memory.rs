@@ -1,10 +1,13 @@
 //! What a careful player remembers about the others: public betting only.
 
+use crate::features::quantise;
 use crate::icm::MAX_SEATS;
 use poker_engine::{CompletedBetting, PlayerAction, Street};
+use serde::{Deserialize, Serialize};
 
 /// Betting tallies of one seat across the hands completed in a tournament.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SeatTally {
     pub hands: u16,
     /// Hands with voluntary money before the flop.
@@ -43,6 +46,14 @@ pub const READ_LEN: usize = 8;
 impl TableMemory {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// For whoever has counted all that on its own, with one for each seat.
+    pub fn counted(seats: [SeatTally; MAX_SEATS]) -> Self {
+        Self {
+            seats,
+            last_hand: 0,
+        }
     }
 
     pub fn seat(&self, seat: usize) -> &SeatTally {
@@ -154,6 +165,11 @@ impl TableMemory {
             rate(tally.jammed, tally.hands, 0.08),
             hands / (hands + 15.0),
         ]
+    }
+
+    /// The same as a network sees it.
+    pub fn seen(&self, seat: usize) -> [u8; READ_LEN] {
+        self.read(seat).map(quantise)
     }
 }
 

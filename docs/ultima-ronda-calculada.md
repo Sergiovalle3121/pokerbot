@@ -225,7 +225,9 @@ cada 100 manos, sin la vigilancia; las tandas son las que hicieron falta para ll
   1 %. En esos juega la red, y nadie se lleva nada: con la vigilancia gana +6.3, lo mismo. Contra
   los demás pasa en el 0.54 % como mucho.
 - **La norma se escribió antes y no se cambia.** Después se midió otro plan, con sus propios límites
-  escritos antes, y es el que se queda («Reconocer a cada rival», en `docs/continuar.md`).
+  escritos antes. Los pasó, y falló el examen con las seis personas nuevas: les gana 0.5 (±0.2)
+  menos que la red, de media («Reconocer a cada rival», en `docs/continuar.md`). Este no se ha
+  examinado.
 - Contra copias suyas gana +3.5 (±0.3) y, si las dos calculan, +0.18 (±0.05): copiar a la gente no
   le regala nada a quien juega igual. El cálculo tarda 0.6 segundos en un hilo en el 5 % más lento.
 - El código que copia ya está en el bot, apagado: más abajo, «En el código del bot».
@@ -354,6 +356,21 @@ cuánto a la gente.
 - **Y tarda más:** con la máquina ocupada, 1.6 segundos en la mitad de esos finales, 3 en el 5 % más
   lento y 4.7 en el que más. El reloj de la app cortaría ahí cerca de uno de cada veinte, y esa
   ronda la jugaría la red. Falta medirlo con la máquina libre.
+
+### El plan que lee a cada rival
+
+Es el del Paso 2 de «Reconocer a cada rival» (`docs/continuar.md`), el que se queda, y también está
+en el código, apagado. Es `river_plan.v3`, con un apartado (`reads`) que dice a quién copia y cuánto
+como mucho; no necesita el archivo de la gente. La apuesta pequeña del Paso 1 es otra regla del
+manifiesto, `small_bet`, y el cálculo la tiene en cuenta: sabe con qué manos el bot habría apostado
+así antes. La lectura y la apuesta están en `crates/poker-policy` (`reads.rs` y `small_bet.rs`), y
+una prueba las compara con `reads.py` en decisiones de torneos de verdad: hacen lo mismo.
+
+**El bot juega lo que se midió.** En 14 torneos guardados, con tres copias suyas y tres personas,
+hay 231 jugadas de la última ronda. Las probabilidades de los dos programas se separan 0.4 puntos de
+cada 100 de media, y menos de una milésima de punto en la mitad de las jugadas.
+
+**Y también corre sin servidor,** en cualquier computadora con Node: `local/README.md`.
 
 ## Qué cubre y qué no
 

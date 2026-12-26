@@ -90,6 +90,10 @@ Al bot de la app, el rival guardado que más le gana es `rival-1`, 22.2 (±1.4),
   ronda quien sigue una costumbre sencilla.
 - `python training/tools/coin_tricks.py X/checkpoint.pt`: lo mismo, con trucos en las otras rondas.
 
+**En todas ellas el bot de la app juega solo con su red**, sea el medido o el rival, sin la regla de
+los ausentes que lleva en la app (sección 4). Con todos sentados casi no cambia nada: un +0.1 %
+(±0.1) por torneo. `evaluate` se la pone al bot medido con `--absent-rule absent_rule.v1`.
+
 `rival.sh` acepta además semilla, decisiones y opciones del entrenador. Con
 `--target-river-rule river_rule.v1` (o `v2`) el bot medido juega con esa regla de la última
 ronda, como si estuviera en su código, y con `--target-river-policy Y/checkpoint.pt`, la última
@@ -107,7 +111,7 @@ pide 4, o dos semillas.
 Para no volver a gastar tiempo en ello:
 
 - **Más de lo mismo no sirve.** Contra su propia versión de 403 millones de decisiones, el
-  bot gana +0.5 % (±3.0).
+  bot gana +1.7 % (±2.1), con las dos medidas juntas: +0.5 % y +2.8 % (±3.0 cada una).
 - **Una sola versión no dice si el entrenamiento avanza.** `autojuego-largo` jugó 40 millones de
   decisiones más con la misma receta y empeoró en la última ronda: jugándola perfecto se le ganan
   17.6 ciegas por cada 100 manos (±0.6), y antes, 13.7 (±0.5). El promedio de varias versiones es
@@ -287,15 +291,28 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   | 5 | +5.56 (±0.03) | +259.8 (±2.6) | +258.0 (±2.7) |
 
   Con uno la usa dos veces por torneo: unos 4 puntos más, que no se notan en 6,000 torneos. Con
-  cinco ya les ganaba a todos; solo acaba antes. Quien lo finja engaña una sola vez: en cuanto
-  juega, su cuenta vuelve a cero. **Si no se va nadie, no cambia nada:** contra cinco copias
-  normales la usa 0.15 veces por cada 100 manos y el torneo cambia un +0.1 % (±0.1); contra gente
-  inventada (normal, se rinde y tramposo), menos todavía. En el protocolo congelado, +163.7 % en vez
-  de +163.6 %: solo le gana algo más a los muy cautos (+104.9 % en vez de +104.0 %), que a veces
-  pasan 12 manos sin entrar. **El bot de la app ya juega con ella**: la enciende una línea de su
-  manifiesto, y su red es la misma, byte a byte. A cinco copias de `rival-1`, el que más le gana, la
-  regla no les da nada: +0.87 (±2.47) % de una entrada cada vez que la usa, 0.04 veces por cada 100
-  manos. Se mide con `training/tools/absent_players.py --rule` y `coin_tricks.py --absent`.
+  cinco ya les ganaba a todos; solo acaba antes.
+
+  **La tabla promete de más:** los ausentes estaban siempre justo a la izquierda del bot, el mejor
+  sitio para la regla, y solo la llevaba él. Si están en cualquier sitio, cada vez que la usa gana
+  +2.90 (±0.16) si se van dos, +3.82 (±0.10) si se van tres, +4.72 (±0.06) si se van cuatro y lo
+  mismo si se van los cinco. La tabla entera se está midiendo otra vez así.
+
+  **Fingirse ausente cuesta más de lo que da.** Se puede repetir cada 12 manos, y al bot le cuesta
+  cada vez 0.63 (±0.07) ciegas, un 2.2 % de una entrada, solo si esa persona va con todo con
+  cualquier carta en cuanto la regla sube (medido aparte, sin una herramienta del repositorio). Pero
+  para eso ha pasado 12 manos sin jugar: con seis en la mesa, hasta tres ciegas de las suyas.
+
+  **Si no se va nadie, no cambia nada:** contra cinco copias normales la usa 0.15 veces por cada 100
+  manos y el torneo cambia un +0.1 % (±0.1); contra gente inventada (normal, se rinde y tramposo),
+  menos todavía. En el protocolo congelado, +163.7 % en vez de +163.6 %: solo le gana algo más a los
+  muy cautos (+104.9 % en vez de +104.0 %), que a veces pasan 12 manos sin entrar. **El bot de la
+  app ya juega con ella**: la enciende una línea de su manifiesto, y su red es la misma, byte a
+  byte. A cinco copias de `rival-1`, el que más le gana, la regla no les da nada: +0.87 (±2.47) % de
+  una entrada cada vez que la usa, 0.04 veces por cada 100 manos. Se mide con
+  `training/tools/absent_players.py --rule` y `coin_tricks.py --absent N`; lo de `rival-1`, con
+  `coin_tricks.py entrenamiento/bot/checkpoint.pt --absent 0 --tournaments 40000 --rival
+  entrenamiento/rival-1/snapshots/000144.pt`.
 
 La idea que une los tres primeros experimentos: frenar las vueltas del autojuego.
 
@@ -440,7 +457,7 @@ Con `X` como su carpeta y `R` como la de su rival:
 ```bash
 N=sng6_selfplay_v2; M=~/ejecuciones/medidas-v2; mkdir -p $M
 python -m pokerlab_training.selfplay.export X/checkpoint.pt --agent-id $N \
-  --description "..." --output-directory models   # y --river-rule, --absent-rule o --river-plan
+  --description "..." --output-directory models --absent-rule absent_rule.v1   # y --river-rule
 
 # Protocolo congelado, unos 35 minutos. plan-onnx imprime el hash que pide run.
 cargo build --release -p poker-batch-eval
@@ -464,10 +481,16 @@ python -m pokerlab_training.selfplay.publish models/$N --protocol $M/protocolo \
   --styles $M/estilos.json --never-bets $M/nunca.json --earlier $M/v1.json --specialist $M/rival.json
 ```
 
-Si el bot nuevo juega con una regla (`--river-rule river_rule.v1` o `--absent-rule
-absent_rule.v1`), añádela también a los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`):
+**El bot de hoy juega con la regla de los ausentes, y el que lo sustituya tiene que llevarla
+también.** Está en el manifiesto y no en la red: sin `--absent-rule absent_rule.v1` se perdería.
+Por eso `export` se niega a escribir junto a un bot que lleva una regla otro que no la lleva; para
+probar sin ella, exporta a otra carpeta.
+
+Cada regla del bot nuevo (`--absent-rule absent_rule.v1` y, si la lleva, `--river-rule
+river_rule.v1`) va también en los tres `evaluate` que lo miden (`estilos`, `v1` y `rival`):
 `publish` rechaza lo medido sin ella. La app no conoce ninguna otra: el código de las dos está en
-`crates/poker-policy`.
+`crates/poker-policy`. `--river-plan` pide calcular la última ronda, pero todavía no sirve para
+publicar: el protocolo tardaría días y `publish` lo rechaza.
 
 La fila «Muy cauto (nit)» de esa pestaña es optativa. Para conservarla, juega el mismo
 protocolo con `plan --plan-id sng6-nit --candidate-id nit_reference --candidate-baseline nit`

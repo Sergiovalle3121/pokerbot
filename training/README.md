@@ -68,6 +68,11 @@ million were played before a fault in the inputs was fixed: a bet larger than th
 player's stack made calling look cheaper than it is. The run went on with the same
 weights and the corrected inputs, so a new run will not end in exactly the same bot.
 
+In the app it also has a rule that its network does not know: it takes the blinds of the players
+who have left the table (`selfplay/absent_rule.py`). Its manifest asks for it, so whoever plays
+with the checkpoint, as all the commands below do, plays without it. With everybody at the table
+that hardly changes anything.
+
 Its weak point: it folds the river too often to bets larger than the pot. A copy of it
 that trained for 30 more minutes against it alone (`--against`, below) lives on that. It
 wins +34.0 % (±1.6) among five copies of the bot, and was still improving when it stopped.

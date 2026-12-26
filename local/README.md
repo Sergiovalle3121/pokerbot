@@ -4,8 +4,10 @@ Aquí está el bot entero en un módulo que abre Node 22 o posterior: la red, la
 ausentes, la apuesta pequeña y la última ronda calculada. Decide lo mismo que el del servidor de
 Rust, en un solo hilo y sin conexión.
 
-**Es la versión 2, en pruebas.** La app no la usa y nada la enciende. Falta el examen con las
-personas secretas, jugar el protocolo congelado y que el dueño diga que sí.
+**Es la versión 2, en pruebas.** La app no la usa y nada la enciende. La apuesta pequeña pasó su
+examen. El cálculo nuevo de la última ronda, no: a seis personas que no conocía les gana un poco
+menos que la red (`docs/continuar.md`, «Reconocer a cada rival»). Falta decidir si se queda, jugar
+el protocolo congelado y que el dueño diga que sí.
 
 | Archivo | Qué es |
 |---|---|
@@ -25,8 +27,9 @@ personas secretas, jugar el protocolo congelado y que el dueño diga que sí.
 | `congelado` | Lo mismo | Calculada, copiando un poco a la gente que más se parece al rival |
 | `nuevo` | Además, la apuesta pequeña a quien se retira mucho | Calculada según lo fuerte que parezca el rival |
 
-Con tres o más jugadores en la última ronda juega siempre la red. **La versión 2 es `nuevo`:** es el
-plan que se queda después de medir los dos. Los otros van para comparar.
+Con tres o más jugadores en la última ronda juega siempre la red. **La versión 2 es `nuevo`,**
+mientras no se decida otra cosa: de los dos planes fue el mejor, y después falló el examen. Los
+otros van para comparar.
 
 ## Cómo se usa
 

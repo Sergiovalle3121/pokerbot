@@ -225,7 +225,9 @@ cada 100 manos, sin la vigilancia; las tandas son las que hicieron falta para ll
   1 %. En esos juega la red, y nadie se lleva nada: con la vigilancia gana +6.3, lo mismo. Contra
   los demás pasa en el 0.54 % como mucho.
 - **La norma se escribió antes y no se cambia.** Después se midió otro plan, con sus propios límites
-  escritos antes, y es el que se queda («Reconocer a cada rival», en `docs/continuar.md`).
+  escritos antes. Los pasó, y falló el examen con las seis personas nuevas: les gana 0.5 (±0.2)
+  menos que la red, de media («Reconocer a cada rival», en `docs/continuar.md`). Este no se ha
+  examinado.
 - Contra copias suyas gana +3.5 (±0.3) y, si las dos calculan, +0.18 (±0.05): copiar a la gente no
   le regala nada a quien juega igual. El cálculo tarda 0.6 segundos en un hilo en el 5 % más lento.
 - El código que copia ya está en el bot, apagado: más abajo, «En el código del bot».

@@ -28,9 +28,10 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   ganaría el 84 % de las veces que pagara con ellas. `rival-1` vive de eso: le gana un 34 %
   por torneo, y perdería un 43 % si el bot solo dejara de retirarse ahí con manos decentes.
   Antes del flop juega parecido a Pluribus y a los profesionales.
-- **La versión 2, en pruebas,** es `autojuego-promedio` con la última ronda calculada. Está en
-  `local/`, entera y en un módulo que abre Node en cualquier computadora, sin servidor. La app no la
-  usa y nada la enciende.
+- **La versión 2, en pruebas,** es `autojuego-promedio` con la apuesta pequeña y la última ronda
+  calculada. Está en `local/`, entera y en un módulo que abre Node en cualquier computadora, sin
+  servidor. La app no la usa y nada la enciende. La apuesta pequeña pasó su examen y el cálculo no
+  (sección 5): falta decidir si se queda.
 
 ## 2. Preparar la máquina
 
@@ -235,11 +236,11 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   ciegas por cada 100 manos, y gana más que su red contra los cuatro rivales guardados. **Pero
   contra gente que juega mal gana menos:** de 3.3 a 24.7 menos por cada 100 manos contra las nueve
   personas inventadas. **Si copia sus errores, gana más que la red contra las nueve.** El primer
-  plan que los copia ganaba 2.3 (±0.2) más, pero falló por poco una de sus normas. El que se queda
-  mira además lo fuerte que parece cada rival, y pasa las suyas: más abajo, «Reconocer a cada
-  rival». Falta el examen con seis personas nuevas. Los tres cálculos ya están en el código del bot
-  de la app, apagados (`crates/poker-river`): los enciende su manifiesto, cuando midan bien.
-  Después, el turn.
+  plan que los copia ganaba 2.3 (±0.2) más, pero falló por poco una de sus normas. El segundo mira
+  además lo fuerte que parece cada rival: pasó las suyas y **falló el examen**, contra seis personas
+  que nadie había visto. A ellas les gana 0.5 (±0.2) menos que la red, de media: más abajo,
+  «Reconocer a cada rival». Los tres cálculos ya están en el código del bot de la app, apagados
+  (`crates/poker-river`): los enciende su manifiesto, cuando midan bien. Después, el turn.
 - **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
   (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
@@ -518,15 +519,53 @@ Los límites del nuevo: con las nueve, +3 de media, el margen por encima de 0 y 
 - **La vigilancia del 1 %** aquí se cuenta y no decide: alguna pareja pasa de ahí en el 0.4 al 2.7 %
   de los finales, y con el congelado, en el 0.9 % como mucho. En esos juega la red.
 
-**Cuál se queda: el nuevo.** La regla se escribió antes de medir: si el congelado falló su
-confirmación, el nuevo se juzga solo con sus límites, y los pasa todos. **Si el congelado la hubiera
-pasado, se habría quedado él:** para cambiarlo, el nuevo tenía que ganarle por +1 en la media de las
-nueve y los desconocidos, y le gana +0.4 (±0.4). Con las nueve le gana +1.0 (±0.3), y más de la
-mitad sale de una sola persona, el tramposo, que el congelado no conoce. Lo que da el nuevo es
-seguridad: quien jugara perfecto le ganaría menos de la mitad que al congelado. Faltan el examen con
-seis personas secretas y el Paso 3.
+**Cuál se queda después del Paso 2: el nuevo.** La regla se escribió antes de medir: si el congelado
+falló su confirmación, el nuevo se juzga solo con sus límites, y los pasa todos. **Si el congelado
+la hubiera pasado, se habría quedado él:** para cambiarlo, el nuevo tenía que ganarle por +1 en la
+media de las nueve y los desconocidos, y le gana +0.4 (±0.4). Con las nueve le gana +1.0 (±0.3), y
+más de la mitad sale de una sola persona, el tramposo, que el congelado no conoce. Lo que da el
+nuevo es seguridad: quien jugara perfecto le ganaría menos de la mitad que al congelado.
 
-**Cómo se repite,** el Paso 1 y el Paso 2:
+**Paso 3, el examen: la apuesta pequeña pasa y el cálculo de la última ronda, no.** Una sola vez,
+con la semilla 101 y contra gente que no se usó para hacer nada: desconocidos «típicos», cada uno
+con sus seis números sorteados, y seis personas (`selfplay/exam.py`) que quien hizo el plan no
+conocía. En ciegas por cada 100 manos; el cálculo, con la apuesta pequeña puesta y además de lo que
+gana la red:
+
+| Qué se examina | Contra cinco… | Lo que gana la red | Gana de más | Límite | Parecen gente |
+|---|---|---:|---:|---:|---:|
+| la apuesta pequeña | desconocidos típicos | | **+4.2 ±0.5** | 0 | 72 % |
+| la apuesta pequeña | las seis personas, mezcladas | | **+0.9 ±0.3** | 0 | 39 % |
+| el cálculo | 30 desconocidos típicos | +59.7 ±3.5 | **+0.8 ±0.5** | −0.5 | 72 % |
+| el cálculo | «roca» | +15.4 ±1.9 | **−0.4 ±0.4** | −0.5 | 14 % |
+| el cálculo | «regular» | +11.3 ±2.3 | **−0.7 ±0.4** | −0.5 | 9 % |
+| el cálculo | «se delata» | +26.0 ±3.2 | **−0.8 ±0.6** | −0.5 | 42 % |
+| el cálculo | «persigue proyectos» | +82.5 ±3.8 | **+1.2 ±0.6** | −0.5 | 88 % |
+| el cálculo | «asustadizo» | +24.6 ±1.6 | **−1.5 ±0.3** | −0.5 | 59 % |
+| el cálculo | «se calienta» | +26.3 ±3.3 | **−0.7 ±0.5** | −0.5 | 27 % |
+| **el cálculo** | **las seis, de media** | | **−0.5 ±0.2** | 0 | |
+
+- **Falla las dos normas de las seis personas:** la media es −0.46 (±0.19), por debajo de 0, y
+  cuatro bajan de −0.5. Con los desconocidos pasa, pero gana menos de lo esperado (+2.2 ±0.8). **No
+  se repite ni se ajusta nada:** estaba escrito antes de medir, y por esa regla se queda fuera.
+- **Dónde pierde:** con los que más se retiran. Ante una apuesta después del flop, las cuatro
+  personas que copia se retiran del 28 al 49 % de las veces; «persigue proyectos», con quien gana,
+  el 42 %, y las otras cinco, del 48 al 59 %, con «asustadizo» en lo más alto. Además, a «roca»,
+  «regular» y «se calienta» la lectura las suele tomar por fuertes, y contra ellas juega a lo
+  seguro. Es lo que se ve en las cifras, no una prueba.
+- **Lo que este examen no mira** es para lo que nació el cálculo: que un jugador fuerte no le gane.
+  Eso sigue como en el Paso 2: quien jugara perfecto la última ronda le ganaría 3.1, y a la red,
+  14.8.
+- **Las dos cosas juntas** ganan a la red sola: +5.1 (±0.8) con los desconocidos típicos, donde se
+  esperaba +6.1, y +0.5 (±0.4) con las seis. Casi todo lo pone la apuesta pequeña.
+- La apuesta pequeña se hizo 3.9 y 2.0 veces por cada 100 manos. «Persigue proyectos» necesitó tres
+  tandas de 600 finales para que su margen bajara de ±0.7; las demás, una.
+- «Parecen gente» es el % de las veces en que la lectura toma por gente a un rival al empezar una
+  mano. El de cada persona está contado aparte, después del examen, en 1,500 torneos, y cuánto se
+  retira, en 512.
+
+**Cómo se repite,** el Paso 1 y el Paso 2. El examen, con `--seed 101` y `--strangers tipico` o
+`--exam` en la primera orden, y `--strangers tipico` o `--person asustadizo` en la segunda:
 
 ```bash
 X=entrenamiento/autojuego-promedio/checkpoint.pt

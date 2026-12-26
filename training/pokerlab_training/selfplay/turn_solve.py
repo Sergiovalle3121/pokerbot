@@ -5,11 +5,13 @@ them. In each one it adds up what the two win when they play the turn as their n
 when the bot plays it as ``crates/poker-river/src/turn.rs`` says. The bot does not know how the
 other one plays: it works the turn out against the hands that a copy of itself would have. The
 rivers are played well by both, because the bot already works them out: what is measured is only
-the turn.
+the turn. It may also copy some people, the more, the less the other one seems a strong player.
 
 The numbers are what the opponent wins from the turn on, in big blinds per 100 hands that it is
 dealt: if it plays as its network, and if it knew what the bot does with each hand and played as
-well as possible. Among people the bot is alone, and there they are for 100 hands of the bot.
+well as possible. Among people the bot is alone, and there they are for 100 hands of the bot. The
+people play the rivers with their mistakes too, and the bot as it learns to do against whom it
+thinks to have in front.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ import argparse
 import json
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,7 @@ import torch
 from .evaluate import load_policy, play_out, shape, summarise
 from .network import Policy
 from .people import ODD_SIZES, person
+from .recognise import READ
 from .river import RARE, Drawn, chances, draw, lines, table
 from .river_rule import Player, seated
 from .simulator import (
@@ -63,32 +66,60 @@ class Found(Drawn):
         return self.values[:, FIELDS.index(name)]
 
 
+@dataclass(frozen=True)
+class Copies:
+    """Whom the bot copies in the turns that it works out."""
+
+    names: tuple[str, ...] = ()
+    copied: float = 0.6
+    """How often somebody who is not strong at all is one of them."""
+    strong: float | None = None
+    """How likely the other one is to be strong, or what the app reads."""
+
+    def against(self, plan: TurnPlan, read: float) -> TurnPlan:
+        weak = 1.0 - (read if self.strong is None else self.strong)
+        share = self.copied * weak / max(len(self.names), 1)
+        return replace(plan, people=(share,) * len(self.names))
+
+
 def play_well(
     turn: Turn,
     ways: Sequence[Mapping[int, Player]],
     me: int,
     plan: TurnPlan,
+    copies: Copies,
     rare: float,
     *,
-    people: bool = False,
+    person: int | None = None,
 ) -> list[float]:
     """What the opponent of ``me`` wins in one turn: the values of ``FIELDS``. The first of the
-    ways to play is what the bot believes, and the last one is true."""
+    ways to play is what the bot believes, and the last one is true. If the other one is a
+    ``person``, with this code, it is also asked for what it does on the rivers."""
     while True:
         features, codes = turn.ask(rare)
         if len(codes) == 0:
             break
         turn.put(chances(ways, torch.from_numpy(features), codes))
     other, true = 1 - me, len(ways) - 1
-    network, learns = (true, None), (true, Turn.LEARNS)
+    plan = copies.against(plan, turn.strong(other))
+    solution = turn.solve(me, plan)
+    if person is not None:
+
+        def answer(features: np.ndarray) -> np.ndarray:
+            codes = np.full(len(features), person)
+            return chances(ways[-1:], torch.from_numpy(features), codes)[0]
+
+        turn.ask_rivers(other, answer)
+        today, better = (turn.against(me, plan, true, plays) for plays in (None, solution))
+        unknown = float("nan")
+        return [today[other], better[other], unknown, unknown, today[me], better[me], unknown]
+    network, learns, solved = (true, None), (true, Turn.LEARNS), (true, solution)
 
     def judge(mine: tuple[int, int | None], theirs: tuple[int, int | None]) -> np.ndarray:
         return turn.judge(plan, *((mine, theirs) if me == 0 else (theirs, mine)))
 
-    solved = (true, turn.solve(me, plan))
     today, better = judge(network, network), judge(solved, network)
-    unknown = np.full((2, 2), np.nan)
-    most, least = (unknown if people else judge(mine, learns) for mine in (network, solved))
+    most, least = judge(network, learns), judge(solved, learns)
     return [
         today[0][other],
         better[0][other],
@@ -106,6 +137,7 @@ def work_out(
     players: Mapping[int, Player],
     plan: TurnPlan,
     sizes: TurnSizes,
+    copies: Copies = Copies(),
     *,
     count: int,
     code: int,
@@ -122,13 +154,13 @@ def work_out(
     people = len(players) > 1 and code == LEARNER
 
     def solve(index: int) -> dict[int, list[float]]:
-        with simulator.turn(index, sizes, ways=len(ways)) as turn:
-            asked = [who for who in range(2) if turns[f"code/{who}"][index] == code]
-            bots = {who: who if people else 1 - who for who in asked}
-            return {
-                who: play_well(turn, ways, me, plan, rare, people=people)
-                for who, me in bots.items()
-            }
+        with simulator.turn(index, sizes, ways=len(ways), people=copies.names) as turn:
+            codes = [int(turns[f"code/{who}"][index]) for who in range(2)]
+            found = {}
+            for who in (who for who in range(2) if codes[who] == code):
+                me, person = (who, codes[1 - who]) if people else (1 - who, None)
+                found[who] = play_well(turn, ways, me, plan, copies, rare, person=person)
+            return found
 
     left = list(dict.fromkeys(draws.tolist()))
     with ThreadPoolExecutor(threads) as pool:
@@ -208,6 +240,20 @@ def main() -> None:
         "--own", type=float, default=0.95, help="how often the other one is thought to be a copy"
     )
     parser.add_argument("--near", type=float, default=0.0)
+    parser.add_argument(
+        "--among", nargs="+", default=(), metavar="NAME", help="people of the app that it copies"
+    )
+    parser.add_argument(
+        "--copied",
+        type=float,
+        default=Copies.copied,
+        help="how often somebody who is not strong at all is one of those",
+    )
+    parser.add_argument(
+        "--strong",
+        type=lambda text: None if text == READ else float(text),
+        help=f"how likely the other one is to be strong, or «{READ}» for what the app reads",
+    )
     for name in ("bets", "raises", "rivers"):
         usual = getattr(TurnSizes, name)
         parser.add_argument(f"--{name}-with", type=actions, default=usual, metavar="3-5-7")
@@ -248,6 +294,7 @@ def main() -> None:
         rounds=options.rounds, rivers=options.rivers, mixture=(options.own,), near=options.near
     )
     sizes = TurnSizes(options.bets_with, options.raises_with, options.rivers_with, options.all_in)
+    copies = Copies(tuple(options.among), options.copied, options.strong)
     kind = Table(options.seats, options.cash)
     who = LEARNER if people else max(players)
     lineup = kind.one_among(who, RIVAL if people else LEARNER)
@@ -271,6 +318,7 @@ def main() -> None:
             players,
             plan,
             sizes,
+            copies,
             count=options.turns,
             code=who,
             rare=options.rare,

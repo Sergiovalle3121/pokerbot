@@ -5,7 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 from argparse import ArgumentParser
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Self
@@ -313,6 +313,7 @@ def _load(path: Path) -> ctypes.CDLL:
                 ctypes.POINTER(ctypes.c_uint32),
                 f64,
                 ctypes.c_uint32,
+                ctypes.c_char_p,
             ],
         ),
         "turn_close": (None, [pointer]),
@@ -320,15 +321,28 @@ def _load(path: Path) -> ctypes.CDLL:
         "turn_ask": (ctypes.c_int64, [pointer, ctypes.c_double, ctypes.c_uint32]),
         "turn_write": (None, [pointer, ctypes.c_uint64, u8, i8]),
         "turn_put": (ctypes.c_int32, [pointer, f32, ctypes.c_uint64]),
+        "turn_strong": (ctypes.c_double, [pointer, ctypes.c_uint32]),
+        "turn_ask_river": (ctypes.c_uint64, [pointer, *(ctypes.c_uint32,) * 2]),
+        "turn_write_river": (None, [pointer, ctypes.c_uint64, u8]),
+        "turn_put_river": (ctypes.c_int32, [pointer, f32, ctypes.c_uint64]),
         "turn_solve": (
             ctypes.c_int32,
             [
-                pointer,
-                ctypes.c_uint32,
-                f64,
-                *(ctypes.c_uint32,) * 3,
+                *(pointer, ctypes.c_uint32),
+                *(f64, ctypes.c_uint32) * 2,
+                *(ctypes.c_uint32,) * 2,
                 ctypes.c_double,
                 ctypes.c_uint32,
+            ],
+        ),
+        "turn_against": (
+            ctypes.c_int32,
+            [
+                *(pointer, ctypes.c_uint32),
+                *(f64, ctypes.c_uint32) * 2,
+                ctypes.c_int32,
+                *(ctypes.c_uint32,) * 4,
+                f64,
             ],
         ),
         "turn_judge": (
@@ -612,9 +626,12 @@ class Simulator:
             raise SimulatorError(self._error())
         return River(self._library, handle, ways)
 
-    def turn(self, index: int, *sizes: "TurnSizes", ways: int = 1) -> "Turn":
+    def turn(
+        self, index: int, *sizes: "TurnSizes", ways: int = 1, people: Sequence[str] = ()
+    ) -> "Turn":
         """The same for one of the turns, with all the rivers that may come after it. The two
-        players have the same sizes, or those of each one are given."""
+        players have the same sizes, or those of each one are given. ``people`` are the ones that
+        may be copied, of those that the app knows."""
         first, second = sizes if len(sizes) == 2 else sizes * 2
         bits = [_bits(of) for one in (first, second) for of in (one.bets, one.raises, one.rivers)]
         actions = np.array(bits, dtype=np.uint32)
@@ -625,6 +642,7 @@ class Simulator:
             _pointer(actions, ctypes.c_uint32),
             _pointer(all_in, ctypes.c_double),
             ways,
+            "\n".join(people).encode(),
         )
         if not handle:
             raise SimulatorError(self._error())
@@ -788,10 +806,16 @@ class TurnPlan:
     rivers: int = 48
     """How many of the 48 cards that may come are played in each round."""
     mixture: tuple[float, ...] = (0.95,)
-    """How often the other one has the hands of each way to play. The rest of the time it has
-    any two cards."""
+    """How often the other one has the hands of each way to play when it plays well. The rest of
+    that time it has any two cards."""
+    people: tuple[float, ...] = ()
+    """How often it is each of the people of the turn and does as that one does."""
     near: float = 0.0
     threads: int = 1
+
+    def _front(self) -> tuple[object, ...]:
+        shares = (np.array(of, dtype=np.float64) for of in (self.mixture, self.people))
+        return tuple(part for of in shares for part in (_pointer(of, ctypes.c_double), len(of)))
 
 
 class Turn(Round):
@@ -815,22 +839,37 @@ class Turn(Round):
         on the turn."""
         return super().ask(least, _bits(players))
 
+    def strong(self, player: int) -> float:
+        """How likely one of the two is to be a strong player by what the other one has seen."""
+        return self._library.turn_strong(self._handle, player)
+
     def solve(self, me: int, plan: TurnPlan) -> int:
         """Works out how one of the two should play the turn with the hands of the first way to
         play. The answer is the number of that solution."""
-        mixture = np.array(plan.mixture, dtype=np.float64)
-        return self._check(
-            self._library.turn_solve(
-                self._handle,
-                me,
-                _pointer(mixture, ctypes.c_double),
-                len(mixture),
-                plan.rounds,
-                plan.rivers,
-                plan.near,
-                plan.threads,
-            )
-        )
+        how = (plan.rounds, plan.rivers, plan.near, plan.threads)
+        return self._check(self._library.turn_solve(self._handle, me, *plan._front(), *how))
+
+    def ask_rivers(self, player: int, answer: Callable[[np.ndarray], np.ndarray]) -> None:
+        """What one of the two really does on all the rivers. ``answer`` gives the probability of
+        each action in each decision."""
+        for river in range(48):
+            count = self._library.turn_ask_river(self._handle, river, player)
+            features = np.empty((count, self._library.sim_dimension(0)), dtype=np.uint8)
+            self._library.turn_write_river(self._handle, count, _pointer(features, ctypes.c_uint8))
+            chances = np.ascontiguousarray(answer(features), dtype=np.float32)
+            answers = _pointer(chances, ctypes.c_float)
+            self._check(self._library.turn_put_river(self._handle, answers, chances.size))
+
+    def against(self, me: int, plan: TurnPlan, way: int, solution: int | None = None) -> np.ndarray:
+        """What each of the two gets when the other one really plays in that way, also on the
+        rivers, which were asked before. ``me`` plays the turn as the first way to play or as a
+        solution, and learns the rivers against whom the plan says that is there."""
+        output = np.zeros(2)
+        number = -1 if solution is None else solution
+        how = (number, way, plan.rounds, plan.rivers, plan.threads)
+        target = _pointer(output, ctypes.c_double)
+        self._check(self._library.turn_against(self._handle, me, *plan._front(), *how, target))
+        return output
 
     def judge(self, plan: TurnPlan, *sides: tuple[int, int | None]) -> np.ndarray:
         """What each of the two gets when it has the hands of a way to play and plays the turn as

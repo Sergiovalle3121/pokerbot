@@ -317,6 +317,11 @@ impl Shape {
         index
     }
 
+    fn actions(&self, moment: &Moment) -> Vec<usize> {
+        let plays = self.plays[moment.plays.clone()].iter();
+        plays.map(|play| play.action).collect()
+    }
+
     /// The line that says how often a player does this. Before those are the ones of the hands
     /// with which each of the two begins, in each place where the tree does.
     fn place(&self, play: usize) -> usize {
@@ -427,19 +432,19 @@ impl<const W: usize> Solver<W> {
         }
     }
 
-    /// Has `player` do what `does` says in each node, unless it says nothing.
+    /// Has `player` do what `does` says in each node for each of these actions, unless it says
+    /// nothing.
     pub(super) fn fix(
         &mut self,
         shape: &Shape,
-        order: &Order,
         player: usize,
-        does: impl Fn(usize, usize) -> Option<Vec<f64>>,
+        mut does: impl FnMut(usize, &[usize]) -> Option<Vec<Line<W>>>,
     ) {
         let mine = shape.moments.iter();
         for moment in mine.filter(|moment| moment.player == player) {
-            for play in moment.plays.clone() {
-                if let Some(chances) = does(moment.node, shape.plays[play].action) {
-                    self.chances[play] = Line::read(order, &chances);
+            if let Some(chances) = does(moment.node, &shape.actions(moment)) {
+                for (own, chances) in self.chances[moment.plays.clone()].iter_mut().zip(chances) {
+                    *own = chances;
                 }
             }
         }
@@ -734,33 +739,24 @@ impl<const W: usize> Solver<W> {
     }
 }
 
-impl<const W: usize> Solver<W> {
-    /// How often somebody that is known does each thing in a moment, with each pair, if `does`
-    /// says it for each node and action. As everywhere else, what is not in the tree becomes a
-    /// call.
-    fn does(
-        shape: &Shape,
-        moment: &Moment,
-        does: impl Fn(usize, usize) -> Vec<f64>,
-    ) -> Vec<Vec<f64>> {
-        let chances = |action: usize| does(moment.node, action);
-        let of_play = |play: usize| shape.plays[play].action;
-        let mut missing = vec![0.0; chances(CHECK_OR_CALL).len()];
-        for action in 0..ACTION_COUNT {
-            if moment.plays.clone().all(|play| of_play(play) != action) {
-                add(&mut missing, &chances(action));
-            }
-        }
-        let each = moment.plays.clone().map(|play| {
-            let mut chances = chances(of_play(play));
-            if of_play(play) == CHECK_OR_CALL {
-                add(&mut chances, &missing);
-            }
-            chances
-        });
-        each.collect()
+/// How often somebody that is known does each of these things with each pair, if `chances` says
+/// it for each action. As everywhere else, what is not among them becomes a call.
+fn does(actions: &[usize], chances: impl Fn(usize) -> Vec<f64>) -> Vec<Vec<f64>> {
+    let mut missing = vec![0.0; chances(CHECK_OR_CALL).len()];
+    for action in (0..ACTION_COUNT).filter(|action| !actions.contains(action)) {
+        add(&mut missing, &chances(action));
     }
+    let each = actions.iter().map(|action| {
+        let mut chances = chances(*action);
+        if *action == CHECK_OR_CALL {
+            add(&mut chances, &missing);
+        }
+        chances
+    });
+    each.collect()
+}
 
+impl<const W: usize> Solver<W> {
     /// From now on it costs `player` so much to do something else than this.
     pub(super) fn stay_near(
         &mut self,
@@ -768,7 +764,7 @@ impl<const W: usize> Solver<W> {
         order: &Order,
         player: usize,
         near: f64,
-        does: impl Fn(usize, usize) -> Vec<f64>,
+        chances: impl Fn(usize, usize) -> Vec<f64>,
     ) {
         let mut costs = vec![Line::ZERO; shape.plays.len()];
         for moment in shape
@@ -776,7 +772,9 @@ impl<const W: usize> Solver<W> {
             .iter()
             .filter(|moment| moment.player == player)
         {
-            let does = Self::does(shape, moment, &does);
+            let does = does(&shape.actions(moment), |action| {
+                chances(moment.node, action)
+            });
             for (play, chances) in moment.plays.clone().zip(does) {
                 let cost = |chance: &f64| near * libm::log(chance.max(HARDLY));
                 let of_pair: Vec<f64> = chances.iter().map(cost).collect();
@@ -785,29 +783,27 @@ impl<const W: usize> Solver<W> {
         }
         self.costs = costs;
     }
-}
 
-impl Solver {
-    /// Adds the times when `player` has these hands and does as somebody that is known.
-    fn copy(
-        &mut self,
+    /// How often `player` gets to each place as somebody that is known, when it brings these
+    /// hands to each of those where the tree begins. `does` says how often it does each of some
+    /// actions in a node.
+    pub(super) fn carried(
         shape: &Shape,
-        river: &River,
         player: usize,
-        hands: &[f64],
-        plays: &Plays<'_>,
-    ) {
+        tops: &[Line<W>],
+        mut does: impl FnMut(usize, &[usize]) -> Vec<Line<W>>,
+    ) -> Vec<Line<W>> {
         let mut reach = vec![Line::ZERO; shape.place(shape.plays.len())];
-        reach[player] = Line::read(&river.order, hands);
+        for (hands, top) in tops.iter().zip(reach.iter_mut().skip(player).step_by(2)) {
+            *top = hands.clone();
+        }
         for moment in shape
             .moments
             .iter()
             .filter(|moment| moment.player == player)
         {
-            let does = |node, action| river.chances(plays, node, action);
-            let does = Self::does(shape, moment, does);
+            let does = does(moment.node, &shape.actions(moment));
             for (play, chances) in moment.plays.clone().zip(does) {
-                let chances: Line = Line::read(&river.order, &chances);
                 let (before, after) = reach.split_at_mut(shape.place(play));
                 let from = before[moment.above[player]].0.iter().zip(&chances.0);
                 for (to, (from, chance)) in after[0].0.iter_mut().zip(from) {
@@ -815,6 +811,11 @@ impl Solver {
                 }
             }
         }
+        reach
+    }
+
+    /// Adds the times when `player` gets to each place as somebody that is known.
+    pub(super) fn copy(&mut self, player: usize, reach: Vec<Line<W>>) {
         if self.copied[player].is_empty() {
             self.copied[player] = reach;
             return;
@@ -824,6 +825,11 @@ impl Solver {
                 *total += weight;
             }
         }
+    }
+
+    /// From now on nobody is copied.
+    pub(super) fn stop_copying(&mut self) {
+        self.copied = Default::default();
     }
 }
 
@@ -1140,7 +1146,14 @@ impl River {
                 policy: &policy,
                 solution: None,
             };
-            solver.copy(&shape, self, other, &hands, &plays);
+            let hands = [Line::read(&self.order, &hands)];
+            let reach = Solver::carried(&shape, other, &hands, |node, actions| {
+                let does = does(actions, |action| self.chances(&plays, node, action));
+                does.iter()
+                    .map(|does| Line::read(&self.order, does))
+                    .collect()
+            });
+            solver.copy(other, reach);
         }
         if plan.near > 0.0 {
             let network = self.plays(Side::of(0))?;
@@ -1592,8 +1605,8 @@ pub(super) mod tests {
                     let shape = Shape::new(&tree, &[Next::Node(0)]);
                     let (mut done, mut count) = (0.0, 0.0);
                     for moment in shape.moments.iter().filter(|moment| moment.player == me) {
-                        let usual = Solver::<WIDTH>::does(&shape, moment, |node, action| {
-                            river.chances(&network, node, action)
+                        let usual = does(&shape.actions(moment), |action| {
+                            river.chances(&network, moment.node, action)
                         });
                         let now = moment.plays.clone().map(|play| {
                             let action = shape.plays[play].action;

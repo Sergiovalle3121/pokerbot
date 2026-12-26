@@ -1528,7 +1528,7 @@ class RiverTests(unittest.TestCase):
                 with self.assertRaisesRegex(SimulatorError, "no such solution"):
                     turn.judge(plan, (0, 0), (0, None))
                 with self.assertRaisesRegex(SimulatorError, "have to divide"):
-                    turn.solve(0, dataclasses.replace(plan, rivers=7))
+                    turn.judge(dataclasses.replace(plan, rivers=7), (0, None), (0, None))
         text, output = turn_solve.report(found)
         self.assertEqual((found.draws.sum(), found.values.shape), (8, (8, len(turn_solve.FIELDS))))
         for against in (found, copied):
@@ -1600,7 +1600,8 @@ class RiverTests(unittest.TestCase):
             results = json.loads(output.read_text(encoding="utf-8"))
             with np.load(output.with_suffix(".npz")) as saved:
                 self.assertEqual(saved["values"].shape, (6, len(saved["fields"])))
-            for people in (("--person", "solo paga"), ("--strangers", "tipico")):
+            copies = ("--among", "loca", "casi no se retira", "--strong", "read")
+            for people in (("--person", "solo paga", *copies), ("--strangers", "tipico")):
                 told = call(turn_solve, checkpoint, *people, "--json", output, *small)
                 self.assertIn("3 turns sorteados de 12 torneos, en los que el bot gana", told)
                 # Nobody knows how to win the most from them.

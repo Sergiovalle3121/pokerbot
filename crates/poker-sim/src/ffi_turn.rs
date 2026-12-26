@@ -3,14 +3,17 @@
 use crate::ffi::fail;
 use crate::sim::{SeatCode, Simulator};
 use poker_policy::features::{ACTION_COUNT, FEATURE_COUNT};
+use poker_policy::reads::strong_in_front;
 use poker_policy::styles::SplitMix64;
-use poker_river::{Does, Sizes, Solution, Turn, TurnPlan};
+use poker_river::{Does, Person, Sizes, Solution, Turn, TurnPlan};
+use std::ffi::{c_char, CStr};
 
 /// A turn that is being worked out, and whose play each of the two has.
 pub struct Opened {
     turn: Turn,
     codes: [SeatCode; 2],
-    solutions: Vec<Solution>,
+    /// How the two play it, each time that it was worked out.
+    solutions: Vec<[Solution; 2]>,
 }
 
 fn actions(bits: u32) -> [bool; ACTION_COUNT] {
@@ -19,12 +22,13 @@ fn actions(bits: u32) -> [bool; ACTION_COUNT] {
 
 /// All that may happen in one of the turns set aside, for networks that play in so many ways.
 /// The `sizes` of each of the two to bet, to raise and to bet on the rivers have a bit for each
-/// action, and `all_in` says for how many pots each one goes all in: see [`Sizes`]. It is null on
-/// failure. Several threads may call it at once.
+/// action, and `all_in` says for how many pots each one goes all in: see [`Sizes`]. `people` are
+/// the names of those that may be copied, one in each line, and they are copied roughly: see
+/// [`Person`]. It is null on failure. Several threads may call it at once.
 ///
 /// # Safety
 /// `simulator` is live and is not used otherwise meanwhile, `sizes` holds six values and
-/// `all_in`, two.
+/// `all_in`, two, and `people` is a text.
 #[no_mangle]
 pub unsafe extern "C" fn turn_open(
     simulator: *const Simulator,
@@ -32,6 +36,7 @@ pub unsafe extern "C" fn turn_open(
     sizes: *const u32,
     all_in: *const f64,
     ways: u32,
+    people: *const c_char,
 ) -> *mut Opened {
     let simulator = &*simulator;
     let Some(kept) = simulator.turns().nth(index as usize) else {
@@ -46,13 +51,22 @@ pub unsafe extern "C" fn turn_open(
             all_in: *all_in.add(player),
         }
     });
+    let names = CStr::from_ptr(people).to_string_lossy();
+    let people = names.lines().map(|name| {
+        let person = Person::named(name).ok_or_else(|| format!("nobody is called {name}"))?;
+        Ok(Person::Roughly(Box::new(person)))
+    });
+    let people = match people.collect::<Result<Vec<_>, String>>() {
+        Ok(people) => people,
+        Err(message) => return fail(message, std::ptr::null_mut()),
+    };
     let table = simulator.strength_table();
     let turn = Turn::new(kept.spot.clone(), &[], sizes, ways as usize, |board| {
         table.every_strength(board)
     });
     match turn {
         Ok(turn) => Box::into_raw(Box::new(Opened {
-            turn,
+            turn: turn.knowing(people),
             codes: kept.codes,
             solutions: Vec::new(),
         })),
@@ -122,12 +136,56 @@ pub unsafe extern "C" fn turn_put(turn: *mut Opened, answers: *const f32, count:
     }
 }
 
-/// Works out how one of the two should play the turn and answers with the number of that
-/// solution, or a negative one on failure. `mixture` has a share for each of the first ways to
-/// play: see [`Turn::expected`].
+/// How likely one of the two is to be a strong player by what the other one has seen of it: see
+/// [`strong_in_front`].
 ///
 /// # Safety
-/// `turn` is live, nobody else uses it, and `mixture` holds `ways` values.
+/// `turn` is live.
+#[no_mangle]
+pub unsafe extern "C" fn turn_strong(turn: *const Opened, player: u32) -> f64 {
+    let spot = (*turn).turn.spot();
+    let seat = spot.seats[(player as usize).min(1)];
+    strong_in_front(&spot.memory.seen(seat))
+}
+
+/// How many decisions there are on a river of one of the two, with each hand: see
+/// [`Turn::ask_river`].
+///
+/// # Safety
+/// `turn` is live, and nobody else uses it.
+#[no_mangle]
+pub unsafe extern "C" fn turn_ask_river(turn: *mut Opened, river: u32, player: u32) -> u64 {
+    let (river, player) = ((river as usize).min(47), (player as usize).min(1));
+    (*turn).turn.ask_river(river, player) as u64
+}
+
+/// # Safety
+/// `turn` is live and `features` has room for the `count` decisions that `turn_ask_river` said.
+#[no_mangle]
+pub unsafe extern "C" fn turn_write_river(turn: *const Opened, count: u64, features: *mut u8) {
+    let features = std::slice::from_raw_parts_mut(features, count as usize * FEATURE_COUNT);
+    (*turn).turn.write_river(features);
+}
+
+/// Takes the probabilities of the ten actions in those decisions.
+///
+/// # Safety
+/// `turn` is live, nobody else uses it, and `answers` holds `count` values.
+#[no_mangle]
+pub unsafe extern "C" fn turn_put_river(turn: *mut Opened, answers: *const f32, count: u64) -> i32 {
+    let answers = std::slice::from_raw_parts(answers, count as usize);
+    match (*turn).turn.put_river(answers) {
+        Ok(()) => 0,
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// Works out how one of the two should play the turn and answers with the number of that
+/// solution, or a negative one on failure. `mixture` has a share for each of the first ways to
+/// play and `people`, for each of those that may be copied: see [`Turn::meeting`].
+///
+/// # Safety
+/// `turn` is live, nobody else uses it, and `mixture` and `people` hold so many values.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn turn_solve(
@@ -135,6 +193,8 @@ pub unsafe extern "C" fn turn_solve(
     me: u32,
     mixture: *const f64,
     ways: u32,
+    people: *const f64,
+    copied: u32,
     rounds: u32,
     rivers: u32,
     near: f64,
@@ -143,6 +203,7 @@ pub unsafe extern "C" fn turn_solve(
     let opened = &mut *turn;
     let me = (me as usize).min(1);
     let mixture = std::slice::from_raw_parts(mixture, ways as usize);
+    let people = std::slice::from_raw_parts(people, copied as usize);
     let plan = TurnPlan {
         rounds: rounds as usize,
         rivers: rivers as usize,
@@ -151,13 +212,62 @@ pub unsafe extern "C" fn turn_solve(
     };
     let turn = &opened.turn;
     let solved = turn
-        .expected(me, mixture)
-        .and_then(|ranges| turn.solve(&ranges, me, &plan, || true));
+        .meeting(me, mixture, people)
+        .and_then(|meeting| turn.solve_from(&meeting, me, &plan, &[], || true));
     match solved {
         Ok(solutions) => {
-            let own = solutions.expect("nobody stops it").into_iter().nth(me);
-            opened.solutions.extend(own);
+            opened.solutions.extend(solutions);
             opened.solutions.len() as i32 - 1
+        }
+        Err(message) => fail(message, -1),
+    }
+}
+
+/// What each of the two gets when the other one of `me` really plays in one of the ways, also on
+/// the rivers, which have been asked: see [`Turn::against`]. The two that are expected play the
+/// turn as the first way to play (-1) or as a solution (its number).
+///
+/// # Safety
+/// `turn` is live, `mixture` and `people` hold so many values and `output`, two.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn turn_against(
+    turn: *const Opened,
+    me: u32,
+    mixture: *const f64,
+    ways: u32,
+    people: *const f64,
+    copied: u32,
+    solution: i32,
+    way: u32,
+    rounds: u32,
+    rivers: u32,
+    threads: u32,
+    output: *mut f64,
+) -> i32 {
+    let opened = &*turn;
+    let me = (me as usize).min(1);
+    let mixture = std::slice::from_raw_parts(mixture, ways as usize);
+    let people = std::slice::from_raw_parts(people, copied as usize);
+    let plan = TurnPlan {
+        rounds: rounds as usize,
+        rivers: rivers as usize,
+        near: 0.0,
+        threads: threads as usize,
+    };
+    let plays = match opened.solutions.get(solution as usize) {
+        Some([one, other]) => [Does::Solved(one), Does::Solved(other)],
+        None if solution < 0 => [Does::Network(0); 2],
+        None => return fail("there is no such solution", -1),
+    };
+    let turn = &opened.turn;
+    let found = turn
+        .meeting(me, mixture, people)
+        .and_then(|meeting| turn.against(&meeting, me, plays, way as usize, &plan));
+    match found {
+        Ok(worth) => {
+            std::slice::from_raw_parts_mut(output, 2).copy_from_slice(&worth);
+            0
         }
         Err(message) => fail(message, -1),
     }
@@ -193,7 +303,7 @@ pub unsafe extern "C" fn turn_judge(
         *does = match *plays.add(player) {
             -1 => Does::Network(ways[player]),
             solution if solution >= 0 => match opened.solutions.get(solution as usize) {
-                Some(solution) => Does::Solved(solution),
+                Some(solutions) => Does::Solved(&solutions[player]),
                 None => return fail("there is no such solution", -1),
             },
             _ => Does::Learns,

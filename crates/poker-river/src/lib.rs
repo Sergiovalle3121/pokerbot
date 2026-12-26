@@ -36,7 +36,7 @@ pub use play::{
 pub use solve::{Plan, Solution};
 pub use spot::{duel, Decision, Spot};
 pub use table::{Bet, CELLS, GRADES};
-pub use turn::{Does, Judged, Sizes, Turn, TurnPlan, TURN_PAIRS};
+pub use turn::{Does, Judged, Meeting, Sizes, Turn, TurnPlan, TURN_PAIRS};
 
 use poker_engine::{Card, EngineError, Observation, PlayerAction, Street, Tournament};
 use poker_policy::eval::{card_mask, cards_mask, category, evaluate, CardMask};
@@ -589,22 +589,6 @@ impl River {
         (ranges, often)
     }
 
-    /// What somebody does in a decision with each of these hands.
-    fn answers(
-        &self,
-        who: &Person,
-        features: &[u8; FEATURE_COUNT],
-        hands: &Hands,
-    ) -> Vec<[f32; ACTION_COUNT]> {
-        let mut row = *features;
-        let inputs = hands.inputs.iter();
-        let each = inputs.map(|input| {
-            row[CARD_FEATURES].copy_from_slice(input);
-            who.answer(&Look::new(&row))
-        });
-        each.collect()
-    }
-
     /// The same as [`Self::reaches`] for one of the two, if it is this person.
     fn reached_by(&self, who: &Person, player: usize) -> (Vec<f64>, f64) {
         let began = self.began.as_ref();
@@ -613,7 +597,7 @@ impl River {
         let past = self.spot.decisions.iter();
         for past in past.filter(|past| past.seat == self.spot.seats[player]) {
             let hands = self.hands(past.shown);
-            let answers = self.answers(who, &past.features, hands);
+            let answers = who.with_each(&past.features, hands);
             for (weight, hand) in range.iter_mut().zip(&hands.of_pair) {
                 *weight *= f64::from(answers[usize::from(*hand)][usize::from(past.action)]);
             }
@@ -721,7 +705,7 @@ impl River {
         let Some(who) = self.people.get(way.wrapping_sub(self.policies.len())) else {
             return Ok(self.chances(&self.plays(Side::of(way))?, node, action));
         };
-        let answers = self.answers(who, &self.nodes[node].features, hands);
+        let answers = who.with_each(&self.nodes[node].features, hands);
         let of_hand = |hand: &u16| f64::from(answers[usize::from(*hand)][action]);
         Ok(hands.of_pair.iter().map(of_hand).collect())
     }
@@ -739,7 +723,7 @@ impl River {
         let mut policy = vec![0.0; self.nodes.len() * width];
         let nodes = self.nodes.iter().zip(policy.chunks_exact_mut(width));
         for (node, rows) in nodes.filter(|(node, _)| node.player == player) {
-            let answers = self.answers(who, &node.features, hands);
+            let answers = who.with_each(&node.features, hands);
             rows.copy_from_slice(answers.as_flattened());
         }
         Ok(Cow::Owned(policy))

@@ -369,7 +369,6 @@ impl Bot {
                 Err(Why::TooBig) => "too_big",
                 Err(Why::NoTime) => "no_time",
                 Err(Why::TooMuch) => "too_much",
-                Err(Why::Weak) => "weak",
                 Err(Why::Failed(_)) => "failed",
             };
             let error = match &played {

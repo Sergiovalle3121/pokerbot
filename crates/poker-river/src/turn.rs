@@ -14,18 +14,21 @@
 //! learn only the rivers. So it can be told what a way to play the turn is worth when the rivers
 //! after it are played well: see [`Turn::judge`].
 
+mod front;
 mod lessons;
 
 use super::solve::{Line, Room, Shape, Solver, Tree, LANES};
 use super::{
-    on_street, scale, End, Hands, Limits, Next, Order, Solution, Spot, ACTION_COUNT, ALL_IN,
-    CHECK_OR_CALL, FEATURE_COUNT,
+    on_street, scale, End, Hands, Limits, Next, Order, Person, Solution, Spot, ACTION_COUNT,
+    ALL_IN, CHECK_OR_CALL, FEATURE_COUNT,
 };
 use poker_engine::{Card, EngineError, Observation, PlayerAction, Street, Tournament};
 use poker_policy::eval::{card_mask, cards_mask, evaluate, CardMask};
 use poker_policy::features::{action_at, encode_with_strength, CARD_FEATURES};
 use poker_policy::strength::{Strength, COMBO_COUNT, STRENGTH_LEN};
 use poker_policy::styles::SplitMix64;
+
+pub use front::Meeting;
 
 /// Cards that are not on the board on the turn, and the pairs that a player may have.
 const LIVE: usize = 48;
@@ -100,10 +103,12 @@ struct Node {
     features: [u8; FEATURE_COUNT],
     plays: [Option<PlayerAction>; ACTION_COUNT],
     next: [Option<Next>; ACTION_COUNT],
-    /// Where goes what a network does, also with the sizes that are not in the tree: how much of
-    /// each action to each one of those.
-    meant: Vec<(usize, usize, f64)>,
+    meant: Meant,
 }
+
+/// Where goes what somebody does, also with the sizes that are not in the tree: how much of each
+/// action to each one of those that are.
+type Meant = Vec<(usize, usize, f64)>;
 
 /// What comes when there is nothing more to do on the turn.
 enum After {
@@ -112,20 +117,28 @@ enum After {
     Rivers(Next),
 }
 
-/// What may be done on the rivers, whatever the card is.
+/// A decision of the rivers, whatever the card is.
+struct Ahead {
+    player: usize,
+    features: [u8; FEATURE_COUNT],
+    next: Vec<(usize, Next)>,
+    meant: Meant,
+}
+
+/// What may be done on the rivers.
 #[derive(Default)]
 struct Later {
-    nodes: Vec<(usize, Vec<(usize, Next)>)>,
+    nodes: Vec<Ahead>,
     ends: Vec<End>,
 }
 
 impl Tree for Later {
     fn player(&self, node: usize) -> usize {
-        self.nodes[node].0
+        self.nodes[node].player
     }
 
     fn next(&self, node: usize) -> Vec<(usize, Next)> {
-        self.nodes[node].1.clone()
+        self.nodes[node].next.clone()
     }
 
     fn end(&self, end: usize) -> Option<[[f64; 3]; 2]> {
@@ -154,6 +167,10 @@ pub struct Turn {
     wanted: Vec<usize>,
     /// What they have been asked for: nothing, what came before the turn, or that and the turn.
     asked: usize,
+    /// Those that may be copied.
+    people: Vec<Person>,
+    /// What the other one really does on the rivers, for whoever measures.
+    truth: front::Truth,
 }
 
 impl Tree for Turn {
@@ -197,6 +214,24 @@ fn split(sizes: &[(usize, f64)], size: f64) -> Vec<(usize, f64)> {
         (Some((low, _)), None) => vec![(*low, 1.0)],
         (None, None) => Vec::new(),
     }
+}
+
+/// `whole` are the actions with their sizes that somebody may think of, and `known` those that are
+/// in the tree.
+fn meant(whole: &[(usize, f64)], known: &[(usize, f64)]) -> Meant {
+    let bets = known.iter().filter(|(action, _)| *action > 0);
+    let mut bets: Vec<_> = bets.copied().collect();
+    bets.sort_by(|one, other| one.1.total_cmp(&other.1));
+    let meant = whole.iter().flat_map(|(action, size)| {
+        let there = known.iter().any(|(known, _)| known == action);
+        let shares = if there {
+            vec![(*action, 1.0)]
+        } else {
+            split(&bets, *size)
+        };
+        shares.into_iter().map(|(to, share)| (*action, to, share))
+    });
+    meant.collect()
 }
 
 impl Turn {
@@ -253,6 +288,8 @@ impl Turn {
             policies: Vec::new(),
             wanted: Vec::new(),
             asked: 0,
+            people: Vec::new(),
+            truth: front::Truth::default(),
             spot,
         };
         let game = turn.spot.game.clone();
@@ -351,19 +388,7 @@ impl Turn {
             self.nodes[index].plays[action] = Some(play);
             self.nodes[index].next[action] = Some(self.grow(after, done)?);
         }
-        let bets = known.iter().filter(|(action, _)| *action > 0);
-        let mut bets: Vec<_> = bets.copied().collect();
-        bets.sort_by(|one, other| one.1.total_cmp(&other.1));
-        let meant = whole.iter().flat_map(|(action, size)| {
-            let there = known.iter().any(|(known, _)| known == action);
-            let shares = if there {
-                vec![(*action, 1.0)]
-            } else {
-                split(&bets, *size)
-            };
-            shares.into_iter().map(|(to, share)| (*action, to, share))
-        });
-        self.nodes[index].meant = meant.collect();
+        self.nodes[index].meant = meant(&whole, &known);
         Ok(Next::Node(index))
     }
 
@@ -374,13 +399,23 @@ impl Turn {
             return Ok(Next::End(self.later.ends.len() - 1));
         };
         let seen = game.observation(seat)?;
+        let mut features = [0; FEATURE_COUNT];
+        let nothing = [0; STRENGTH_LEN];
+        encode_with_strength(&seen, &self.spot.memory, &nothing, &mut features)
+            .expect("engine observations are encodable");
         let index = self.later.nodes.len();
         let player = usize::from(seat == self.spot.seats[1]);
-        self.later.nodes.push((player, Vec::new()));
+        self.later.nodes.push(Ahead {
+            player,
+            features,
+            next: Vec::new(),
+            meant: Vec::new(),
+        });
         let everything = action_at(&seen.legal_actions, ALL_IN);
         let everything = everything.map(|legal| part_of_the_pot(&seen, legal.action));
         let sizes = self.sizes[player];
         let too_much = everything.is_some_and(|size| size > sizes.all_in);
+        let (mut whole, mut known) = (Vec::new(), Vec::new());
         for action in 0..ACTION_COUNT {
             let chosen = match (raises, action) {
                 (_, 0 | CHECK_OR_CALL) => true,
@@ -389,16 +424,22 @@ impl Turn {
                 (1, POT) => too_much,
                 _ => false,
             };
-            let legal = action_at(&seen.legal_actions, action);
-            let Some(legal) = legal.filter(|_| chosen) else {
+            let Some(legal) = action_at(&seen.legal_actions, action) else {
                 continue;
             };
+            let size = part_of_the_pot(&seen, legal.action);
+            whole.push((action, size));
+            if !chosen {
+                continue;
+            }
+            known.push((action, size));
             let mut after = game.clone();
             after.apply_action(seat, legal.action)?;
             let raises = raises + usize::from(action > CHECK_OR_CALL);
             let next = self.grow_river(after, raises)?;
-            self.later.nodes[index].1.push((action, next));
+            self.later.nodes[index].next.push((action, next));
         }
+        self.later.nodes[index].meant = meant(&whole, &known);
         Ok(Next::Node(index))
     }
 
@@ -412,6 +453,13 @@ impl Turn {
         let on = |after: &&After| matches!(after, After::Rivers(_));
         let on = self.ends.iter().filter(on).count();
         [self.nodes.len(), on, self.later.nodes.len()]
+    }
+
+    /// The cards that may be the river, as they come.
+    fn live(&self) -> impl Iterator<Item = Card> {
+        let board = cards_mask(&self.spot.board);
+        let all = (0..52).map(Card);
+        all.filter(move |card| board & card_mask(card.index()) == 0)
     }
 
     fn hands(&self, shown: usize) -> &Hands {
@@ -585,21 +633,22 @@ impl Turn {
         plan: &TurnPlan,
         goes_on: impl FnMut() -> bool,
     ) -> Result<Option<[Solution; 2]>, String> {
-        self.solve_from(ranges, me, plan, &[], goes_on)
+        let meeting = Meeting::between(ranges, me);
+        self.solve_from(&meeting, me, plan, &[], goes_on)
     }
 
-    /// The same when `me` has already decided something. It did it as `before` says, so there it
-    /// has nothing more to learn: those are nodes of this tree, with what it did in each of them
-    /// with each pair.
-    pub(super) fn solve_from(
+    /// The same when `me` knows more about who is in front, and has perhaps decided something
+    /// already. It did it as `before` says, so there it has nothing more to learn: those are nodes
+    /// of this tree, with what it did in each of them with each pair.
+    pub fn solve_from(
         &self,
-        ranges: &[Vec<f64>; 2],
+        meeting: &Meeting,
         me: usize,
         plan: &TurnPlan,
         before: &[(usize, Settled)],
         goes_on: impl FnMut() -> bool,
     ) -> Result<Option<[Solution; 2]>, String> {
-        let mut work = Work::new(self, ranges, [Does::Learns; 2], plan, false)?;
+        let mut work = Work::of(self, meeting, me, [Does::Learns; 2], plan, false)?;
         work.settled = before.to_vec();
         work.settle(me);
         if plan.near > 0.0 {
@@ -622,7 +671,7 @@ impl Turn {
         plays: [Does<'_>; 2],
         plan: &TurnPlan,
     ) -> Result<Judged, String> {
-        let mut work = Work::new(self, ranges, plays, plan, true)?;
+        let mut work = Work::new(self, ranges, plays, plan, true)?.begins()?;
         work.play(|| true);
         Ok(work.judged())
     }
@@ -716,7 +765,7 @@ struct Known {
 }
 
 /// How often somebody does each thing in a node with each pair.
-pub(super) type Settled = [Option<Vec<f64>>; ACTION_COUNT];
+pub type Settled = [Option<Vec<f64>>; ACTION_COUNT];
 
 /// Two players who learn a turn and its rivers.
 struct Work<'a> {
@@ -755,10 +804,7 @@ struct Picks {
 
 impl Picks {
     fn new(turn: &Turn, each: usize) -> Self {
-        let board = cards_mask(&turn.spot.board);
-        let live = (0..52).map(Card);
-        let live = live.filter(|card| board & card_mask(card.index()) == 0);
-        let live: Vec<Card> = live.collect();
+        let live: Vec<Card> = turn.live().collect();
         let mut cards: Vec<usize> = (0..LIVE).collect();
         cards.sort_by_key(|card| (live[*card].rank(), live[*card].index()));
         Self {
@@ -813,10 +859,6 @@ impl<'a> Work<'a> {
         if plan.rivers == 0 || !LIVE.is_multiple_of(plan.rivers) {
             return Err("the rivers of a round have to divide all of them".to_owned());
         }
-        let met = turn.all.met(&ranges[0], &ranges[1]);
-        if met <= 0.0 {
-            return Err("the two players cannot have reached this turn".to_owned());
-        }
         let shape = Shape::new(turn, &[Next::Node(0)]);
         let tops = shape.outside.iter();
         let tops = tops.map(|outside| match &turn.ends[outside.end] {
@@ -843,12 +885,21 @@ impl<'a> Work<'a> {
         });
         let mut solver = Solver::new(&shape, true);
         for (player, does) in plays.iter().enumerate() {
-            solver.fix(&shape, &turn.all, player, |node, action| match does {
+            let read = |chances: Vec<f64>| Line::read(&turn.all, &chances);
+            solver.fix(&shape, player, |node, actions| match does {
                 Does::Learns => None,
-                Does::Network(way) => Some(turn.chances(*way, node, action)),
+                Does::Network(way) => {
+                    let each = actions
+                        .iter()
+                        .map(|action| turn.chances(*way, node, *action));
+                    Some(each.map(read).collect())
+                }
                 Does::Solved(known) => {
-                    let known = known.chances(node, action);
-                    known.map(|known| known.iter().map(|chance| f64::from(*chance)).collect())
+                    let each = actions.iter().map(|action| {
+                        let chances = known.chances(node, *action)?.iter();
+                        Some(read(chances.map(|chance| f64::from(*chance)).collect()))
+                    });
+                    each.collect()
                 }
             });
         }
@@ -857,7 +908,7 @@ impl<'a> Work<'a> {
         Ok(Self {
             begin: [0, 1].map(|player| Line::read(&turn.all, &ranges[player])),
             learns: plays.map(|does| matches!(does, Does::Learns)),
-            met,
+            met: turn.all.met(&ranges[0], &ranges[1]),
             room: Room::new(&[&shape]),
             solver,
             rivers: rivers.collect(),
@@ -873,11 +924,25 @@ impl<'a> Work<'a> {
         })
     }
 
+    /// Only if the two can have got here with those hands.
+    fn begins(self) -> Result<Self, String> {
+        if self.met > 0.0 {
+            Ok(self)
+        } else {
+            Err("the two players cannot have reached this turn".to_owned())
+        }
+    }
+
     /// Has a player do again what it has already done.
     fn settle(&mut self, player: usize) {
         for (place, does) in &self.settled {
-            let does = |node, action: usize| does[action].clone().filter(|_| node == *place);
-            self.solver.fix(&self.shape, &self.turn.all, player, does);
+            self.solver.fix(&self.shape, player, |node, actions| {
+                let each = actions.iter().map(|action| {
+                    let chances = does[*action].as_ref().filter(|_| node == *place)?;
+                    Some(Line::read(&self.turn.all, chances))
+                });
+                each.collect()
+            });
         }
     }
 
@@ -990,14 +1055,19 @@ impl<'a> Work<'a> {
     /// What the two get with the average of all that they have done. It has to remember, and it
     /// does not learn any more after this.
     fn judged(&mut self) -> Judged {
+        self.stop();
+        let [worth, best] = [false, true].map(|best| [0, 1].map(|me| self.whole(me, best)));
+        Judged { worth, best }
+    }
+
+    /// From now on the two do what they have done on average.
+    fn stop(&mut self) {
         self.solver.settle(&self.shape);
         for known in &mut self.rivers {
             for (batch, solver) in self.batches.iter().zip(&mut known.solvers) {
                 solver.settle(&batch.shape);
             }
         }
-        let [worth, best] = [false, true].map(|best| [0, 1].map(|me| self.whole(me, best)));
-        Judged { worth, best }
     }
 
     /// What `me` gets if it does what it does now or the best that there is, on all the rivers.
@@ -1091,7 +1161,7 @@ mod tests {
     }
 
     /// Answers all that it asks as a network would, and tells how many decisions they were.
-    fn play(turn: &mut Turn, choose: impl Fn(&[u8]) -> [f32; ACTION_COUNT]) -> usize {
+    pub(super) fn play(turn: &mut Turn, choose: impl Fn(&[u8]) -> [f32; ACTION_COUNT]) -> usize {
         let mut asked = 0;
         loop {
             let count = turn.ask(0.0, [true; 2]);
@@ -1151,13 +1221,27 @@ mod tests {
                 Next::Node(index) => index,
                 Next::End(index) => return (&turn.later.ends[index], board),
             };
-            let (player, plays) = &turn.later.nodes[index];
+            let node = &turn.later.nodes[index];
             let seat = game.current_actor().unwrap();
-            assert_eq!(seat, turn.spot.seats[*player]);
+            assert_eq!(seat, turn.spot.seats[node.player]);
             let observation = game.observation(seat).unwrap();
             assert_eq!(observation.street, Street::River);
             board = Some(cards_mask(&observation.board));
-            let (action, next) = plays[random.below(plays.len())];
+            let mut seen = [0; FEATURE_COUNT];
+            encode(&observation, &turn.spot.memory, &mut seen).unwrap();
+            let [river, hole] =
+                [&observation.board[4..], &observation.hero_hole_cards].map(cards_mask);
+            let river = turn
+                .live()
+                .position(|card| card_mask(card.index()) == river);
+            let (river, mut features) = (river.unwrap(), node.features);
+            let pairs = turn.rivers[river].sorted.iter();
+            let mut pairs = pairs.map(|(_, pair)| cards_mask(&turn.pairs[usize::from(*pair)]));
+            let hands = turn.shown(river);
+            let hand = hands.of_pair[pairs.position(|pair| pair == hole).unwrap()];
+            features[CARD_FEATURES].copy_from_slice(&hands.inputs[usize::from(hand)]);
+            assert_eq!(seen, features);
+            let (action, next) = node.next[random.below(node.next.len())];
             let play = action_at(&observation.legal_actions, action).unwrap();
             game.apply_action(seat, play.action).unwrap();
             later = next;

@@ -4,8 +4,8 @@
 //! and where their numbers come from. Here are only the ones that a plan copies, and a test of
 //! that folder compares what both do.
 
-use super::{ACTION_COUNT, CHECK_OR_CALL, FEATURE_COUNT};
-use poker_policy::features::{feature_names, legal_in, FOLD};
+use super::{Hands, ACTION_COUNT, CHECK_OR_CALL, FEATURE_COUNT};
+use poker_policy::features::{feature_names, legal_in, CARD_FEATURES, FOLD};
 use std::sync::OnceLock;
 
 const CALL: usize = CHECK_OR_CALL;
@@ -171,6 +171,18 @@ impl Look {
             leads: set(at.leads),
             raised: set(at.raised[street]),
             late: row[at.known] >= 159,
+        }
+    }
+
+    /// The same decision with the cards that somebody has in another one, on the same board.
+    pub(super) fn holding(self, cards: &Look) -> Self {
+        Self {
+            worth: cards.worth,
+            rank: cards.rank,
+            beats: cards.beats,
+            own: cards.own,
+            draw: cards.draw,
+            ..self
         }
     }
 
@@ -605,6 +617,21 @@ impl Person {
             Self::Roughly(who) => return who.answer(look),
         }
         rules.finish()
+    }
+
+    /// The same in a decision with each of these hands.
+    pub(super) fn with_each(
+        &self,
+        features: &[u8; FEATURE_COUNT],
+        hands: &Hands,
+    ) -> Vec<[f32; ACTION_COUNT]> {
+        let mut row = *features;
+        let inputs = hands.inputs.iter();
+        let each = inputs.map(|input| {
+            row[CARD_FEATURES].copy_from_slice(input);
+            self.answer(&Look::new(&row))
+        });
+        each.collect()
     }
 }
 

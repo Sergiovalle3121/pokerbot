@@ -26,9 +26,10 @@ import numpy as np
 import torch
 
 from .evaluate import load_policy, play_out, shape, summarise
+from .network import Policy
 from .river import RARE, Drawn, chances, draw, lines, table
-from .river_rule import Player
-from .simulator import LEARNER, Simulator, Table, Turn, TurnPlan, TurnSizes
+from .river_rule import Player, seated
+from .simulator import LEARNER, Simulator, Table, Turn, TurnPlan, TurnSizes, feature_names
 
 RIVAL = 1
 FIELDS = (
@@ -163,6 +164,12 @@ def main() -> None:
         help="plays alone against five copies of the bot, as when it was trained. Without it "
         "the opponent is another copy of the bot",
     )
+    parser.add_argument(
+        "--turn-policy",
+        type=Path,
+        help="checkpoint or snapshot that plays the turn against one opponent for the bot, "
+        "when it does not work it out",
+    )
     parser.add_argument("--rounds", type=int, default=TurnPlan.rounds)
     parser.add_argument("--rivers", type=int, default=TurnPlan.rivers, help="in each round")
     parser.add_argument(
@@ -187,11 +194,14 @@ def main() -> None:
     torch.set_num_threads(1)
     digests: dict[str, str] = {}
 
-    def load(path: Path) -> Player:
+    def load(path: Path) -> Policy:
         policy, digests[str(path)] = load_policy(path)
         return policy
 
-    players: dict[int, Player] = {LEARNER: load(options.policy)}
+    turn = load(options.turn_policy) if options.turn_policy else None
+    players: dict[int, Player] = {
+        LEARNER: seated(load(options.policy), feature_names(), None, turn=turn)
+    }
     if options.rival:
         players[RIVAL] = load(options.rival)
     plan = TurnPlan(

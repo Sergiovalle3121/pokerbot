@@ -310,8 +310,8 @@ def _load(path: Path) -> ctypes.CDLL:
             [
                 pointer,
                 ctypes.c_uint64,
-                *(ctypes.c_uint32,) * 3,
-                ctypes.c_double,
+                ctypes.POINTER(ctypes.c_uint32),
+                f64,
                 ctypes.c_uint32,
             ],
         ),
@@ -334,6 +334,18 @@ def _load(path: Path) -> ctypes.CDLL:
         "turn_judge": (
             ctypes.c_int32,
             [pointer, ctypes.POINTER(ctypes.c_uint32), i32, *(ctypes.c_uint32,) * 3, f64],
+        ),
+        "turn_teach": (
+            ctypes.c_int32,
+            [
+                pointer,
+                ctypes.c_uint32,
+                f64,
+                *(ctypes.c_uint32,) * 3,
+                *(ctypes.c_uint64,) * 2,
+                u8,
+                f32,
+            ],
         ),
     }
 
@@ -600,15 +612,18 @@ class Simulator:
             raise SimulatorError(self._error())
         return River(self._library, handle, ways)
 
-    def turn(self, index: int, sizes: "TurnSizes", *, ways: int = 1) -> "Turn":
-        """The same for one of the turns, with all the rivers that may come after it."""
+    def turn(self, index: int, *sizes: "TurnSizes", ways: int = 1) -> "Turn":
+        """The same for one of the turns, with all the rivers that may come after it. The two
+        players have the same sizes, or those of each one are given."""
+        first, second = sizes if len(sizes) == 2 else sizes * 2
+        bits = [_bits(of) for one in (first, second) for of in (one.bets, one.raises, one.rivers)]
+        actions = np.array(bits, dtype=np.uint32)
+        all_in = np.array([first.all_in, second.all_in], dtype=np.float64)
         handle = self._library.turn_open(
             self._live(),
             index,
-            _bits(sizes.bets),
-            _bits(sizes.raises),
-            _bits(sizes.rivers),
-            sizes.all_in,
+            _pointer(actions, ctypes.c_uint32),
+            _pointer(all_in, ctypes.c_double),
             ways,
         )
         if not handle:
@@ -826,6 +841,32 @@ class Turn(Round):
         how = (plan.rounds, plan.rivers, plan.threads)
         self._check(self._library.turn_judge(self._handle, *_sides(sides), *how, target))
         return output
+
+    def teach(
+        self, me: int, plan: TurnPlan, count: int, *, shares: tuple[float, float], seed: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Works it out and draws so many decisions of one of the two, by how often they come:
+        what a network sees in each one, and how likely each action should be. ``shares`` says how
+        often that one and the other one have the hands of the first way to play. The rest of the
+        time they have any two cards."""
+        features = np.zeros((count, self._library.sim_dimension(0)), dtype=np.uint8)
+        chances = np.zeros((count, self._library.sim_dimension(2)), dtype=np.float32)
+        often = np.array(shares, dtype=np.float64)
+        self._check(
+            self._library.turn_teach(
+                self._handle,
+                me,
+                _pointer(often, ctypes.c_double),
+                plan.rounds,
+                plan.rivers,
+                plan.threads,
+                seed,
+                count,
+                _pointer(features, ctypes.c_uint8),
+                _pointer(chances, ctypes.c_float),
+            )
+        )
+        return features, chances
 
 
 class River(Round):

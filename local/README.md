@@ -14,22 +14,23 @@ el protocolo congelado y que el dueño diga que sí.
 | `bot.mjs` | Abre el módulo y le pregunta |
 | `bot.wasm` | El bot, compilado. Lo hace `build.sh` |
 | `version_2/version_2.onnx` | La red, `autojuego-promedio` |
-| `version_2/*.manifest.json` | Las tres maneras de jugar |
+| `version_2/*.manifest.json` | Las cuatro maneras de jugar |
 | `version_2/version_2.people.json` | La gente que copia el plan congelado |
 | `version_2/decisiones.json.gz` | 500 decisiones con lo que hace el bot, para comprobarlo |
 | `check.mjs` | Las comprueba y dice cuánto tarda |
 
-## Las tres maneras de jugar
+## Las cuatro maneras de jugar
 
 | Manifiesto | Antes de la última ronda | La última ronda entre dos |
 |---|---|---|
 | `red` | La red, con la regla de los ausentes | La red |
-| `congelado` | Lo mismo | Calculada, copiando un poco a la gente que más se parece al rival |
-| `nuevo` | Además, la apuesta pequeña a quien se retira mucho | Calculada según lo fuerte que parezca el rival |
+| `apuesta` | Además, la apuesta pequeña a quien se retira mucho | La red |
+| `congelado` | Como `red` | Calculada, copiando un poco a la gente que más se parece al rival |
+| `nuevo` | Como `apuesta` | Calculada según lo fuerte que parezca el rival |
 
-Con tres o más jugadores en la última ronda juega siempre la red. **La versión 2 es `nuevo`,**
-mientras no se decida otra cosa: de los dos planes fue el mejor, y después falló el examen. Los
-otros van para comparar.
+Con tres o más jugadores en la última ronda juega siempre la red. **La versión 2 es una de estas
+dos, y falta decidir cuál:** `nuevo`, si se queda el cálculo, que fue el mejor de los dos planes y
+después falló el examen, o `apuesta`, si no. Las otras dos van para comparar.
 
 ## Cómo se usa
 
@@ -76,7 +77,7 @@ no estaba previsto. Mientras calcula, el programa que pregunta se queda esperand
 ## Comprobarlo y lo que tarda
 
 ```bash
-node local/check.mjs       # las 500, en las tres maneras; con un 25 detrás, una de cada 25
+node local/check.mjs       # las 500, en las cuatro maneras; con un 25 detrás, una de cada 25
 ```
 
 En la máquina de las medidas (un Xeon a 2.1 GHz, con un solo hilo y sin nada más en marcha) las 500
@@ -84,7 +85,7 @@ salen iguales, y cada decisión tarda:
 
 | Cómo juega | Última ronda, de media | El 5 % más lento | La que más | Todo lo demás, de media |
 |---|---|---|---|---|
-| Solo la red | – | – | – | 0.3 ms |
+| Sin calcular (`red` y `apuesta`) | – | – | – | 0.3 ms |
 | El plan congelado | 1.44 s | 2.94 s | 4.27 s | 0.5 ms |
 | El plan nuevo | 0.90 s | 1.70 s | 2.05 s | 0.5 ms |
 

@@ -28,7 +28,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 /// The manifests of `local/version_2`, that are the ways in which this bot can play.
-const MODES: [&str; 3] = ["red", "congelado", "nuevo"];
+const MODES: [&str; 4] = ["red", "apuesta", "congelado", "nuevo"];
 /// So many tournaments of each of the files of `river_cases.py`.
 const TOURNAMENTS: usize = 5;
 /// Of the decisions in which the blinds of those who are not there are taken.
@@ -315,11 +315,11 @@ fn compared(questions: &[(usize, usize, Question)]) -> BTreeMap<(usize, usize), 
                 .unzip();
             let sides = far.iter().filter(|far| far.is_none()).count();
             let mut far: Vec<f32> = far.into_iter().flatten().collect();
-            // Only one of the modes makes small bets, and one does not work out anything.
+            // Two of the modes make small bets, and two work out the rivers.
             let there = match used {
                 Used::Network | Used::AbsentRule => true,
-                Used::SmallBet => name == "nuevo",
-                Used::RiverPlan => name != "red",
+                Used::SmallBet => name == "apuesta" || name == "nuevo",
+                Used::RiverPlan => name == "congelado" || name == "nuevo",
             };
             assert_eq!(!far.is_empty(), there, "{name}, {used:?}");
             if !there {

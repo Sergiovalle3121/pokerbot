@@ -1,0 +1,31 @@
+// Los doce números de fuerza de cada una de las 169 manos de salida (169 x 12 bytes, en base64).
+// Salen de crates/poker-policy/src/preflop_table.rs, que los calculó con los 2,598,960 tableros.
+export const PREFLOP_BASE64 =
+  "gICOKVBuM4d+eYaHUlJyEjdJJlBUVFJZVVV0FDlKMlJVVFRcV1d3FDlLPVRWVlZgV1d1EjZHRVNSVlRiWFh0DzJFS1FPW1JoXl54" +
+  "DzNJTVNPZFRzZGR7EDJLTlNOblWAamqAEjJLT1ZDeFeOcXGEFDZHT1dKgFuXeXmJFTlLTlZZhHKYgYGPFzlTTVZzhIqYjIyYGUJj" +
+  "TmWOhpmaXFx9H0FTMVpeXFxiiYmVKVJvWY6Ae46UWlp6Fz1OPldZV1liXFx8GD5PSllaWVtmXFx6FDpLUldWWVhoXV16EjdJVlVT" +
+  "XlduYGB5EDNJVVRPZVV2ZmZ+EDNMV1VPb1eDbW2CEjNMWFdEeVmSc3OGFDdIWFlLgV2ae3uLFjpMV1hahXSbg4ORFzpUVlhzhYyb" +
+  "jo6bGkNkWGiPh5udXl5/IUJTPFxfXF5lY2OEI0ZXSGBiXmJqkZGcKVNwf5SBf5WfYWGBGkJSV15dWmBrYWF/GT5OX1xZXF1tYmJ/" +
+  "FjtMYVpXY1xzZWV/EzdMYFhTalp7aGh/ETNNX1ZPcliFb2+EEzRNYVlFfVuUdnaIFDlJYFtMhl+dfX2OFjtNYFpbinadhYWTFztV" +
+  "X1l0io6dkZGdGkRlYWqPjJ2fYWGBIUNUR15fXWBpZWWGJUdYU2JjYGRuamqKJ0tbYGdmYmhzmpqjKlRyppuDiZurZmaEG0JRbGFc" +
+  "YGJzZ2eEGT9PbV9aZ2F4amqEFztQbF1Wb1+AbW2EFTdQaltSeF2LcXGGFDRNaVpFgFyXeHiLFTlKaVxMimOfgICQFjxOaFxbjnmg" +
+  "iIiWGDxWaFt0jpGfk5OfG0VlanCPkJ+iYGCAH0BRT1xcXl1rZWWEIkRUW2FfYWJwaWmJJUhXZ2VjZGZ1bm6NJ0tadGllaGt6oaGp" +
+  "K1RyzJ+El6G1bGyJHEJReWRbbGR+bm6JGz5Sd2JZdGOGcXGJGDtSdmBVfWGQdnaKFzhPdF9IhmCcenqMFjlKcV5MjmWhgoKSFj1O" +
+  "cV5bk3yhioqYGD1WcV10k5Shk5OeGUJib3SOk56hYWF/HD1PVFpZY1xwZmaEH0BSX19dZmB2a2uII0RVaWNgamV6b2+MJkhYdGdj" +
+  "b2mAdHSRKEtaf2xlc22FqamvLFR40KSGp6e+c3ONHUBUfWZbemeMdnaOHD1VfGRXg2WWenqPGzpSemNKi2Wif3+RGTxMd2FOk2yk" +
+  "hISUFzxOdF5blYGjjY2aGDxWdV51lpmjlpahGEJkdIGPlqCkZ2eCHT1SVlxZbF17aGiEHT1SXl1ZbV99bW2IIUFWaGJdcWOCcnKM" +
+  "JEVZc2ZgdmiHdnaRJ0hbfmtie2uMenqVKUpdg25kgW+SsLC1LFSH0KqIt67Ie3uTHj5bf2hZimmbf3+UHj1YfWdMkWmog4OWHD5S" +
+  "e2VPl3SoiYmYGj5Td2Jdmoimj4+cGTxZdV91mZ6kmZmjGUJndY+QmaGlbGyFHjxVV11Ydl+Hbm6HHj1WX19Zd2GJcHCJHz1WZ19Z" +
+  "emKLdXWNIkFZcmRcf2aReXmRJURbfGlehGqWfX2VKEZegmxhiW6bgoKaKkdjhXBjkHGguLi8LVSWz66LxbTRg4OZIj9dgGtOmW2t" +
+  "iIibIEBXfWlRnXyqjY2dHkBZemZfn5Cpk5OhHD1ed2N4naWnm5ulGkFrdJ+RnKKncnKJHz1UWF9OgGGUdXWLID5VYGFPgWKXd3eN" +
+  "ID9WaWJQhGSaeHiOIT9WcGNQh2WcfX2TJEJZe2hSjGmhgYGXJ0RbgGxUkW2nhYWbKkZhg29WlnGsioqfLkhmhnNYnnWxv7/CMFuf" +
+  "z7ObybbajY2gJUNdgW9NoYStkpKiI0NefmxpnpasmJimIUBje2mSnKmqoKCrH0NzeK+qm6OqeXmNIEFRWGBUiGSde3uPIUJSYGJV" +
+  "iWagfX2RIUNTaGRWjWiif3+TIkNUcWVWkGukgYGUIkNTeGdWlG6lhYWYJkVWfmpXmXSpioqdKUhbgW5ZnXysjo6hK0pgg3FbooOv" +
+  "k5OmMExmh3dWp4qxxsbIMnGqz7S2y8DZlJSlJEdbfW6EnZypmpqoIkViemqpm7KnoqKtH0iCd7aqmqqmgICSIkNVV2BijHqdgoKU" +
+  "IkRWX2JjjXyghISWI0VXaGNkkX6ih4eXI0ZYcGVllYCkiYmZI0dYeGdkmYOmioqbJEZXe2dkm4enj4+fJ0hcfmtmoI+qk5OjKUpi" +
+  "gW5opJatmJioLk1nhHRxo5ywmpqqLlFkg3aKo6GtzMzONIe9z7TJytDYnZ2rI0hyeWq2mranpKSvIlCadriomK2liIiYI0NdVl96" +
+  "jJCdioqZI0RdX2F7jZKgjIybJEZeZ2J8kZSijo6dJEZfb2R8lZekkJCfJEdfeGZ8mZqmk5OhJEdfe2d8nJ6olZWiJUZie2h9nqOp" +
+  "mZmnKEdnfmt/o6qsnp6rLEprgXGXoq6uoKCtLE9rgXOuobWroqKwLVF5gHK5oLmr0tLUN6nFz7Pcyd/Xp6eyJW2idbmrmK+lkpKg" +
+  "JUxsV26VjZ+flJSiJk1tYHCVjqGil5ejJk5taXKVkqKkmZmlJ09ucXeVlqSmmZmlJUxrdnyUmaOmnJynJUxte4eVnKWonp6pJUxw" +
+  "e5WWn6aqoKCrJktze6OXoaerpaWwKk16frOuoaiup6eyKlKIfrmuoK6qqam0LFuffbusn7Gqq6u2L3WnfLyvnrOq2dnbTNTYz+rY" +
+  "yNzY";

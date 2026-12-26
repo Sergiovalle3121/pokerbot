@@ -6,3 +6,5 @@ scripts/*.sh text eol=lf
 browser/*.sh text eol=lf
 entrenamiento/*.sh text eol=lf
 *.pt binary
+# Windows needs its own line endings to run a .cmd file.
+*.cmd text eol=crlf

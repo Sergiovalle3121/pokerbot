@@ -715,10 +715,10 @@ además de lo que ya gana la red sola:
 | copias del bot | +0.2 ±2.6 | **+0.7 ±0.8** | +1.6 ±1.2 |
 
 - **No pierde con nadie.** Con la que menos gana es «farolero sin faroles».
-- **A esta red el cálculo le da más que a `autojuego-promedio`,** que con las nueve gana +3.1 (±0.5) y
-  con los típicos, +0.8 (±0.5): su red ya juega mejor esa ronda. Se midió con la apuesta pequeña.
-- **Lo que le ganaría ahí quien jugara perfecto,** en una mesa de copias: 27.1 ±2.5 a la red sola y
-  5.9 ±1.1 si calcula. A `autojuego-promedio`, 14.8 ±1.4 y 3.1 ±0.5.
+- **A esta red el cálculo le da más que a `autojuego-promedio`,** que gana +3.1 (±0.5) con las nueve
+  y +0.8 (±0.5) con los típicos: su red ya juega mejor esa ronda. Se midió con la apuesta pequeña.
+- **Lo que le ganaría ahí quien jugara perfecto,** en una mesa de copias: 27.1 (±2.5) a la red sola y
+  5.9 (±1.1) si calcula. A `autojuego-promedio`, 14.8 (±1.4) y 3.1 (±0.5).
 - **Lo que falta saber:** cuánto le ganaría un rival que entrenara contra él ya calculando. Va en la
   cola, detrás de los dos de la prueba de las 25 versiones.
 

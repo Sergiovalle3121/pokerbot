@@ -714,19 +714,22 @@ cuánto más o menos:
   `rival-autojuego-largo` gana 8.4 (±6.4) más por cada 100 manos y `rival-autojuego-promedio`, 5.4
   (±4.1) más. Lo midió la otra sesión en la computadora del dueño, con su propio simulador.
 
-**Olvidar solo a quien seguro es gente** (`same_people.py --forget-people`). La idea que sale de
-ahí: a quien la lectura da por gente casi seguro (0.15 o menos), tratarlo como a alguien nuevo, y de
-los demás seguir recordando todo. Las normas, escritas antes de medir, con 20,000 torneos por grupo
-y por rival y los mismos torneos con y sin la idea:
+**Olvidar solo a quien seguro es gente tampoco ayuda, y no se hace** (`same_people.py
+--forget-people`). Era la idea que salía de ahí: a quien la lectura da por gente casi seguro (0.15 o
+menos), tratarlo como a alguien nuevo, y de los demás seguir recordando todo. Son 20,000 torneos por
+grupo, los mismos con y sin la idea; cuánto más gana con ella:
 
-- **Se queda si** gana al menos 1 ciega más por cada 100 manos de media con los tres grupos que no
-  dieron la idea (las seis personas del examen, los desconocidos típicos y los flexibles), con su
-  margen por encima de 0, y ninguno de ellos pierde más que su margen, ni en ciegas ni en % por
-  torneo. Las nueve personas se miran, pero no cuentan: de ellas salió la idea.
-- **Y si quien juega bien no lo aprovecha:** solo entre cinco copias del bot,
-  `rival-autojuego-largo` (sin su fila en la lectura), `rival-autojuego-promedio` y
-  `rival-apuesta-minima` (que no la tienen) ganan como mucho 1 ciega más por cada 100 manos de
-  media, y ninguno más de 2.
+| Contra | En ciegas por cada 100 manos | En % por torneo |
+|---|---:|---:|
+| las nueve personas, de donde salió la idea | +2.0 ±0.9 | +1.0 ±2.3 |
+| las seis del examen | −0.2 ±0.4 | −0.1 ±2.2 |
+| desconocidos típicos | +0.4 ±1.0 | +0.8 ±2.2 |
+| desconocidos flexibles | +0.0 ±0.9 | +0.0 ±2.2 |
+| **De media, los tres últimos** | **+0.05 ±0.47** | **+0.3 ±1.3** |
+
+La norma, escrita antes de medir, pedía 1 ciega más de media con los tres grupos que no dieron la
+idea. Con las nueve gana 2, pero no se repite con otra gente. Contra rivales fuertes ya no se midió:
+ahí solo podía quitar.
 
 **Una red entrenada solo contra gente** (`train --strangers flexible`). Parte de la red de siempre y
 juega 37.8 millones de decisiones contra desconocidos, sin otras redes en la mesa. Se compara con la

@@ -401,8 +401,13 @@ ciegas por cada 100 manos (256 torneos y 160 finales con cada una):
   12 % según la persona, gana 2.1 (±0.5) más con la red de la app y 1.9 (±0.5) con la otra; el límite
   era 3. Ayuda, pero menos de lo que se pidió. Se mide con `river_solve --strong-over 0.5`, y el
   código la tiene (`reads.most`), apagada.
-- **Falta** medir a las nueve como son, a los desconocidos y a los rivales entrenados. Mientras, no
-  cambia nada.
+- **Con la red de la app, cuatro veces no pasa.** `rival-bot-2`, el que más le gana, le gana 4.8
+  (±3.0) ciegas más por cada 100 manos que al plan de antes; el límite era 1. Con la otra red, su
+  rival gana lo mismo: 0.0 (±0.6). Son 800 finales con cada uno.
+- **Se mide ahora si con una sola vez pasa** con la red de la app. Es un segundo intento, y la norma
+  se escribió antes de empezarlo: si no pasa los cinco puntos, esa red se queda con el plan de antes,
+  y no se prueban más listas.
+- **Falta** medir a las nueve como son y a los desconocidos. Mientras, no cambia nada.
 
 ## Qué cubre y qué no
 

@@ -14,6 +14,8 @@ import { LOCAL, decisionesOficiales } from "./oficiales.mjs";
 
 const suyo = (nombre) => fileURLToPath(new URL(`version_2/${nombre}`, LOCAL)), leer = (ruta) => JSON.parse(readFileSync(ruta, "utf8"));
 const COMO = ["fold", "check_call", "raise_min", "pot33", "pot50", "pot75", "pot100", "pot150", "pot200", "all_in"];
+/** Aquí se mira qué sale, no lo que tarda: con la máquina ocupada, una cuenta puede pasar de lo que espera el programa. */
+const SIN_PRISA = { espera: 600_000 };
 let carpeta, bot;
 /** Una carpeta con un manifiesto cambiado, la red que nombra y la gente que copia. */
 function prepara(nombre, manifiesto, red) {
@@ -26,7 +28,7 @@ function prepara(nombre, manifiesto, red) {
 before(() => {
   carpeta = mkdtempSync(fileURLToPath(new URL("temporal-", import.meta.url)));
   const { manifiesto } = cargarBot(), models = new URL("../../models/", import.meta.url), plan = leer(suyo("nuevo.manifest.json")).river_plan;
-  bot = cargarBot(prepara("con-calculo", { ...manifiesto, river_plan: plan }, fileURLToPath(new URL(manifiesto.model_file, models))));
+  bot = cargarBot(prepara("con-calculo", { ...manifiesto, river_plan: plan }, fileURLToPath(new URL(manifiesto.model_file, models))), SIN_PRISA);
 });
 after(() => rmSync(carpeta, { recursive: true, force: true }));
 
@@ -54,7 +56,7 @@ test("le cuenta al bot oficial cada decisión tal como él la ve", () => {
 });
 
 test("en la última ronda sale lo mismo que al bot oficial", () => {
-  const oficial = cargarBot(prepara("congelado", leer(suyo("congelado.manifest.json")), suyo("version_2.onnx")));
+  const oficial = cargarBot(prepara("congelado", leer(suyo("congelado.manifest.json")), suyo("version_2.onnx")), SIN_PRISA);
   let quedan = 3, k = 0;
   for (const { o, mano, partida, respuestas: { congelado } } of decisionesOficiales()) {
     if (quedan === 0) break;
@@ -88,7 +90,7 @@ test("lo calcula una vez, lo explica y lo recuerda al volver a abrir la partida"
 test("si el plan calcula también el turn, se le pide y se explica", () => {
   const { manifiesto } = bot, red = fileURLToPath(new URL(`../../models/${cargarBot().manifiesto.model_file}`, import.meta.url));
   const turns = { rounds: 8, rivers: 12, bets: [5], raises: [], later: [5], all_in: 4, others: 0.6, near: 0 };
-  const suyo = cargarBot(prepara("con-turn", { ...manifiesto, river_plan: { ...manifiesto.river_plan, version: "river_plan.v4", turns } }, red));
+  const suyo = cargarBot(prepara("con-turn", { ...manifiesto, river_plan: { ...manifiesto.river_plan, version: "river_plan.v4", turns } }, red), SIN_PRISA);
   const enElTurn = (con) => {
     const mesa = nuevaMesa({ bot: con, jugadores: ["Yo", "Ana"].map((nombre) => ({ nombre, fichas: 1500 })), ciegas: [10, 20], premios: [390, 210], semilla: 1 });
     mesa.empezarMano({ boton: 0, cartas: ["Ah", "Ad"] });

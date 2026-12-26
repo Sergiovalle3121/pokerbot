@@ -71,7 +71,7 @@ export function esDeDos(mano, conTurn) {
  * red. Con `soloSiYaEsta` no calcula nada nuevo: contesta si ya lo sabía. Lo de mis cartas se queda apuntado en
  * la mano, para que al repasar una partida guardada salga lo mismo que se dijo.
  */
-export function abrirCalculo({ manifiesto, red, gente = Buffer.alloc(0) }) {
+export function abrirCalculo({ manifiesto, red, gente = Buffer.alloc(0), espera = ESPERA }) {
   const modulo = moduloDelCalculo(), sabidas = new Map(), conTurn = Boolean(JSON.parse(manifiesto).river_plan?.turns);
   if (!modulo) throw new ErrorDeMesa("bot", "El bot pide calcular la última ronda («river_plan»), y falta el archivo que lo hace: nucleo/bot.wasm.");
   const compilado = new WebAssembly.Module(readFileSync(modulo));
@@ -103,7 +103,7 @@ export function abrirCalculo({ manifiesto, red, gente = Buffer.alloc(0) }) {
   };
   return (mano, mias, { numero, premios, personas }, { soloSiYaEsta = false } = {}) => {
     if (!esDeDos(mano, conTurn)) return null;
-    const pregunta = { observation: observacion(mano, mias, { numero, premios }), memory: personas.map((p) => memoria(p?.sabe)), seed: "1", river_ms: ESPERA };
+    const pregunta = { observation: observacion(mano, mias, { numero, premios }), memory: personas.map((p) => memoria(p?.sabe)), seed: "1", river_ms: espera };
     const clave = createHash("sha1").update(JSON.stringify(pregunta)).digest("base64");
     if (mano.calculado?.clave === clave) return mano.calculado.partes && Float32Array.from(mano.calculado.partes);
     if (!sabidas.has(clave)) {

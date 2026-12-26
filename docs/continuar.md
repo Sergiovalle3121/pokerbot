@@ -101,6 +101,9 @@ Al bot de la app, el rival guardado que más le gana es `rival-1`, 22.2 (±1.4),
   Con `--small-bet` el truco es la apuesta pequeña de `reads.py`, que solo se hace a quien parece
   gente. Contra quién se dice con `--strangers flexible` (o `pesimista`, o `castigador`),
   `--people`, `--raisers`, `--styles` o `--rival NOMBRE=RUTA`; sin nada, contra copias suyas.
+- `python training/tools/same_people.py X/checkpoint.pt --other nueva=Y/checkpoint.pt`: dos redes
+  contra la misma gente inventada, en los mismos torneos: cuánto más gana la segunda, en ciegas y en
+  parte de una entrada. `old_friends.py` compara igual una red consigo misma, con otra memoria.
 
 **En todas ellas el bot de la app juega solo con su red**, sea el medido o el rival, sin la regla de
 los ausentes que lleva en la app (sección 4). Con todos sentados casi no cambia nada: un +0.1 %
@@ -113,6 +116,8 @@ ronda contra un solo rival la juega otra red; con `--target-small-bet`, hace la 
 (`cross_table.py` mide a un bot que la hace con `--small-bet`):
 `bash entrenamiento/rival.sh X/checkpoint.pt ~/ejecuciones/rival-x 2 3.78e7 --target-river-rule river_rule.v1`.
 `medida.py` enseña además cuánto gana el rival según cuántos juegan y con cuántas fichas.
+Con `--strangers flexible` no entrena contra el bot, que solo es por donde empieza, sino contra
+desconocidos de `strangers.py`, siempre los mismos cinco en cada mesa.
 
 **Cuánto cambia por azar.** El bot mide 19.2 con una semilla (la 20261224) y 17.2 con otra
 (la 3): unas 2 ciegas. `promedio` y sus variantes se midieron con la semilla 2. Compara

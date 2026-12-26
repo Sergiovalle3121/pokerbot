@@ -3108,13 +3108,12 @@ class SamePeopleTests(unittest.TestCase):
                 call(same_people, paths[0], "--other", f"la de siempre={paths[1]}")
             results = json.loads(output.read_text(encoding="utf-8"))
         groups = list(same_people.PEOPLE_BY_GROUP)
-        for title in (*groups, *same_people.MEASURES, "nueva, y apuesta", "la media de los 3 primeros"):
+        for title in (*groups, *same_people.MEASURES, "nueva", "la media de los 3 primeros"):
             self.assertIn(title, printed)
         self.assertEqual(list(results["against"]), groups)
         self.assertEqual(len(results["sha256"]), 2)
-        bots = {"la de siempre", "nueva", "la de siempre, y apuesta", "nueva, y apuesta"}
         for measures in results["against"].values():
-            self.assertTrue(all(set(found) == bots for found in measures.values()))
+            self.assertTrue(all(list(found) == ["la de siempre", "nueva"] for found in measures.values()))
 
 
 class CoinTricksTests(unittest.TestCase):

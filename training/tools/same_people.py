@@ -203,7 +203,7 @@ def main() -> None:
         "--other", type=named, action="append", default=[], metavar="NAME=PATH", help="another one"
     )
     parser.add_argument(
-        "--small-bet", action="store_true", help="also each one with the small bet of reads.py"
+        "--small-bet", action="store_true", help="all of them make the small bet of reads.py"
     )
     parser.add_argument(
         "--group", action="append", choices=PEOPLE_BY_GROUP, help="if not, all of them"
@@ -219,10 +219,8 @@ def main() -> None:
         if name in networks:
             parser.error(f"two bots have the same name: {name}")
         networks[name], digests[str(path)] = load_policy(path)
-    bots = {name: alone(network) for name, network in networks.items()}
-    if options.small_bet:
-        more_of_them = {f"{name}, y apuesta": betting_small(net) for name, net in networks.items()}
-        bots |= more_of_them
+    plays = betting_small if options.small_bet else alone
+    bots = {name: plays(network) for name, network in networks.items()}
     found: dict[str, dict[str, dict[str, Number]]] = {}
     for number, (name, people) in enumerate(PEOPLE_BY_GROUP.items()):
         if options.group and name not in options.group:

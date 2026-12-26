@@ -5,9 +5,10 @@
 # mismo comando y sigue donde se quedó. Las opciones son del entrenador y dicen cómo juega el
 # bot que se mide: --target-river-rule river_rule.v2 le añade esa regla de la última ronda;
 # --target-river-policy <checkpoint.pt>, otra red para la última ronda contra un solo rival, y
-# --target-small-bet, la apuesta pequeña de reads.py.
+# --target-small-bet, la apuesta pequeña de reads.py. Con --strangers flexible no entrena contra
+# el bot, que solo es por donde empieza, sino contra gente inventada de strangers.py.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n '2,8s/^# //p' "$0" >&2; exit 2; }
+[ $# -ge 2 ] || { sed -n '2,9s/^# //p' "$0" >&2; exit 2; }
 run=$2 start=(--against "$1" --seed "${3:-2}" "${@:5}")
 [ ! -e "$run/checkpoint.pt" ] || start=(--resume)
 python -m pokerlab_training.selfplay.train --run-directory "$run" "${start[@]}" \

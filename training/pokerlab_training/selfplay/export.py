@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import io
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
@@ -143,6 +144,20 @@ def compare(policy: Policy, model: bytes, positions: np.ndarray) -> dict[str, fl
     }
 
 
+def refuse_to_lose(directory: Path, rules: Mapping[str, object]) -> None:
+    """A new bot takes the place of the one in the same folder. That one has its rules in its
+    manifest and not in its network, so they could be lost without anybody noticing."""
+    for path in sorted(directory.glob("*.manifest.json")):
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        lost = [name for name, rule in rules.items() if name in manifest and not rule]
+        if lost:
+            options = " and ".join(f"--{name.replace('_', '-')}" for name in lost)
+            raise ValueError(
+                f"the bot of {path} plays with {options}, and this one would not. Give it that "
+                "too, or export it to another folder"
+            )
+
+
 def export(
     checkpoint_path: Path,
     output_directory: Path,
@@ -164,6 +179,9 @@ def export(
     same: all that is in the code of the app, and the manifest asks for it.
     """
     checked_minimum(minimum_probability)
+    plan = river_plan and for_the_app(river_plan)
+    rules = {"river_rule": river_rule, "absent_rule": absent_rule, "river_plan": plan}
+    refuse_to_lose(output_directory, rules)
     checkpoint_bytes = checkpoint_path.read_bytes()
     state = torch.load(io.BytesIO(checkpoint_bytes), map_location="cpu", weights_only=True)
     progress, spec = state["progress"], NetworkSpec(**state["spec"])
@@ -226,8 +244,6 @@ def export(
             "pytorch_version": torch.__version__.split("+")[0],
         },
     }
-    plan = river_plan and for_the_app(river_plan)
-    rules = {"river_rule": river_rule, "absent_rule": absent_rule, "river_plan": plan}
     manifest.update({name: rule for name, rule in rules.items() if rule})
     output_directory.mkdir(parents=True, exist_ok=True)
     (output_directory / manifest["model_file"]).write_bytes(model)

@@ -93,7 +93,7 @@ un techo bastante por debajo.
 4. **Búsqueda con profundidad limitada** en el momento de decidir. Es lo más difícil y
    lo que más fuerza daría.
 5. **Entrenar más tiempo igual que hasta ahora.** Con esta red ya rinde poco: contra su
-   propia versión de 403 millones de decisiones, el bot gana +0.5 % (±3.0).
+   propia versión de 403 millones de decisiones, el bot gana +1.7 % (±2.1).
 6. **Más tamaños de apuesta** que los 8 actuales.
 
 `docs/continuar.md` convierte esta lista en experimentos concretos, con los comandos.

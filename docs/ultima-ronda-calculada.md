@@ -10,6 +10,10 @@ calcula, **1.4 (±0.3), un 1.9 %**, y gana más que su red contra los cuatro riv
 las nueve personas inventadas gana **menos que su red: de 3.3 a 24.7 por cada 100 manos**. El
 límite era 0.5: no se pone en el bot sin arreglar eso.
 
+**Si copia a la gente, se arregla:** con `autojuego-promedio` gana más que la red contra las nueve,
+2.3 (±0.2) de media, y se le pueden ganar 3.7 (±0.4). De las normas que se escribieron antes de
+medirlo falla una, por poco (más abajo, «Lo que salió»). Falta decidir si vale.
+
 ## Cómo calcula
 
 - **Se enfrenta a sí mismo 400 veces.** En cada vuelta, cada mano se acerca a lo que le habría ido
@@ -185,6 +189,44 @@ finales se mide el plan de hoy, el que no copia, solo para comparar.
   ninguna pareja pasa de su límite en más del 1 % de los finales.
 - **Si falla con alguien no se prueba otro plan:** se escriben las cifras y se decide.
 - Después, un examen con seis personas nuevas que no ha visto quien hizo el plan.
+
+### Lo que salió
+
+Medido entre el 25 y el 26 de diciembre de 2026. **Cumple todas las normas menos una.** Ciegas por
+cada 100 manos, sin la vigilancia; las tandas son las que hicieron falta para llegar al margen.
+
+| Rival | Finales | El bot le gana con su red | Calculando sin copiar, gana de más | Copiando, gana de más | En % de una entrada | Alguna pareja pasa de su límite |
+|---|---:|---:|---:|---:|---:|---:|
+| normal | 1,200 | +55.1 ±3.1 | −3.2 ±0.5 | **+3.1 ±0.5** | +4.5 ±0.8 | 0.00 % |
+| se rinde | 600 | +40.4 ±3.9 | −2.8 ±0.8 | **+1.9 ±0.6** | +3.2 ±0.8 | 0.14 % |
+| solo paga | 1,200 | +72.8 ±3.8 | −6.0 ±0.7 | **+5.3 ±0.5** | +7.4 ±1.0 | 0.06 % |
+| farolero | 600 | +55.4 ±4.3 | −3.7 ±0.8 | **+3.1 ±0.7** | +5.8 ±1.3 | 0.26 % |
+| farolero sin faroles | 600 | +52.4 ±4.3 | −3.7 ±0.6 | **+0.35 ±0.50** | +0.1 ±0.8 | 0.23 % |
+| cambia | 1,200 | +68.8 ±3.7 | −3.3 ±0.6 | **+4.1 ±0.5** | +3.8 ±0.6 | 0.54 % |
+| no suelta una pareja | 1,200 | +96.9 ±4.7 | −20.8 ±2.2 | **+1.5 ±1.4** | +1.3 ±1.4 | 0.08 % |
+| líder que aprieta | 600 | +58.4 ±4.4 | −3.0 ±0.6 | **+1.1 ±0.3** | +1.4 ±0.5 | 0.08 % |
+| tramposo | 1,200 | +47.0 ±3.2 | −3.9 ±0.9 | **+0.37 ±0.62** | +1.7 ±1.1 | 0.04 % |
+| *Media de las nueve personas* | | | −5.6 ±0.3 | **+2.3 ±0.2** | +3.2 ±0.3 | |
+| el bot de la app | 600 | +0.2 ±2.8 | +0.7 ±0.6 | **+3.7 ±0.7** | +5.2 ±1.1 | 0.26 % |
+| `rival-promedio-con-regla` | 600 | +0.8 ±2.8 | +2.3 ±0.8 | **+3.6 ±0.9** | +5.6 ±1.6 | 0.17 % |
+| `rival-1` | 600 | −1.5 ±2.7 | +5.0 ±1.0 | **+9.7 ±1.4** | +14.2 ±2.2 | 0.26 % |
+| `rival-promedio-v2` | 600 | −3.5 ±3.9 | +4.4 ±1.4 | **+6.3 ±1.5** | +8.6 ±2.2 | **1.46 %** |
+
+- **Cumple con las nueve personas.** Ninguna baja de −0.5: con la que menos, +0.35 (±0.50). El
+  cálculo que no copia gana menos que la red contra todas.
+- **Cumple con lo que se le puede ganar:** 3.7 (±0.4) por cada 100 manos si el otro juega perfecto
+  la última ronda; el máximo era 5. A la red sola, 13.0 (±0.7), y al cálculo que no copia, 1.0
+  (±0.1).
+- **Cumple con los cuatro rivales guardados:** gana a todos más que la red.
+- **No cumple una cosa.** Contra `rival-promedio-v2` alguna pareja pasa de su límite en el 1.46 % de
+  los finales, y el máximo era el 1 %. Son 4 finales de 600, pocos para saber si de verdad pasa del
+  1 %. En esos juega la red, y nadie se lleva nada: con la vigilancia gana +6.3, lo mismo. Contra
+  los demás pasa en el 0.54 % como mucho.
+- **La norma se escribió antes y no se cambia.** Tampoco se prueba otro plan: falta decidir si con
+  esto vale.
+- Contra copias suyas gana +3.5 (±0.3) y, si las dos calculan, +0.18 (±0.05): copiar a la gente no
+  le regala nada a quien juega igual. El cálculo tarda 0.6 segundos en un hilo en el 5 % más lento.
+- El código que copia aún no está publicado: va en la pull request siguiente.
 
 ## Lo que se probó
 

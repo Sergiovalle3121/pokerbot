@@ -4,8 +4,10 @@ Self-play circles: each version closes the last leak and opens another. Here a
 version drawn at random plays every seat, and one network learns the probabilities
 of whoever is deciding. The positions come from that very play, so a version counts
 where it really arrives. That is what averaging strategies means; averaging weights
-is something else. If the run did not play tournaments (``--cash``), nor do they here, and as
-many tables have an ante (``--ante-share``).
+is something else. If the run of ``start`` did not play tournaments (``--cash``), nor do they
+here, and as many tables have an ante, unless ``--ante-share`` says how many. A version that never
+saw one plays it badly, and the average would copy that: with ``--ante-versions 13`` only the last
+13 sit where there is an ante, and all of them at the other tables.
 
 ``--river-rule`` teaches the network what the versions never learned: they play with a
 rule of ``river_rule.py``, which does not fold good hands to a bet on the river. Among
@@ -37,6 +39,8 @@ SITTING = 4
 BIG_BETS = (0.0,) * 6 + (1.0, 1.0, 1.0, 3.0)
 """How a bet made for practice is drawn: a pot, a pot and a half, two pots or, half of the
 times that it can be, all the chips, which is the only way to bet more than two pots."""
+ANTES = tuple(0.1 ** (0.95 - 0.1 * size) for size in range(10))
+"""In big blinds, spread like those that the simulator draws for practice."""
 
 
 def dealt(versions: Sequence[Path], random: np.random.Generator) -> Iterator[Path]:
@@ -44,6 +48,23 @@ def dealt(versions: Sequence[Path], random: np.random.Generator) -> Iterator[Pat
     while True:
         for index in random.permutation(len(versions)):
             yield versions[index]
+
+
+def seated(cash: bool, first: int = 0, share: float = 1.0, ante: float = 0.0) -> list[Lineup]:
+    """The tables of six versions, the seat codes from ``first`` on, all as often as each other."""
+    if not cash:
+        return [Lineup(tuple(range(first, first + SEATS)), share, ante=ante)]
+    # Six sit at a time, and each plays as much as the others at the small tables too.
+    return [
+        Lineup(
+            tuple(first + (chair + place) % SEATS for place in range(players)),
+            share * part / SEATS,
+            True,
+            ante,
+        )
+        for players, part in CASH_TABLES.items()
+        for chair in range(SEATS)
+    ]
 
 
 def distil(
@@ -56,6 +77,8 @@ def distil(
     river_rule: str = "",
     rule_weight: float = 1.0,
     river_bets: float = 0.0,
+    ante_share: float | None = None,
+    ante_versions: int | None = None,
     learning_rate: float = 5e-4,
     minibatch: int = 8192,
     tables: int = 6144,
@@ -68,9 +91,14 @@ def distil(
     about counts ``rule_weight`` times, on both sides of the limit: they are few.
     ``river_bets`` is the share of the chances to bet a pot or more on the river, against a
     single opponent, in which a version is made to.
+
+    ``ante_share`` is the chance that a table has an ante, that of ``start`` by default, and only
+    the last ``ante_versions`` sit there.
     """
     if river_bets and not river_rule:
         raise ValueError("bets made for practice teach nothing without the rule")
+    if ante_versions is not None and not 1 <= ante_versions <= len(versions):
+        raise ValueError("those that know the ante are some of the versions")
     torch.set_num_threads(threads)
     torch.manual_seed(seed)
     random = np.random.default_rng(seed)
@@ -82,15 +110,18 @@ def distil(
         student.load_state_dict(state["average"])
     optimizer = torch.optim.Adam(student.parameters(), lr=learning_rate, eps=1e-5)
     fresh_optimizer = optimizer.state_dict()
-    seats, deck = [Policy(old).eval() for _ in range(SEATS)], dealt(versions, random)
-    lineups = [Lineup(tuple(range(SEATS)))]
-    if state["config"].get("cash"):
-        # Six sit at a time, and each plays as much as the others at the small tables too.
-        lineups = [
-            Lineup(tuple((first + place) % SEATS for place in range(players)), share / SEATS, True)
-            for players, share in CASH_TABLES.items()
-            for first in range(SEATS)
-        ]
+    cash = state["config"].get("cash", False)
+    if ante_share is None:
+        ante_share = state["config"].get("ante_share", 0.0)
+    state["config"]["ante_share"] = drawn = ante_share
+    lineups, decks = seated(cash), [dealt(versions, random)] * SEATS
+    if ante_share and ante_versions:
+        # Six more, who know the ante, sit where there is one: it is no longer drawn.
+        lineups, drawn = seated(cash, share=1.0 - ante_share), 0.0
+        for ante in ANTES:
+            lineups += seated(cash, SEATS, ante_share / len(ANTES), ante)
+        decks += [dealt(versions[-ante_versions:], random)] * SEATS
+    seats = [Policy(old).eval() for _ in decks]
     steps = -(-min(BLOCK, int(decisions)) // tables)
     blocks, began, mean = max(1, round(decisions / (steps * tables))), time.monotonic(), 0.0
     with Simulator(
@@ -100,7 +131,7 @@ def distil(
         seed=seed,
         collect=False,
         random_start=state["config"]["random_start"],
-        ante_share=state["config"].get("ante_share", 0.0),
+        ante_share=drawn,
     ) as simulator:
         if state["layout_sha256"] != simulator.layout_sha256:
             raise SystemExit(f"{start} {OTHER_INPUTS}")
@@ -112,7 +143,7 @@ def distil(
         ignored = np.zeros(tables, np.float32)
         for block in range(blocks):
             if block % SITTING == 0:
-                for network in seats:
+                for network, deck in zip(seats, decks, strict=True):
                     network.load_state_dict(torch.load(next(deck), weights_only=True))
             features = torch.empty((steps, *shown.shape), dtype=torch.uint8)
             wanted = torch.empty((steps, tables, ACTION_COUNT))
@@ -212,10 +243,24 @@ def main() -> None:
         default=0.0,
         help="share of the chances to bet big on the river that a version is made to take",
     )
+    parser.add_argument(
+        "--ante-share",
+        type=float,
+        help="chance that a table has an ante, 0.1 to 1 big blinds; that of the start by default",
+    )
+    parser.add_argument(
+        "--ante-versions",
+        type=int,
+        help="only so many versions, the last ones, sit where there is an ante",
+    )
     parser.add_argument("--threads", type=int, default=4)
     arguments = parser.parse_args()
     if arguments.river_bets and not arguments.river_rule:
         parser.error("--river-bets needs --river-rule")
+    if arguments.ante_share is not None and not 0.0 <= arguments.ante_share <= 1.0:
+        parser.error("--ante-share is a part of the tables, from 0 to 1")
+    if not 1 <= (arguments.ante_versions or 1) <= len(arguments.versions):
+        parser.error("--ante-versions counts some of the versions given")
     distil(**vars(arguments))
 
 

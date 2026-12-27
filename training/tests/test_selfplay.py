@@ -4428,6 +4428,55 @@ class TrainerTests(unittest.TestCase):
             self.assertTrue(all(lineup.cash and lineup.ante == 0.3 for lineup in tables))
             self.assertEqual({code for lineup in tables for code in lineup.codes}, set(range(6, 12)))
 
+    def test_an_average_can_practise_with_people_too(self) -> None:
+        tables = distill.among_strangers(0.5)
+        self.assertAlmostEqual(sum(table.weight for table in tables), 0.5)
+        shares = {}
+        for table in tables:
+            versions = [code for code in table.codes if code < 6]
+            self.assertEqual(set(table.codes) - set(versions), set(range(12, 18 - len(versions))))
+            shares[len(versions)] = shares.get(len(versions), 0.0) + table.weight
+        self.assertAlmostEqual(shares[1], 0.2)
+        self.assertAlmostEqual(shares[3], 0.3)
+        played = [code for table in tables for code in table.codes if code < 6]
+        self.assertEqual({played.count(code) for code in range(6)}, {4})
+
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            trainer = self.train(directory / "run", self.CONFIG)
+            version, start = directory / "version.pt", directory / "run" / "checkpoint.pt"
+            torch.save(trainer.average.state_dict(), version)
+            settings = {"decisions": 20_000, "minibatch": 256, "tables": 64, "threads": 1}
+            answer, theirs, learned = strangers.Strangers.answer, [], []
+
+            def answers(some, features, who):
+                table, place = who.numpy() // 5, who.numpy() % 5
+                self.assertTrue(((table < 64) & (place < 5)).all())
+                theirs.append(len(who))
+                return answer(some, features, who)
+
+            def order(rows: int, *_, **__):
+                learned.append(rows)
+                return torch.arange(rows)
+
+            with (
+                mock.patch.object(strangers.Strangers, "answer", answers),
+                mock.patch.object(torch, "randperm", order),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                distil(
+                    start, [version], directory / "average", strangers="flexible",
+                    strangers_share=0.5, **settings,
+                )
+            # Nothing is learned from what people do: about a third of all.
+            self.assertGreater(sum(theirs), 20_000 // 5)
+            self.assertEqual(sum(learned) + sum(theirs), 313 * 64)
+            run = json.loads((directory / "average" / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual((run["config"]["strangers"], run["config"]["strangers_share"]), ("flexible", 0.5))
+            for wrong in ({"strangers": "flexible"}, {"strangers_share": 0.5}):
+                with self.assertRaisesRegex(ValueError, "have a share of the tables"):
+                    distil(start, [version], directory / "no", **wrong, **settings)
+
     def test_a_rival_may_learn_at_smaller_tables(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)

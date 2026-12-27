@@ -1160,7 +1160,15 @@ red) y es `entrenamiento/solo-gente/`. En los mismos torneos y sin calcular nada
 - **De media con los tres grupos que no vio, +85.1 (±1.5) ciegas** y un +38.4 % (±1.9) de una
   entrada por torneo. Se pedían +5, y ninguno pierde.
 - **Es gente inventada,** y la de los cuatro grupos se parece entre sí: juega con reglas sencillas.
-  Cuánto de esto vale con gente de verdad se mira aparte.
+- **También le gana a la gente medida en manos de verdad,** que no es de esa familia: 64.0 (±3.1)
+  ciegas más, y un 26.6 % (±4.8) más por torneo; a la de los otros jugadores, 63.5 (±2.9) y un
+  25.8 % (±4.8). La de hoy les gana 39.7 y 36.6. Son 10,000 torneos con cada una. Se anota y no es
+  un examen, porque esa gente falla en dos cosas (`docs/encargo-gente-medida.md`, sección 13).
+  Corregidas las dos, a la primera le gana 62.9 (±3.2) más: la ventaja no sale de ahí.
+- **Contra alguien fuerte pierde mucho.** Una sola copia de la red de hoy entre cinco suyas le gana
+  118.5 (±3.5) por cada 100 manos y un 96 % (±3) de una entrada por torneo; `rival-autojuego-largo`,
+  151.5 (±4.5). De los nueve que se probaron, 10,000 torneos cada uno, solo `rival-bot-2` no le gana
+  ciegas, −4.4 (±5.0). **Por eso no puede jugar sola.**
 
 **El paso siguiente: que juegue solo con quien parece gente. Escrito antes de medirlo.** Juega la
 red de hoy, salvo cuando todos los que quedan en la mano son gente casi seguro por la lectura de

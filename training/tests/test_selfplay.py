@@ -4421,10 +4421,14 @@ class TrainerTests(unittest.TestCase):
     def test_the_average_can_learn_the_river_rule(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
-            trained = self.train(directory / "run", self.CONFIG)
+            # By decisions and not by time: what a busy machine leaves half learned may play so
+            # that the rule has nothing to say in the end. And enough of them for it to say much.
+            trained = Trainer(self.CONFIG, directory / "run", resume=False)
+            with contextlib.redirect_stdout(io.StringIO()):
+                trained.run(until_rows=1)
             version = directory / "version.pt"
             torch.save(trained.average.state_dict(), version)
-            settings = {"decisions": 40_000, "minibatch": 256, "tables": 64, "threads": 1}
+            settings = {"decisions": 160_000, "minibatch": 256, "tables": 64, "threads": 1}
             start = directory / "run" / "checkpoint.pt"
             with self.assertRaisesRegex(ValueError, "without the rule"):
                 distil(start, [version], directory / "no", river_bets=0.5, **settings)

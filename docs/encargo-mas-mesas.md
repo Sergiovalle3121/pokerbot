@@ -7,6 +7,9 @@ Ahí juega muy mal: con cuatro y 250 ciegas entra a **todas** las manos y va con
 carta con manos medianas. El dueño quiere jugar así con sus amigos. Hace falta un entrenamiento en
 esas mesas. El simulador ya las sabe jugar: falta sentar ahí al autojuego.
 
+**Cómo va, 27 de diciembre:** la red se entrenó y **no vale** con dos, tres y cuatro jugadores (paso 2). El
+programa sigue con el remiendo, y ahora entrena un rival contra él.
+
 Ciegas grandes por cada 100 manos y márgenes del 95 %. **MEDIDO:** con un simulador en JavaScript, en
 la computadora del dueño, y sin el cálculo de la última carta. Falta repetirlo aquí (paso 0).
 
@@ -226,6 +229,42 @@ contra ella sin torneo: `train --against X --seats 2,3,4,6 --cash`, con las mism
 
 **Si no vale,** se anota y se dice en qué mesas falla. No se mueve ningún límite. Entonces lo siguiente es
 llevar el remiendo al simulador, para que un rival practique contra él.
+
+**Hecho el 27 de diciembre: no vale.** Lo que le gana cada rival a la red nueva, él solo entre copias de ella,
+con 100 ciegas y 10,000 sesiones de 100 manos:
+
+| Mesa | Límite | Rival de la semilla 2 | Rival de la semilla 3 |
+|---|---:|---:|---:|
+| 4 jugadores | 56 | **+118.8 (±5.4)** | **+118.3 (±5.3)** |
+| 3 jugadores | 50 | **+218.1 (±5.9)** | **+157.7 (±5.5)** |
+| 2 jugadores | 37 | **+446.1 (±5.6)** | **+466.9 (±5.3)** |
+| 6 jugadores | 62 | +50.4 (±3.6) | +52.4 (±3.7) |
+
+Falla en las mesas de cuatro, de tres y de dos; en la de seis cabe. No se ha movido ningún límite.
+
+**Contra quien ya existía juega bien; contra quien practica contra ella, no.** Con 100 ciegas y 4,000 sesiones:
+
+| Mesa | Ella sola entre `autojuego-promedio` | `autojuego-promedio` solo entre ellas | `rival-con-alumna` entre ellas | `rival-bot-2` entre ellas |
+|---|---:|---:|---:|---:|
+| 4 jugadores | +23.4 (±5.0) | −21.8 (±4.3) | −52.9 (±5.4) | −106.7 (±6.0) |
+| 3 jugadores | +16.2 (±4.7) | −26.9 (±4.5) | −36.7 (±5.4) | −89.8 (±5.6) |
+| 2 jugadores | −0.9 (±4.3) | −4.5 (±4.3) | +10.0 (±5.1) | −14.9 (±6.6) |
+| 6 jugadores | +3.2 (±3.2) | −0.6 (±3.1) | −27.1 (±4.6) | −127.8 (±5.5) |
+
+A las redes de antes les gana o les empata. En cambio, contra los dos rivales nuevos le habría ido igual o mejor
+sin jugar ninguna mano: así ganarían 112 con cuatro jugadores, 100 con tres y 75 con dos.
+
+**De qué viven esos rivales.** Con dos jugadores, en 20,000 manos con el programa de JavaScript: contra ellos la
+red entra en el 99.6 % de las manos y paga el 88 % de las subidas. En el flop y en el turn apuesta casi dos de cada
+tres veces que podría pasar. En la última ronda va con todo el 24 % de las veces que podría pasar, y se retira 9 de
+cada 10 veces ante una apuesta de más de medio bote. Al rival le basta con apostar fuerte al final y con pagarle
+cuando ella va con todo. Contra sí misma juega de otra forma, así que nunca vio que eso le costaba dinero.
+
+**La memoria es solo una parte.** En sesiones de una mano, sin nada que recordar de nadie, el rival aún gana 343
+(±30); en las de 100 manos, 486 (±37).
+
+La red y los dos rivales están en `entrenamiento/`: `promedio-sin-torneo`, `rival-sin-torneo-2` y
+`rival-sin-torneo-3`.
 
 ## Si no vale: un rival contra el remiendo
 

@@ -64,8 +64,10 @@ a la red se le enseña la mano como ella la conoce, y no se entrena nada:
 | `rival-con-alumna` | 2 jugadores, 250 ciegas | +99 (±17) | **−102 (±15)** |
 | `rival-con-alumna` | 6 jugadores, 250 ciegas | −21 (±15) | −83 (±22) |
 | `rival-con-alumna` | 4, 250 ciegas, torneo a un premio | +90 (±14) | **−7 (±16)** |
+| `rival-bot-2` | 4 jugadores, 100 ciegas | +209 (±7), medido en la nube | **+60 (±22)** |
 | `rival-bot-2` | 4 jugadores, 250 ciegas | +754 (±91) | **−21 (±40)** |
 | `rival-promedio-55` | 4 jugadores, 250 ciegas | +498 (±78) | **−21 (±32)** |
+| `rival-promedio-25` | 4 jugadores, 100 ciegas | no medido | +13 (±18) |
 | `rival-promedio-25` | 4 jugadores, 250 ciegas | no medido | −3 (±37) |
 
 **Lo que cuesta con la gente.** Depende de cómo conteste a una apuesta enorme. A la inventada, que paga
@@ -83,8 +85,9 @@ no es así: en la última ronda sigue el 31 % ante una apuesta de 0.9 a 1.3 bote
 Son de la primera forma del remiendo, que después del flop agrandaba siempre la ciega. La de ahora gana lo
 mismo, en las mismas partidas: +2 (±6) con cuatro y 100 ciegas y −6 (±9) con 250.
 
-**Lo que no se sabe:** nadie ha practicado contra el remiendo. Quien lo haga ganará más, porque juega
-como si tuviera 75 ciegas aunque tenga 250. Por eso hace falta la red.
+**No lo tapa todo:** con cuatro y 100 ciegas, `rival-bot-2` aún le gana 60. Y nadie ha practicado contra
+el remiendo: quien lo haga ganará más, porque juega como si tuviera 75 ciegas aunque tenga 250. Por eso
+hace falta la red.
 
 ## Paso 0. Comprobar que aquí sale lo mismo (10 minutos)
 

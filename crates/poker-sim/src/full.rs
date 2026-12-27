@@ -69,7 +69,7 @@ pub fn seated(real: &Observation, memory: &TableMemory) -> Option<Full> {
             seat: there,
             ..real.players[seat].clone()
         };
-        tallies[there] = memory.seat(seat).clone();
+        tallies[there] = *memory.seat(seat);
     }
 
     let history = &real.action_history;

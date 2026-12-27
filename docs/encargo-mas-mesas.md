@@ -8,7 +8,8 @@ carta con manos medianas. El dueño quiere jugar así con sus amigos. Hace falta
 esas mesas. El simulador ya las sabe jugar: falta sentar ahí al autojuego.
 
 **Cómo va, 27 de diciembre:** la red se entrenó y **no vale** con dos, tres y cuatro jugadores (paso 2). El
-programa sigue con el remiendo, y ahora entrena un rival contra él.
+remiendo tampoco basta contra quien practica contra él («Si no vale»), pero sí contra los demás. Con seis
+jugadores cumplen los dos, y falta un rival que practique contra la red solo ahí (paso 3).
 
 Ciegas grandes por cada 100 manos y márgenes del 95 %. **MEDIDO:** con un simulador en JavaScript, en
 la computadora del dueño, y sin el cálculo de la última carta. Falta repetirlo aquí (paso 0).
@@ -306,6 +307,25 @@ bash entrenamiento/rival.sh entrenamiento/autojuego-promedio/checkpoint.pt ~/eje
   más: dónde se usa cada uno es el paso 3.
 - **Lo que no ve:** practica contra la red sola. El programa calcula además la última carta en las manos de
   menos de 75 ciegas.
+
+**Hecho el 27 de diciembre: el remiendo tampoco basta.** Lo que gana quien practicó contra cada uno, él solo entre
+copias suyas, con 100 ciegas y 10,000 sesiones:
+
+| Mesa | Límite | Al remiendo | A la red nueva (semillas 2 y 3) |
+|---|---:|---:|---:|
+| 4 jugadores | 56 | **+232.8 (±5.2)** | +118.8 (±5.4) y +118.3 (±5.3) |
+| 3 jugadores | 50 | **+234.9 (±5.4)** | +218.1 (±5.9) y +157.7 (±5.5) |
+| 2 jugadores | 37 | **+121.0 (±4.4)** | +446.1 (±5.6) y +466.9 (±5.3) |
+| 6 jugadores | 62 | +27.6 (±2.3) | +50.4 (±3.6) y +52.4 (±3.7) |
+
+- **Falla con cuatro, con tres y con dos jugadores; con seis cabe,** y de sobra. No hace falta la semilla 3.
+- **Quién pierde menos con quien lo estudió:** con dos y con seis jugadores, el remiendo; con cuatro, la red nueva;
+  con tres, también ella, por menos.
+- **Contra quien no lo estudió, el remiendo aguanta en todas las mesas:** los rivales de antes y los de la red nueva
+  pierden contra él, o empatan. Las cifras de la tabla son lo que se le puede sacar practicando 75.6 millones de
+  decisiones solo contra él, no lo que le saca una persona.
+- Con dos, con tres y con cuatro jugadores, a los dos les iría mejor sin jugar ninguna mano: así el rival ganaría 75,
+  100 y 112. En esas mesas, ninguno de los dos está hecho para quien los estudie.
 
 ## Paso 3. Dónde se usa
 

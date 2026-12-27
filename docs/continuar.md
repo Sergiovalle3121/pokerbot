@@ -815,8 +815,11 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   ciegas en juego le enseña a la red la mano como si hubiera 60, no va con todo por más de tres botes
   y no calcula la última carta. De esos 292 no queda nada: el rival pierde 125 (±22). Con cuatro y 100
   ciegas, el rival del bot de la app se queda en 0 (±10), de 209; al bot de la app le gana 306. Solo
-  gana en una de las mesas medidas, un torneo de cuatro con 5,000 fichas y un premio: 32 (±14). Nadie
-  ha practicado contra el remiendo. La app no lo necesita: sus torneos empiezan con 75.
+  gana en una de las mesas medidas, un torneo de cuatro con 5,000 fichas y un premio: 32 (±14). La app
+  no lo necesita: sus torneos empiezan con 75.
+- **Quien practica contra el remiendo sí le gana** (`rival-remiendo-2`, 27 de diciembre). Con 100
+  ciegas y sin torneo: 233 con cuatro jugadores, 235 con tres, 121 con dos y 28 con seis. Los límites
+  eran 56, 50, 37 y 62: solo cabe con seis. `docs/encargo-mas-mesas.md`, «Si no vale».
 - **Una red aparte para jugar sin torneo se entrenó y no vale** (`promedio-sin-torneo`, 27 de
   diciembre). Con 300 millones de decisiones contra sí misma en mesas de 2 a 6 jugadores y hasta 300
   ciegas, a las redes de antes les gana o les empata. Pero con 100 ciegas, los dos rivales que

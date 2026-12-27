@@ -42,8 +42,8 @@ notar que está fuera de lo que conoce: su entrada de fichas entre bote se acaba
 
 ## El remiendo, ya escrito
 
-Es para el programa del dueño y espera su permiso; aquí todavía no está. Con más de 75 ciegas en juego,
-a la red se le enseña la mano como ella la conoce, y no se entrena nada:
+Está en `escritorio/nucleo/hondo.mjs`, y el dueño lo tiene en su programa desde el 26 de diciembre. Con más
+de 75 ciegas en juego, a la red se le enseña la mano como ella la conoce, y no se entrena nada:
 
 - **Mientras el bote es pequeño,** parece que nadie tiene más de 75 ciegas. Antes del flop, si nadie ha
   puesto más de 20; después, si contando solo 75 quedan al menos cuatro botes por jugar.

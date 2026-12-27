@@ -785,16 +785,40 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
 
   | Mesa | Veces | La red de la app | La de la versión 2 | De más, la versión 2 |
   |---|---:|---:|---:|---:|
-  | Torneo que empieza con 2 | 1,927 | 8.9 % | 9.4 % | +0.5 % ±1.4 |
-  | Con 3 | 2,201 | 27.0 % | 29.5 % | +2.5 % ±3.8 |
-  | Con 4 | 2,478 | 48.3 % | 50.7 % | +2.4 % ±5.3 |
-  | Con 5 | 3,242 | 56.3 % | 67.6 % | **+11.4 % ±6.2** |
-  | Con 4, 5,000 fichas, 20 manos por nivel y todo para el primero | 2,806 | 320.0; 120.1 % | 263.7; 111.0 % | **−56.3 ±23.4; −9.1 % ±9.0** |
-  | Sin torneo, 4 con 100 ciegas | 1,244 | 210.5 | 195.8 | **−14.8 ±14.0** |
-  | Sin torneo, 6 con 100 ciegas | 1,323 | 72.3 | 70.6 | −1.7 ±8.1 |
+  | Torneo que empieza con 6 | 48,067 | 72.6 % | 78.6 % | **+6.0 % ±2.0** |
+  | Con 5 | 25,632 | 61.5 % | 65.7 % | **+4.2 % ±2.2** |
+  | Con 4 | 27,859 | 49.7 % | 50.9 % | +1.2 % ±1.6 |
+  | Con 3 | 33,121 | 29.7 % | 31.4 % | **+1.7 % ±1.0** |
+  | Con 2 | 47,677 | 7.9 % | 8.8 % | **+0.9 % ±0.3** |
+  | Con 4, 5,000 fichas, 20 manos por nivel y todo para el primero | 31,172 | 323.6; 120.9 % | 264.6; 112.8 % | **−59.0 ±6.9; −8.0 % ±2.7** |
+  | Sin torneo, 4 con 100 ciegas | 16,884 | 218.0 | 197.8 | **−20.2 ±3.8** |
+  | Sin torneo, 6 con 100 ciegas | 20,488 | 68.2 | 72.1 | **+3.9 ±2.1** |
 
-  Con muchas fichas y poca gente, la de la app le gana más a quien juega mal. También es donde más
-  se le puede ganar a ella (la línea que sigue).
+  Con muchas fichas y poca gente, la de la app le gana más a quien juega mal.
+- **Con muchas fichas y pocos jugadores, un rival fuerte les gana muchísimo a las dos.** Los torneos
+  de entrenamiento empiezan con 75 ciegas, y con cuatro o menos ninguna ha visto más. Sin torneo, con
+  cuatro y 250 ciegas, a la de la app le sacan 784 (±51) y a la de la versión 2, 292 (±31).
+  `docs/encargo-mas-mesas.md` dice cuánto en cada mesa, por qué y qué hay que entrenar.
+- **El programa del dueño lleva un remiendo para eso** (`escritorio/nucleo/hondo.mjs`): con más de 75
+  ciegas en juego le enseña a la red la mano como ella la conoce, no va con todo por más de tres botes
+  y no calcula la última carta. De esos 292 no queda nada: el rival pierde 54 (±24). No lo tapa todo:
+  con cuatro y 100 ciegas, el rival del bot de la app aún le gana 60 (±22), de 209; al bot de la app,
+  306. Nadie ha practicado contra el remiendo. La app no lo necesita: sus torneos empiezan con 75.
+- **La red de la app, como está, y la versión 2 con el remiendo,** en las mismas partidas y con gente
+  que paga menos cuanto más grande es la apuesta, sin calcular nada:
+
+  | Mesa | La red de la app | La versión 2 con el remiendo | De más, la versión 2 |
+  |---|---:|---:|---:|
+  | Sin torneo, 6 con 250 ciegas | 185.1 | 137.1 | **−48.0 ±19.1** |
+  | Sin torneo, 4 con 100 ciegas | 129.0 | 107.2 | **−21.8 ±12.4** |
+  | Sin torneo, 4 con 250 ciegas | 245.9 | 168.7 | **−77.1 ±31.5** |
+  | Sin torneo, 3 con 250 ciegas | 113.9 | 110.1 | −3.7 ±26.7 |
+  | Sin torneo, 2 con 250 ciegas | 29.5 | 71.2 | **+41.8 ±18.0** |
+  | Torneo de 4 con 5,000 fichas, lento y a un premio, % de una entrada | 75.1 % | 90.9 % | **+15.8 % ±13.5** |
+
+  A quien juega flojo y con muchas fichas, la de la app le gana más. Con cuatro y 250 ciegas no se
+  retira nunca de salida, entra en el 78 % de las manos y en la última carta va con todo el 16 % de
+  las veces en que eso es más de tres botes: lo mismo que la hunde contra un rival fuerte.
 - **El bot de la app es, con mucho, el que más pierde.** Las cifras de antes, 19.2 y un 34.0 % de una
   entrada por torneo, eran con la mitad de práctica. Con 75.6 millones su rival entra en el 59 % de
   las manos y gana 86.5 (±2.2) con más de 50 ciegas, 31.3 (±1.6) con entre 25 y 50, 13.2 (±1.2) con

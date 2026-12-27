@@ -7,7 +7,8 @@ la misma práctica, y el último dato. Si siguió hasta 75.6, también la media 
 que decide, porque con la mitad de práctica dos redes muy distintas pueden parecer iguales.
 Si una vuelta se repitió tras un corte, cuenta la última.
 Si sus mesas empiezan con menos jugadores (--seats), entre las copias que caben, y por separado; y
-si no juega torneos (--cash), en partidas de ciegas fijas donde todos empiezan con 100 ciegas.
+si no juega torneos (--cash), en partidas de ciegas fijas donde todos empiezan con 100 ciegas, o con
+las que tocan para practicar, de 10 a 300, si entrenó con --random-start 1.
 
 Debajo, de esas mismas vueltas, lo que gana según cuántos juegan la mano y con cuántas ciegas
 grandes la empieza él, con su margen de 95 % y qué parte de las manos es. Ahí solo están las

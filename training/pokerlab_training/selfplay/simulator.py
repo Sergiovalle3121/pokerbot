@@ -81,9 +81,9 @@ class Lineup:
     same chips and the same entry as always, and the prizes are the same part of the entries.
 
     With ``cash`` there are no tournaments but sessions of 100 hands: the blinds never go up,
-    there are no prizes, and everybody begins each hand with 100 big blinds, or with 10 to 250 if
-    the session has a random start. What it says of a tournament is then of a session, and what
-    is won in one, in parts of those 100 big blinds."""
+    there are no prizes, and everybody begins each hand with 100 big blinds, or with what there is
+    to practise, from 10 to 300, if the session has a random start. What it says of a tournament
+    is then of a session, and what is won in one, in parts of those 100 big blinds."""
 
     codes: tuple[int, ...]
     weight: float = 1.0

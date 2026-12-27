@@ -142,7 +142,7 @@ def _whole_hands(players: int) -> list[dict[str, Any]]:
 
 
 def _single_decisions() -> list[dict[str, Any]]:
-    """Decisions of tables where each one has another number of chips, from 10 big blinds to 250; and of
+    """Decisions of tables where each one has another number of chips, from 10 big blinds to 300; and of
     tournaments, that also have less. Few of each situation, so that there are some of all."""
     dice, found, turn = np.random.default_rng(1), [], 0
     many: Counter[int] = Counter()

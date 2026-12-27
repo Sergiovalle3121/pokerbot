@@ -586,15 +586,15 @@ impl Env {
     fn bring_chips(&mut self) {
         self.dealt += 1;
         let game = &mut self.game;
+        let brought = if self.standard {
+            [BUY_IN as f32; MAX_SEATS]
+        } else {
+            practice_stacks(&mut self.random, game.players.len())
+        };
         let big_blind = game.config.blind_levels[0].big_blind;
         game.completed_hands = 0;
         for player in &mut game.players {
-            player.stack = if self.standard {
-                BUY_IN * big_blind
-            } else {
-                // As many short stacks as deep ones, from 10 big blinds to 250.
-                (big_blind as f32 * 10.0 * 25f32.powf(self.random.unit())) as u64
-            };
+            player.stack = (big_blind as f32 * brought[player.seat]) as u64;
             (player.eliminated, player.place, player.prize) = (false, None, 0);
         }
         game.total_chips = game.players.iter().map(|player| player.stack).sum();
@@ -1006,6 +1006,28 @@ fn typical_swing(observation: &Observation) -> f32 {
     ((winnable_pot(observation) + call) as f32 + 0.1 * behind as f32) / observation.big_blind as f32
 }
 
+/// Big blinds that each player brings to a hand of a session that is only for practice. What
+/// tournaments hardly ever show is a few players with many chips, so it is most of it: in three
+/// hands of ten they all bring as many, from 50 to 125; in another three, from 125 to 300; and in
+/// the others each brings its own, from 10 to 300, but two of them at least 100.
+fn practice_stacks(random: &mut SplitMix64, seats: usize) -> [f32; MAX_SEATS] {
+    // As often from 50 to 100 as from 100 to 200.
+    let between =
+        |random: &mut SplitMix64, low: f32, high: f32| low * (high / low).powf(random.unit());
+    match random.below(10) {
+        0..3 => [between(random, 50.0, 125.0); MAX_SEATS],
+        3..6 => [between(random, 125.0, 300.0); MAX_SEATS],
+        _ => {
+            let mut stacks = [0.0; MAX_SEATS].map(|_: f32| between(random, 10.0, 300.0));
+            let one = random.below(seats);
+            for seat in [one, (one + 1 + random.below(seats - 1)) % seats] {
+                stacks[seat] = between(random, 100.0, 300.0);
+            }
+            stacks
+        }
+    }
+}
+
 /// Splits the chips in play into anything from even to very lopsided stacks.
 fn random_stacks(random: &mut SplitMix64, seats: usize, chips: u64) -> Vec<u64> {
     const SMALLEST: u64 = 40;
@@ -1409,4 +1431,33 @@ fn validate_lineups(lineups: &[Lineup]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whoever_practises_without_tournaments_meets_many_chips() {
+        let mut random = SplitMix64(7);
+        for seats in 2..=MAX_SEATS {
+            let mut alike = [0; 2];
+            for _ in 0..3_000 {
+                let stacks = &practice_stacks(&mut random, seats)[..seats];
+                assert!(stacks.iter().all(|stack| (10.0..300.1).contains(stack)));
+                if stacks.iter().all(|stack| *stack == stacks[0]) {
+                    assert!(stacks[0] >= 50.0);
+                    alike[usize::from(stacks[0] >= 125.0)] += 1;
+                } else {
+                    let many = stacks.iter().filter(|stack| **stack >= 100.0).count();
+                    assert!(many >= 2, "{stacks:?}");
+                }
+            }
+            // Three hands of ten of each kind.
+            assert!(
+                alike.iter().all(|times| (800..1_000).contains(times)),
+                "{alike:?}"
+            );
+        }
+    }
 }

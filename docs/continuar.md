@@ -256,7 +256,7 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   que nadie había visto. A ellas les gana 0.5 (±0.2) menos que la red, de media: más abajo,
   «Reconocer a cada rival». Los tres cálculos ya están en el código del bot de la app, apagados
   (`crates/poker-river`): los enciende su manifiesto, cuando midan bien. Y el del turn, también
-  apagado (`docs/turn-calculado.md`).
+  apagado, que no pasó por poco (`docs/turn-calculado.md`).
 - **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
   (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
@@ -1009,7 +1009,7 @@ cabe: con 4 núcleos, un segundo da unas 3,000 muestras por jugada posible.
 - **Vale si** un bot que busca les gana a cinco copias suyas que no buscan, con el margen
   por encima de cero, y si cinco que buscan dejan en la mitad lo que gana su rival.
 
-**Otra manera de seguir: calcular también el turn (hecho, apagado y midiéndose).** Con la última
+**Otra manera de seguir: calcular también el turn (hecho y apagado: no pasó).** Con la última
 ronda calculada, lo que le queda al rival de la versión 2 sale por mitades del flop y del turn:
 jugando él hasta el flop, y la red el resto, gana 3.6 (±1.8); hasta el turn, 7.2 (±1.8), de 7.4 en
 total. Lo midió la otra sesión. El turn ya se puede calcular cuando quedan dos:
@@ -1020,8 +1020,10 @@ total. Lo midió la otra sesión. El turn ya se puede calcular cuando quedan dos
 - **Contra la gente gana algo más.** Copiando a los flojos, 1.8 (±0.6) ciegas más que con su red, de
   media con las nueve; en dinero, un 2.1 % (±1.2). Con ninguna pierde claramente.
 - **Tarda cerca de un segundo por turn con un hilo,** y unos tres en el módulo de la computadora.
-- **Falta lo que decide:** un rival que practique contra esto. Una red está aprendiendo a imitar el
-  cálculo, como en la última ronda, y contra ella se entrenará. Más de 12 es no pasar.
+- **No pasa, por poco.** Un rival que practicó 75.6 millones de jugadas contra dos redes que imitan
+  el cálculo les gana 13.3, y el límite era 12. Con solo la última ronda, 16.3. Al bot que calcula
+  de verdad las dos, ese rival le gana 6.2 (±2.4), y casi todo de antes del turn. Se repite con la
+  red que salga de la liga.
 - El flop no cabe así. Ahí hay que cortar y estimar lo que queda, como hace Pluribus.
 
 ## 6. Cambiar el bot de la app

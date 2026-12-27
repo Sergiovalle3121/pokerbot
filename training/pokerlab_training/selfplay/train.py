@@ -17,9 +17,11 @@ not go through the early exploration of an ordinary run again. The run keeps the
 target as ``target.pt``, whatever happens to the original file afterwards. With
 ``--target-river-policy`` another policy plays the river against one opponent for
 the target, and the run keeps it as ``target-river.pt``. ``--target-turn-policy`` does the same
-on the turn. With ``--target-small-bet`` the target makes the small bet of ``reads.py``. With ``--seats 2,3`` half of
-the tables begin with two players and half with three, instead of six, and with ``--cash``
-they do not play tournaments: see ``Lineup`` in ``simulator``.
+on the turn, and with ``--target-people-policy`` another one plays before that while everybody who
+is left is surely like people, by ``reads.py``. With ``--target-small-bet`` the target makes the
+small bet of that file. With ``--seats 2,3`` half of the tables begin with two players and half
+with three, instead of six, and with ``--cash`` they do not play tournaments: see ``Lineup`` in
+``simulator``.
 
 With ``--strangers flexible`` those seats belong to people of ``strangers.py``, always the same
 five at each table, and the policy of ``--against`` is only what the learner begins as. What it
@@ -77,7 +79,7 @@ from .network import (
     parameter_count,
 )
 from .people import ODD_SIZES
-from .reads import bets_small
+from .reads import against_people, bets_small
 from .river_rule import RIVER, RULES, TURN, Player, forbidden_folds, river_duels, seated
 from .simulator import (
     BASELINES,
@@ -105,6 +107,7 @@ ABOUT_TARGET = (
     "target_river_rule",
     "target_river_policy",
     "target_turn_policy",
+    "target_people_policy",
     "target_small_bet",
     "target_deep_patch",
     "target_full_table",
@@ -242,6 +245,9 @@ class TrainConfig:
     """Checkpoint whose averaged policy plays the river against one opponent for the target."""
     target_turn_policy: str = ""
     """The same on the turn."""
+    target_people_policy: str = ""
+    """The same while everybody who is left is surely like people, by ``reads.py``. Where the
+    target has another network for the river or for the turn, that one still plays them."""
     target_small_bet: bool = False
     """The target makes the small bet of ``reads.py``, until it has been raised twice in the
     same tournament."""
@@ -291,6 +297,8 @@ class TrainConfig:
             raise ValueError("a table is only filled where nobody plays a tournament")
         if self.target_full_table and (self.target_river_policy or self.target_turn_policy):
             raise ValueError("with a table that is filled, one network plays all the streets")
+        if self.target_people_policy and self.target_river_rule:
+            raise ValueError("a target with another network for people has no rule for the river")
         if self.river_rule and self.river_policy:
             raise ValueError("on the river there is a rule or another network, but not both")
         if self.league and len(set(self.league_files())) < len(LEAGUE_SLOTS):
@@ -471,6 +479,7 @@ class Trainer:
         late = {
             self.target_river_path: config.target_river_policy,
             self.target_turn_path: config.target_turn_policy,
+            self.target_people_path: config.target_people_policy,
         }
         if new:
             shutil.copyfile(config.against, self.target_path)
@@ -491,8 +500,10 @@ class Trainer:
                 others[-1].load_state_dict(state["average"])
         for network in (*self.rivals.values(), *filter(None, others)):
             network.minimum_probability = checked_minimum(config.target_minimum_probability)
+        river, turn, people = others
         for slot, rival in self.rivals.items():
-            self.players[slot] = seated(rival, names, config.target_river_rule, *others)
+            usual = against_people(rival, people) if people else rival
+            self.players[slot] = seated(usual, names, config.target_river_rule, river, turn)
 
     # -- Persistence -------------------------------------------------------
 
@@ -511,6 +522,10 @@ class Trainer:
     @property
     def target_turn_path(self) -> Path:
         return self.run_directory / "target-turn.pt"
+
+    @property
+    def target_people_path(self) -> Path:
+        return self.run_directory / "target-people.pt"
 
     @staticmethod
     def _read(path: Path) -> dict[str, Any]:

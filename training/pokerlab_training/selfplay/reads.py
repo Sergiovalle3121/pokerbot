@@ -8,6 +8,10 @@ The small bet: on the flop and on the turn, when nobody has bet and the network 
 check a hand that is not good, it bets as little as it can. Only when everybody who is left
 seems to be like those people and folds often, and while hardly anybody has raised that bet in
 this tournament: it never has a good hand, so whoever notices can raise it with anything.
+
+And another network for them: one that has only practised against people wins more from people
+and is easy to beat for somebody strong. It only plays while everybody who is left is surely like
+people.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ from torch import Tensor
 
 from .network import ILLEGAL_LOGIT
 from .people import CALL, FLOP, OPPONENTS, RIVER, SMALLEST, UNKNOWN, Look, remembering
-from .river_rule import Player
+from .river_rule import Player, switched
 
 STRONG = {
     "promedio": (0.665, 0.149, 0.186, 0.662, 0.230, 0.108, 0.285, 0.534, 0.046),
@@ -251,6 +255,17 @@ def surely_people(look: Look, without: Collection[str] = ()) -> Tensor:
     """Which opponents are like people almost surely, for each decision. Nobody who has hardly
     been seen is."""
     return strong(seen_of_each(look), without) <= LEAST
+
+
+def only_people_left(look: Look, without: Collection[str] = ()) -> Tensor:
+    """For each decision, whether everybody who is left in the hand is surely like people."""
+    live = torch.stack([look.flag("rival_live", 0, slot) for slot in range(OPPONENTS)], dim=-1)
+    return (~live | surely_people(look, without)).all(dim=-1)
+
+
+def against_people(player: Player, other: Player, without: Collection[str] = ()) -> Player:
+    """The same player, but ``other`` decides for it while only people are left in the hand."""
+    return switched(player, other, lambda features: only_people_left(Look(features), without))
 
 
 def forgetting_people(player: Player, without: Collection[str] = ()) -> Player:

@@ -79,9 +79,11 @@ from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E4
 from pokerlab_training.selfplay.river_rule import (  # noqa: E402
     FOLD,
     RULES,
+    Player,
     by_street,
     forbidden_folds,
     limits,
+    river_duels,
     seated,
     with_rule,
 )
@@ -3164,6 +3166,31 @@ class ReadsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "nobody is compared with alguien"):
             reads.forgetting_people(remembers, without=("alguien",))(rows)
 
+    def test_another_network_plays_while_only_people_are_left(self) -> None:
+        rows = torch.cat([
+            self.decision(self.FOLDS, self.FOLDS), self.decision(self.FOLDS, self.STRONG),
+            self.decision(self.UNKNOWN, self.FOLDS), self.decision(self.STRONG, self.FOLDS),
+        ])  # fmt: skip
+        # In the last one the strong player has folded.
+        rows[3, people._places()["rival_live[0]"][0]] = 0
+        expected = [True, False, False, True]
+        self.assertEqual(reads.only_people_left(people.Look(rows)).tolist(), expected)
+        self.assertEqual(cross_table.place("people", feature_names())(rows).tolist(), expected)
+
+        def always(number: float) -> Player:
+            return lambda features: torch.full((len(features), ACTION_COUNT), number)
+
+        player = reads.against_people(always(0.0), always(1.0))
+        self.assertEqual(player(rows)[:, 0].tolist(), [1.0, 0.0, 0.0, 1.0])
+        # Somebody may be there only because of one of those that it is compared with.
+        for look_at in (
+            lambda without: reads.against_people(always(0.0), always(1.0), without)(rows),
+            lambda without: cross_table.place("people", feature_names(), without)(rows),
+        ):
+            look_at(("rival-autojuego-largo",))
+            with self.assertRaisesRegex(ValueError, "nobody is compared with alguien"):
+                look_at(("alguien",))
+
     def test_who_is_in_front_in_the_river_is_never_surely_anything(self) -> None:
         for read, expected in ((self.FOLDS, 0.15), (self.UNKNOWN, 0.30), (self.STRONG, 0.95)):
             look = people.Look(self.decision(read, street=3))
@@ -3721,6 +3748,13 @@ class SamePeopleTests(unittest.TestCase):
             sizes = ("--tournaments", 32, "--threads", 1, "--json", output)
             printed = call(same_people, paths[0], "--other", f"nueva={paths[1]}", "--small-bet", *sizes)
             results = json.loads(output.read_text(encoding="utf-8"))
+            both = f"{paths[0]}@people:{paths[1]}"
+            with mock.patch.object(same_people, "seat", wraps=cross_table.seat) as seated:
+                call(
+                    same_people, paths[0], "--other", f"con otra={both}", "--group", "las nueve",
+                    "--without", "promedio", *sizes,
+                )  # fmt: skip
+            mixed = json.loads(output.read_text(encoding="utf-8"))
             call(
                 same_people, paths[0], "--forget-people", "--rivals-only", "--rival", f"otro={paths[1]}",
                 "--without", "promedio", *sizes,
@@ -3735,6 +3769,9 @@ class SamePeopleTests(unittest.TestCase):
         self.assertEqual(len(results["sha256"]), 2)
         for measures in results["against"].values():
             self.assertTrue(all(list(found) == ["la de siempre", "nueva"] for found in measures.values()))
+        self.assertEqual([given.args[2] for given in seated.call_args_list], [["promedio"]] * 2)
+        self.assertEqual(list(map(len, mixed["sha256"].values())), [1, 2])
+        self.assertEqual(list(mixed["against"]["las nueve"][same_people.BLINDS]), ["la de siempre", "con otra"])
         self.assertEqual((alone["against"], list(alone["rivals"])), ({}, ["otro"]))
         for found in alone["rivals"]["otro"].values():
             self.assertEqual(list(found), ["la de siempre", "la de siempre, sin recordar a la gente"])
@@ -4696,6 +4733,41 @@ class TrainerTests(unittest.TestCase):
                     dataclasses.replace(config, **{name: against})
             with self.assertRaisesRegex(ValueError, "nobody plays a tournament"):
                 dataclasses.replace(config, cash=False)
+
+    def test_a_target_can_have_another_network_for_people(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            bot, river, other = (
+                self.train(directory / title, dataclasses.replace(self.CONFIG, seed=seed))
+                for title, seed in (("bot", 1), ("river", 2), ("other", 3))
+            )
+            config = dataclasses.replace(
+                self.CONFIG,
+                against=str(directory / "bot" / "checkpoint.pt"),
+                target_river_policy=str(directory / "river" / "checkpoint.pt"),
+                target_people_policy=str(directory / "other" / "checkpoint.pt"),
+            )
+            rival = Trainer(config, directory / "rival", resume=False)
+            self.assertTrue(self.same(rival.policy, bot.average))
+            features = torch.from_numpy(rival.collect().features)
+            rival.save_checkpoint()
+            for title in ("bot", "river", "other"):
+                self.train(directory / title, self.CONFIG, resume=True)
+            again = Trainer(config, directory / "rival", resume=True)
+            duels = river_duels(rival.simulator.feature_names)(features)
+            # So soon nobody is surely like people, so here it is enough not to have been seen.
+            with mock.patch.object(reads, "LEAST", 0.301), torch.inference_mode():
+                only = reads.only_people_left(people.Look(features))
+                for there in (duels, only & ~duels, ~only & ~duels):
+                    self.assertTrue(there.any())
+                for trainer, slot in itertools.product((rival, again), rival.rivals):
+                    logits = trainer.players[slot](features)
+                    for there, network in (
+                        (duels, river), (only & ~duels, other), (~only & ~duels, bot)
+                    ):  # fmt: skip
+                        self.assertTrue(torch.equal(logits[there], network.average(features[there])))
+            with self.assertRaisesRegex(ValueError, "has no rule for the river"):
+                dataclasses.replace(config, target_river_rule=RULES[1])
 
     def test_a_target_can_have_another_network_for_the_river(self) -> None:
         with tempfile.TemporaryDirectory() as name:

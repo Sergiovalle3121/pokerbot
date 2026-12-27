@@ -8,7 +8,8 @@ The first bot is the usual one. What is said of the others is how much more or l
 win: big blinds of each 100 hands, and parts of an entry of each tournament. The people are the
 nine of ``people.py``, the six of ``exam.py`` and the strangers of ``strangers.py``, five at each
 table. The cards are the same for all the bots, and so are the people and the luck of whoever
-decides. Only the networks play: nothing here works out the river.
+decides. Only the networks play: nothing here works out the river. A bot may have another network
+for some places, written as in ``cross_table.py``: ``A@people:B``.
 
 With ``--forget-people`` each bot plays also as if it had never seen whoever is surely like
 people, by ``reads.py``. With ``--rival`` it says too what each of those wins alone from five
@@ -32,11 +33,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from absent_players import GROUPS, TABLES, Luck  # noqa: E402
 from coin_tricks import NINE, Company, named, with_people  # noqa: E402
-from pokerlab_training.selfplay.evaluate import (  # noqa: E402
-    ENTRY_FEE,
-    load_policy,
-    play_out,
-)
+from cross_table import seat  # noqa: E402
+from pokerlab_training.selfplay.evaluate import ENTRY_FEE, play_out  # noqa: E402
 from pokerlab_training.selfplay.exam import EXAM  # noqa: E402
 from pokerlab_training.selfplay.network import half_precision  # noqa: E402
 from pokerlab_training.selfplay.people import ODD_SIZES, Look  # noqa: E402
@@ -50,6 +48,7 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
     Lineup,
     Simulator,
     Table,
+    feature_names,
 )
 from pokerlab_training.selfplay.strangers import Strangers  # noqa: E402
 
@@ -237,14 +236,18 @@ def main() -> None:
     parser.add_argument("--json", type=Path)
     options = parser.parse_args()
     torch.set_num_threads(options.threads)
-    networks, digests = {}, {}
+    names, digests = feature_names(), {}
+
+    def seated(path: Path) -> Player:
+        player, digests[str(path)] = seat(str(path), names, options.without)
+        return player
+
+    networks: dict[str, Player] = {}
     for name, path in (("la de siempre", options.policy), *options.other):
         if name in networks:
             parser.error(f"two bots have the same name: {name}")
-        networks[name], digests[str(path)] = load_policy(path)
-    rivals = {}
-    for name, path in options.rival:
-        rivals[name], digests[str(path)] = load_policy(path)
+        networks[name] = seated(path)
+    rivals = {name: seated(path) for name, path in options.rival}
     if options.forget_people:
         networks |= {
             f"{name}, sin recordar a la gente": forgetting_people(network, options.without)

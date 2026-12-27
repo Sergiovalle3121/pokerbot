@@ -8,7 +8,9 @@ carta con manos medianas. El dueño quiere jugar así con sus amigos. Hace falta
 esas mesas. El simulador ya las sabe jugar: falta sentar ahí al autojuego.
 
 **Cómo va, 27 de diciembre:** la red se entrenó y **no vale** con dos, tres y cuatro jugadores (paso 2). El
-programa sigue con el remiendo, y ahora entrena un rival contra él.
+remiendo tampoco basta contra quien practica contra él («Si no vale»), pero sí contra los demás. Con seis
+jugadores los dos cabían en su examen, pero un rival que practicó contra la red solo ahí le gana 150, con un límite
+de 62 (paso 3). **La red no se usa en ninguna mesa:** el programa sigue con el remiendo.
 
 Ciegas grandes por cada 100 manos y márgenes del 95 %. **MEDIDO:** con un simulador en JavaScript, en
 la computadora del dueño, y sin el cálculo de la última carta. Falta repetirlo aquí (paso 0).
@@ -263,6 +265,10 @@ cuando ella va con todo. Contra sí misma juega de otra forma, así que nunca vi
 **La memoria es solo una parte.** En sesiones de una mano, sin nada que recordar de nadie, el rival aún gana 343
 (±30); en las de 100 manos, 486 (±37).
 
+**Calcular la última carta le quita una parte, y no basta.** Con dos jugadores, 400 finales contra cada rival y el
+plan de la versión 2, que copia también a la gente real: el de la semilla 2 deja de ganar 182 (±27) de 468, y el de
+la semilla 3, 211 (±35) de 487. Les quedarían unas 280, y el límite era 37. Con tres, cuatro y seis no se ha medido.
+
 **Comparada con el remiendo,** que es lo que pide el punto 2, con 100 ciegas y 4,000 sesiones:
 
 | Mesa | Ella sola entre redes con el remiendo | Una con el remiendo entre redes como ella | Su rival de la semilla 2 contra el remiendo | El de la semilla 3 |
@@ -274,7 +280,11 @@ cuando ella va con todo. Contra sí misma juega de otra forma, así que nunca vi
 
 Una contra otra gana ella, por poco. Pero sus dos rivales, que a ella le ganan, contra el remiendo pierden en todas
 las mesas. Ellos no practicaron contra él, así que esto no dice cuánto aguanta: para eso es el rival del apartado
-siguiente. Falta la misma cuenta con 250 ciegas. Fallado el punto 1, ya no cambia la respuesta.
+siguiente.
+
+Con 250 ciegas y cuatro jugadores, 1,200 sesiones con el programa de JavaScript, sale lo mismo y más claro. Ella
+sola entre redes con el remiendo gana 17 (±16), y una con el remiendo entre redes como ella pierde 13 (±14). Sus dos
+rivales le ganan a ella 517 (±46) y 481 (±45), y contra el remiendo pierden 712 (±41) y 564 (±38).
 
 La red y los dos rivales están en `entrenamiento/`: `promedio-sin-torneo`, `rival-sin-torneo-2` y
 `rival-sin-torneo-3`.
@@ -302,6 +312,35 @@ bash entrenamiento/rival.sh entrenamiento/autojuego-promedio/checkpoint.pt ~/eje
   más: dónde se usa cada uno es el paso 3.
 - **Lo que no ve:** practica contra la red sola. El programa calcula además la última carta en las manos de
   menos de 75 ciegas.
+
+**Hecho el 27 de diciembre: el remiendo tampoco basta.** Lo que gana quien practicó contra cada uno, él solo entre
+copias suyas, con 100 ciegas y 10,000 sesiones:
+
+| Mesa | Límite | Al remiendo | A la red nueva (semillas 2 y 3) |
+|---|---:|---:|---:|
+| 4 jugadores | 56 | **+232.8 (±5.2)** | +118.8 (±5.4) y +118.3 (±5.3) |
+| 3 jugadores | 50 | **+234.9 (±5.4)** | +218.1 (±5.9) y +157.7 (±5.5) |
+| 2 jugadores | 37 | **+121.0 (±4.4)** | +446.1 (±5.6) y +466.9 (±5.3) |
+| 6 jugadores | 62 | +27.6 (±2.3) | +50.4 (±3.6) y +52.4 (±3.7) |
+
+- **Falla con cuatro, con tres y con dos jugadores; con seis cabe.** No hace falta la semilla 3.
+- **Quién pierde menos con quien lo estudió:** con dos y con seis jugadores, el remiendo; con cuatro, la red nueva;
+  con tres, también ella, por menos.
+- **Contra quien no lo estudió, el remiendo aguanta en todas las mesas:** los rivales de antes y los de la red nueva
+  pierden contra él, o empatan. Las cifras de la tabla son lo que se le puede sacar practicando 75.6 millones de
+  decisiones solo contra él, no lo que le saca una persona.
+- Con dos, con tres y con cuatro jugadores, a los dos les iría mejor sin jugar ninguna mano: así el rival ganaría 75,
+  100 y 112. En esas mesas, ninguno de los dos está hecho para quien los estudie.
+
+**De qué vive ese rival.** Con cuatro jugadores y el programa de JavaScript, en 24,000 manos, le gana 234 (±34) al
+remiendo: lo mismo que en el simulador. Entra en el 91 % de las manos y, si puede pasar, casi siempre pasa: el 90 %
+de las veces en el flop y el 84 % en el turn. Espera a que el bot apueste, que lo hace el 37 % de las veces, y le
+sube: a una apuesta de hasta medio bote, el 36 % en el flop y el 39 % en el turn. El bot se retira demasiado. Ante
+una apuesta de medio bote o menos se va el 44 % de las veces en el flop, el 42 % en el turn y el 40 % en la última
+ronda; ante una de hasta un bote, el 64, el 57 y el 65 %. Apostar medio bote con cualquier cosa sale a cuenta si el
+otro se va más del 33 %, y un bote, más del 50 %. En la última ronda el rival va con todo en el 19 % de las manos y
+el bot le paga una de cada diez: de ahí salen solo 24 de las 234, porque cuando le paga pierde mucho. Por dónde
+acaba la mano: en la última ronda gana 133, en el turn 65, en el flop 32 y antes del flop 4.
 
 ## Paso 3. Dónde se usa
 
@@ -348,6 +387,15 @@ otros, con 100 ciegas y 10,000 sesiones.
 - **Si gana 62 o menos,** en el programa, sin torneo y con seis personas con fichas, juega la red nueva. En las demás
   mesas sigue lo de ahora. Antes de ponerla hace falta el permiso del dueño.
 - **Si gana más,** no se usa en ninguna mesa.
+
+**Hecho el 27 de diciembre: gana 150.1 (±5.4), así que no se usa en ninguna mesa.** El límite era 62, y ni jugar ni
+una mano sale tan caro: 125. Es casi el triple de lo que ganaban ahí los dos que practicaron también en otras mesas:
+con las mismas decisiones, quien se dedica a una sola mesa aprende mucho más de ella. Está en
+`entrenamiento/rival-sin-torneo-seis`.
+
+**Ojo con las otras cifras de seis jugadores.** Los 28 (±2) que le gana `rival-remiendo-2` al remiendo también son de
+un rival que repartió su práctica entre cuatro mesas. Es de esperar que uno que practique solo en las de seis le gane
+más. No se ha medido, y hasta entonces no se puede decir que ahí el remiendo aguante mejor que la red.
 
 ## De dónde sale
 

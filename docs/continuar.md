@@ -815,14 +815,22 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   ciegas en juego le enseña a la red la mano como si hubiera 60, no va con todo por más de tres botes
   y no calcula la última carta. De esos 292 no queda nada: el rival pierde 125 (±22). Con cuatro y 100
   ciegas, el rival del bot de la app se queda en 0 (±10), de 209; al bot de la app le gana 306. Solo
-  gana en una de las mesas medidas, un torneo de cuatro con 5,000 fichas y un premio: 32 (±14). Nadie
-  ha practicado contra el remiendo. La app no lo necesita: sus torneos empiezan con 75.
+  gana en una de las mesas medidas, un torneo de cuatro con 5,000 fichas y un premio: 32 (±14). La app
+  no lo necesita: sus torneos empiezan con 75.
+- **Quien practica contra el remiendo sí le gana** (`rival-remiendo-2`, 27 de diciembre). Con 100
+  ciegas y sin torneo: 233 con cuatro jugadores, 235 con tres, 121 con dos y 28 con seis. Los
+  límites eran 56, 50, 37 y 62: solo cabe con seis. `docs/encargo-mas-mesas.md`, «Si no vale».
 - **Una red aparte para jugar sin torneo se entrenó y no vale** (`promedio-sin-torneo`, 27 de
   diciembre). Con 300 millones de decisiones contra sí misma en mesas de 2 a 6 jugadores y hasta 300
   ciegas, a las redes de antes les gana o les empata. Pero con 100 ciegas, los dos rivales que
   practicaron contra ella le ganan 119 y 118 con cuatro jugadores (el límite era 56), 218 y 158 con
-  tres (50) y 446 y 467 con dos (37). Con seis le ganan 50 y 52, y cabe (62). Entra en casi todas las
-  manos y suelta la última ronda en cuanto le apuestan fuerte. `docs/encargo-mas-mesas.md`, paso 2.
+  tres (50) y 446 y 467 con dos (37). Con seis le ganan 50 y 52, y cabría (62), pero otro que
+  practicó solo en mesas de seis le gana 150. Entra en casi todas las manos y suelta la última ronda
+  en cuanto le apuestan fuerte. No se usa en ninguna mesa. `docs/encargo-mas-mesas.md`, pasos 2 y 3.
+- **Un rival aprende mucho más de una mesa si solo practica en ella.** Con las mismas 75.6 millones
+  de decisiones, los dos que repartieron su práctica entre mesas de 2, 3, 4 y 6 ganaban 50 y 52 con
+  seis jugadores, y el que solo jugó en las de seis, 150. Un examen en varias mesas a la vez se
+  queda corto en cada una.
 - **Con ante, el programa del dueño juega como si no lo hubiera** (`escritorio/nucleo/ante.mjs`), porque
   la red nunca ha visto uno y al verlo se retira de más. Así gana 2.7 (±1.0) ciegas más por cada 100
   manos, y puede calcular la última carta, que da otras 4.0 (±2.6). Los detalles, en

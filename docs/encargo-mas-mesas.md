@@ -45,30 +45,36 @@ notar que está fuera de lo que conoce: su entrada de fichas entre bote se acaba
 Está en `escritorio/nucleo/hondo.mjs`, y el dueño lo tiene en su programa desde el 26 de diciembre. Con más
 de 75 ciegas en juego, a la red se le enseña la mano como ella la conoce, y no se entrena nada:
 
-- **Mientras el bote es pequeño,** parece que nadie tiene más de 75 ciegas. Antes del flop, si nadie ha
-  puesto más de 20; después, si contando solo 75 quedan al menos cuatro botes por jugar.
+- **Mientras el bote es pequeño,** parece que nadie tiene más de 60 ciegas. Antes del flop, si nadie ha
+  puesto más de 20; después, si contando solo 60 quedan al menos cuatro botes por jugar.
 - **Cuando es grande,** parece más grande la ciega: así lo que queda por jugar y el bote guardan su
   proporción.
+- **Son 60 y no 75** porque con tres o cuatro jugadores la red ya entra de más antes de llegar a 75. La
+  primera versión enseñaba 75, y `rival-bot-2` aún le ganaba 59 (±18) con cuatro y 100 ciegas. Con 50
+  perdería más, pero a la gente se le ganaría un tercio menos.
 - **No va con todo por más de 3 botes:** pone el tamaño más grande de los otros.
 - **No calcula la última carta** en esas manos. La cuenta supone que los dos llegaron jugando como la red
   en una mesa que no conoce, y sale peor: el rival gana 22 (±52) más con cuatro y 89 (±77) más con dos.
 
 | Rival, entre copias de `autojuego-promedio` | Mesa | Sin el remiendo | Con él |
 |---|---|---:|---:|
-| `rival-con-alumna` | 4 jugadores, 100 ciegas | +75 (±13) | **−5 (±13)** |
-| `rival-con-alumna` | 3 jugadores, 100 ciegas | +29 (±19) | **−8 (±16)** |
-| `rival-con-alumna` | 2 jugadores, 100 ciegas | −9 (±15) | −37 (±12) |
-| `rival-con-alumna` | 6 jugadores, 100 ciegas | −14 (±12) | −16 (±11) |
-| `rival-con-alumna` | 4 jugadores, 250 ciegas | +292 (±31) | **−54 (±24)** |
-| `rival-con-alumna` | 3 jugadores, 250 ciegas | +298 (±27) | **−37 (±21)** |
-| `rival-con-alumna` | 2 jugadores, 250 ciegas | +99 (±17) | **−102 (±15)** |
-| `rival-con-alumna` | 6 jugadores, 250 ciegas | −21 (±15) | −83 (±22) |
-| `rival-con-alumna` | 4, 250 ciegas, torneo a un premio | +90 (±14) | **−7 (±16)** |
-| `rival-bot-2` | 4 jugadores, 100 ciegas | +209 (±7), medido en la nube | **+60 (±22)** |
-| `rival-bot-2` | 4 jugadores, 250 ciegas | +754 (±91) | **−21 (±40)** |
-| `rival-promedio-55` | 4 jugadores, 250 ciegas | +498 (±78) | **−21 (±32)** |
-| `rival-promedio-25` | 4 jugadores, 100 ciegas | no medido | +13 (±18) |
-| `rival-promedio-25` | 4 jugadores, 250 ciegas | no medido | −3 (±37) |
+| `rival-con-alumna` | 4 jugadores, 100 ciegas | +75 (±13) | **−28 (±11)** |
+| `rival-con-alumna` | 3 jugadores, 100 ciegas | +29 (±19) | **−27 (±13)** |
+| `rival-con-alumna` | 2 jugadores, 100 ciegas | −9 (±15) | −25 (±10) |
+| `rival-con-alumna` | 5 jugadores, 100 ciegas | no medido | −32 (±14) |
+| `rival-con-alumna` | 6 jugadores, 100 ciegas | −14 (±12) | −15 (±12) |
+| `rival-con-alumna` | 4 jugadores, 250 ciegas | +292 (±31) | **−125 (±22)** |
+| `rival-con-alumna` | 3 jugadores, 250 ciegas | +298 (±27) | **−65 (±22)** |
+| `rival-con-alumna` | 2 jugadores, 250 ciegas | +99 (±17) | **−98 (±21)** |
+| `rival-con-alumna` | 6 jugadores, 250 ciegas | −21 (±15) | −68 (±23) |
+| `rival-con-alumna` | 4, 250 ciegas, torneo a un premio | +90 (±14) | **−12 (±16)** |
+| `rival-bot-2` | 4 jugadores, 100 ciegas | +209 (±7), medido en la nube | **0 (±10)** |
+| `rival-bot-2` | 3, 2, 5 y 6 jugadores, 100 ciegas | no medido | −59 (±13), −14 (±14), −29 (±16) y −75 (±18) |
+| `rival-bot-2` | 4 jugadores, 250 ciegas | +754 (±91) | **−129 (±27)** |
+| `rival-bot-2` | 3 y 6 jugadores, 250 ciegas | no medido | −221 (±36) y −276 (±38) |
+| `rival-bot-2` | 4, 250 ciegas, torneo a un premio | no medido | **+46 (±23)** |
+| `rival-promedio-55` | 4 jugadores, 250 ciegas | +498 (±78) | **−98 (±25)** |
+| `rival-promedio-25` | 4 jugadores, 100 y 250 ciegas | no medido | −33 (±15) y −45 (±23) |
 
 **Lo que cuesta con la gente.** Depende de cómo conteste a una apuesta enorme. A la inventada, que paga
 igual un bote que sesenta, le gana mucho menos: con cuatro y 250 ciegas, de 648 a 208. Pero la de verdad
@@ -82,12 +88,13 @@ no es así: en la última ronda sigue el 31 % ante una apuesta de 0.9 a 1.3 bote
 | 3 jugadores, 250 ciegas | 87 | 86 | −1 (±37) |
 | Torneo de 4 a un premio, 250 ciegas, % de una entrada | 58 | 79 | +21 (±18) |
 
-Son de la primera forma del remiendo, que después del flop agrandaba siempre la ciega. La de ahora gana lo
-mismo, en las mismas partidas: +2 (±6) con cuatro y 100 ciegas y −6 (±9) con 250.
+Son de una forma anterior, que enseñaba 75. La de ahora, en las mismas partidas, gana casi lo mismo: con
+cuatro y 100 ciegas, 106 en vez de 116 (−10 ±11); con cuatro y 250, −9 (±32); con seis, +4 (±12) con 100
+y −1 (±25) con 250.
 
-**No lo tapa todo:** con cuatro y 100 ciegas, `rival-bot-2` aún le gana 60. Y nadie ha practicado contra
-el remiendo: quien lo haga ganará más, porque juega como si tuviera 75 ciegas aunque tenga 250. Por eso
-hace falta la red.
+**No lo tapa todo:** en el torneo de cuatro a un premio, `rival-bot-2` aún le gana 46. Y nadie ha
+practicado contra el remiendo: quien lo haga ganará más, porque juega como si tuviera 60 ciegas aunque
+tenga 250. Por eso hace falta la red. **La red nueva se compara con esta forma,** la de 60, no con la de 75.
 
 ## Paso 0. Comprobar que aquí sale lo mismo (10 minutos)
 

@@ -800,21 +800,22 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   cuatro y 250 ciegas, a la de la app le sacan 784 (±51) y a la de la versión 2, 292 (±31).
   `docs/encargo-mas-mesas.md` dice cuánto en cada mesa, por qué y qué hay que entrenar.
 - **El programa del dueño lleva un remiendo para eso** (`escritorio/nucleo/hondo.mjs`): con más de 75
-  ciegas en juego le enseña a la red la mano como ella la conoce, no va con todo por más de tres botes
-  y no calcula la última carta. De esos 292 no queda nada: el rival pierde 54 (±24). No lo tapa todo:
-  con cuatro y 100 ciegas, el rival del bot de la app aún le gana 60 (±22), de 209; al bot de la app,
-  306. Nadie ha practicado contra el remiendo. La app no lo necesita: sus torneos empiezan con 75.
+  ciegas en juego le enseña a la red la mano como si hubiera 60, no va con todo por más de tres botes
+  y no calcula la última carta. De esos 292 no queda nada: el rival pierde 125 (±22). Con cuatro y 100
+  ciegas, el rival del bot de la app se queda en 0 (±10), de 209; al bot de la app le gana 306. Solo
+  gana en una de las mesas medidas, un torneo de cuatro con 5,000 fichas y un premio: 46 (±23). Nadie
+  ha practicado contra el remiendo. La app no lo necesita: sus torneos empiezan con 75.
 - **La red de la app, como está, y la versión 2 con el remiendo,** en las mismas partidas y con gente
   que paga menos cuanto más grande es la apuesta, sin calcular nada:
 
   | Mesa | La red de la app | La versión 2 con el remiendo | De más, la versión 2 |
   |---|---:|---:|---:|
-  | Sin torneo, 6 con 250 ciegas | 185.1 | 137.1 | **−48.0 ±19.1** |
-  | Sin torneo, 4 con 100 ciegas | 129.0 | 107.2 | **−21.8 ±12.4** |
-  | Sin torneo, 4 con 250 ciegas | 245.9 | 168.7 | **−77.1 ±31.5** |
-  | Sin torneo, 3 con 250 ciegas | 113.9 | 110.1 | −3.7 ±26.7 |
-  | Sin torneo, 2 con 250 ciegas | 29.5 | 71.2 | **+41.8 ±18.0** |
-  | Torneo de 4 con 5,000 fichas, lento y a un premio, % de una entrada | 75.1 % | 90.9 % | **+15.8 % ±13.5** |
+  | Sin torneo, 6 con 250 ciegas | 177.4 | 104.6 | **−72.8 ±27.5** |
+  | Sin torneo, 4 con 100 ciegas | 123.7 | 97.7 | **−26.0 ±18.3** |
+  | Sin torneo, 4 con 250 ciegas | 239.1 | 157.7 | **−81.4 ±27.7** |
+  | Sin torneo, 3 con 250 ciegas | 118.2 | 106.1 | −12.2 ±41.6 |
+  | Sin torneo, 2 con 250 ciegas | 35.5 | 68.1 | **+32.6 ±25.5** |
+  | Torneo de 4 con 5,000 fichas, lento y a un premio, % de una entrada | 71.4 % | 94.1 % | **+22.7 % ±18.4** |
 
   A quien juega flojo y con muchas fichas, la de la app le gana más. Con cuatro y 250 ciegas no se
   retira nunca de salida, entra en el 78 % de las manos y en la última carta va con todo el 16 % de

@@ -38,7 +38,8 @@ const HANDS = 0, RAISED = 2, FACED_RAISE = 3, FOLDED_TO_RAISE = 4, LATER_ACTIONS
 const SUMS = ["whole", "folds", "raises", "usual"];
 
 export const bandOf = (value, cuts) => cuts.reduce((band, cut) => band + (value >= cut ? 1 : 0), 0);
-const sidesOf = () => ({ asked: ASKED.length, often: 6, together: 6, place: PLACES, half: 2, part: PARTS, sum: SUMS.length });
+/** The sums of the answers, empty. */
+export const empty = () => new Grid({ asked: ASKED.length, often: 6, together: 6, place: PLACES, half: 2, part: PARTS, sum: SUMS.length });
 
 /** In which of the places is an answer: only those of the same place are compared with each other. */
 function placeOf({ street, x, toCall, on, rivals }, leads) {
@@ -47,7 +48,7 @@ function placeOf({ street, x, toCall, on, rivals }, leads) {
 }
 
 /** The answers of a batch, until it is known how often each one of them bets and folds in it. */
-class Answers {
+export class Answers {
   constructor() {
     this.pairs = new Index();
     /** The hands that each pair has played together. */
@@ -97,7 +98,7 @@ class Answers {
 
   /** The sums, with the counts of everybody in the batch. What each one does in the hand that is looked at does not count in how he plays. */
   sums(all) {
-    const grid = new Grid(sidesOf());
+    const grid = empty();
     for (const [seat, other, asked, together, place, did, a, b, facedNow, foldedNow, c, d, actedNow, betNow] of this.rows) {
       const tries = all[KINDS * other + c] - actedNow, faced = all[KINDS * seat.place + a] - facedNow;
       if (tries < ENOUGH || faced < ENOUGH / 3) continue;
@@ -147,6 +148,45 @@ export function tableOf(grid, asked, { half = [0, 1], what = "folds" } = {}) {
   }));
 }
 
+/** How often those of each band bet, more or less, to see how much it changes with that. The first and the last ones have no other end. */
+const MIDDLES = OFTEN.map((cuts, asked) => [cuts[0] * (asked ? 0.8 : 0.7), ...cuts.slice(1).map((cut, k) => (cut + cuts[k]) / 2), cuts.at(-1) * 1.1]);
+const oddsOf = (share) => Math.log(share / (1 - share));
+/** Those who have just met, and those who have played these hands together or more. */
+const JUST_MET = [0], KNOWN = [3, 4, 5];
+
+/**
+ * What those who know him change for each unit of the logarithm of the odds of how often he bets, without what is also seen in those who
+ * have just met him: that is not because of him. Also in logarithms of odds.
+ */
+export function changeOf(grid, asked, { half = [0, 1], what = "folds" } = {}) {
+  const k = SUMS.indexOf(what), where = { asked, half }, all = grid.sum(["together", "place", "often", "part", "sum"], where);
+  const slope = (together, parts) => {
+    let both = 0, alone = 0, done = 0, whole = 0;
+    for (let place = 0; place < PLACES; place++) {
+      const rows = MIDDLES[asked].map((middle, often) => {
+        const sums = SUMS.map((_, sum) => together.reduce((a, one) => a + parts.reduce((b, part) => b + all[one][place][often][part][sum], 0), 0));
+        return { weight: sums[0], x: oddsOf(middle), y: sums[k] - (what === "folds" ? sums[3] : 0), did: sums[k] };
+      }), much = rows.reduce((a, { weight }) => a + weight, 0);
+      if (much === 0) continue;
+      const mean = rows.reduce((a, { weight, x }) => a + weight * x, 0) / much;
+      for (const { weight, x, y, did } of rows) {
+        both += (x - mean) * y;
+        alone += weight * (x - mean) ** 2;
+        done += did;
+        whole += weight;
+      }
+    }
+    return [both / alone, done / whole];
+  };
+  const change = (parts) => {
+    const [known, often] = slope(KNOWN, parts);
+    return (known - slope(JUST_MET, parts)[0]) / (often * (1 - often));
+  };
+  const every = Array.from({ length: PARTS }, (_, part) => part), found = change(every);
+  const apart = every.map((out) => change(every.filter((part) => part !== out)) - found).reduce((sum, x) => sum + x * x, 0);
+  return { change: found, margin: 1.96 * Math.sqrt(((PARTS - 1) / PARTS) * apart) };
+}
+
 /** How many answers there are in each cell, by what they weigh. */
 export const weightsOf = (grid, asked) => grid.sum(["often", "together"], { asked, sum: 0 });
 
@@ -161,6 +201,8 @@ export function reportOf(grid) {
       lines.push(["".padEnd(16), ...bandsOf(TOGETHER).map((band) => band.padStart(14))].join(""));
       const table = tableOf(grid, asked, { what }), rows = bandsOf(OFTEN[asked], (x) => `${Math.round(100 * x)} %`);
       table.forEach((row, often) => lines.push([rows[often].padEnd(16), ...row.map((cell) => told(cell).padStart(14))].join("")));
+      const { change, margin } = changeOf(grid, asked, { what });
+      lines.push(`Por cada unidad del logaritmo de cuánto apuesta, el de cuánto ${what === "folds" ? "se retira" : "resube"} cambia ${change.toFixed(3)} ±${margin.toFixed(3)}.`);
     }
     lines.push(`Respuestas, por lo que pesa cada uno: ${weightsOf(grid, asked).map((row) => row.map(Math.round).join(" ")).join(" | ")}`);
   });
@@ -171,11 +213,12 @@ export function reportOf(grid) {
 export async function notice({ zip: path, out, threads = 3, sites = SITES, say = console.log }) {
   const { batches, players } = await firstRound({ path, threads, sites });
   say(`${batches.length} tandas. Ahora miro quién se da cuenta.`);
-  const grid = new Grid(sidesOf()), data = { round: "notice", path, players: players.share() };
+  const grid = empty(), data = { round: "notice", path, players: players.share() };
   await shareOut({ worker: fileURLToPath(import.meta.url), data, jobs: batches, threads, each: ({ numbers }) => grid.merge(numbers) });
   mkdirSync(out, { recursive: true });
   const file = join(out, "se-dan-cuenta.json"), numbers = [...grid.numbers].map((x) => +x.toFixed(3));
-  writeFileSync(`${file}.new`, JSON.stringify({ asked: ASKED, often: OFTEN, together: TOGETHER, sums: SUMS, sides: sidesOf(), numbers }));
+  const sides = Object.fromEntries(grid.names.map((name, k) => [name, grid.sizes[k]]));
+  writeFileSync(`${file}.new`, JSON.stringify({ asked: ASKED, often: OFTEN, together: TOGETHER, sums: SUMS, sides, numbers }));
   renameSync(`${file}.new`, file);
   return grid;
 }

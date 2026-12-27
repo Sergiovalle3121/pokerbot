@@ -1189,7 +1189,7 @@ cada uno, a la primera apuesta después del flop:
 - **Se dan cuenta, pero muy poco.** Ante quien apuesta la mitad de las veces se retiran unos 3
   puntos menos que ante quien casi no apuesta. Antes del flop pasa lo mismo ante quien sube mucho.
   Visto de otra manera: por cada unidad que sube el logaritmo de cuánto apuesta el otro (de un 35 %
-  a un 60 %, por ejemplo), el de cuánto se retiran baja 0.065 (±0.027), y antes del flop 0.068
+  a un 60 %, por ejemplo), el de cuánto se retiran baja 0.064 (±0.027), y antes del flop 0.068
   (±0.016).
 - **De quien apuesta casi siempre no se sabe:** hay muy pocos así, y el margen es de 5 puntos.
 - **Son desconocidos que coinciden una noche.** Unos amigos juegan muchas noches con el mismo bot y
@@ -1197,7 +1197,9 @@ cada uno, a la primera apuesta después del flop:
 
 Por eso hay otros desconocidos, los `atento` de `strangers.py`. Son los flexibles, pero recuerdan
 quién apuesta siempre: se retiran menos ante él y le suben más. Cada uno lo nota de 0 a 1 en esa
-misma cuenta, un tercio de media, cinco veces más que la gente de verdad.
+misma cuenta, un tercio de media, cinco veces más que la gente de verdad. **La ventaja sigue ahí:**
+en 10,000 torneos contra ellos, la red que solo practicó con gente gana 108.7 (±4.6) ciegas y un
+33.5 % (±4.5) más por torneo que la de hoy, que les gana 64.7 (±2.0) y un 93.1 % (±3.2).
 
 **El paso siguiente: que juegue solo con quien parece gente. Escrito antes de medirlo.** Juega la
 red de hoy, salvo cuando todos los que quedan en la mano son gente casi seguro por la lectura de

@@ -528,8 +528,14 @@ alumna, el examen con el cálculo puesto y el protocolo. Si falla uno, no se cam
 **La red de 25 no pasa: C 15.2 (±0.6).** El límite era 14, y la de hoy tiene 13.0 (±0.5). Con las
 versiones más antiguas se le gana menos antes de la última ronda y más en ella: las doce solas
 tienen 17.2. Eso lo taparía el cálculo, pero el límite estaba escrito así y no se mueve. Lo demás ya
-no decidía nada y no se midió. **Con su rival de la semilla 3 tampoco habría pasado,** por muy poco: le
-gana 12.2, y el límite era 12 (`rival-promedio-25-3`). Con la 2 eran 10.3.
+no decidía nada, y se midió después para compararla con la liga:
+
+- **Con su rival de la semilla 3 tampoco pasa,** por muy poco: le gana 12.2, y el límite era 12
+  (`rival-promedio-25-3`). Con la 2 eran 10.3.
+- **Entre cinco bots de la app tampoco,** por poco: pierde un 3.6 % (±1.0) por torneo, y podía
+  perder un 3.2 %.
+- **A la gente inventada le gana lo mismo que la de hoy:** 0.5 (±0.6) menos por cada 100 manos y un
+  0.5 % (±1.5) menos por torneo. Este límite lo pasa.
 
 **La liga. Escrito antes de lanzarla.** Juega 100 millones de decisiones, y después se promedia.
 
@@ -596,8 +602,9 @@ cada red el rival que solo practica contra ella, en ciegas por cada 100 manos:
 | A las personas inventadas, comparada con la de hoy | −1 | −5.1 (±0.7) | **no pasa** |
 
 - **Es más difícil de ganar que la de hoy, y le gana menos a la gente:** un 8.0 % (±1.6) de una
-  entrada menos por torneo. El examen es sin ante y ella practicó con ante en la mitad de las mesas:
-  no se sabe si es por eso.
+  entrada menos por torneo. **Lo perdió en la liga,** porque la de 25 versiones, de la que sale, le
+  gana a la gente lo mismo que la de hoy. El examen es sin ante y ella practicó con ante en la mitad
+  de las mesas: no se sabe si es por eso.
 - **Con ante juega mejor que la de 25,** que nunca lo vio. Una de cada una contra cinco de la otra,
   10,000 torneos, en % de una entrada por torneo. Se anota y no decide:
 

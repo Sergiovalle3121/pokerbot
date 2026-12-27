@@ -9,7 +9,8 @@ esas mesas. El simulador ya las sabe jugar: falta sentar ahí al autojuego.
 
 **Cómo va, 27 de diciembre:** la red se entrenó y **no vale** con dos, tres y cuatro jugadores (paso 2). El
 remiendo tampoco basta contra quien practica contra él («Si no vale»), pero sí contra los demás. Con seis
-jugadores cumplen los dos, y falta un rival que practique contra la red solo ahí (paso 3).
+jugadores los dos cabían en su examen, pero un rival que practicó contra la red solo ahí le gana 150, con un límite
+de 62 (paso 3). **La red no se usa en ninguna mesa:** el programa sigue con el remiendo.
 
 Ciegas grandes por cada 100 manos y márgenes del 95 %. **MEDIDO:** con un simulador en JavaScript, en
 la computadora del dueño, y sin el cálculo de la última carta. Falta repetirlo aquí (paso 0).
@@ -322,7 +323,7 @@ copias suyas, con 100 ciegas y 10,000 sesiones:
 | 2 jugadores | 37 | **+121.0 (±4.4)** | +446.1 (±5.6) y +466.9 (±5.3) |
 | 6 jugadores | 62 | +27.6 (±2.3) | +50.4 (±3.6) y +52.4 (±3.7) |
 
-- **Falla con cuatro, con tres y con dos jugadores; con seis cabe,** y de sobra. No hace falta la semilla 3.
+- **Falla con cuatro, con tres y con dos jugadores; con seis cabe.** No hace falta la semilla 3.
 - **Quién pierde menos con quien lo estudió:** con dos y con seis jugadores, el remiendo; con cuatro, la red nueva;
   con tres, también ella, por menos.
 - **Contra quien no lo estudió, el remiendo aguanta en todas las mesas:** los rivales de antes y los de la red nueva
@@ -386,6 +387,15 @@ otros, con 100 ciegas y 10,000 sesiones.
 - **Si gana 62 o menos,** en el programa, sin torneo y con seis personas con fichas, juega la red nueva. En las demás
   mesas sigue lo de ahora. Antes de ponerla hace falta el permiso del dueño.
 - **Si gana más,** no se usa en ninguna mesa.
+
+**Hecho el 27 de diciembre: gana 150.1 (±5.4), así que no se usa en ninguna mesa.** El límite era 62, y ni jugar ni
+una mano sale tan caro: 125. Es el triple de lo que ganaban ahí los dos que practicaron también en otras mesas: con
+las mismas decisiones, quien se dedica a una sola mesa aprende mucho más de ella. Está en
+`entrenamiento/rival-sin-torneo-seis`.
+
+**Ojo con las otras cifras de seis jugadores.** Los 28 (±2) que le gana `rival-remiendo-2` al remiendo también son de
+un rival que repartió su práctica entre cuatro mesas. Uno que practique solo en las de seis le ganará más. No se ha
+medido, y hasta entonces no se puede decir que ahí el remiendo aguante mejor que la red.
 
 ## De dónde sale
 

@@ -824,8 +824,12 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   diciembre). Con 300 millones de decisiones contra sí misma en mesas de 2 a 6 jugadores y hasta 300
   ciegas, a las redes de antes les gana o les empata. Pero con 100 ciegas, los dos rivales que
   practicaron contra ella le ganan 119 y 118 con cuatro jugadores (el límite era 56), 218 y 158 con
-  tres (50) y 446 y 467 con dos (37). Con seis le ganan 50 y 52, y cabe (62). Entra en casi todas las
-  manos y suelta la última ronda en cuanto le apuestan fuerte. `docs/encargo-mas-mesas.md`, paso 2.
+  tres (50) y 446 y 467 con dos (37). Con seis le ganan 50 y 52, y cabría (62), pero otro que practicó
+  solo en mesas de seis le gana 150. Entra en casi todas las manos y suelta la última ronda en cuanto
+  le apuestan fuerte. No se usa en ninguna mesa. `docs/encargo-mas-mesas.md`, pasos 2 y 3.
+- **Un rival aprende mucho más de una mesa si solo practica en ella.** Con las mismas 75.6 millones de
+  decisiones, el que repartió su práctica entre mesas de 2, 3, 4 y 6 ganaba 50 con seis jugadores, y el
+  que solo jugó en las de seis, 150. Un examen en varias mesas a la vez se queda corto en cada una.
 - **Con ante, el programa del dueño juega como si no lo hubiera** (`escritorio/nucleo/ante.mjs`), porque
   la red nunca ha visto uno y al verlo se retira de más. Así gana 2.7 (±1.0) ciegas más por cada 100
   manos, y puede calcular la última carta, que da otras 4.0 (±2.6). Los detalles, en

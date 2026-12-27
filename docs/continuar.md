@@ -847,10 +847,12 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
 - **Quien practica contra el remiendo sí le gana** (`rival-remiendo-2`, 27 de diciembre). Con 100
   ciegas y sin torneo: 233 con cuatro jugadores, 235 con tres, 121 con dos y 28 con seis. Los
   límites eran 56, 50, 37 y 62: solo cabe con seis. `docs/encargo-mas-mesas.md`, «Si no vale».
-- **La mesa llena, en examen** (27 de diciembre): sin torneo y con tres, cuatro o cinco jugadores,
+- **La mesa llena** (27 de diciembre): sin torneo y con tres, cuatro o cinco jugadores,
   enseñarle a la red la mesa como si fuera de seis y los primeros se hubieran retirado. Ese rival
-  deja de ganar casi todo: 9 con cuatro y −26 con tres. A la gente le gana menos. Falta un rival que
-  practique contra ella; la regla está en `docs/encargo-mas-mesas.md`.
+  deja de ganar casi todo: 9 con cuatro y −26 con tres. Pero otro que practicó contra ella
+  (`rival-llena-2`) le gana 108 (±4) con cuatro y 158 (±5) con tres; los límites eran 116 y 117.
+  **Vale con cuatro jugadores y no con tres,** y solo si el dueño dice que en la mesa hay gente muy
+  buena, porque a la gente normal le gana menos. No está puesta (`docs/encargo-mas-mesas.md`).
 - **Cuando quedan dos, la red prefiere que le digan dos premios,** como los vio al aprender. El
   programa le dice uno si no hay torneo o si solo cobra el primero. Sin torneo, con dos premios le
   gana algo más a la gente y los rivales le sacan mucho menos (`docs/encargo-mas-mesas.md`).

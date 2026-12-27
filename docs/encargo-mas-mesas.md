@@ -404,7 +404,23 @@ se pide con `train --target-full-table` y con `cross_table.py --full-table`.
 | | 3 jugadores | −40.8 (±3.4) | −59.5 (±3.3) |
 | | 5 jugadores | −31.7 (±3.0) | −45.6 (±2.9) |
 
-Sale lo mismo que en la otra máquina. Falta quien haya practicado contra ella.
+Sale lo mismo que en la otra máquina.
+
+**Su rival, hecho el 27 de diciembre: vale con cuatro jugadores y no con tres.** `rival-llena-2` practicó 75.6 millones de
+decisiones solo contra ella. Lo que gana, él solo, con 100 ciegas y 10,000 sesiones:
+
+| Mesa | Su propio rival a lo de ahora | Su propio rival a la mesa llena | Límite | |
+|---|---:|---:|---:|---|
+| 4 jugadores | 232.8 (±5.2) | **108.3 (±4.1)** | 116 | se puede usar |
+| 3 jugadores | 234.9 (±5.4) | **157.9 (±4.6)** | 117 | no se usa |
+| 5 jugadores, donde ninguno practicó | 50.7 (±3.3) | 72.4 (±3.8) | | no mejora |
+
+- **Con cuatro cumple por poco,** y sigue saliendo caro: no jugar ninguna mano costaría 112. Y este rival repartió su
+  práctica entre cuatro mesas: uno que solo juegue en las de cuatro le ganará más.
+- **A la gente le gana menos,** así que sigue siendo solo para cuando el dueño diga que en la mesa hay jugadores muy
+  buenos. Ponerla en su programa necesita su permiso.
+- **Con dos y con seis** juega contra lo de ahora, y le gana 132.5 (±4.8) y 60.3 (±3.2). Con seis, `rival-remiendo-2`
+  ganaba 28: para este, las mesas de tres, de cuatro y de seis son casi la misma, así que practicó tres veces más en ella.
 
 ## Qué premios decirle a la red cuando quedan dos (27 de diciembre)
 
@@ -498,7 +514,9 @@ con las mismas decisiones, quien se dedica a una sola mesa aprende mucho más de
 
 **Ojo con las otras cifras de seis jugadores.** Los 28 (±2) que le gana `rival-remiendo-2` al remiendo también son de
 un rival que repartió su práctica entre cuatro mesas. Es de esperar que uno que practique solo en las de seis le gane
-más. No se ha medido, y hasta entonces no se puede decir que ahí el remiendo aguante mejor que la red.
+más. No se ha medido, y hasta entonces no se puede decir que ahí el remiendo aguante mejor que la red. **Ya hay una
+pista:** `rival-llena-2`, que practicó tres veces más en mesas que la red ve como de seis, le gana 60.3 (±3.2). El límite
+es 62.
 
 ## De dónde sale
 

@@ -127,6 +127,18 @@ finales con ante que sin él.
 ciega, +4.6 (±3.9) contra la gente y +10.7 (±5.8) entre copias; con uno de una ciega, +12.9 (±4.5) y +23.6
 (±5.8). Aun así entra en menos manos de las que debería.
 
+**Con pocas fichas también gana más, y cuando quedan dos no cambia casi nada.** Se midió después de ponerlo, con
+0.15 ciegas por persona, y en ninguna mesa pierde con claridad:
+
+| Mesa | Contra la gente | Entre copias |
+|---|---:|---:|
+| 6 jugadores, 8 ciegas | +4.5 (±1.0) | +5.4 (±1.5) |
+| 4 jugadores, 8 ciegas | +3.7 (±0.9) | +2.3 (±1.1) |
+| 3 jugadores, 10 ciegas | +1.1 (±0.7) | +0.3 (±0.9) |
+| 2 jugadores, 15 ciegas | +0.1 (±1.1) | +0.1 (±1.4) |
+| 2 jugadores, 40 ciegas | +1.0 (±2.1) | −0.3 (±2.8) |
+| 2 jugadores, 75 ciegas | +3.0 (±3.2) | +2.8 (±4.8) |
+
 **Para la próxima red:** que la mitad de las mesas de entrenamiento lleven ante, de 0.1 a 1 ciega por
 persona. Entonces esto sobra.
 

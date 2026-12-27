@@ -155,6 +155,27 @@ Para no volver a gastar tiempo en ello:
   La gente son una mesa mezclada y cinco personas inventadas, 8,192 torneos con cada una; la
   diferencia entre dos filas tiene un margen de ±2.1. Para quedarse con ello tenía que ganarle 5
   puntos más a la gente y empeorar menos de 1 en la última ronda. El cambio no está en el código.
+- **A cada tipo de persona inventada le gana más del 70 % de una entrada por torneo.** Se pedía un
+  30 %. El bot contra cinco iguales, 10,000 torneos con cada tipo, las redes solas; cada cifra,
+  ±3.5 o menos. El suelo es lo que gana en su sitio alguien que nunca apuesta, solo porque los otros
+  juegan mal:
+
+  | Contra cinco de | La red de la versión 2 | El bot de la app | El suelo |
+  |---|---:|---:|---:|
+  | Normal | +83.2 % | +80.8 % | −19.3 % |
+  | Normal 2 | +89.5 % | +83.4 % | −13.0 % |
+  | Se rinde | +78.8 % | +71.8 % | −34.3 % |
+  | Solo paga | +107.8 % | +95.3 % | −16.9 % |
+  | Farolero | +83.4 % | +75.9 % | −19.6 % |
+  | Farolero sin faroles | +89.7 % | +77.0 % | −20.3 % |
+  | Cambia | +86.8 % | +86.7 % | +51.7 % |
+  | No suelta una pareja | +108.1 % | +105.8 % | −4.2 % |
+  | Líder que aprieta | +89.8 % | +86.3 % | +23.7 % |
+  | Tramposo | +83.4 % | +71.6 % | −39.7 % |
+  | Mesa mezclada | +84.3 % | +78.9 % | −2.3 % |
+
+  La mesa mezclada tiene uno de cada: normal, se rinde, solo paga, farolero y cambia. Es gente
+  inventada ajustada a promedios públicos, no gente de verdad.
 - **Unos pocos rivales entre los contrarios tampoco.** Tras 218 millones más con cuatro
   versiones de `rival-1`, le gana a ese rival pero uno nuevo le gana más: 25.3 en la medida
   principal, frente a 19.2 (`experimento-721m`, `rival-2`). Eran solo un 3 % de los asientos.
@@ -1162,6 +1183,23 @@ nueva. A quien casi no se ha visto todavía no se le aplica. Todo con las redes 
 - **Si pasa la 1 y falla otra,** no se enciende sola con nadie. Solo podría usarse si el dueño dice
   que en su mesa nadie es un jugador muy bueno, sabiendo cuánto le ganaría uno. Eso también lo
   decide él.
+
+**Otra manera: una sola red que practica con los dos. Escrito el 27 de diciembre, antes de
+lanzarla.** En lugar de elegir la red según la lectura, una sola que en el autojuego se encuentra
+también con gente. La red ve lo que ha hecho cada uno en el torneo, así que puede aprender ella sola
+a quién tiene delante: `train --strangers flexible --strangers-share 0.5`, sin `--against`.
+
+- **Cómo.** Parte de la red de 25 versiones y sigue como siguió la liga: 100 millones de decisiones
+  más, con sus mismos ajustes. En la mitad de las mesas hay desconocidos flexibles, cinco con una
+  copia de la red o tres con tres. Las otras mesas son las de siempre. Sin ante y sin la alumna.
+  Luego se promedian sus 13 últimas versiones, también con gente en la mitad de las mesas.
+- **La gente,** con las redes solas: al menos 20 ciegas más por cada 100 manos que la red de hoy, de
+  media con los tres grupos que no vio, y ninguno pierde, ni en ciegas ni en % por torneo.
+- **Los fuertes,** con los mismos límites que el cambio de red de aquí arriba: los puntos 3 y 4. Y
+  entre cinco bots de la app no pierde más de un 3.2 % de una entrada por torneo.
+- **Si pasa todo,** entrena otro rival con la semilla 3 (la media de los dos, como mucho 20.9) y se
+  mide con la última ronda calculada. Si algo falla, se anota y ya. En el programa del dueño no
+  entra sin su sí.
 
 ### Más tipos de mesa (lo pidió el dueño)
 

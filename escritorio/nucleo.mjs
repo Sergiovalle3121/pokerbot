@@ -15,6 +15,7 @@ import { comoSinAnte, delBoteDeVerdad, sinAnte } from "./nucleo/ante.mjs";
 import { carta, cartaEnEspanol, codigo, dibujo, fuerza, nombreDeCarta, valorDe } from "./nucleo/cartas.mjs";
 import { ErrorDeMesa } from "./nucleo/error.mjs";
 import { BOTES, HONDO, PARECEN, comoLaConoce, deVerdad } from "./nucleo/hondo.mjs";
+import { mesaLlena } from "./nucleo/llena.mjs";
 import {
   ASIENTOS, CALLES, FUERA, IGUALAR, JUEGA, RETIRARSE, TODO, TODO_DENTRO,
   actuar, bote, botes, leFalta, maximo, minimo, opciones, pagar, paraIgualar, repartir, siguiente, sigueVivo,
@@ -240,8 +241,8 @@ export class Mesa {
     return { texto: paso.texto };
   }
 
-  /** Qué bot aconseja, cómo ve las manos hondas y que no ve el ante. Si cambia, lo que aconsejó el de antes puede no ser lo que diría este. */
-  get sello() { return [this.#bot.huella.slice(0, 12), this.#bot.huellaDelManifiesto.slice(0, 12), HONDO, PARECEN, BOTES, "sin ante"].join("-"); }
+  /** Qué bot aconseja, cómo ve las manos hondas y que ve la mesa llena y sin ante. Si cambia, lo que aconsejó el de antes puede no ser lo que diría este. */
+  get sello() { return [this.#bot.huella.slice(0, 12), this.#bot.huellaDelManifiesto.slice(0, 12), HONDO, PARECEN, BOTES, "sin ante", "llena"].join("-"); }
   /** La mesa entera como datos sencillos, para guardarla en un archivo. */
   guardar() { return { ...structuredClone(this.#e), sello: this.sello }; }
   /** Lo que se sabe de cada persona, para dárselo a otra mesa en `conocidos`. */
@@ -393,9 +394,11 @@ export class Mesa {
     // Con las reglas del oficial se juega como él, que ve la mano honda tal cual y calcula también ahí. Aquí no: la cuenta
     // supone que los dos llegaron jugando como la red en una mano que no conoce, y sale peor que sin ella.
     // El ante tampoco lo conoce: se le enseña la mano sin él, y así entra en más manos y puede calcular la última carta.
-    const suya = regla >= 0 || e.oficial ? mano : comoSinAnte(mano), honda = regla >= 0 || e.oficial ? null : comoLaConoce(suya);
-    const calculado = regla >= 0 || honda || !calcula || !this.#bot.calculo ? null : this.#bot.calculo(mano, mias, e, { soloSiYaEsta: calcula === "recordado" });
-    const red = (vista) => this.#bot.probabilidades(vista === mano ? fila : this.#ver(vista, mias));
+    // Y sin torneo, con menos de seis se le enseña la mesa llena.
+    const talCual = regla >= 0 || e.oficial, llenar = (esta) => (talCual || e.torneo ? null : mesaLlena(esta));
+    const sinElAnte = talCual ? mano : comoSinAnte(mano), llena = llenar(sinElAnte), suya = llena?.mano ?? sinElAnte, honda = talCual ? null : comoLaConoce(suya);
+    const calculado = regla >= 0 || honda || !calcula || !this.#bot.calculo ? null : this.#calcular(mano, mias, llenar(sinAnte(mano)), { soloSiYaEsta: calcula === "recordado" });
+    const red = (vista) => this.#bot.probabilidades(vista === mano ? fila : this.#ver(vista, mias, llena?.quien));
     const { partes, hasta } = honda ? deVerdad(mano, honda, red(honda))
       : regla >= 0 ? { partes: Float32Array.from({ length: 10 }, (_, k) => (k === regla ? 1 : 0)) }
       : { partes: calculado ?? red(suya), hasta: suya === mano ? undefined : delBoteDeVerdad(mano, calculado ? sinAnte(mano) : suya) };
@@ -438,8 +441,17 @@ export class Mesa {
     return { i, mias, fila: this.#ver(mano, mias) };
   }
 
-  #ver(mano, mias) {
-    const e = this.#e, mesa = { premios: e.premios, avance: mano.avance, siguiente: mano.siguiente, personas: e.personas.map((p) => p?.sabe) };
+  /** La última ronda, calculada: en la mesa llena, si la hay. Lo de mis cartas se apunta en la mano de verdad. */
+  #calcular(mano, mias, llena, como) {
+    if (!llena) return this.#bot.calculo(mano, mias, this.#e, como);
+    const partes = this.#bot.calculo(llena.mano, mias, { ...this.#e, personas: llena.quien.map((i) => this.#e.personas[i]) }, como);
+    if (llena.mano.calculado) mano.calculado = llena.mano.calculado;
+    return partes;
+  }
+
+  /** Lo que ve la red. `quien`, si la mesa es la llena, dice qué asiento de verdad es cada uno. */
+  #ver(mano, mias, quien = todos) {
+    const e = this.#e, mesa = { premios: e.premios, avance: mano.avance, siguiente: mano.siguiente, personas: quien.map((i) => (i < 0 ? desconocido() : e.personas[i]?.sabe)) };
     return mirar(mano, mias, mano.tablero, this.#fuerza(mias, mano.tablero), mesa);
   }
 

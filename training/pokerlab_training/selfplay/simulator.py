@@ -14,7 +14,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 16
+INTERFACE_VERSION = 17
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 DEEDS = 6
 """What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
@@ -231,7 +231,7 @@ def _load(path: Path) -> ctypes.CDLL:
                 ctypes.c_uint32,
                 ctypes.c_uint8,
                 *(ctypes.c_float,) * 3,
-                *(ctypes.c_uint32,) * 2,
+                *(ctypes.c_uint32,) * 3,
             ],
         ),
         "sim_destroy": (None, [pointer]),
@@ -446,12 +446,14 @@ class Simulator:
         odd_sizes: float = 0.0,
         ante_share: float = 0.0,
         deep_patch: Collection[int] = (),
+        full_table: Collection[int] = (),
         quota: int = 0,
         strength_table: str | os.PathLike[str] | None = None,
         library: str | os.PathLike[str] | None = None,
     ) -> None:
         """The networks of ``deep_patch`` see a deep hand as the program of the owner shows it to
-        them: see ``crates/poker-sim/src/deep.rs``."""
+        them: see ``crates/poker-sim/src/deep.rs``. And those of ``full_table``, a table of three to
+        five without a tournament as one of six where the first ones have folded: ``full.rs``."""
         self._library = _load(find_library(library))
         dimension = self._library.sim_dimension
         (
@@ -488,7 +490,7 @@ class Simulator:
             random_start,
             odd_sizes,
             ante_share,
-            sum(1 << slot for slot in set(deep_patch)),
+            *(sum(1 << slot for slot in set(slots)) for slots in (deep_patch, full_table)),
             quota,
         )
         if not handle:

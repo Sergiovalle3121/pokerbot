@@ -12,6 +12,7 @@
 pub mod deep;
 pub mod ffi;
 pub mod ffi_turn;
+pub mod full;
 pub mod kept;
 pub mod settle;
 pub mod sim;

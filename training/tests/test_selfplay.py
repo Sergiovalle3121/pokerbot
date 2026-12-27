@@ -1061,6 +1061,7 @@ class ToolTests(unittest.TestCase):
                     ("--seed", 5), ("--seed", 4, "--seats", 2), ("--seed", 4, "--cash"),
                     ("--seed", 4, "--small-bet"), ("--seed", 4, "--ante", 0.15),
                     ("--seed", 4, "--deep-patch"), ("--seed", 4, "--rival-deep-patch"),
+                    ("--seed", 4, "--full-table"), ("--seed", 4, "--cash", "--full-table"),
                 ):  # fmt: skip
                     with self.assertRaises(SystemExit):
                         call(cross_table, *bots, *rivals, "--json", output, *other)
@@ -1078,6 +1079,11 @@ class ToolTests(unittest.TestCase):
                 for given, patched in (("--deep-patch", [1]), ("--rival-deep-patch", [0])):
                     call(cross_table, *bots[:2], *rivals[:2], "--json", Path(name, given), given)
                     self.assertEqual(asked.pop()["deep_patch"], patched)
+                # Only the bots, and only where the simulator would do it.
+                self.assertFalse(any(options["full_table"] for options in asked))
+                cash = Path(name, "cash")
+                call(cross_table, *bots[:2], *rivals[:2], "--json", cash, "--cash", "--full-table")
+                self.assertEqual(asked.pop()["full_table"], (cross_table.BOT,))
                 call(cross_table, *bots[:2], *rivals[:2], "--small-bet")
                 # Only the bots make it, and nobody if it is not asked for.
                 small = [options["small_bets"] for options in asked]
@@ -1479,8 +1485,55 @@ class SimulatorTests(unittest.TestCase):
             # as they are: whoever has more than everybody else still sees all of them.
             self.assertLessEqual(deepest, most if start else hundred)
         with Simulator([lineup], deep_patch=(1,), **options) as simulator:
-            with self.assertRaisesRegex(SimulatorError, "another one cannot be set aside"):
+            with self.assertRaisesRegex(SimulatorError, "as others cannot be set aside"):
                 simulator.watch_rivers(1.0, seed=1)
+
+    def test_a_network_may_be_shown_a_table_as_one_of_six(self) -> None:
+        tables = 300
+        ignored = np.zeros(tables, dtype=np.float32)
+        options = {"tables": tables, "threads": 2, "seed": 8, "quota": 1, "collect": False}
+
+        def out(players: int, full: tuple[int, ...], cash: bool = True) -> dict[int, set[int]]:
+            """How many of the others have folded, as each network sees it when nobody has yet."""
+            codes = (LEARNER, 1, LEARNER, 1, 1)[:players]
+            with Simulator([Lineup(codes, cash=cash)], full_table=full, **options) as simulator:
+                look = people.Look(torch.from_numpy(simulator.features.copy()))
+                dealt, live = (
+                    torch.stack([look.flag(name, which=seat) for seat in range(5)])
+                    for name in ("rival_dealt", "rival_live")
+                )
+                missing = (dealt & ~live).sum(0)
+                seen = {
+                    code: set(missing[torch.from_numpy(simulator.policy == code)].tolist())
+                    for code in (LEARNER, 1)
+                }
+                random = np.random.default_rng(5)
+                while full and cash and np.any(simulator.policy != IDLE):
+                    legal = simulator.features[:, -ACTION_COUNT:] != 0
+                    actions = (random.random(legal.shape) * legal).argmax(axis=1)
+                    simulator.step(actions.astype(np.uint8), ignored)
+                self.assertEqual(simulator.illegal_actions, 0)
+                hero, rest = (
+                    simulator.tally(simulator.tallies(), 0, code) for code in (LEARNER, 1)
+                )
+                self.assertAlmostEqual(hero["gain"] + rest["gain"], 0.0, places=6)
+            return seen
+
+        for players in (3, 4, 5):
+            with self.subTest(players=players):
+                self.assertEqual(out(players, ()), {LEARNER: {0}, 1: {0}})
+                self.assertEqual(out(players, (1,)), {LEARNER: {0}, 1: {6 - players}})
+                # There are prizes there, and with six they would be others.
+                self.assertEqual(out(players, (1,), cash=False), {LEARNER: {0}, 1: {0}})
+        self.assertEqual(out(2, (LEARNER, 1)), {LEARNER: {0}, 1: {0}})
+        lineup = Lineup((LEARNER, 1, 1), cash=True)
+        with Simulator([lineup], full_table=(1,), **options) as simulator:
+            with self.assertRaisesRegex(SimulatorError, "as others cannot be set aside"):
+                simulator.watch_rivers(1.0, seed=1)
+            with self.assertRaisesRegex(SimulatorError, "cannot be shown as one of a table"):
+                simulator.set_lineups([dataclasses.replace(lineup, ante=0.5)])
+        with self.assertRaisesRegex(SimulatorError, "cannot be shown as one of a table"):
+            Simulator([lineup], full_table=(1,), ante_share=0.5, **options)
 
     def test_a_hand_with_an_ante_is_not_set_aside(self) -> None:
         options = {"tables": 1, "threads": 1, "seed": 1, "collect": False}
@@ -4593,6 +4646,7 @@ class TrainerTests(unittest.TestCase):
             with mock.patch.object(train_module, "Simulator", wraps=Simulator) as made:
                 rival = Trainer(config, directory / "rival", resume=False)
             self.assertEqual(made.call_args.kwargs["deep_patch"], train_module.SNAPSHOT_SLOTS)
+            self.assertFalse(made.call_args.kwargs["full_table"])
             simulator = rival.simulator
             deep = {LEARNER: 0, 1: 0}
             for _ in range(3):
@@ -4615,6 +4669,33 @@ class TrainerTests(unittest.TestCase):
                     dataclasses.replace(config, **{name: against})
             with self.assertRaisesRegex(ValueError, "nobody plays as the target"):
                 dataclasses.replace(config, cash=False, seats="6", strangers="tipico")
+
+    def test_a_target_can_see_its_table_as_one_of_six(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.train(directory / "target", self.CONFIG)
+            against = str(directory / "target" / "checkpoint.pt")
+            config = dataclasses.replace(
+                self.CONFIG, against=against, cash=True, seats="2,3", random_start=1.0,
+                target_full_table=True,
+            )
+            rival = Trainer(config, directory / "rival", resume=False)
+            simulator, missing = rival.simulator, {LEARNER: set(), 1: set()}
+            for _ in range(3):
+                look = people.Look(torch.from_numpy(simulator.features.copy()))
+                dealt = torch.stack([look.flag("rival_dealt", which=seat) for seat in range(5)])
+                for code, seen in missing.items():
+                    seen.update(dealt.sum(0)[torch.from_numpy(simulator.policy == code)].tolist())
+                rival.collect()
+            # One or two against whoever learns, and one or the five of a full table to the target.
+            self.assertEqual(missing, {LEARNER: {1, 2}, 1: {1, 5}})
+            self.assertEqual(simulator.illegal_actions, 0)
+
+            for name in ("target_river_policy", "target_turn_policy"):
+                with self.assertRaisesRegex(ValueError, "one network plays all the streets"):
+                    dataclasses.replace(config, **{name: against})
+            with self.assertRaisesRegex(ValueError, "nobody plays a tournament"):
+                dataclasses.replace(config, cash=False)
 
     def test_a_target_can_have_another_network_for_the_river(self) -> None:
         with tempfile.TemporaryDirectory() as name:

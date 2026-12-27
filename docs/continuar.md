@@ -1069,6 +1069,10 @@ ya se pueden medir, y nadie ha entrenado todavía para ellas.** Lo dicen dos opc
   `crates/poker-sim/src/deep.rs` y en el programa en `escritorio/nucleo/hondo.mjs`. Quien cambie uno
   tiene que cambiar el otro y volver a escribir las manos con las que se comparan, dentro de
   `crates/poker-sim`: `node golden/deep.mjs > golden/deep.jsonl`.
+- **`--full-table`,** en `cross_table.py` y solo con `--cash`: el bot ve una mesa de 3 a 5 como la de
+  seis donde los primeros ya se han retirado («la mesa llena», en
+  `docs/encargo-mas-mesas.md`). Para entrenar a un rival contra eso, `train --target-full-table`.
+  También está escrito dos veces, aquí en `crates/poker-sim/src/full.rs`, y se compara igual.
 
 `publish` rechaza lo medido así, porque la app solo juega los torneos de 6.
 

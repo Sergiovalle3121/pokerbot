@@ -342,6 +342,48 @@ otro se va más del 33 %, y un bote, más del 50 %. En la última ronda el rival
 el bot le paga una de cada diez: de ahí salen solo 24 de las 234, porque cuando le paga pierde mucho. Por dónde
 acaba la mano: en la última ronda gana 133, en el turn 65, en el flop 32 y antes del flop 4.
 
+## La mesa llena (27 de diciembre)
+
+Otra idea de la sesión principal, y esta no hay que entrenarla. **Sin torneo, una mesa de tres, cuatro o cinco es la
+de seis donde los primeros ya se han retirado:** solo faltan las cartas que habrían tenido. La red practicó sobre todo
+con seis, y con menos casi siempre cerca de los premios, donde conviene retirarse más. De eso vive el rival de arriba.
+Así que se le enseña la mano con los asientos que faltan: ciega pequeña, ciega grande, los que faltan (ya retirados,
+con tantas fichas como el de en medio y sin nada en la memoria), y al final los demás, con el botón el último.
+
+Con dos no se puede, porque la ciega pequeña es la del botón. En un torneo tampoco: con seis los premios serían otros.
+El orden es quitar el ante, llenar la mesa y después el remiendo de las manos hondas.
+
+**Lo medido en la otra máquina,** en JavaScript, con la misma red y el remiendo, en ciegas por cada 100 manos:
+
+| Quién | Mesa | Como ahora | Con la mesa llena |
+|---|---|---:|---:|
+| Lo que gana `rival-remiendo-2` | 4 jugadores, 100 ciegas | 235 | 13 (±27) |
+| | 3 jugadores, 100 ciegas | 220 | −58 (±45) |
+| | 5 jugadores, 100 ciegas | 48 (±20) | 13 (±26) |
+| | 4 y 3 jugadores, 40 ciegas | 69 y 61 | 41 y 42 |
+| Lo que gana `rival-bot-2` | 4 jugadores, 100 ciegas | 0 | −37 (±22) |
+| Lo que gana `rival-con-alumna` | 4 jugadores, 100 ciegas | −28 | −71 (±32) |
+
+A los dos rivales de la red sin torneo les pasa lo que antes: −56 y −60. Ninguno de los guardados le gana más de 42,
+**pero ninguno ha practicado contra ella.**
+
+**A la gente le gana menos.** Con cuatro jugadores, 22 menos (±13) con 100 ciegas, y 48 y 25 menos (±14) con 75. Con
+tres, 13 (±10) y 18 (±13) menos; con cinco, 12 (±11) y 18 (±12) menos. Con 40 ciegas no se nota: +4 (±9).
+
+**La regla, escrita antes de entrenar a su rival.** Como a la gente le gana menos, no será lo normal: solo jugaría así
+cuando el dueño diga que en la mesa hay jugadores muy buenos. Falta un rival que practique solo contra ella, igual que
+`rival-remiendo-2` para poder compararlos: semilla 2, 75.6 millones, `--seats 2,3,4,6 --cash --random-start 1`, contra
+la red con el remiendo y la mesa llena. Se mide con 100 ciegas y 10,000 sesiones, con tres y con cuatro jugadores; y con
+cinco, donde no practicó.
+
+- **Se usa en las mesas donde ese rival gane como mucho la mitad** de lo que gana `rival-remiendo-2` a lo de ahora:
+  116 o menos con cuatro jugadores, y 117 o menos con tres.
+- **En la mesa donde gane más, no se usa.**
+
+Está escrita dos veces: `escritorio/nucleo/llena.mjs`, en la rama `claude/mesa-llena`, y
+`crates/poker-sim/src/full.rs`, para medir y entrenar. Una prueba compara las dos en 200 manos. Aquí está apagada, y se
+pide con `train --target-full-table` y con `cross_table.py --full-table`.
+
 ## Paso 3. Dónde se usa
 
 En el programa del dueño (`escritorio/`), con su permiso: juega siempre que no haya torneo. En los

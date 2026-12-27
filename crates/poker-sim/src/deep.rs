@@ -233,7 +233,7 @@ fn growth(hand_number: u64) -> u8 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use poker_engine::{Card, Tournament};
     use poker_policy::features::{action_index, legal_in};
@@ -241,24 +241,48 @@ mod tests {
     use serde::Deserialize;
     use serde_json::Value;
 
-    /// A hand as `golden/deep.mjs` writes it, and what the program does in it.
-    #[derive(Deserialize)]
-    struct Case {
-        stacks: Vec<u64>,
-        button: usize,
+    /// A hand as `golden/deep.mjs` and `golden/full.mjs` write it, and what the program does in it.
+    #[derive(Clone, Deserialize)]
+    pub(crate) struct Case {
+        pub stacks: Vec<u64>,
+        pub button: usize,
         completed: u64,
         prizes: Vec<u64>,
-        actions: Vec<Value>,
+        pub actions: Vec<Value>,
         cards: [u8; 2],
         board: Vec<u8>,
-        larger: bool,
-        inputs: String,
+        pub larger: bool,
+        pub inputs: String,
         /// Each answer of the network, and how far it gets on this street.
         answers: Vec<(usize, u64)>,
     }
 
     impl Case {
-        fn played(&self) -> Observation {
+        /// Whether the network can answer that, and nothing else.
+        pub fn check(&self, options: &[LegalAction], row: &[u8; FEATURE_COUNT], what: &str) {
+            let answers = options.iter();
+            let answers: Vec<_> = answers
+                .map(|legal| (action_index(legal).unwrap(), legal.amount_to.unwrap_or(0)))
+                .collect();
+            let expected = self.answers.iter().map(|(index, target)| match index {
+                0 => (0, 0),
+                _ => (*index, *target),
+            });
+            assert_eq!(answers, expected.collect::<Vec<_>>(), "{what}");
+            for (index, legal) in legal_in(row).into_iter().enumerate() {
+                let answer = answers.iter().any(|(answer, _)| *answer == index);
+                assert_eq!(legal, answer, "output {index} in {what}");
+            }
+        }
+
+        /// The same players before anybody has spoken.
+        pub fn preflop(mut self) -> Observation {
+            self.actions.clear();
+            self.board.clear();
+            self.played()
+        }
+
+        pub fn played(&self) -> Observation {
             let seats = self.stacks.len();
             let config = TournamentConfig {
                 payouts: self.prizes.clone(),
@@ -290,7 +314,7 @@ mod tests {
     }
 
     /// The one of `golden/deep.mjs`.
-    fn digest(row: &[u8]) -> String {
+    pub(crate) fn digest(row: &[u8]) -> String {
         let mixed = row.iter().fold(0xcbf2_9ce4_8422_2325, |digest: u64, byte| {
             (digest ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3)
         });
@@ -313,21 +337,8 @@ mod tests {
             shown.encode(&memory, &strength, &mut row).unwrap();
             assert_eq!(digest(&row), case.inputs, "what is seen of hand {number}");
 
-            let options = shown.options.iter();
-            let answers: Vec<_> = options
-                .map(|legal| (action_index(legal).unwrap(), legal.amount_to.unwrap_or(0)))
-                .collect();
-            let expected = case.answers.iter().map(|(index, target)| match index {
-                0 => (0, 0),
-                _ => (*index, *target),
-            });
-            assert_eq!(answers, expected.collect::<Vec<_>>(), "hand {number}");
-            let legal = legal_in(&row);
-            for (index, legal) in legal.into_iter().enumerate() {
-                let answer = answers.iter().any(|(answer, _)| *answer == index);
-                assert_eq!(legal, answer, "output {index} in hand {number}");
-            }
-            let all_in = answers.iter().find(|(index, _)| *index == ALL_IN);
+            case.check(&shown.options, &row, &format!("hand {number}"));
+            let all_in = case.answers.iter().find(|(index, _)| *index == ALL_IN);
             replaced += usize::from(all_in.is_some_and(|(_, to)| *to < real.maximum_raise_to));
         }
         assert!(replaced > 50, "all in is another raise in {replaced} hands");

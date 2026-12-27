@@ -14,7 +14,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 15
+INTERFACE_VERSION = 17
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 DEEDS = 6
 """What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
@@ -231,7 +231,7 @@ def _load(path: Path) -> ctypes.CDLL:
                 ctypes.c_uint32,
                 ctypes.c_uint8,
                 *(ctypes.c_float,) * 3,
-                *(ctypes.c_uint32,) * 2,
+                *(ctypes.c_uint32,) * 3,
             ],
         ),
         "sim_destroy": (None, [pointer]),
@@ -353,7 +353,7 @@ def _load(path: Path) -> ctypes.CDLL:
         "turn_ask": (ctypes.c_int64, [pointer, ctypes.c_double, ctypes.c_uint32]),
         "turn_write": (None, [pointer, ctypes.c_uint64, u8, i8]),
         "turn_put": (ctypes.c_int32, [pointer, f32, ctypes.c_uint64]),
-        "turn_strong": (ctypes.c_double, [pointer, ctypes.c_uint32]),
+        "turn_strong": (ctypes.c_double, [pointer, ctypes.c_uint32, ctypes.c_uint8]),
         "turn_ask_river": (ctypes.c_uint64, [pointer, *(ctypes.c_uint32,) * 2]),
         "turn_write_river": (None, [pointer, ctypes.c_uint64, u8]),
         "turn_put_river": (ctypes.c_int32, [pointer, f32, ctypes.c_uint64]),
@@ -446,12 +446,14 @@ class Simulator:
         odd_sizes: float = 0.0,
         ante_share: float = 0.0,
         deep_patch: Collection[int] = (),
+        full_table: Collection[int] = (),
         quota: int = 0,
         strength_table: str | os.PathLike[str] | None = None,
         library: str | os.PathLike[str] | None = None,
     ) -> None:
         """The networks of ``deep_patch`` see a deep hand as the program of the owner shows it to
-        them: see ``crates/poker-sim/src/deep.rs``."""
+        them: see ``crates/poker-sim/src/deep.rs``. And those of ``full_table``, a table of three to
+        five without a tournament as one of six where the first ones have folded: ``full.rs``."""
         self._library = _load(find_library(library))
         dimension = self._library.sim_dimension
         (
@@ -488,7 +490,7 @@ class Simulator:
             random_start,
             odd_sizes,
             ante_share,
-            sum(1 << slot for slot in set(deep_patch)),
+            *(sum(1 << slot for slot in set(slots)) for slots in (deep_patch, full_table)),
             quota,
         )
         if not handle:
@@ -886,9 +888,10 @@ class Turn(Round):
         on the turn."""
         return super().ask(least, _bits(players))
 
-    def strong(self, player: int) -> float:
-        """How likely one of the two is to be a strong player by what the other one has seen."""
-        return self._library.turn_strong(self._handle, player)
+    def strong(self, player: int, real: bool = False) -> float:
+        """How likely one of the two is to be a strong player by what the other one has seen,
+        compared with the invented people or with the ``real`` ones too."""
+        return self._library.turn_strong(self._handle, player, real)
 
     def solve(self, me: int, plan: TurnPlan) -> int:
         """Works out how one of the two should play the turn with the hands of the first way to

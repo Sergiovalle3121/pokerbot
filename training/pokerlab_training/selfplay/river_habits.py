@@ -290,7 +290,7 @@ def work_out(
         usual=usual,
         nearest=nearest,
     )
-    strong: dict[int, dict[int, float]] = defaultdict(dict)
+    strong: dict[int, dict[int, dict[str, float]]] = defaultdict(dict)
     results: dict[int, dict[int, Line]] = {}
 
     def finish(index: int, river: River, tables: Sequence[np.ndarray]) -> None:
@@ -314,7 +314,7 @@ def work_out(
                 river = opened(len(ways))
                 first = ways[0]
                 if plan and plan.strong == READ:
-                    first = looks_in_front(first, strong[index])
+                    first = looks_in_front(first, strong[index], lists=(plan.compared,))
                 ask(pool, [river], [{LEARNER: way} for way in (first, *ways[1:])], -1.0)
                 more = [*several, *(crowd[name] for name in company.nearest_ones(index))]
                 if plan and more:

@@ -756,6 +756,9 @@ mod tests {
             ("most", json!(0.5), true),
             ("most", json!(0.96), false),
             ("most", json!(0.14), false),
+            ("list", json!("real.v1"), true),
+            ("list", json!("real.v2"), false),
+            ("list", json!(""), false),
             (
                 "people",
                 json!(["gente real", "normal", "gente real"]),

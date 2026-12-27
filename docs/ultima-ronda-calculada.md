@@ -372,6 +372,11 @@ cada 100 de media, y menos de una milésima de punto en la mitad de las jugadas.
 
 **Y también corre sin servidor,** en cualquier computadora con Node: `local/README.md`.
 
+**Otra lista para leer, apagada** (27 de diciembre): `reads.list` en el manifiesto, o `list=real.v1`
+en el plan de las medidas. Compara también con cuatro clases de gente real, y con personas de verdad
+acierta mucho más. No pasó una de sus seis condiciones, así que nadie la usa:
+`docs/encargo-lectura-con-gente-real.md`.
+
 ### Copiar también a la gente real
 
 Las cuatro personas que copia ese plan son inventadas. En las manos de verdad (`docs/manos-reales/`)

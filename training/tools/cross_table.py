@@ -151,6 +151,12 @@ def main() -> None:
     )
     parser.add_argument("--rival-deep-patch", action="store_true", help="the same for the rivals")
     parser.add_argument(
+        "--full-table",
+        action="store_true",
+        help="without tournaments, the bots see a table of three to five players as one of six "
+        "where the first ones have folded: see crates/poker-sim/src/full.rs",
+    )
+    parser.add_argument(
         "--parts",
         action="store_true",
         help="also how much of what the rival wins, in %% of an entry and in big blinds per 100 "
@@ -165,7 +171,9 @@ def main() -> None:
     names = feature_names()
     about: dict[str, Any] = {"tournaments": options.tournaments, "seed": options.seed}
     kind = Table.of(options)
-    given = ("small_bet", "deep_patch", "rival_deep_patch")
+    if options.full_table and not options.cash:
+        parser.error("a table is only filled where nobody plays a tournament: add --cash")
+    given = ("small_bet", "deep_patch", "rival_deep_patch", "full_table")
     said = {name: True for name in given if getattr(options, name)}
     deep = {BOT: options.deep_patch, RIVAL: options.rival_deep_patch}
     all_about = {**about, **kind.about(), **said}
@@ -201,6 +209,7 @@ def main() -> None:
                 threads=options.threads,
                 small_bets=(BOT,) if options.small_bet else (),
                 deep_patch=[code for code, patched in deep.items() if patched],
+                full_table=(BOT,) if options.full_table else (),
                 rows=(lambda rows, seen=seen: seen.append(hands.note(rows)))
                 if options.parts
                 else None,

@@ -204,10 +204,10 @@ def main() -> None:
             for me in range(min(2, len(done))):
                 if rivers[f"code/{me}"][index] != LEARNER:
                     continue
-                read: dict[int, float] = {}
+                read: dict[int, dict[str, float]] = {}
                 bot = alone if played[me][3] >= RAISES_TO_STOP else parts
                 if named.strong == READ:
-                    bot = looks_in_front(bot, read)
+                    bot = looks_in_front(bot, read, lists=(named.compared,))
                 with simulator.river(index, ways=1 + len(others)) as river:
                     # Whoever is in front may be another copy of the bot, so each way answers
                     # for all.

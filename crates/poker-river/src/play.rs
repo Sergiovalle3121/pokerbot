@@ -32,7 +32,7 @@ use crate::solve::Rival;
 use poker_engine::{Card, Observation, PlayerAction, Street};
 use poker_policy::eval::cards_mask;
 use poker_policy::memory::{TableMemory, READ_LEN};
-use poker_policy::reads::strong_in_front;
+use poker_policy::reads::{strong_in_front, List};
 use poker_policy::strength::{every_strength, Strength};
 use std::sync::Arc;
 use turn::Turning;
@@ -126,7 +126,8 @@ enum Copied {
 #[derive(Default)]
 struct Same {
     people: Vec<(Person, f64)>,
-    /// How strong somebody can seem.
+    /// With whom the other one is compared, and how strong it can seem.
+    with: List,
     most: f64,
 }
 
@@ -137,7 +138,7 @@ impl Same {
 
     /// How strong somebody seems, and how often it does as each of the people.
     fn shares(&self, seen: &[u8; READ_LEN]) -> (f64, Vec<f64>) {
-        let strong = strong_in_front(seen).min(self.most);
+        let strong = strong_in_front(seen, self.with).min(self.most);
         let all: f64 = self.people.iter().map(|(_, times)| times).sum();
         let each = self.people.iter();
         let each = each.map(|(_, times)| (1.0 - strong) * times / all);
@@ -243,11 +244,12 @@ impl Player {
     /// The same for one that reads how likely the other one is to be a strong player.
     /// `plan.known` is for somebody who is strong for sure and `plan.copied`, for somebody who
     /// is not: how often it does as its own network does, and how often as one of these people.
-    /// What it reads says how much of each there is, and nobody seems stronger than `most`.
+    /// What it reads, comparing the other one `with` those, says how much of each there is, and
+    /// nobody seems stronger than `most`.
     /// Whoever is there several times is copied so many times as much. Nobody knows them well,
     /// so before the river they are copied [`Person::Roughly`]. A pair may win `limit` more than
     /// from the network.
-    pub fn reading(plan: Plan, people: Vec<Person>, most: f64, limit: f64) -> Self {
+    pub fn reading(plan: Plan, people: Vec<Person>, with: List, most: f64, limit: f64) -> Self {
         let mut several: Vec<(Person, f64)> = Vec::new();
         for who in people {
             let who = Person::Roughly(Box::new(who));
@@ -259,6 +261,7 @@ impl Player {
         Self {
             knows: Copied::Same(Same {
                 people: several,
+                with,
                 most,
             }),
             limit,
@@ -798,14 +801,14 @@ mod tests {
     }
 
     /// However strong the other one seems, that one takes it for this.
-    const MOST_STRONG: f64 = 0.35;
+    const MOST_STRONG: f64 = 0.50;
 
     /// The same ones as they are copied, what that one makes of the other one, and how often
     /// that is each of them if six of every ten that are not strong are.
     pub(super) fn copied(memory: &TableMemory, other: usize) -> (Vec<Person>, f64, [f64; 3]) {
         let people = ["normal", "gente real", "loca"].map(|name| Person::named(name).unwrap());
         let people = people.map(|who| Person::Roughly(Box::new(who)));
-        let strong = strong_in_front(&memory.seen(other)).min(MOST_STRONG);
+        let strong = strong_in_front(&memory.seen(other), List::Real).min(MOST_STRONG);
         let each = [0.2, 0.6, 0.2].map(|share| 0.6 * share * (1.0 - strong));
         (people.to_vec(), strong, each)
     }
@@ -828,7 +831,8 @@ mod tests {
             near: 0.02,
             ..plan()
         };
-        let mut reader = Player::reading(reads.clone(), some_people(), MOST_STRONG, 0.2);
+        let with = (List::Real, MOST_STRONG);
+        let mut reader = Player::reading(reads.clone(), some_people(), with.0, with.1, 0.2);
         reader.most_asked *= 2;
         [
             (plan(), Player::new(plan())),

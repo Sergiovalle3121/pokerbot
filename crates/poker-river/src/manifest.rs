@@ -6,7 +6,7 @@ use std::sync::Arc;
 use poker_engine::Street;
 use poker_policy::features::ACTION_COUNT;
 use poker_policy::memory::READ_LEN;
-use poker_policy::reads::{strong_in_front, LEAST, MOST};
+use poker_policy::reads::{strong_in_front, List, LEAST, MOST};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -75,6 +75,10 @@ pub struct Reads {
     /// missing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub most: Option<f64>,
+    /// With whom the other one is compared, [`List::REAL`]: with the invented people if it is
+    /// missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
 }
 
 /// Part of the other player does as somebody that the bot knows, with all the mistakes.
@@ -127,7 +131,10 @@ impl RiverPlan {
     pub fn player(&self, company: Option<&Arc<Company>>) -> Player {
         let plan = self.plan();
         let player = match (&self.reads, company) {
-            (Some(reads), _) => Player::reading(plan, reads.people(), reads.most(), reads.limit),
+            (Some(reads), _) => {
+                let with = reads.list().unwrap_or_default();
+                Player::reading(plan, reads.people(), with, reads.most(), reads.limit)
+            }
             (None, Some(company)) => Player::knowing(plan, company.clone()),
             (None, None) => Player::new(plan),
         };
@@ -223,6 +230,7 @@ impl Reads {
             && (0.0..=1.0).contains(&self.near)
             && (0.0..=1.0).contains(&self.limit)
             && (LEAST..=MOST).contains(&self.most())
+            && self.list().is_some()
             && !self.people.is_empty()
             && self.people().len() == self.people.len()
     }
@@ -231,9 +239,17 @@ impl Reads {
         self.most.unwrap_or(MOST)
     }
 
+    /// None if this code does not know it.
+    fn list(&self) -> Option<List> {
+        match &self.list {
+            Some(name) => List::named(name),
+            None => Some(List::Invented),
+        }
+    }
+
     /// How likely somebody is to be a strong player, for whoever plays like this.
     pub fn strong(&self, seen: &[u8; READ_LEN]) -> f64 {
-        strong_in_front(seen).min(self.most())
+        strong_in_front(seen, self.list().unwrap_or_default()).min(self.most())
     }
 
     /// Those that this code knows.

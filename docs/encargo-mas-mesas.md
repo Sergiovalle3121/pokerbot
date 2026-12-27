@@ -387,6 +387,64 @@ jugadores muy buenos. Y ningún rival de los guardados practicó contra ella: fa
 10,000 sesiones. Se usa en la mesa donde le gane como mucho la mitad que `rival-remiendo-2` a lo de ahora: **116 o
 menos con cuatro jugadores y 117 o menos con tres.** Donde gane más, no se usa.
 
+**Cómo está hecha.** Los asientos quedan así: ciega pequeña, ciega grande, los que faltan (ya retirados, con tantas
+fichas como el de en medio y sin nada en la memoria), y al final los demás, con el botón el último. Primero se quita el
+ante, luego se llena la mesa y después va el remiendo de las manos hondas. Está escrita dos veces: en `llena.mjs` y en
+`crates/poker-sim/src/full.rs`, para medir y entrenar, y una prueba compara las dos en 200 manos. Aquí está apagada, y
+se pide con `train --target-full-table` y con `cross_table.py --full-table`.
+
+**Comprobado aquí, con la de Rust** (100 ciegas, 10,000 sesiones de 100 manos):
+
+| Lo que gana, él solo | Mesa | Como ahora | Con la mesa llena |
+|---|---|---:|---:|
+| `rival-remiendo-2` | 4 jugadores | 228.4 (±5.2) | 8.5 (±4.8) |
+| | 3 jugadores | 235.7 (±5.4) | −26.4 (±5.4) |
+| | 5 jugadores | 50.7 (±3.3) | 12.2 (±3.1) |
+| `rival-con-alumna` | 4 jugadores | −24.2 (±3.3) | −71.0 (±3.2) |
+| | 3 jugadores | −40.8 (±3.4) | −59.5 (±3.3) |
+| | 5 jugadores | −31.7 (±3.0) | −45.6 (±2.9) |
+
+Sale lo mismo que en la otra máquina. Falta quien haya practicado contra ella.
+
+## Qué premios decirle a la red cuando quedan dos (27 de diciembre)
+
+Cuando quedan dos jugadores, la red siempre ha visto dos premios: en los torneos donde aprendió cobran los dos. Sin
+torneo, o si solo cobra el primero, el programa del dueño le dice que hay uno (`leerPremios` en `escritorio/nucleo.mjs`
+devuelve `[600]`), y eso no lo había visto nunca. Con dos jugadores las fichas valen lo mismo de las dos maneras, así que
+se puede elegir. En el simulador se juega con dos premios: **las cifras de dos jugadores sin torneo de este documento son
+de una red a la que se le dicen dos, y el programa le dice uno.**
+
+Se han comparado con las mismas cartas y la misma gente: `autojuego-promedio` con el remiendo, y todo lo demás igual. Lo
+que cambia si se le dicen dos premios en vez de uno:
+
+| Contra quién | Dos jugadores sin torneo, 100 ciegas | Torneo de cuatro, 5,000 fichas, cobra uno |
+|---|---:|---:|
+| | en ciegas por cada 100 manos | en % de una entrada |
+| Lo que deja de ganar `rival-remiendo-2` | 35.0 (±5.2), de 155.8 | 9.1 (±2.3), de 99.5 |
+| `rival-bot-2` | 37.8 (±4.4), de 15.6 | 6.6 (±2.4), de 13.4 |
+| `rival-promedio-25` | 14.5 (±3.2), de −21.8 | 5.6 (±2.4), de 11.2 |
+| `rival-con-alumna` | 12.5 (±3.1), de 2.1 | 8.0 (±2.2), de 3.5 |
+| `rival-autojuego-promedio` | 129.0 (±6.0), de −38.6 | 10.9 (±2.2), de 4.5 |
+| Lo que el bot gana de más a la gente | +2.2 (±0.5), de media | |
+| · quienes aprietan: cambia y líder que aprieta | +36.4 (±3.7) y +34.0 (±4.1) | |
+| · los otros dieciséis | −1.9 (±0.5), de media | |
+| · gente real | +5.3 (±2.4) | −6.9 (±2.8), de 93.4 |
+| · las nueve, sentadas juntas | | −7.7 (±2.6), de 113.6 |
+| · las seis del examen, sentadas juntas | | −3.5 (±2.5), de 95.4 |
+| · desconocidos típicos y flexibles | −0.1 (±2.2) y +1.5 (±2.1) | −3.6 (±2.3) y −0.8 (±2.6) |
+
+Son 4,000 sesiones de 100 manos y 10,000 torneos contra cada uno. Una contra la otra empatan en las dos mesas.
+
+- **Sin torneo y con dos jugadores, mejor dos premios.** Todos los rivales que han practicado le sacan bastante menos, y a
+  la gente le gana algo más: mucho más a quien aprieta y un poco menos a los demás.
+- **En el torneo donde solo cobra uno depende de quién juegue.** A los rivales entrenados les quita de 6 a 11 puntos, y
+  a la gente le gana de 1 a 8 menos. Para la gente, mejor como está; con jugadores muy buenos, dos.
+- **Con tres o más jugadores no se puede elegir:** sin torneo hay que decirle uno, aunque al entrenar tampoco lo vio. De
+  esas mesas trata la mesa llena.
+
+Cambiarlo en el programa es de la sesión principal, con el permiso del dueño. Aquí solo se ha medido, con una copia del
+simulador: no hay ninguna opción para pedirlo.
+
 ## Paso 3. Dónde se usa
 
 En el programa del dueño (`escritorio/`), con su permiso: juega siempre que no haya torneo. En los

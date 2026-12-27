@@ -1,8 +1,8 @@
 //! Lockstep tables, training rows and per-policy tallies.
 
-use crate::deep;
 use crate::kept::Kept;
 use crate::settle::hand_equities;
+use crate::{deep, full};
 use poker_engine::{
     blind_level_for_hand, BaselineBot, BaselineStyle, Bot, HandState, LegalAction, Observation,
     PlayerAction, SeatState, Street, Tournament, TournamentConfig, TournamentStatus,
@@ -79,6 +79,8 @@ pub struct Options {
     pub ante_share: f32,
     /// The networks that see a deep hand as [`deep`] shows it: a bit for the slot of each one.
     pub deep_patch: u32,
+    /// Those that see a table of three to five without a tournament as [`full`] shows it.
+    pub full_table: u32,
     /// Tournaments each table plays before it goes idle; 0 for no limit.
     ///
     /// Results must be read this way. Stopping every table at one moment would
@@ -95,6 +97,7 @@ impl Default for Options {
             odd_sizes: 0.0,
             ante_share: 0.0,
             deep_patch: 0,
+            full_table: 0,
             quota: 0,
         }
     }
@@ -730,15 +733,20 @@ impl Env {
             [slot * FEATURE_COUNT..(slot + 1) * FEATURE_COUNT])
             .try_into()
             .expect("slot width");
-        let patched = shared
-            .options
-            .deep_patch
-            .checked_shr(self.codes[seat] as u32);
-        let deep = (patched.unwrap_or(0) & 1 == 1).then(|| deep::shown(&observation));
-        let deep = deep.flatten();
+        let code = self.codes[seat] as u32;
+        let is_one = |codes: u32| codes.checked_shr(code).unwrap_or(0) & 1 == 1;
+        let full = (self.cash && is_one(shared.options.full_table))
+            .then(|| full::seated(&observation, &self.memory))
+            .flatten();
+        let (seen, memory) = full.as_ref().map_or((&observation, &self.memory), |full| {
+            (&full.observation, &full.memory)
+        });
+        let deep = is_one(shared.options.deep_patch)
+            .then(|| deep::shown(seen))
+            .flatten();
         match &deep {
-            Some(shown) => shown.encode(&self.memory, &strength, features),
-            None => encode_with_strength(&observation, &self.memory, &strength, features),
+            Some(shown) => shown.encode(memory, &strength, features),
+            None => encode_with_strength(seen, memory, &strength, features),
         }
         .expect("engine observations are encodable");
         out.policy[slot] = self.codes[seat];
@@ -1243,6 +1251,9 @@ impl Simulator {
         if tables == 0 || threads == 0 {
             return Err("at least one table and one thread are required".to_owned());
         }
+        if options.full_table != 0 {
+            without_ante(&lineups, &options, FULL)?;
+        }
         let requested = options.clone();
         let shared = Shared {
             formats: [Format::tournament, Format::cash].map(std::array::from_fn),
@@ -1305,7 +1316,10 @@ impl Simulator {
             return Err("running tables still refer to the removed lineups".to_owned());
         }
         if self.shared.watch.is_some() {
-            without_ante(&lineups, &self.shared.options)?;
+            without_ante(&lineups, &self.shared.options, AGAIN)?;
+        }
+        if self.shared.options.full_table != 0 {
+            without_ante(&lineups, &self.shared.options, FULL)?;
         }
         self.shared.lineups = lineups;
         self.reset_tallies();
@@ -1388,9 +1402,9 @@ impl Simulator {
     /// Sets rivers aside from now on, or turns. It has to begin before the first [`Self::step`], or
     /// the hands being played would lack their first decisions.
     pub fn watch(&mut self, watch: Watch) -> Result<(), String> {
-        without_ante(&self.shared.lineups, &self.shared.options)?;
-        if self.shared.options.deep_patch != 0 {
-            let who = "a network that sees a deep hand as another one";
+        without_ante(&self.shared.lineups, &self.shared.options, AGAIN)?;
+        if self.shared.options.deep_patch != 0 || self.shared.options.full_table != 0 {
+            let who = "a network that sees some hands as others";
             return Err(format!(
                 "a hand of {who} cannot be set aside to be played again"
             ));
@@ -1496,11 +1510,14 @@ fn validate_lineups(lineups: &[Lineup]) -> Result<(), String> {
     Ok(())
 }
 
-/// Whoever sets a hand aside plays it again from what a player sees, which does not say that some of
-/// the chips were an ante.
-fn without_ante(lineups: &[Lineup], options: &Options) -> Result<(), String> {
+/// What a hand with an ante cannot be: what a player sees does not say that some of the chips were
+/// an ante, and whoever is missing at the table would have put in another one.
+const AGAIN: &str = "set aside to be played again";
+const FULL: &str = "shown as one of a table of six";
+
+fn without_ante(lineups: &[Lineup], options: &Options, what: &str) -> Result<(), String> {
     if options.ante_share > 0.0 || lineups.iter().any(|lineup| lineup.ante > 0.0) {
-        return Err("a hand with an ante cannot be set aside to be played again".to_owned());
+        return Err(format!("a hand with an ante cannot be {what}"));
     }
     Ok(())
 }

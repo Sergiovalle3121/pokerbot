@@ -36,11 +36,23 @@ from .people import (
     SMALLEST,
     crowd,
     drawn,
+    more_tables,
     number,
     person,
     somebody,
 )
-from .reads import LEAST, MOST, OTHERS, STRONG, looks_in_front, small_bet
+from .reads import (
+    LEAST,
+    LISTS,
+    MOST,
+    OTHERS,
+    REAL,
+    STRONG,
+    WITH_REAL,
+    SeenPlayers,
+    looks_in_front,
+    small_bet,
+)
 from .recognise import (
     BOT,
     HIMSELF,
@@ -255,18 +267,20 @@ def ask_all[Found](
     helpers: int = 3,
     without: Collection[str] = (),
     over: float | None = None,
+    taken_for: SeenPlayers | None = None,
 ) -> Asked[Found]:
     """Draws ``count`` rivers of a simulator that has finished and asks the networks of each one
     all that they may have to decide. ``then`` gets the number of the river, the river, the plans
     of those of the two that are the bot, which of its ways to play is the other one, and how
-    many it has. Several threads call it at once. For the rest, see ``work_out``."""
+    many it has. Several threads call it at once. With ``taken_for`` the other one is read as if
+    it was one of those players. For the rest, see ``work_out``."""
     rivers = simulator.rivers()
     among = None if over is None else seem_strong(rivers, over)
     weight, draws = draw(rivers, count, seed, among)
     left = list(dict.fromkeys(draws.tolist()))
     bot, crowd = players[LEARNER], crowd or {}
     plans = complete(plans, known, crowd, usual)
-    reading = any(named.strong == READ for named in plans)
+    reading = dict.fromkeys(named.compared for named in plans if named.strong == READ)
     playing: list[Player | None] = [*dict.fromkeys(players.values())]
     if len(players) > 2:
         # Several others are one way to play, in which each of them does what it does.
@@ -290,7 +304,7 @@ def ask_all[Found](
         usual=usual,
         nearest=nearest,
     )
-    strong: dict[int, dict[int, float]] = defaultdict(dict)
+    strong: dict[int, dict[int, dict[str, float]]] = defaultdict(dict)
     found: dict[int, Found] = {}
 
     def asked(
@@ -300,7 +314,8 @@ def ask_all[Found](
         what it would do in the place of the bot only matters if the bot is its own rival."""
         here = parts[bot]
         if reading:
-            here = looks_in_front(here, strong[index], without)
+            instead = taken_for.of(index) if taken_for else None
+            here = looks_in_front(here, strong[index], without, reading, instead)
         river = simulator.river(index, sizes=sizes, all_in=all_in, ways=len(some))
         answers = [
             {code: parts[player if way is None else way] for code, player in players.items()}
@@ -566,7 +581,7 @@ def report(found: Solved, *, itself: bool) -> tuple[str, dict[str, Any]]:
 def read_plan(text: str, default: Plan) -> Named:
     """From «name: known=0.1 exit=0 plays=3-5-9 mixture=60/30/10 copied=5/15 recognised=1
     among=v1+se_rinde remembers=1», or «name: known=0.6 copied=0/60 strong=read most=0.9
-    roughly=1 among=normal+loca+loca»."""
+    list=real.v1 roughly=1 among=normal+loca+loca»."""
     name, _, rest = text.partition(":")
     changes: dict[str, Any] = {}
     about: dict[str, Any] = {}
@@ -580,6 +595,8 @@ def read_plan(text: str, default: Plan) -> Named:
             about[key] = value if value == READ else float(value)
         elif key == "most":
             about[key] = float(value)
+        elif key == "list":
+            about["compared"] = value
         elif key == "plays":
             changes[key] = tuple(int(play) for play in value.split("-"))
         elif key in ("mixture", "copied"):
@@ -599,6 +616,8 @@ def read_plan(text: str, default: Plan) -> Named:
         raise ValueError("somebody is strong between 0 and 1")
     if "most" in about and (strong != READ or not LEAST <= about["most"] <= MOST):
         raise ValueError(f"nobody that is read is taken for more than {LEAST} to {MOST}")
+    if "compared" in about and (strong != READ or about["compared"] not in LISTS):
+        raise ValueError(f"whoever is read is compared with {WITH_REAL} or, without it, as always")
     return Named(name.strip(), plan, **about)
 
 
@@ -631,6 +650,7 @@ def for_the_app(
         and plan.least >= 0.0
         and (plan.exit is None or math.isfinite(plan.exit))
         and LEAST <= named.most <= MOST
+        and named.compared in LISTS
         and nearest > 0
     ):
         raise ValueError(f"the app refuses a plan like that: {plan}")
@@ -664,6 +684,8 @@ def for_the_app(
         }
         if named.most != MOST:
             asked["reads"]["most"] = named.most
+        if named.compared:
+            asked["reads"]["list"] = named.compared
         return asked, None
     if not (usual and named.remembers and plan.recognised):
         raise ValueError(
@@ -703,6 +725,14 @@ def main() -> None:
     }
     parser.add_argument(
         "--rival", **several, help="the bot also plays alone against five copies of it"
+    )
+    parser.add_argument(
+        "--tables",
+        type=more_tables,
+        metavar="FILE",
+        help="tables like those of crates/poker-river/src/people, of how somebody plays the river: "
+        "each of them is one more person, that the bot never copies. It has to come before the "
+        "names",
     )
     parser.add_argument(
         "--person",
@@ -747,7 +777,8 @@ def main() -> None:
         f"and «{HIMSELF}» the one who is there, and whoever is twice counts twice; remembers=1, to "
         "believe more in those who are like the other one so far, by what --usual says; "
         "strong=0.15, or strong=read for what reads.py says, to believe so much in what is known "
-        "and the rest in what is copied; most=0.5, never to read more than that; and roughly=1, "
+        "and the rest in what is copied; most=0.5, never to read more than that; "
+        f"list={WITH_REAL}, to compare the other one with real people too; and roughly=1, "
         "not to trust so much what those who are copied did before. Without any, "
         + "; ".join(PLANS).replace("%", "%%"),
     )
@@ -782,9 +813,17 @@ def main() -> None:
     parser.add_argument(
         "--without",
         action="append",
-        choices=(*STRONG, *OTHERS),
+        choices=(*STRONG, *OTHERS, *REAL),
         default=[],
         help="reads.py compares nobody with that one: to play against it as if it were new",
+    )
+    parser.add_argument(
+        "--taken-for",
+        type=Path,
+        metavar="FILE",
+        help="when the bot reads its rivals it does not see what they have done, but the eight "
+        "numbers of somebody of this file, drawn among those who had been seen for about as long: "
+        "real people, out of training/real_hands",
     )
     parser.add_argument(
         "--strong-over",
@@ -809,6 +848,9 @@ def main() -> None:
         parser.error("the strangers only play as five opponents of the bot in a tournament")
     if arguments.strong_over is not None and (arguments.rivers or arguments.without):
         parser.error("--strong-over is only for rivals, so with --rivers 0, and as the app reads")
+    if arguments.taken_for and (arguments.rivers or arguments.strong_over is not None):
+        parser.error("--taken-for is only for rivals, so with --rivers 0, and for all of them")
+    taken_for = SeenPlayers(arguments.taken_for, arguments.seed) if arguments.taken_for else None
     try:
         plans = [read_plan(text, default) for text in arguments.plan or PLANS]
         plans = complete(plans, names, drawn, usual)
@@ -899,6 +941,7 @@ def main() -> None:
                     code=who,
                     without=arguments.without,
                     over=arguments.strong_over,
+                    taken_for=taken_for,
                 )
                 if arguments.strong_over is not None:
                     strong = seem_strong(simulator.rivers(), arguments.strong_over)

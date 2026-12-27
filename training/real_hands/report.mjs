@@ -339,7 +339,7 @@ function exams({ people, boxes, exam: { bySite, boxes: many, spreads: { folds, e
   ];
 }
 
-function readings({ people, read: { strong, decision }, reads, rows, like, money, styles }) {
+function readings({ people, read: { strong, decision }, reads, readsWithReal, rows, like, money, styles }) {
   const line = (what, moments) => [what, ...moments.flatMap(({ n: many, people: folks, strong: bot }) => (
     [n(many), row(many > 0 ? [folks.points, bot.points] : null, one)]
   ))];
@@ -348,17 +348,22 @@ function readings({ people, read: { strong, decision }, reads, rows, like, money
   );
   const [asPeople, , asStrong] = money.reads, all = like.reduce((a, b) => a + b, 0);
   const alike = people.map((name, k) => [name, like[k]]).filter(([, many]) => many > 0).sort((a, b) => b[1] - a[1]);
+  const seen = (some) => table(["", ...some.main.flatMap(({ hands }) => ["veces", `${hands} manos`])], [
+    line("el grupo principal", some.main), line("sus jugadores de prueba", some.tested), line("con 1,000 manos o más", some.many),
+    ...some.byLevel.map((moments, k) => line(`mesas ${rows[k].level}`, moments)),
+    ...some.bySite.map(({ site, moments }) => line(site, moments)),
+  ]);
   const lines = [
     `Con 25 manos el bot toma por fuertes al ${one(strong?.points)} % (${room(strong?.margin)}).`,
     "",
     "Cada vez que la memoria de un jugador llega a esas manos: cuántas veces pasa, y de cada 100, cuántas parece gente / cuántas "
       + "parece fuerte.",
     "",
-    ...table(["", ...reads.main.flatMap(({ hands }) => ["veces", `${hands} manos`])], [
-      line("el grupo principal", reads.main), line("con 1,000 manos o más", reads.many),
-      ...reads.byLevel.map((moments, k) => line(`mesas ${rows[k].level}`, moments)),
-      ...reads.bySite.map(({ site, moments }) => line(site, moments)),
-    ]),
+    ...seen(reads),
+    "",
+    `Lo mismo si compara a cada uno también con la gente real (la lista ${readsWithReal.list}, que está apagada):`,
+    "",
+    ...seen(readsWithReal),
     "",
     `Lo que ganan después de las primeras 75 manos los que tienen ${n(money.least)} o más, sin contar la comisión. Los que parecían `
       + `gente: ${won(asPeople)}. Los que parecían fuertes: ${won(asStrong)}.`,

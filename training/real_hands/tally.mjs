@@ -74,14 +74,58 @@ const PEOPLE = [
   [0.685, 0.292, 0.023, 0.664, 0.328, 0.008, 0.336, 0.404, 0.020], [0.525, 0.249, 0.226, 0.566, 0.384, 0.050, 0.292, 0.470, 0.035],
   [0.453, 0.064, 0.483, 0.573, 0.176, 0.251, 0.507, 0.232, 0.046],
 ];
-const ln = (share) => Math.log(Math.max(0.02, share));
-/** What each thing that he does or does not do counts for each of the ten. */
-const WORTH = [...STRONG_ONES, ...PEOPLE].map(([out, calls, raises, folds, answers, again, bets, gives, jams]) =>
-  Float64Array.of(ln(out), ln(calls), ln(raises), ln(folds), ln(answers), ln(again), ln(bets), ln(1 - bets), ln(gives), ln(1 - gives), ln(jams), ln(1 - jams)));
+/** The four kinds of real people of `Ledger.styles`, out of a report of this program, and how many there are of each. */
+const REAL_PEOPLE = [
+  [0.809, 0.136, 0.055, 0.812, 0.167, 0.021, 0.231, 0.573, 0.009], [0.818, 0.048, 0.134, 0.843, 0.110, 0.047, 0.268, 0.597, 0.007],
+  [0.562, 0.336, 0.102, 0.567, 0.393, 0.040, 0.278, 0.477, 0.025], [0.624, 0.140, 0.236, 0.646, 0.271, 0.083, 0.332, 0.483, 0.028],
+];
+const MANY_OF_EACH = [0.125, 0.090, 0.511, 0.174], EACH_INVENTED = 0.020;
+/** What each thing that he does or does not do is for one of them. Nothing is done less often than 2 of each hundred times. */
+const sharesOf = ([out, calls, raises, folds, answers, again, bets, gives, jams]) =>
+  Float64Array.of(out, calls, raises, folds, answers, again, bets, 1 - bets, gives, 1 - gives, jams, 1 - jams).map((share) => Math.max(0.02, share));
+/** What each of those things counts for each of the ten. */
+const WORTH = [...STRONG_ONES, ...PEOPLE].map((row) => sharesOf(row).map(Math.log));
 const times = new Float64Array(12), likes = new Float64Array(10);
 
-/** P: how likely it is that somebody with these eight bytes is a strong player. It is `leer` of the other plan. */
-export function strongOf(bytes) {
+/** With whom the bot compares each one: with the strong ones and the invented people, or also with the real ones, that is `real.v1`. */
+export const INVENTED = 0, REAL = 1, LISTS = ["", "real.v1"];
+
+/** The logarithm of the gamma function, with the series of Stirling from eight on. */
+function lnGamma(x) {
+  let before = 0;
+  for (; x < 8; x++) before += Math.log(x);
+  const y = 1 / (x * x);
+  return (x - 0.5) * Math.log(x) - x + 0.5 * Math.log(2 * Math.PI) + (1 / 12 - y * (1 / 360 - y * (1 / 1260 - y * (1 / 1680 - y / 1188)))) / x - before;
+}
+
+/** The things that are done instead of each other. What somebody of a kind does is as if it had been seen thirty times, and not for sure. */
+const WAYS = [[0, 1, 2], [3, 4, 5], [6, 7], [8, 9], [10, 11]], TIMES_SEEN = 30, total = (list, some) => some.reduce((sum, i) => sum + list[i], 0);
+/** Those of `real.v1`: whether it is a strong one, what was seen of it, and what does not change with whoever is looked at. */
+const KINDS_OF_REAL = [
+  ...STRONG_ONES.map((row) => [1, 1 / STRONG_ONES.length, row]), ...REAL_PEOPLE.map((row, k) => [0, MANY_OF_EACH[k], row]),
+  ...PEOPLE.map((row) => [0, EACH_INVENTED, row]),
+].map(([strong, many, row]) => {
+  const seen = sharesOf(row).map((share) => TIMES_SEEN * share), whole = WAYS.map((some) => total(seen, some));
+  return { strong, seen, whole, always: Math.log(many) + whole.reduce((sum, x) => sum + lnGamma(x), 0) - seen.reduce((sum, x) => sum + lnGamma(x), 0) };
+});
+
+/** P with the real people among those that he is compared with, by what is in `times`. */
+function strongAmongReal() {
+  const alike = KINDS_OF_REAL.map(({ seen, whole, always }) => {
+    let ln = always;
+    for (let i = 0; i < times.length; i++) ln += lnGamma(seen[i] + times[i]);
+    WAYS.forEach((some, k) => { ln -= lnGamma(whole[k] + total(times, some)); });
+    return ln;
+  }), most = Math.max(...alike), both = [0, 0];
+  alike.forEach((ln, k) => { both[KINDS_OF_REAL[k].strong] += Math.exp(ln - most); });
+  return (0.3 * both[1]) / (0.3 * both[1] + 0.7 * both[0]);
+}
+
+/**
+ * P: how likely it is that somebody with these eight bytes is a strong player, compared with one of LISTS. With the first one it is
+ * `leer` of the other plan.
+ */
+export function strongOf(bytes, list = INVENTED) {
   const hands = Math.round((15 * bytes[7]) / (255 - bytes[7])), raised = 0.37 * hands, later = 0.95 * hands, bet = 0.35 * hands;
   const back = (k, usual, tries) => Math.min(tries, Math.max(0, ((tries + 6) * bytes[k]) / 255 - 6 * usual));
   const enters = back(0, 0.3, hands), raises = Math.min(enters, back(1, 0.2, hands)), jams = back(6, 0.08, hands);
@@ -93,6 +137,7 @@ export function strongOf(bytes) {
   }
   const bets = back(4, 0.35, later), gives = back(5, 0.45, bet);
   times.set([hands - enters, enters - raises, raises, folds, raised - folds - again, again, bets, later - bets, gives, bet - gives, jams, hands - jams]);
+  if (list === REAL) return strongAmongReal();
   let most = -Infinity;
   for (let k = 0; k < likes.length; k++) {
     likes[k] = 0;
@@ -233,8 +278,8 @@ export class Counts {
     /** The answers to the first bet of a street, by its size, and which sizes people use for it. `street`: 0, the flop. */
     this.answers = new Sums({ street: 3, size: SIZES.length, did: 3, read: 3 });
     this.bets = new Sums({ street: 3, size: SIZES.length, leads: 2, read: 3 });
-    /** What the bot thinks of each one at each moment; `many`: 1 if he has a thousand hands or more. */
-    this.reads = new Sums({ moment: MOMENTS.length, read: 3, many: 2 });
+    /** What the bot thinks of each one at each moment, with each of LISTS; `many`: 1 if he has a thousand hands or more. */
+    this.reads = new Sums({ list: LISTS.length, moment: MOMENTS.length, read: 3, many: 2 });
     /** The eleven counts, all together. */
     this.tallies = new Sums({ tally: KINDS });
     /** `seen`: 1 if his cards were. */
@@ -314,9 +359,13 @@ class Memory {
 }
 
 export class Tally {
-  /** For a batch: who everybody is, after the first round, and of which files. */
-  constructor(players, { level, number }) {
+  /**
+   * For a batch: who everybody is, after the first round, and of which files. `watch` gets, each time that the bot has as many hands
+   * of somebody as one of MOMENTS says, `{ moment, seat, bytes, strong }`, that is what it remembers and thinks of him then.
+   */
+  constructor(players, { level, number }, watch = () => {}) {
     this.players = players;
+    this.watch = watch;
     this.level = level;
     this.repeated = new Set(players.repeated[number]);
     this.counts = new Counts();
@@ -468,7 +517,9 @@ export class Tally {
       const bytes = bytesOf(now, from), strong = strongOf(bytes), moment = MOMENTS.indexOf(now[from]);
       memory.seen[place] = { bytes, strong };
       if (moment < 0) return;
-      reads.add(seat, 1, moment, readOf(strong), this.players.handsOf(player, this.level) >= MANY_HANDS ? 1 : 0);
+      const many = this.players.handsOf(player, this.level) >= MANY_HANDS ? 1 : 0;
+      LISTS.forEach((_, list) => reads.add(seat, 1, list, moment, readOf(list === INVENTED ? strong : strongOf(bytes, list)), many));
+      this.watch({ moment, seat, bytes, strong });
       const first = MOMENTS[moment] === 25 ? AT_25 : MOMENTS[moment] === EVENING ? AT_75 : -1;
       if (first >= 0 && Number.isNaN(money[purse + first])) money[purse + first] = strong;
     });

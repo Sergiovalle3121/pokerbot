@@ -134,6 +134,77 @@ Si falla uno, se queda la lectura de hoy, y se cuenta. **Es el tercer intento co
 copiar a la gente real cuatro veces y una): no habrá un cuarto con esta red. Si entra una red nueva de la corrida larga, se
 mide también con ella, con los mismos límites.
 
+## Lo medido (27 de diciembre)
+
+El código está escrito y apagado: `real.v1` en `reads.rs`, `reads.py` y `tally.mjs`. Los tres dan los catorce números de
+arriba, y sin decir nada se usa la lista de siempre.
+
+**1. Con las manos reales: PASA.** `training/real_hands/seen.mjs`, los jugadores de los grupos impares del grupo principal:
+
+| Manos vistas | Veces | Parecen gente, hoy | Con la nueva (límite: 60 o más) | Parecen fuertes, hoy | Con la nueva (límite: 15 o menos) |
+|---|---:|---:|---:|---:|---:|
+| 10 | 220,633 | 56.5 ±0.4 | 68.9 ±0.3 | 9.6 ±0.2 | 2.3 ±0.1 |
+| 25 | 161,958 | 55.5 ±0.5 | **76.6 ±0.3** | 27.8 ±0.4 | **2.9 ±0.1** |
+| 50 | 115,645 | 48.9 ±0.7 | **81.6 ±0.4** | 42.6 ±0.7 | **2.5 ±0.2** |
+| 75 | 90,273 | 41.7 ±0.8 | **83.0 ±0.5** | 53.0 ±0.9 | **2.3 ±0.2** |
+
+**Los que hoy parecen fuertes no juegan mejor el final: se retiran más y apuestan menos.** De cada 100 veces, en la última
+ronda entre dos, con los grupos pares (los márgenes van de 0.3 a 2.3):
+
+| | Se retira ante chica | media | grande | Apuesta si lleva | si no | Faroles: grandes | chicos |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Los que hoy parecen fuertes | 30.6 | 55.4 | 74.2 | 48.9 | 28.3 | 20.4 | 18.0 |
+| Los demás | 28.6 | 51.4 | 68.8 | 60.5 | 34.3 | 22.2 | 22.5 |
+
+Las dos tablas (`training/real_hands/tablas-por-lectura.json`) salen de la «gente real»: cada número se mueve hasta que en
+los finales jugados contra el bot cambia lo mismo que en las manos de verdad. La de los demás queda casi igual que ella.
+
+**Cómo se lee el punto 3, escrito antes de medirlo.** Las nueve juegan el final con la tabla de los que hoy parecen fuertes,
+y el bot las ve como a jugadores sorteados entre esos mismos. De media, ni el plan con la lista nueva ni uno que los tome
+siempre por gente (`strong=0.15`) puede ganar menos que la red sola. Con las dos cosas a la vez, porque la lista nueva aún
+duda de algunos.
+
+**3. Si juegan el final como los que hoy parecen fuertes: PASA, y con margen.** Lo que gana cada plan de más que la red
+sola, en ciegas por cada 100 manos, con 160 finales de cada persona (semilla 11):
+
+| Quién juega antes | Con la lectura de hoy | Con la nueva | Tomándolos siempre por gente |
+|---|---:|---:|---:|
+| normal, farolero y farolero sin faroles | −1.1 ±1.3 | +5.2 ±2.8 | +6.8 ±2.9 |
+| se rinde | −0.1 ±0.9 | +2.8 ±1.1 | +4.7 ±1.2 |
+| solo paga | −1.1 ±2.3 | +7.5 ±2.5 | +10.4 ±2.6 |
+| cambia | −1.3 ±1.3 | +3.0 ±1.0 | +4.5 ±1.2 |
+| no suelta una pareja | −3.7 ±2.5 | +6.5 ±2.8 | +9.7 ±3.0 |
+| líder que aprieta | −0.3 ±1.4 | +1.8 ±1.2 | +2.9 ±1.3 |
+| tramposo | −2.8 ±2.6 | +3.8 ±2.3 | +6.4 ±2.3 |
+| **De media, las nueve** | **−1.4 ±0.7** | **+4.6 ±1.1** | **+6.5 ±1.1** |
+
+Los tres primeros solo se distinguen en la última ronda, que aquí es la misma para todos: son los mismos finales. **Con la
+lectura de hoy, calcular contra esta gente es peor que no calcular.** Con la nueva gana con las nueve, y cuanto más los
+toma por gente, más gana.
+
+**2. Si juegan el final como la gente real: PASA.** De media, la nueva gana 2.0 (±0.5) más que la de hoy; el límite era 1.
+
+**6. Quien no falla nunca: NO PASA.** En esos mismos finales le ganaría 3.2 más que con la lectura de hoy, y el límite
+era 2. Las cifras de los dos puntos, en ciegas por cada 100 manos y con 160 finales de cada persona:
+
+| Quién juega antes | La de hoy gana, sobre la red sola | La nueva gana, sobre la de hoy | Quien no falla gana, con la de hoy | Con la nueva |
+|---|---:|---:|---:|---:|
+| normal, farolero y farolero sin faroles | +3.2 ±1.5 | +1.4 ±0.9 | 23.9 | 26.2 |
+| se rinde | +3.9 ±1.4 | +1.3 ±0.6 | 19.5 | 21.6 |
+| solo paga | +7.1 ±3.8 | +4.5 ±2.2 | 44.6 | 51.3 |
+| cambia | +1.9 ±1.2 | +1.1 ±0.6 | 20.1 | 21.7 |
+| no suelta una pareja | +3.3 ±2.2 | +3.2 ±1.7 | 34.1 | 39.4 |
+| líder que aprieta | +2.9 ±1.4 | +0.6 ±0.4 | 16.8 | 17.6 |
+| tramposo | +1.1 ±2.1 | +3.0 ±1.4 | 31.5 | 36.5 |
+| **De media, las nueve** | **+3.3** | **+2.0 ±0.5** | **26.5** | **29.6** |
+
+**Así que se queda la lectura de hoy.** Es lo que dice la regla, y el límite no se mueve. Los dos puntos tiran en sentidos
+contrarios: cuanto más toma a alguien por gente, más copia, más le gana si de verdad es gente, y más deja ganar a quien se
+hiciera pasar por ella hasta el final y ahí no fallara nunca. A la red sola, ese jugador le ganaría 39.6. En los finales del
+punto 3 pasa lo mismo, en más grande: 17.3 con la de hoy, 26.5 con la nueva y 37.0 contra la red sola.
+
+El 4 y el 5 se miden también, para que se sepa todo si alguien vuelve a esto. Ya no deciden.
+
 ## Lo que no se sabe
 
 - **Los que hoy parecen fuertes ganan más de verdad:** después de sus primeras 75 manos, 8.4 ciegas por cada 100, y los

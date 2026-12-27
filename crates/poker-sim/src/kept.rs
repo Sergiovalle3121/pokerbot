@@ -5,7 +5,7 @@ use poker_engine::{Card, HandState, Observation};
 use poker_policy::eval::{card_mask, cards_mask, evaluate, CardMask};
 use poker_policy::icm::MAX_SEATS;
 use poker_policy::memory::TableMemory;
-use poker_policy::reads::strong;
+use poker_policy::reads::{strong, List};
 use poker_river::{habits, Decision, Spot, HABITS};
 
 /// The start of a river between two networks, and what only the simulator knows of it. Or that of
@@ -143,8 +143,8 @@ impl<const BOARD: usize> Kept<BOARD> {
             self.gains[1],
             unit[seats[0]],
             unit[seats[1]],
-            strong(&self.spot.memory.seen(seats[0])),
-            strong(&self.spot.memory.seen(seats[1])),
+            strong(&self.spot.memory.seen(seats[0]), List::Invented),
+            strong(&self.spot.memory.seen(seats[1]), List::Invented),
         ];
         let habits = seats
             .iter()

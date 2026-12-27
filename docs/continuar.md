@@ -1122,6 +1122,43 @@ de siempre en los mismos torneos, 20,000 por grupo. Las normas, escritas antes d
 - Lo que se le puede ganar a ella (la última ronda y cada rival guardado) se mide solo para saber el
   peligro.
 
+**Hecho el 27 de diciembre: pasa, y por mucho.** Parte de `autojuego-promedio` (la liga no dejó otra
+red) y es `entrenamiento/solo-gente/`. En los mismos torneos y sin calcular nada:
+
+| Contra cinco de | La de hoy, ciegas por cada 100 manos | La nueva, de más | La de hoy, por torneo | La nueva, de más |
+|---|---:|---:|---:|---:|
+| las nueve | +59.4 (±1.4); 167 la nueva | **+108.1 (±2.8)** | +90.0 (±2.4) % | **+48.5 (±3.3) %** |
+| las seis del examen | +22.5 (±0.7); 65 la nueva | **+42.6 (±1.8)** | +54.7 (±2.3) % | **+24.9 (±3.4) %** |
+| desconocidos típicos | +64.2 (±1.5); 169 la nueva | **+104.6 (±3.0)** | +87.8 (±2.3) % | **+41.8 (±3.3) %** |
+| desconocidos flexibles, con los que practicó | +66.9 (±1.4); 170 la nueva | **+103.6 (±2.8)** | +90.7 (±2.3) % | **+48.6 (±3.3) %** |
+
+- **De media con los tres grupos que no vio, +85.1 (±1.5) ciegas** y un +38.4 % (±1.9) de una
+  entrada por torneo. Se pedían +5, y ninguno pierde.
+- **Es gente inventada,** y la de los cuatro grupos se parece entre sí: juega con reglas sencillas.
+  Cuánto de esto vale con gente de verdad se mira aparte.
+
+**El paso siguiente: que juegue solo con quien parece gente. Escrito antes de medirlo.** Juega la
+red de hoy, salvo cuando todos los que quedan en la mano son gente casi seguro por la lectura de
+siempre (`reads.surely_people`: 15 % o menos de que sea un jugador fuerte). Entonces decide la
+nueva. A quien casi no se ha visto todavía no se le aplica. Todo con las redes solas, como arriba:
+
+1. **La gente:** la misma norma de antes. Al menos +5 de media con los tres grupos que no vio, con
+   su margen por encima de 0, y ninguno pierde, ni en ciegas ni en % por torneo.
+2. **Entre cinco copias de la red de hoy,** no pierde más de 1 ciega por cada 100 manos, en 40,000
+   torneos.
+3. **Los rivales guardados,** cada uno solo entre cinco copias del bot: ninguno gana más de 3 ciegas
+   por encima de lo que le gana a la red de hoy en los mismos torneos. `rival-autojuego-largo` se
+   mide sin su fila en la lista, como alguien fuerte a quien nadie conoce.
+4. **Un rival nuevo que lo sepa,** 75.6 millones de decisiones solo contra esto, semilla 2, con la
+   alumna en la última ronda: como mucho 20.9, lo que le gana el suyo al bot de la app calculando
+   la última ronda. Al programa del dueño, el suyo le gana 16.3.
+
+- **Si pasa las cuatro,** se lleva al código del bot, apagada, y decide el dueño.
+- **Si falla la 1,** se acaba aquí.
+- **Si pasa la 1 y falla otra,** no se enciende sola con nadie. Solo podría usarse si el dueño dice
+  que en su mesa nadie es un jugador muy bueno, sabiendo cuánto le ganaría uno. Eso también lo
+  decide él.
+
 ### Más tipos de mesa (lo pidió el dueño)
 
 El bot aprendió en torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas desiguales y

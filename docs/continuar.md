@@ -1302,6 +1302,22 @@ solas; el rival, uno que practica 75.6 millones de decisiones solo contra ese bo
 | la que cambia de red con quien parece gente | 102.2 % | 120.6 |
 | la que solo practicó con gente | 115.9 % | más de 151 (uno que ni practicó contra ella) |
 
+**Más práctica, y también contra quien ya supo ganarle. Escrito el 27 de diciembre, antes de
+lanzarlo.** Es el segundo intento de una sola red para los dos, y el último.
+
+- **Cómo.** La misma red sigue otros 100 millones de decisiones, con los mismos ajustes y la misma
+  gente en la mitad de las mesas. En una de cada cuatro de las otras se sientan tres rivales
+  guardados (`--league`): el suyo, el que conoce el cambio de red y `rival-autojuego-promedio`, que
+  es el que más le gana de los doce.
+- **Se promedian sus 26 últimas versiones,** y no 13. De la red de hoy a la de 25, con el doble de
+  versiones, lo que gana su rival bajó de 16.3 a 11.3. (Con 55 no siguió bajando: 16.6.)
+- **Los límites son los mismos:** la gente, al menos +20 y ninguno pierde; entre cinco bots de la
+  app, no perder más de un 3.2 %; de los once rivales guardados que no se sientan, ninguno gana más
+  de 3 por encima de lo que gana a la de hoy; y dos rivales nuevos, con las semillas 2 y 3, de media
+  como mucho 20.9.
+- **Si pasa,** se mide calculando la última ronda y se le ofrece al dueño. **Si no,** no hay un
+  tercer intento: se le enseñan las que hay, con lo que gana y lo que arriesga cada una, y elige él.
+
 ### Más tipos de mesa (lo pidió el dueño)
 
 El bot aprendió en torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas desiguales y

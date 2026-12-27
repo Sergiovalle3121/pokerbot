@@ -1259,6 +1259,22 @@ a quién tiene delante: `train --strangers atento --strangers-share 0.5`, sin `-
   mide con la última ronda calculada. Si algo falla, se anota y ya. En el programa del dueño no
   entra sin su sí.
 
+**Lo que sale, el 27 de diciembre.** Se entrenó en una hora. Contra la gente, en 20,000 torneos con
+cada grupo, lo que gana la red de hoy y lo que gana de más la nueva:
+
+| Contra | La de hoy, ciegas | La nueva | La de hoy, por torneo | La nueva |
+|---|---:|---:|---:|---:|
+| las nueve | +59.4 (±1.4) | +25.4 (±1.7) | +90.0 % (±2.4) | +18.0 % (±3.0) |
+| las seis del examen | +22.5 (±0.8) | +8.0 (±0.9) | +54.8 % (±2.3) | +10.7 % (±3.0) |
+| los típicos | +64.2 (±1.5) | +29.7 (±2.0) | +87.8 % (±2.4) | +17.6 % (±3.0) |
+| **la media de los tres** | +48.7 (±0.7) | **+21.0 (±0.9)** | +77.5 % (±1.4) | **+15.4 % (±1.7)** |
+| los flexibles | +66.9 (±1.4) | +26.6 (±1.8) | +90.7 % (±2.3) | +18.0 % (±3.0) |
+| los atentos | +64.6 (±1.4) | +27.6 (±1.8) | +91.1 % (±2.3) | +14.9 % (±2.9) |
+
+- **La gente: pasa, por poco** (el límite era +20). Gana menos que la que solo practicó con gente
+  (+85.1), y a las seis más que con el cambio de red (+6.0). Con los atentos practicó.
+- **Los fuertes:** se están midiendo.
+
 ### Más tipos de mesa (lo pidió el dueño)
 
 El bot aprendió en torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas desiguales y

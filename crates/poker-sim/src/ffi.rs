@@ -43,7 +43,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 15;
+const INTERFACE_VERSION: usize = 16;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -146,9 +146,17 @@ pub unsafe extern "C" fn person_answers(
     0
 }
 
+/// With whom somebody is compared: see [`reads`].
+pub(crate) fn list(real: u8) -> reads::List {
+    match real {
+        0 => reads::List::Invented,
+        _ => reads::List::Real,
+    }
+}
+
 /// How likely the app thinks that each opponent is to be a strong player in these encoded
 /// decisions, and whether it would make its small bet there, for the test that compares both
-/// with `reads.py`.
+/// with `reads.py`. With `real`, they are compared with the real people too.
 ///
 /// # Safety
 /// `features` holds `rows` encoded decisions, `strong` the numbers of the five opponents of each
@@ -157,6 +165,7 @@ pub unsafe extern "C" fn person_answers(
 pub unsafe extern "C" fn sim_reads(
     features: *const u8,
     rows: u64,
+    real: u8,
     strong: *mut f64,
     small: *mut u8,
 ) {
@@ -171,7 +180,7 @@ pub unsafe extern "C" fn sim_reads(
     for (decision, (strong, small)) in decisions.chunks_exact(FEATURE_COUNT).zip(answers) {
         for (strong, read) in strong.iter_mut().zip(&reads) {
             let read = decision[*read..][..READ_LEN].try_into();
-            *strong = reads::strong(read.expect("the eight of them"));
+            *strong = reads::strong(read.expect("the eight of them"), list(real));
         }
         *small = u8::from(small_bet::is_worth_it(
             decision.try_into().expect("a whole decision"),

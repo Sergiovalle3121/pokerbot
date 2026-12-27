@@ -8,7 +8,7 @@ import { Census, Players } from "../players.mjs";
 import { firstRound } from "../reading.mjs";
 import {
   BETWEEN, BOTH, BOXES, boxOf, bytesOf, CALLED, cellOf, CELLS, Counts, Grid, Ledger, LIKE_PEOPLE, LIKE_STRONG, LOST, NOT_PEOPLE, ONLY_PEOPLE, ratesOf, readOf, rowOf, shareOf, sizeOf, SIZES, SMALLEST_BET,
-  strongOf, Tally, TALLIES, UP_TO_QUARTER, UP_TO_THIRD,
+  INVENTED, REAL, strongOf, Tally, TALLIES, UP_TO_QUARTER, UP_TO_THIRD,
 } from "../tally.mjs";
 import { shareOut, textsOf, Zip } from "../zip.mjs";
 
@@ -36,6 +36,22 @@ test("P of the examples that are written in the plan", () => {
   ]) {
     near(strongOf(bytes), strong, 0.0006, bytes.join(" "));
     assert.equal(readOf(strongOf(bytes)), read);
+  }
+});
+
+test("P with the real people among those that he is compared with: the table of docs/encargo-lectura-con-gente-real.md", () => {
+  for (const [bytes, today, real] of [
+    [[77, 51, 38, 153, 89, 115, 20, 0], 0.3000, 0.3000], [[61, 35, 23, 168, 87, 118, 8, 102], 0.4151, 0.2589],
+    [[53, 20, 8, 199, 59, 159, 2, 204], 0.7628, 0.0101], [[45, 35, 29, 179, 45, 120, 8, 102], 0.7249, 0.1800],
+    [[46, 32, 14, 187, 71, 174, 2, 204], 0.9971, 0.0422], [[124, 19, 19, 119, 100, 150, 8, 102], 0.0137, 0.0097],
+    [[84, 20, 17, 164, 53, 152, 6, 204], 0.0550, 0.0414], [[61, 35, 19, 98, 129, 132, 8, 102], 0.1522, 0.1465],
+    [[65, 43, 48, 143, 51, 146, 10, 204], 0.9952, 0.7291], [[81, 59, 49, 163, 67, 133, 37, 159], 0.9816, 0.8336],
+    [[104, 36, 43, 128, 61, 63, 33, 204], 0.9998, 0.9646], [[94, 59, 37, 179, 97, 69, 2, 232], 1.0000, 0.9207],
+    [[137, 129, 46, 169, 151, 148, 8, 185], 0.0000, 0.0738], [[93, 7, 10, 176, 83, 139, 14, 185], 0.0000, 0.0043],
+  ]) {
+    near(strongOf(bytes), today, 6e-5, bytes.join(" "));
+    near(strongOf(bytes, INVENTED), today, 6e-5, bytes.join(" "));
+    near(strongOf(bytes, REAL), real, 6e-5, bytes.join(" "));
   }
 });
 
@@ -219,11 +235,11 @@ const tallyOf = (...hands) => { const tally = new Tally(six, BATCH), out = hands
 test("after 75 hands of somebody the bot begins again with him", () => {
   const { out, reads } = tallyOf(...Array.from({ length: 77 }, () => hand())), bytes = out.map(({ seats }) => seats[0].bytes);
   assert.deepEqual([bytes[74][7], bytes[75], bytes[76]], [212, bytes[0], bytes[1]]);
-  assert.deepEqual(reads.times.sum(["moment", "many"]), [[3, 0], [3, 0], [3, 0], [3, 0]]);
+  for (const list of [INVENTED, REAL]) assert.deepEqual(reads.times.sum(["moment", "many"], { list }), [[3, 0], [3, 0], [3, 0], [3, 0]]);
   // Those with a thousand hands or more are also counted apart.
   const [a, b, c] = NAMES.map((name) => six.find("PS", name)), regular = Object.assign(Object.create(Players.prototype), six, { handsOf: (player) => ({ [a]: 999, [b]: 1000, [c]: 5000 })[player] }), tally = new Tally(regular, BATCH);
   for (let k = 0; k < 10; k++) tally.add(hand());
-  assert.deepEqual(tally.counts.reads.times.sum(["many"]), [1, 2]);
+  assert.deepEqual(tally.counts.reads.times.sum(["list", "many"]), [[1, 2], [1, 2]]);
 });
 
 test("whether a hand is of the main group, and who leads when somebody bets", () => {

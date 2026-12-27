@@ -1,6 +1,6 @@
 //! The part of the C ABI about the turns that a simulator sets aside: see [`poker_river::Turn`].
 
-use crate::ffi::fail;
+use crate::ffi::{fail, list};
 use crate::sim::{SeatCode, Simulator};
 use poker_policy::features::{ACTION_COUNT, FEATURE_COUNT};
 use poker_policy::reads::strong_in_front;
@@ -137,15 +137,15 @@ pub unsafe extern "C" fn turn_put(turn: *mut Opened, answers: *const f32, count:
 }
 
 /// How likely one of the two is to be a strong player by what the other one has seen of it: see
-/// [`strong_in_front`].
+/// [`strong_in_front`]. With `real`, it is compared with the real people too.
 ///
 /// # Safety
 /// `turn` is live.
 #[no_mangle]
-pub unsafe extern "C" fn turn_strong(turn: *const Opened, player: u32) -> f64 {
+pub unsafe extern "C" fn turn_strong(turn: *const Opened, player: u32, real: u8) -> f64 {
     let spot = (*turn).turn.spot();
     let seat = spot.seats[(player as usize).min(1)];
-    strong_in_front(&spot.memory.seen(seat))
+    strong_in_front(&spot.memory.seen(seat), list(real))
 }
 
 /// How many decisions there are on a river of one of the two, with each hand: see

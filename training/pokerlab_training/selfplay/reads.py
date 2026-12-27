@@ -12,8 +12,11 @@ this tournament: it never has a good hand, so whoever notices can raise it with 
 
 from __future__ import annotations
 
-from collections.abc import Collection
+import json
+from collections.abc import Callable, Collection
+from pathlib import Path
 
+import numpy as np
 import torch
 from torch import Tensor
 
@@ -38,6 +41,24 @@ OTHERS = {
 """How often each of them does what it can. Of all the hands, before the flop: it does not enter,
 it calls and it raises. To a raise there: it folds, it calls and it raises again. After the flop:
 it bets, and it folds to a bet. And of all the hands, those in which it goes all in."""
+REAL = {
+    "real que entra poco y paga": (0.809, 0.136, 0.055, 0.812, 0.167, 0.021, 0.231, 0.573, 0.009),
+    "real que entra poco y sube": (0.818, 0.048, 0.134, 0.843, 0.110, 0.047, 0.268, 0.597, 0.007),
+    "real que entra mucho y paga": (0.562, 0.336, 0.102, 0.567, 0.393, 0.040, 0.278, 0.477, 0.025),
+    "real que entra mucho y sube": (0.624, 0.140, 0.236, 0.646, 0.271, 0.083, 0.332, 0.483, 0.028),
+}
+"""The same of four kinds of people of the real hands of ``docs/manos-reales``: they fold and wait
+more than those that are invented, and in that they are like the networks."""
+KINDS_OF_REAL = dict(zip(REAL, (0.125, 0.090, 0.511, 0.174)))
+EACH_INVENTED = 0.020
+"""How many of those who are not strong are of each kind, and like each of the invented ones."""
+TIMES_SEEN = 30.0
+"""Those of one kind are alike, but not the same: with the real ones, what one of them does is as
+if it had been seen so many times, and not for sure."""
+INVENTED, WITH_REAL = "", "real.v1"
+LISTS = (INVENTED, WITH_REAL)
+"""With whom somebody is compared: the strong ones and the invented people, or the real ones too.
+The second is how the plan of a bot names it: see ``docs/encargo-lectura-con-gente-real.md``."""
 SURE = 0.02
 """Nothing is done less often than this: somebody who never did it may do it once."""
 STRONG_AT_FIRST = 0.30
@@ -85,11 +106,16 @@ def counts(reads: Tensor) -> tuple[Tensor, Tensor]:
     )
 
 
-def strong(reads: Tensor, without: Collection[str] = ()) -> Tensor:
+def strong(reads: Tensor, without: Collection[str] = (), people: str = INVENTED) -> Tensor:
     """How likely each player is to be a strong one, from the eight bytes that a network sees of
-    it. ``without`` leaves out some of those that it is compared with."""
-    if missing := {*without} - {*STRONG, *OTHERS}:
+    it. ``without`` leaves out some of those that it is compared with, and ``people`` is one of
+    ``LISTS``."""
+    if people not in LISTS:
+        raise ValueError(f"there is no list {people!r}")
+    if missing := {*without} - {*STRONG, *OTHERS, *(REAL if people else ())}:
         raise ValueError(f"nobody is compared with {', '.join(sorted(missing))}")
+    if people:
+        return _strong_among_real(*counts(reads), without)
     did, could = counts(reads)
     # Three ways to end are told apart in the first six numbers. The others happen or not.
     alone = torch.cat((did, (could - did)[..., 6:]), dim=-1)
@@ -107,27 +133,90 @@ def strong(reads: Tensor, without: Collection[str] = ()) -> Tensor:
     return ours / (ours + theirs)
 
 
+def _strong_among_real(did: Tensor, could: Tensor, without: Collection[str]) -> Tensor:
+    """The same with the real people. Each one does each thing with its own chance, which is near
+    that of its kind, so having seen it for long is not to be sure of what it is."""
+    times = torch.cat((did, (could - did)[..., 6:]), dim=-1)[..., None, :]
+    ways = ((0, 1, 2), (3, 4, 5), (6, 9), (7, 10), (8, 11))
+
+    def whole(shares: dict[str, float], those: dict[str, tuple[float, ...]]) -> Tensor:
+        """The logarithm of how likely it is that one of those does what has been seen."""
+        some = [name for name in those if name not in without]
+        often = torch.tensor([those[name] for name in some], dtype=torch.float64)
+        often = torch.cat((often, 1 - often[:, 6:]), dim=-1)
+        before = TIMES_SEEN * often.clamp(min=SURE)
+        alike = (torch.lgamma(before + times) - torch.lgamma(before)).sum(dim=-1)
+        for way in ways:
+            began, seen = before[:, way].sum(dim=-1), times[..., way].sum(dim=-1)
+            alike = alike + torch.lgamma(began) - torch.lgamma(began + seen)
+        share = torch.tensor([shares[name] for name in some], dtype=torch.float64)
+        return (alike + (share / share.sum()).log()).logsumexp(dim=-1)
+
+    ours = whole(dict.fromkeys(STRONG, 1.0), STRONG)
+    theirs = whole(KINDS_OF_REAL | dict.fromkeys(OTHERS, EACH_INVENTED), REAL | OTHERS)
+    odds = torch.tensor(STRONG_AT_FIRST / (1 - STRONG_AT_FIRST), dtype=torch.float64).log()
+    return (ours - theirs + odds).sigmoid()
+
+
 def seen_of_each(look: Look) -> Tensor:
     """The eight bytes of each opponent, in the order in which a network sees them."""
     slots = [[look.seen("rival_read", place, slot) for place in range(8)] for slot in range(5)]
     return torch.stack([torch.stack(slot, dim=-1) for slot in slots], dim=1)
 
 
-def strong_in_front(look: Look, without: Collection[str] = ()) -> Tensor:
+class SeenPlayers:
+    """Real players that somebody had seen for a while: the eight bytes that it remembered of each
+    one. They come in a file that ``training/real_hands`` leaves where the data are, and serve to
+    read a rival as if it was one of them, always the same one in the same river."""
+
+    def __init__(self, path: Path, seed: int = 1) -> None:
+        moments = json.loads(path.read_text("utf-8"))["moments"]
+        self.seed = seed
+        self.hands = torch.tensor([moment["hands"] for moment in moments], dtype=torch.float64)
+        self.players = [torch.tensor(moment["players"]) for moment in moments]
+        if not moments or any(some.shape[1:] != (8,) or not len(some) for some in self.players):
+            raise ValueError(f"{path} does not have eight bytes of some players at each moment")
+
+    def of(self, river: int) -> Callable[[Tensor], Tensor]:
+        """Who is there in one river instead of whoever is: somebody who had been seen for about
+        as long."""
+        lot = np.random.default_rng((self.seed, river)).random()
+
+        def instead(seen: Tensor) -> Tensor:
+            known = seen[:, 7].double().clamp(max=254)
+            apart = (15 * known / (255 - known))[:, None] - self.hands
+            some = [self.players[moment] for moment in apart.abs().argmin(dim=-1).tolist()]
+            return torch.stack([players[int(lot * len(players))] for players in some])
+
+        return instead
+
+
+def strong_in_front(
+    look: Look,
+    without: Collection[str] = (),
+    people: str = INVENTED,
+    taken_for: Callable[[Tensor], Tensor] | None = None,
+) -> Tensor:
     """How likely the only opponent that is left is to be a strong player, for each decision,
-    but never too sure."""
+    but never too sure. ``taken_for`` says for whom it is taken, from what is remembered of it."""
     live = torch.stack([look.flag("rival_live", 0, slot) for slot in range(OPPONENTS)], dim=-1)
     if (live.sum(dim=-1) != 1).any():
         raise ValueError("somebody has more than one opponent left, or none")
-    return strong(seen_of_each(look)[live], without).clamp(LEAST, MOST)
+    seen = seen_of_each(look)[live]
+    seen = seen if taken_for is None else taken_for(seen)
+    return strong(seen, without, people).clamp(LEAST, MOST)
 
 
 def looks_in_front(
-    player: Player, found: dict[int, float], without: Collection[str] = ()
+    player: Player,
+    found: dict[int, dict[str, float]],
+    without: Collection[str] = (),
+    lists: Collection[str] = (INVENTED,),
+    taken_for: Callable[[Tensor], Tensor] | None = None,
 ) -> Player:
-    """The same player in one river, which writes in ``found`` what ``strong_in_front`` says as
-    soon as it has something to decide there. If both players of the river are this one, there
-    is a number for each: that of the first to speak is 0."""
+    """The same player in one river, which writes in ``found`` what ``strong_in_front`` says with
+    each of these ``lists`` as soon as it has something to decide there. If both players of the
+    river are this one, there are numbers for each: those of the first to speak are in 0."""
 
     def looks(features: Tensor) -> Tensor:
         if len(found) < 2:
@@ -141,7 +230,11 @@ def looks_in_front(
             for me, mine in enumerate((river & first, river & ~first)):
                 if me not in found and mine.any():
                     row = int(mine.int().argmax())
-                    found[me] = float(strong_in_front(Look(features[row : row + 1]), without))
+                    here = Look(features[row : row + 1])
+                    found[me] = {
+                        people: float(strong_in_front(here, without, people, taken_for))
+                        for people in lists
+                    }
         return player(features)
 
     return looks

@@ -23,7 +23,7 @@ import torch
 
 from .evaluate import load_policy, play_out, shape
 from .people import CROWD, ODD_SIZES, crowd, person, roughly, somebody
-from .reads import MOST
+from .reads import INVENTED, MOST
 from .river_rule import Player
 from .simulator import LEARNER, Lineup, Plan, Simulator
 
@@ -89,6 +89,8 @@ class Named(NamedTuple):
     roughly: bool = False
     """It does not trust so much what the ones that it copies did before the river: see
     ``people.roughly``."""
+    compared: str = INVENTED
+    """With whom it compares the other one to read it: one of the ``LISTS`` of ``reads.py``."""
 
 
 def complete(
@@ -190,9 +192,10 @@ class Company:
         near = [self.alike(index, player)[1] for player in self.in_front(index)]
         return [self.crowd[place] for part in near for place in part]
 
-    def shares(self, index: int, me: int, strong: float | None = None) -> list[Plan]:
+    def shares(self, index: int, me: int, strong: Mapping[str, float] | None = None) -> list[Plan]:
         """The plans for one of the players of a river, with a share for each way to play. What
-        is read of the other one says how likely it is to be a ``strong`` player."""
+        is read of the other one with each list says how likely it is to be a ``strong``
+        player."""
         front = self.in_front(index)
         first = self.ways + front.index(1 - me) * self.nearest
         mine = np.arange(first, first + self.nearest)
@@ -228,7 +231,7 @@ class Company:
                 if sure == READ:
                     if strong is None:
                         raise ValueError(f"nobody has read who is in front, for {named.name!r}")
-                    sure = min(strong, named.most)
+                    sure = min(strong[named.compared], named.most)
                 plan = replace(plan, known=plan.known * sure)
                 copied = tuple((1 - sure) * share for share in copied)
             output.append(replace(plan, mixture=mixture, copied=copied))

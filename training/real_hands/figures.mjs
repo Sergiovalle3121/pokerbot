@@ -5,13 +5,13 @@ import {
 } from "./answers.mjs";
 import { FOUR, FOUR_TOGETHER, NINE, NINE_TOGETHER, TEN } from "./people.mjs";
 import { SITES } from "./phh.mjs";
-import { classOf } from "./players.mjs";
+import { classOf, GROUPS } from "./players.mjs";
 import { FOLD, RAISE } from "./replay.mjs";
 import { isYes, numberOf, OF_WHAT_IS_DONE, SEVEN, SHOWN, STRENGTHS } from "./rivers.mjs";
 import { DONE, SAID } from "./situations.mjs";
 import {
-  BOTH, BOXES, CALLED, CELLS, LIKE_PEOPLE, LIKE_STRONG, LOST, MANY_HANDS, MOMENTS, ratesOf, rowOf, shareOf, SIZES, SMALLEST_BET, TALLIES,
-  UP_TO_QUARTER, UP_TO_THIRD,
+  BOTH, BOXES, CALLED, CELLS, INVENTED, LIKE_PEOPLE, LIKE_STRONG, LISTS, LOST, MANY_HANDS, MOMENTS, ratesOf, REAL, rowOf, shareOf, SIZES,
+  SMALLEST_BET, TALLIES, UP_TO_QUARTER, UP_TO_THIRD,
 } from "./tally.mjs";
 
 /** The levels of the tables, by their class (players.mjs). */
@@ -154,9 +154,11 @@ function sevenFigures(foreseen, whereSeen) {
   return { everybody: of([0, 1]), folks: of([1]) };
 }
 
-/** How the bot takes people at each moment, out of 100, each time that it happens. */
-function readsOf({ reads }, where = {}) {
-  const n = reads.times.sum(["moment"], where), groups = reads.weighted.sum(["moment", "read", "group"], where);
+/** How the bot takes people at each moment, out of 100, each time that it happens. `half`: 1, only the players to test with. */
+function readsOf({ reads }, { half, ...where }) {
+  const some = half === undefined ? {} : { group: Array.from({ length: GROUPS / 2 }, (_, k) => 2 * k + half) };
+  const n = reads.times.sum(["moment"], half === undefined ? where : { ...where, half });
+  const groups = reads.weighted.sum(["moment", "read", "group"], { ...where, ...some });
   return MOMENTS.map((hands, m) => {
     if (n[m] === 0) return { hands, n: 0 };
     const all = plus(groups[m]);
@@ -246,6 +248,10 @@ export function figuresOf({ first, sums, rows, bets, known, least, people = "tod
   const told = reading(joined.readAt25(players).sum(["read", "group"]), limits.reading);
   const far = (some, row, from, to) => tidy(distanceOf(enoughOf(against(some, row), limits.exam.decisions, from, to))) ?? { points: null, margin: null };
   const { sample, ...hands } = foreseen.hands, prices = levels.map(levelFigures);
+  const allReads = (list) => ({
+    main: readsOf(counts, { list }), tested: readsOf(counts, { list, half: 1 }), many: readsOf(counts, { list, many: 1 }),
+    byLevel: levels.map((one) => readsOf(one.counts, { list })), bySite: sites.map((one) => ({ site: one.site, moments: readsOf(one.counts, { list }) })),
+  });
 
   return {
     madeUp, sites: sites.map(({ site }) => site), main: LEVELS.filter((_, k) => players.main[k]), apart: players.apart, sample: least / 1000, damaged,
@@ -265,10 +271,7 @@ export function figuresOf({ first, sums, rows, bets, known, least, people = "tod
     )),
     boxes: boxFigures(boxes, limits.exam.decisions), small: smallFigures(counts), seven: sevenFigures(foreseen, sums.foreseenIn(shown)),
     distances: distancesOf(foreseen, boxes, far), everyHand: prices.map(({ everyHand }) => everyHand), sizes: sizesOf(counts), ...playersOf(joined, players),
-    reads: {
-      main: readsOf(counts), many: readsOf(counts, { many: 1 }), byLevel: levels.map((one) => readsOf(one.counts)),
-      bySite: sites.map((one) => ({ site: one.site, moments: readsOf(one.counts) })),
-    },
+    reads: allReads(INVENTED), readsWithReal: { list: LISTS[REAL], ...allReads(REAL) },
     rows: prices.map(({ row }) => row),
   };
 }

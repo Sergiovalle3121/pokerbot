@@ -30,7 +30,7 @@ import torch
 from .evaluate import load_policy, play_out, shape, summarise
 from .network import Policy
 from .people import ODD_SIZES, person
-from .reads import MOST
+from .reads import INVENTED, LISTS, MOST
 from .recognise import READ
 from .river import RARE, Drawn, chances, draw, lines, table
 from .river_rule import Player, seated
@@ -77,6 +77,8 @@ class Copies:
     """How likely the other one is to be strong, or what the app reads."""
     most: float = MOST
     """However strong the app reads that it is, it takes it for this at the most."""
+    compared: str = INVENTED
+    """With whom the app compares it: one of the ``LISTS`` of ``reads.py``."""
 
     def against(self, plan: TurnPlan, read: float) -> TurnPlan:
         weak = 1.0 - (min(read, self.most) if self.strong is None else self.strong)
@@ -103,7 +105,7 @@ def play_well(
             break
         turn.put(chances(ways, torch.from_numpy(features), codes))
     other, true = 1 - me, len(ways) - 1
-    plan = copies.against(plan, turn.strong(other))
+    plan = copies.against(plan, turn.strong(other, copies.compared != INVENTED))
     solution = turn.solve(me, plan)
     if person is not None:
 
@@ -259,6 +261,12 @@ def main() -> None:
     parser.add_argument(
         "--most", type=float, default=Copies.most, help="the app never reads more than that"
     )
+    parser.add_argument(
+        "--list",
+        choices=[name for name in LISTS if name],
+        default=INVENTED,
+        help="with whom the app compares the other one; without it, as always",
+    )
     for name in ("bets", "raises", "rivers"):
         usual = getattr(TurnSizes, name)
         parser.add_argument(f"--{name}-with", type=actions, default=usual, metavar="3-5-7")
@@ -299,7 +307,9 @@ def main() -> None:
         rounds=options.rounds, rivers=options.rivers, mixture=(options.own,), near=options.near
     )
     sizes = TurnSizes(options.bets_with, options.raises_with, options.rivers_with, options.all_in)
-    copies = Copies(tuple(options.among), options.copied, options.strong, options.most)
+    copies = Copies(
+        tuple(options.among), options.copied, options.strong, options.most, options.list
+    )
     kind = Table.of(options)
     who = LEARNER if people else max(players)
     lineup = kind.one_among(who, RIVAL if people else LEARNER)

@@ -134,6 +134,36 @@ Si falla uno, se queda la lectura de hoy, y se cuenta. **Es el tercer intento co
 copiar a la gente real cuatro veces y una): no habrá un cuarto con esta red. Si entra una red nueva de la corrida larga, se
 mide también con ella, con los mismos límites.
 
+## Lo medido (27 de diciembre)
+
+El código está escrito y apagado: `real.v1` en `reads.rs`, `reads.py` y `tally.mjs`. Los tres dan los catorce números de
+arriba, y sin decir nada se usa la lista de siempre.
+
+**1. Con las manos reales: PASA.** `training/real_hands/seen.mjs`, los jugadores de los grupos impares del grupo principal:
+
+| Manos vistas | Veces | Parecen gente, hoy | Con la nueva (límite: 60 o más) | Parecen fuertes, hoy | Con la nueva (límite: 15 o menos) |
+|---|---:|---:|---:|---:|---:|
+| 10 | 220,633 | 56.5 ±0.4 | 68.9 ±0.3 | 9.6 ±0.2 | 2.3 ±0.1 |
+| 25 | 161,958 | 55.5 ±0.5 | **76.6 ±0.3** | 27.8 ±0.4 | **2.9 ±0.1** |
+| 50 | 115,645 | 48.9 ±0.7 | **81.6 ±0.4** | 42.6 ±0.7 | **2.5 ±0.2** |
+| 75 | 90,273 | 41.7 ±0.8 | **83.0 ±0.5** | 53.0 ±0.9 | **2.3 ±0.2** |
+
+**Los que hoy parecen fuertes no juegan mejor el final: se retiran más y apuestan menos.** De cada 100 veces, en la última
+ronda entre dos, con los grupos pares (los márgenes van de 0.3 a 2.3):
+
+| | Se retira ante chica | media | grande | Apuesta si lleva | si no | Faroles: grandes | chicos |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Los que hoy parecen fuertes | 30.6 | 55.4 | 74.2 | 48.9 | 28.3 | 20.4 | 18.0 |
+| Los demás | 28.6 | 51.4 | 68.8 | 60.5 | 34.3 | 22.2 | 22.5 |
+
+Las dos tablas (`training/real_hands/tablas-por-lectura.json`) salen de la «gente real»: cada número se mueve hasta que en
+los finales jugados contra el bot cambia lo mismo que en las manos de verdad. La de los demás queda casi igual que ella.
+
+**Cómo se lee el punto 3, escrito antes de medirlo.** Las nueve juegan el final con la tabla de los que hoy parecen fuertes,
+y el bot las ve como a jugadores sorteados entre esos mismos. De media, ni el plan con la lista nueva ni uno que los tome
+siempre por gente (`strong=0.15`) puede ganar menos que la red sola. Con las dos cosas a la vez, porque la lista nueva aún
+duda de algunos.
+
 ## Lo que no se sabe
 
 - **Los que hoy parecen fuertes ganan más de verdad:** después de sus primeras 75 manos, 8.4 ciegas por cada 100, y los

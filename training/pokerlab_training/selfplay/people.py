@@ -19,6 +19,7 @@ import math
 import random
 from collections.abc import Callable, Mapping, Sequence
 from functools import cached_property, lru_cache
+from pathlib import Path
 from typing import NamedTuple
 
 import torch
@@ -477,13 +478,27 @@ class Table(NamedTuple):
 
 @lru_cache(maxsize=1)
 def _tables() -> dict[str, Table]:
+    return _read_tables(people_tables())
+
+
+_BESIDES: dict[str, Table] = {}
+
+
+def more_tables(path: str) -> Path:
+    """Also those of this file are people from now on, for whoever measures against them. It is
+    like ``tables.json``. The bot does not have their tables, so it cannot copy them."""
+    _BESIDES.update(_read_tables(Path(path).read_text(encoding="utf-8")))
+    return Path(path)
+
+
+def _read_tables(text: str) -> dict[str, Table]:
     def shares(numbers: Sequence) -> Tensor:
         rows = torch.tensor(numbers, dtype=torch.float64)
         return rows / rows.sum(dim=-1, keepdim=True)
 
     folds, calls = torch.eye(ACTION_COUNT, dtype=torch.float64)[[FOLD, CALL]]
     tables = {}
-    for name, of in json.loads(people_tables()).items():
+    for name, of in json.loads(text).items():
         first = torch.stack((calls, shares(of["little"]), shares(of["much"])))
         faced = torch.stack((folds, calls, shares(of["raise"])))
         does = torch.cat((shares(of["first"]) @ first, shares(of["to_a_bet"]) @ faced))
@@ -495,7 +510,7 @@ def by_table(name: str) -> Person:
     """The one of those who play by a table that has this name."""
 
     def rules_of(rules: Rules) -> None:
-        look, of = rules.look, _tables()[name]
+        look, of = rules.look, {**_tables(), **_BESIDES}[name]
         early = (look.street < RIVER).float()
         several = {**PEOPLE, **TO_COPY}
         for other in of.before:
@@ -632,7 +647,8 @@ TO_COPY: Mapping[str, Person] = {
 }
 """Three more that a plan for the river may copy. What is won from them is not measured."""
 UNTIL_THE_TURN = " hasta el turn"
-"""«normal hasta el turn» is «normal», but plays the river as those real people."""
+"""«normal hasta el turn» is «normal», but plays the river as those real people. And «normal hasta
+el turn y NAME», as whoever has that name."""
 ANYONE, CROWD = "alguien", "cualquiera"
 """«alguien 7» is number seven of those drawn at random, and «cualquiera» is all of them."""
 
@@ -653,9 +669,10 @@ def person(name: str) -> Player:
     from .exam import EXAM  # its rules are written with what there is here
     from .measured import measured  # and so are those of the people measured in real hands
 
-    if name.endswith(UNTIL_THE_TURN):
-        return until_the_turn(person(name.removesuffix(UNTIL_THE_TURN)), person(REAL))
-    several = {**PEOPLE, **TO_COPY, **EXAM}
+    before, until, after = name.partition(UNTIL_THE_TURN)
+    if until and (not after or after.startswith(" y ")):
+        return until_the_turn(person(before), person(after.removeprefix(" y ") or REAL))
+    several = {**PEOPLE, **TO_COPY, **EXAM, **{name: by_table(name) for name in _BESIDES}}
     if (seed := number(name)) is not None:
         rules_of = anyone(seed)
     elif (found := measured(name)) is not None:

@@ -12,7 +12,7 @@
 
 use crate::features::{feature_names, ACTION_COUNT, CHECK_OR_CALL, FEATURE_COUNT};
 use crate::memory::READ_LEN;
-use crate::reads::{strong, STRONG_AT_FIRST};
+use crate::reads::{strong, List, STRONG_AT_FIRST};
 use std::sync::OnceLock;
 
 /// How a manifest names the rule. With other numbers it needs another name.
@@ -87,7 +87,10 @@ pub fn is_worth_it(features: &[u8; FEATURE_COUNT]) -> bool {
             let read = &features[*read..][..READ_LEN];
             let read: &[u8; READ_LEN] = read.try_into().expect("they are together");
             // A bit more than what it is at first, which is not exact.
-            !set(*live) || read[5] >= FOLDS_ENOUGH && strong(read) <= STRONG_AT_FIRST + 0.001
+            // It was measured with the invented people, and nobody makes it any more.
+            !set(*live)
+                || read[5] >= FOLDS_ENOUGH
+                    && strong(read, List::Invented) <= STRONG_AT_FIRST + 0.001
         })
 }
 

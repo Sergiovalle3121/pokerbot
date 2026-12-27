@@ -557,6 +557,9 @@ esta medida de una semilla a otra.
   menos práctica de lo que se examina, y si no pasa no se sabrá si es por eso: se dice así. Aparte
   se juegan 10,000 torneos con un ante de 0.15 y otros tantos con uno de media ciega, entre la red
   de la liga y la de 25 versiones: uno de cada una contra cinco de la otra. Se anota y no decide.
+  **Los dos promedios, igual:** la mitad de las mesas llevan ante, y ahí solo se sientan las 13 de la
+  liga (`distill --ante-share 0.5 --ante-versions 13`). Las 25 de antes no han visto ninguno: suben
+  menos de lo que deberían, y la red que las imita aprendería eso.
 
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:
@@ -1052,9 +1055,11 @@ ya se pueden medir, y nadie ha entrenado todavía para ellas.** Lo dicen dos opc
 **Para que una red aprenda con ante,** `train --ante-share 0.5` se lo pone a la mitad de las mesas,
 de 0.1 a 1 ciega por persona, tantas veces hasta 0.3 como desde ahí. En los torneos son el 46 % de
 las decisiones, porque con ante duran menos. `distill` lo pone en tantas mesas como la red de la que
-sale, que es el primer archivo que se le da. Falta hace: `autojuego-promedio`, si habla la primera
-con seis jugadores y 75 ciegas, sube el 5.6 % (±0.2) de las veces sin ante, el 1.6 % (±0.1) con uno
-de 0.15 y el 1.1 % (±0.1) con uno de una ciega. Cuanto más hay que ganar, menos sube.
+sale, que es el primer archivo que se le da, o en las que diga `--ante-share`. Con
+`--ante-versions N` solo se sientan ahí las N últimas versiones, y en las demás mesas, todas. Falta
+hace: `autojuego-promedio`, si habla la primera con seis jugadores y 75 ciegas, sube el 5.6 % (±0.2)
+de las veces sin ante, el 1.6 % (±0.1) con uno de 0.15 y el 1.1 % (±0.1) con uno de una ciega.
+Cuanto más hay que ganar, menos sube.
 
 **El agujero de la red es parecido con menos jugadores.** Lo que gana `rival-autojuego-largo`, el
 que más, contra copias de `autojuego-promedio` en torneos que empiezan con distinto número de

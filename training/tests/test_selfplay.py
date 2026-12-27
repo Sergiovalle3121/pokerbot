@@ -4111,6 +4111,58 @@ class TrainerTests(unittest.TestCase):
                 played = [code for lineup in sized for code in lineup.codes]
                 self.assertEqual({played.count(code) for code in range(6)}, {seats})
 
+    def test_only_the_versions_that_know_the_ante_sit_where_there_is_one(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            trainer = self.train(directory / "run", self.CONFIG)
+            start = directory / "run" / "checkpoint.pt"
+            versions = [directory / f"{number}.pt" for number in range(3)]
+            for file in versions:
+                torch.save(trainer.average.state_dict(), file)
+
+            def average(output: str, **options: object) -> tuple[mock.Mock, list[Path], dict]:
+                with (
+                    mock.patch.object(distill, "Simulator", wraps=Simulator) as made,
+                    mock.patch.object(torch, "load", wraps=torch.load) as load,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    distil(
+                        start, versions, directory / output,
+                        decisions=2_000, minibatch=256, tables=64, threads=1, **options,
+                    )
+                seen = [call.args[0] for call in load.call_args_list if call.args[0] in versions]
+                run = json.loads((directory / output / "run.json").read_text(encoding="utf-8"))
+                return made, seen, run["config"]
+
+            # Like the run it comes from, which had no ante, or as many tables as it is told.
+            for options, share in (({}, 0.0), ({"ante_share": 0.5}, 0.5)):
+                made, seen, config = average(f"all_{share}", **options)
+                self.assertEqual(made.call_args.kwargs["ante_share"], share)
+                self.assertEqual([lineup.ante for lineup in made.call_args.args[0]], [0.0])
+                self.assertEqual({seen.count(file) for file in versions}, {2})
+                self.assertEqual(config["ante_share"], share)
+
+            # Two of the three know the ante: they have those tables to themselves.
+            made, seen, config = average("some", ante_share=0.4, ante_versions=2)
+            self.assertEqual(made.call_args.kwargs["ante_share"], 0.0)
+            self.assertEqual(config["ante_share"], 0.4)
+            plain, *others = made.call_args.args[0]
+            self.assertEqual((plain.codes, plain.ante), (tuple(range(6)), 0.0))
+            self.assertAlmostEqual(plain.weight, 0.6)
+            self.assertAlmostEqual(sum(lineup.weight for lineup in others), 0.4)
+            self.assertEqual({lineup.codes for lineup in others}, {tuple(range(6, 12))})
+            self.assertTrue(all(0.1 < lineup.ante < 1.0 for lineup in others))
+            self.assertEqual({seen[:6].count(file) for file in versions}, {2})
+            self.assertEqual([seen[6:].count(file) for file in versions], [0, 3, 3])
+            with self.assertRaises(ValueError):
+                average("too_many", ante_share=0.5, ante_versions=4)
+
+            # Without tournaments, each of the twelve plays as much as the others of its six.
+            tables = distill.seated(True, 6, 0.5, 0.3)
+            self.assertAlmostEqual(sum(lineup.weight for lineup in tables), 0.5)
+            self.assertTrue(all(lineup.cash and lineup.ante == 0.3 for lineup in tables))
+            self.assertEqual({code for lineup in tables for code in lineup.codes}, set(range(6, 12)))
+
     def test_a_rival_may_learn_at_smaller_tables(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)

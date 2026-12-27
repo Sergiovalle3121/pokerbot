@@ -121,6 +121,11 @@ does with that plan. If the plan copies people, `--usual FILE` is what `selfplay
 says of them, and they go in `<agent_id>.people.json`, beside the network. Such a bot plays the
 frozen protocol in two parts, its network alone and then the whole bot, and `publish` asks for the
 reports of both. `evaluate` still measures its network alone, and what `publish` writes says so.
+With `strong=read` in the plan, how much it copies depends on how likely the opponent is to be a
+strong player, by what is remembered of him (`selfplay/reads.py`). `list=real.v1` compares him with
+classes of real people too, and not only with the invented ones. `river_solve` can also put the
+memories of real players in place of his (`--taken-for`), or add tables of the last street
+(`--tables`): `real_hands/README.md` says where both come from.
 
 Runs and tables belong outside the repository. What is needed to go on with the bot that
 ships, its earlier versions and the rivals trained against it are in `entrenamiento/`,

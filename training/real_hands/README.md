@@ -83,12 +83,37 @@ the data are.
 | `show.mjs` | the first hand of each kind, as it is written |
 | `players.mjs` | who is who, without names, and how much each one weighs |
 | `situations.mjs` | the second round, and which hands are in the sample |
-| `tally.mjs` | what real people do, and what the bot would think of each one |
+| `tally.mjs` | what real people do, and what the bot would think of each one, with both of its lists |
 | `people.mjs`, `look.mjs`, `boards.mjs` | the people of `people.py` in the same situations |
 | `rivers.mjs` | the last street between two, with any mixture of people |
 | `bets.mjs` | the answers to the smallest bet, one by one |
 | `answers.mjs` | the four questions and their limits |
 | `figures.mjs`, `report.mjs` | the figures, and the report that is written with them |
+| `seen.mjs` | apart from `compare.mjs`: what the bot remembers of real players, and how they play the last street |
+| `tablas-por-lectura.json` | the last street of those that it takes for strong today, and of the rest |
+
+## What the bot remembers of them
+
+The bot remembers eight bytes of each opponent, and works out of them how likely he is to be a strong player
+(`strongOf` in `tally.mjs`, the same as `reads.py`). Today it compares him with the invented people, and with real ones
+it is often wrong. The other list, `real.v1`, has four classes of real people too: see
+[encargo-lectura-con-gente-real.md](../../docs/encargo-lectura-con-gente-real.md). The report counts what each one thinks
+of real players. To test the bot with what it would remember of them:
+
+```bash
+node training/real_hands/seen.mjs --zip work/poker-hand-histories.zip --out outputs/lectura-real
+```
+
+| File | |
+|---|---|
+| `lecturas.json` | the eight bytes of 2,000 players after 10, 25, 50 and 75 hands. `river_solve --taken-for` puts them in place of those of the opponent. It is of real players, and stays where the data are |
+| `lecturas-fuertes.json` | the same, only of those that today's list takes for strong |
+| `rios-por-lectura.json` | the sums of the last street, of those that today's list takes for strong and of the rest |
+
+`tablas-por-lectura.json` came out of those sums: it is the table of `gente real` of
+`crates/poker-river/src/people/tables.json`, moved as much as each of the two groups is away from everybody.
+`river_solve --tables` reads it, and somebody can play the last street by one of them: «normal hasta el turn y los que
+parecen fuertes».
 
 ## Measured people
 

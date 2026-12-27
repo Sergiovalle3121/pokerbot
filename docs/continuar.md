@@ -419,14 +419,15 @@ un rival nuevo. Dos horas por tanda: repite el comando hasta que imprima las dos
   pasadas de 0.16 a 0.40 y mete en `snapshots/` los rivales nuevos de cada vuelta. Para tras
   tres vueltas sin bajar.
 
-### 3. Promediar más versiones, o una liga (en marcha)
+### 3. Promediar más versiones, o una liga (hechas las dos: ninguna pasó)
 
 A `autojuego-promedio` un rival con bastante práctica le gana 33.2 ciegas por cada 100 manos (más
 abajo, «Reconocer a cada rival»). Casi todo sale de la última ronda, y eso lo cierra el cálculo. Con
 el cálculo puesto le ganan 18.1, en el flop y en el turn: es lo que hay que tapar entrenando, o
 calculando también el turn (más abajo, «Buscar antes de decidir»). Para entrenar hay dos maneras, y
-las dos son largas. **Una prueba decidió que fuera la primera. Ya se hizo y no mejoró: va la
-segunda** (más abajo, «La corrida larga no mejoró»).
+las dos son largas. **Una prueba decidió que fuera la primera, y no mejoró. La segunda dio una red
+más difícil de ganar, pero que le gana menos a la gente: no pasó su examen** (más abajo, «Lo
+medido»). La red del programa del dueño sigue siendo `autojuego-promedio`.
 
 1. **La corrida larga.** `autojuego-largo` sigue 320 millones de decisiones más con su misma receta,
    con el azar (0.012) y el ritmo (1.5e-4) fijos, y otra red aprende el promedio de las versiones de
@@ -585,8 +586,31 @@ cada red el rival que solo practica contra ella, en ciegas por cada 100 manos:
 | `rival-1` | −16.6 (±1.8) | −24.3 (±2.0) |
 | `rival-autojuego-largo` | −18.7 (±2.6) | −31.1 (±2.7) |
 
-- **Lo que sigue, por la norma:** su examen de candidata, porque con la semilla 3 cabe en el límite
-  (11.3 de 12), y medirla con el turn calculado.
+- **No pasa su examen, y no se cambia nada.** Falla dos límites de cuatro:
+
+| Qué | Límite | La de 38 | |
+|---|---:|---:|---|
+| Su rival de la semilla 3 | 12 o menos | 11.3 | pasa |
+| C, lo que ganaría quien jugara perfecta la última ronda | 14 o menos | **8.44 (±0.32)** | pasa; la de hoy, 13.0 |
+| Entre cinco bots de la app, por torneo | −3.2 % | −3.8 % (±1.0) | **no pasa,** por poco |
+| A las personas inventadas, comparada con la de hoy | −1 | −5.1 (±0.7) | **no pasa** |
+
+- **Es más difícil de ganar que la de hoy, y le gana menos a la gente:** un 8.0 % (±1.6) de una
+  entrada menos por torneo. El examen es sin ante y ella practicó con ante en la mitad de las mesas:
+  no se sabe si es por eso.
+- **Con ante juega mejor que la de 25,** que nunca lo vio. Una de cada una contra cinco de la otra,
+  10,000 torneos, en % de una entrada por torneo. Se anota y no decide:
+
+| Ante por persona | Una de la liga, contra cinco de la de 25 | Una de la de 25, contra cinco de la liga |
+|---|---:|---:|
+| 0.15 ciegas | +5.9 % (±3.0) | −1.4 % (±2.9) |
+| Media ciega | **+43.1 % (±3.4)** | −14.1 % (±2.7) |
+
+- **Ojo: son las redes solas.** El programa del dueño ya le enseña la mano sin el ante, y eso tapa
+  parte de esa ventaja. Contra ese arreglo no se ha medido (`docs/encargo-mas-mesas.md`, «El
+  ante»).
+- **Con el turn calculado no se mide.** Tocaba con la red que saliera de la liga, y no sale ninguna:
+  el cálculo no cambia los dos límites que falla, así que ya no podía decidir nada.
 
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:
@@ -1186,8 +1210,8 @@ total. Lo midió la otra sesión. El turn ya se puede calcular cuando quedan dos
 - **Tarda cerca de un segundo por turn con un hilo,** y unos tres en el módulo de la computadora.
 - **No pasa, por poco.** Un rival que practicó 75.6 millones de jugadas contra dos redes que imitan
   el cálculo les gana 13.3, y el límite era 12. Con solo la última ronda, 16.3. Al bot que calcula
-  de verdad las dos, ese rival le gana 6.2 (±2.4), y casi todo de antes del turn. Se repite con la
-  red que salga de la liga.
+  de verdad las dos, ese rival le gana 6.2 (±2.4), y casi todo de antes del turn. Se iba a repetir
+  con la red que saliera de la liga, y no salió ninguna.
 - El flop no cabe así. Ahí hay que cortar y estimar lo que queda, como hace Pluribus.
 
 ## 6. Cambiar el bot de la app

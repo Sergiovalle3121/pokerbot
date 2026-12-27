@@ -256,7 +256,7 @@ Escribe cada resultado en la tabla de `entrenamiento/README.md`, también si sal
   que nadie había visto. A ellas les gana 0.5 (±0.2) menos que la red, de media: más abajo,
   «Reconocer a cada rival». Los tres cálculos ya están en el código del bot de la app, apagados
   (`crates/poker-river`): los enciende su manifiesto, cuando midan bien. Y el del turn, también
-  apagado (`docs/turn-calculado.md`).
+  apagado, que no pasó por poco (`docs/turn-calculado.md`).
 - **La mejor red es el promedio del autojuego largo.** `promedio-temprano` jugó 160 millones de
   decisiones más contra sí mismo, con el azar (0.012) y el ritmo (1.5e-4) fijos
   (`entrenamiento/autojuego-largo/`), y otra red aprendió a imitar sus 13 versiones nuevas
@@ -423,7 +423,8 @@ A `autojuego-promedio` un rival con bastante práctica le gana 33.2 ciegas por c
 abajo, «Reconocer a cada rival»). Casi todo sale de la última ronda, y eso lo cierra el cálculo. Con
 el cálculo puesto le ganan 18.1, en el flop y en el turn: es lo que hay que tapar entrenando, o
 calculando también el turn (más abajo, «Buscar antes de decidir»). Para entrenar hay dos maneras, y
-las dos son largas. **Una prueba decidió que va la primera, y ya está en marcha:**
+las dos son largas. **Una prueba decidió que fuera la primera. Ya se hizo y no mejoró: va la
+segunda** (más abajo, «La corrida larga no mejoró»).
 
 1. **La corrida larga.** `autojuego-largo` sigue 320 millones de decisiones más con su misma receta,
    con el azar (0.012) y el ritmo (1.5e-4) fijos, y otra red aprende el promedio de las versiones de
@@ -483,9 +484,9 @@ un 37 %. En ciegas por cada 100 manos, los dos con la alumna y la semilla 2:
   menos los dos pierden.
 - **Con la mitad de práctica no se habría visto igual de claro:** 9.9 y 7.4 no llegan a las 4 que se
   pedían. Es una sola semilla.
-- **La corrida larga** salió a las 18:57 UTC del 26 de diciembre, de 663 a 983 millones de
-  decisiones. Después se promedian las 55 versiones de las tres épocas y entrena contra esa red un
-  rival nuevo, con la misma alumna y la misma semilla.
+- **La corrida larga** fue de 663 a 983 millones de decisiones, el 26 de diciembre. Después se
+  promediaron las 55 versiones de las tres épocas y entrenó contra esa red un rival nuevo, con la
+  misma alumna y la misma semilla.
 
 **La norma de la red nueva, escrita antes de medirla.** Cuenta otra vez lo que gana su rival entre
 71.4 y 75.6 millones:
@@ -497,6 +498,55 @@ un 37 %. En ciegas por cada 100 manos, los dos con la alumna y la semilla 2:
 Para ser la candidata, además: 12 o menos con la semilla 3 (el límite que ya tenía la versión 2), C
 no pasa de 14, no pierde más de un 3.2 % por torneo contra cinco bots de la app, como
 `autojuego-promedio`, y a las personas inventadas no les gana 1 menos que él.
+
+**La corrida larga no mejoró: va la liga.** A la red de las 55 versiones su rival le gana **16.6**
+ciegas por cada 100 manos, lo mismo que a la de hoy (16.3) y bastante más que a la de 25 (10.3). Con
+la mitad de práctica parecía tan buena como la de 25: 7.7 y 7.4.
+
+- **Al final su rival seguía subiendo:** 13.8 hacia los 58 millones, 15.8 hacia los 68 y 16.4 hacia
+  los 73. El de la red de 25 no pasó de 11 desde los 55 millones.
+- **Donde más gana, otra vez, es con muchas fichas:** 26.4 (±2.0) con más de 50 ciegas, y a la de
+  25, 17.5 (±1.8).
+
+**La red de 25 pasa a ser la candidata. Escrito antes de medir lo que le falta.** Era una prueba,
+pero de las tres es la que menos se deja ganar. Su 10.3 no cuenta como examen, porque por él se la
+elige: cuenta un rival nuevo, con la semilla 3. Los límites son los de arriba, sin mover ninguno:
+
+- su rival de la semilla 3, 12 o menos con 75.6 millones;
+- C, 14 o menos;
+- entre cinco bots de la app, no perder más de un 3.2 % por torneo, en 80,000 torneos;
+- a las personas inventadas, no ganarles 1 menos que `autojuego-promedio`.
+
+Si pasa los cuatro, es la red de la versión 2, y con ella se repite lo que dependía de la de hoy: la
+alumna, el examen con el cálculo puesto y el protocolo. Si falla uno, no se cambia nada.
+
+**La red de 25 no pasa: C 15.2 (±0.6).** El límite era 14, y la de hoy tiene 13.0 (±0.5). Con las
+versiones más antiguas se le gana menos antes de la última ronda y más en ella: las doce solas
+tienen 17.2. Eso lo taparía el cálculo, pero el límite estaba escrito así y no se mueve. Lo demás ya
+no decidía nada y no se midió. El rival de la semilla 3 se acabará solo para saber cuánto cambia
+esta medida de una semilla a otra.
+
+**La liga. Escrito antes de lanzarla.** Juega 100 millones de decisiones, y después se promedia.
+
+- **Sale de la red de 25 versiones,** con el azar (0.012) y el ritmo (1.5e-4) de siempre y el
+  reparto de mesas de arriba.
+- **Cuando quedan dos, la última ronda la juega la alumna,** y la red la copia ahí
+  (`--river-policy`). El bot que salga de aquí la calculará: así aprende lo de antes sabiendo lo que
+  viene después.
+- **Se sientan siete rivales:** `rival-promedio-25`, `rival-promedio-55`, `rival-con-alumna`,
+  `rival-dos-alumnas`, `rival-autojuego-promedio`, `rival-bot-2` y `rival-promedio`.
+- **Cuatro no se sientan nunca:** `rival-apuesta-minima`, `rival-autojuego-largo`,
+  `rival-promedio-v2` y `rival-1`. Dicen si lo aprendido sirve contra quien no estaba. Se anota y no
+  decide.
+- **Se promedian dos redes:** las 13 últimas versiones de la liga, y esas 13 con las 25 de antes.
+  Un rival entrena contra cada una, con la semilla 2, y sigue la que menos pierda.
+- **Decide la media de dos semillas,** la 2 y la 3, porque la medida cambia de una a otra. A la red
+  de 25 también se le entrena el rival de la semilla 3. Si a la red de la liga le ganan…
+  - una cuarta parte menos que a la de 25, o mejor: otros 100 millones, con sus dos rivales
+    sentados;
+  - menos, pero no tanto: no se entrena más, y se mide con el turn calculado;
+  - lo mismo o más: la liga no sirve. Se escribe y ya.
+- **Para ser la candidata,** los cuatro límites de arriba, sin mover ninguno.
 
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:
@@ -959,7 +1009,7 @@ cabe: con 4 núcleos, un segundo da unas 3,000 muestras por jugada posible.
 - **Vale si** un bot que busca les gana a cinco copias suyas que no buscan, con el margen
   por encima de cero, y si cinco que buscan dejan en la mitad lo que gana su rival.
 
-**Otra manera de seguir: calcular también el turn (hecho, apagado y midiéndose).** Con la última
+**Otra manera de seguir: calcular también el turn (hecho y apagado: no pasó).** Con la última
 ronda calculada, lo que le queda al rival de la versión 2 sale por mitades del flop y del turn:
 jugando él hasta el flop, y la red el resto, gana 3.6 (±1.8); hasta el turn, 7.2 (±1.8), de 7.4 en
 total. Lo midió la otra sesión. El turn ya se puede calcular cuando quedan dos:
@@ -970,8 +1020,10 @@ total. Lo midió la otra sesión. El turn ya se puede calcular cuando quedan dos
 - **Contra la gente gana algo más.** Copiando a los flojos, 1.8 (±0.6) ciegas más que con su red, de
   media con las nueve; en dinero, un 2.1 % (±1.2). Con ninguna pierde claramente.
 - **Tarda cerca de un segundo por turn con un hilo,** y unos tres en el módulo de la computadora.
-- **Falta lo que decide:** un rival que practique contra esto. Una red está aprendiendo a imitar el
-  cálculo, como en la última ronda, y contra ella se entrenará. Más de 12 es no pasar.
+- **No pasa, por poco.** Un rival que practicó 75.6 millones de jugadas contra dos redes que imitan
+  el cálculo les gana 13.3, y el límite era 12. Con solo la última ronda, 16.3. Al bot que calcula
+  de verdad las dos, ese rival le gana 6.2 (±2.4), y casi todo de antes del turn. Se repite con la
+  red que salga de la liga.
 - El flop no cabe así. Ahí hay que cortar y estimar lo que queda, como hace Pluribus.
 
 ## 6. Cambiar el bot de la app

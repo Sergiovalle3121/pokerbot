@@ -8,11 +8,13 @@ bot.
 
 **En corto:**
 
-- **Al rival que más gana le quita casi todo:** 13.7 (±2.7) de sus 14.5 ciegas por cada 100 manos.
+- **No pasa, por poco.** Un rival que practicó 75.6 millones de jugadas contra dos redes que imitan
+  el cálculo les gana 13.3 ciegas por cada 100 manos, y el límite era 12. Con solo la última ronda
+  eran 16.3. Al bot que calcula de verdad, ese rival le gana 6.2 (±2.4).
+- **Al rival que más ganaba le quita casi todo:** 13.7 (±2.7) de sus 14.5 ciegas por cada 100 manos.
 - **A la gente le gana algo más,** copiando a los flojos: 1.8 (±0.6) más de media contra las nueve
   personas inventadas. Con ninguna pierde claramente.
 - **Tarda cerca de un segundo por turn,** y unos tres en el módulo de la computadora.
-- **Falta lo que decide:** un rival que practique contra esto.
 
 ## Cómo calcula
 
@@ -49,9 +51,46 @@ sorteados de 1,536 torneos.
   los seis jugadores todavía en el torneo.
 - **No es solo este rival.** Alguien que jugara perfecto desde el turn le ganaría a la red 20.9
   (±2.8) ciegas más de las que le gana él. Al cálculo, 6.6 (±2.9) más: unas 14 menos.
-- **Este rival nunca ha practicado contra esto.** Con la última ronda ya pasó: uno que practicó
-  contra el cálculo aprendió a ganarle. Hasta que uno practique contra el turn calculado no se sabe
-  cuánto queda.
+- **Este rival nunca había practicado contra esto.** Con la última ronda ya pasó: uno que practicó
+  contra el cálculo aprendió a ganarle. Por eso no decide él, sino el que viene ahora.
+
+## Un rival que practicó contra esto
+
+Nadie puede entrenar millones de jugadas contra un bot que tarda segundos en cada una. Como en la
+última ronda, una red aprendió a imitar el cálculo del turn (`turn_lessons.py`), y un rival nuevo
+entrenó solo contra `autojuego-promedio` con las dos alumnas (`train --target-turn-policy`, semilla
+2). Con las mismas letras que en `docs/encargo-rival-con-alumna.md`:
+
+| Lo que gana el rival, con 75.6 millones de decisiones | En ciegas por cada 100 manos | Límite |
+|---|---:|---:|
+| **S**: al bot con las dos alumnas, mientras aprende | **13.3** | **12** |
+| B: a la red sola, 10,000 torneos | 6.8 ±1.4 | |
+| De más, si el bot calcula la última ronda, 800 finales | 0.1 ±1.1 | |
+| De menos, si calcula también el turn, 200 turns | 0.8 ±1.6 | |
+| **L**: lo que le gana al bot que calcula las dos | 6.2 ±2.4 | 12 |
+
+- **No pasa.** Con esa práctica, más de 12 es no pasar, y S se pasa. Se queda fuera, y no se ajusta
+  nada para repetir.
+- **Más de la mitad de lo que gana es de las alumnas:** de sus 13.3, al cálculo de verdad le saca
+  6.2; en dinero, un 12.0 % (±3.9) de una entrada por torneo. Un rival que pudiera practicar contra
+  el cálculo sacaría algo entre las dos cifras: cuánto, no se sabe.
+- **Lo que le queda sale de antes del turn.** Calcular las dos últimas rondas ya casi no le quita
+  nada: es lo que hay que tapar entrenando.
+- **Es menos que con solo la última ronda calculada:** 16.3 (con la mitad de práctica, 9.9 y ahora
+  7.8). Baja donde hay muchas fichas: con más de 50 ciegas, de 28.3 (±1.8) a 21.0 (±1.6). Con entre
+  10 y 25 sube, de 4.3 (±0.8) a 6.0 (±0.8).
+- **Es un solo rival de cada clase.** De una semilla a otra la medida puede cambiar unas 2 ciegas:
+  los 3 que baja no son seguros.
+
+**La alumna del turn vale para esta prueba.** El límite se escribió antes de medirla: a quien jugara
+perfecto desde el turn le tenían que quedar por ganarle 13.7 o menos, la mitad del camino entre el
+cálculo (6.6) y la red (20.9). Le quedan 11.9 (±2.1): cierra el 63 % (±17) de esa distancia. Con
+`--turn-policy`, la herramienta cuenta desde lo que el rival le gana a la alumna, no a la red, y por
+eso imprime 20.9 y 15.7. Lo que se compara es la diferencia: a la alumna se le ganan 5.3 (±2.1) más
+que al cálculo, y a la red, 14.3 (±2.8) más.
+
+**Con más lecciones aprendería mejor.** En turns que no vio, su distancia al cálculo baja de 1.58 a
+0.32 con 1,024 turns, a 0.30 con 2,176, a 0.28 con 4,352 y a 0.27 con los 8,704 de ahora.
 
 ## Contra la gente
 
@@ -89,11 +128,9 @@ son gente al azar, tampoco: lo que cambia es poco para tan pocos turns.
 
 ## Qué falta
 
-1. **Un rival que practique contra esto.** Nadie puede entrenar millones de jugadas contra un bot
-   que tarda segundos en cada una. Como en la última ronda, una red aprende a imitar el cálculo del
-   turn (`turn_lessons.py`) y el rival se entrena contra ella (`train --target-turn-policy`). Con
-   75.6 millones, más de 12 ciegas por cada 100 manos es no pasar, como en
-   `docs/encargo-rival-con-alumna.md`.
+1. **Una red a la que se le gane menos antes del turn.** Es lo que busca la liga
+   (`docs/continuar.md`, sección 5.3). Con la que salga se repite la prueba del rival, con alumnas
+   nuevas: las de ahora solo valen para las manos de esta red.
 2. **Gente de verdad con la que probarlo.** La gente medida, sacada de manos reales, no pasó sus
    límites (`docs/encargo-gente-medida.md`, sección 13). Lo de arriba es con gente inventada, así
    que el turn no entra en la app.

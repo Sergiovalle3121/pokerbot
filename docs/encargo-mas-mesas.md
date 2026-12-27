@@ -274,7 +274,11 @@ cuando ella va con todo. Contra sí misma juega de otra forma, así que nunca vi
 
 Una contra otra gana ella, por poco. Pero sus dos rivales, que a ella le ganan, contra el remiendo pierden en todas
 las mesas. Ellos no practicaron contra él, así que esto no dice cuánto aguanta: para eso es el rival del apartado
-siguiente. Falta la misma cuenta con 250 ciegas. Fallado el punto 1, ya no cambia la respuesta.
+siguiente.
+
+Con 250 ciegas y cuatro jugadores, 1,200 sesiones con el programa de JavaScript, sale lo mismo y más claro. Ella
+sola entre redes con el remiendo gana 17 (±16), y una con el remiendo entre redes como ella pierde 13 (±14). Sus dos
+rivales le ganan a ella 517 (±46) y 481 (±45), y contra el remiendo pierden 712 (±41) y 564 (±38).
 
 La red y los dos rivales están en `entrenamiento/`: `promedio-sin-torneo`, `rival-sin-torneo-2` y
 `rival-sin-torneo-3`.

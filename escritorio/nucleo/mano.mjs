@@ -13,7 +13,8 @@ const TAMANOS = [3300, 5000, 7500, 10000, 15000, 20000];
 
 const suma = (lista) => lista.reduce((a, b) => a + b, 0);
 const cada = (cuenta) => Array.from({ length: ASIENTOS }, (_, i) => cuenta(i));
-export const bote = (mano) => suma(mano.total);
+/** Lo que hay en el bote. `sueltas` son las fichas que no puso nadie: solo las hay en las manos que ante.mjs le enseña a la red. */
+export const bote = (mano) => suma(mano.total) + (mano.sueltas ?? 0);
 export const sigueVivo = (mano, i) => mano.estado[i] === JUEGA || mano.estado[i] === TODO_DENTRO;
 
 /** El primer asiento que cumple algo, dando la vuelta desde el siguiente a `desde`. */

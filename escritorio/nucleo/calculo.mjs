@@ -1,10 +1,11 @@
 // La última ronda entre dos, calculada, y el turn si el plan del bot también lo calcula. Las cuentas las hace
 // bot.wasm, que es el bot oficial compilado (local/ en el repositorio); aquí solo se le cuenta la mano como él la
-// conoce. Si en la mesa pasa algo que el bot oficial no conoce (ante, una ciega que nadie puso, uno que se retira
-// sin que nadie apueste…), esa ronda la juega la red.
+// conoce. Si en la mesa pasa algo que el bot oficial no conoce (una ciega que nadie puso, uno que se retira sin que
+// nadie apueste…), esa ronda la juega la red. Tampoco conoce el ante: se le cuenta la mano sin él.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { sinAnte } from "./ante.mjs";
 import { ErrorDeMesa } from "./error.mjs";
 import { ASIENTOS, CALLES, IGUALAR, RETIRARSE, TODO, bote, comoTodo, maximo, minimo, opciones, paraIgualar, sigueVivo } from "./mano.mjs";
 
@@ -101,9 +102,10 @@ export function abrirCalculo({ manifiesto, red, gente = Buffer.alloc(0), espera 
       return { used: "network", river: { result: "failed", error: error.message } };
     }
   };
-  return (mano, mias, { numero, premios, personas }, { soloSiYaEsta = false } = {}) => {
-    if (!esDeDos(mano, conTurn)) return null;
-    const pregunta = { observation: observacion(mano, mias, { numero, premios }), memory: personas.map((p) => memoria(p?.sabe)), seed: "1", river_ms: espera };
+  return (mano, mias, { numero, premios, personas, oficial }, { soloSiYaEsta = false } = {}) => {
+    const vista = oficial ? mano : sinAnte(mano); // el oficial, con ante, juega con la red
+    if (!esDeDos(vista, conTurn)) return null;
+    const pregunta = { observation: observacion(vista, mias, { numero, premios }), memory: personas.map((p) => memoria(p?.sabe)), seed: "1", river_ms: espera };
     const clave = createHash("sha1").update(JSON.stringify(pregunta)).digest("base64");
     if (mano.calculado?.clave === clave) return mano.calculado.partes && Float32Array.from(mano.calculado.partes);
     if (!sabidas.has(clave)) {

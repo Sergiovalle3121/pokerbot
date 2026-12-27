@@ -32,8 +32,8 @@ before(() => {
 after(() => rmSync(carpeta, { recursive: true, force: true }));
 
 /** Una mano entre `quienes`, pasando todos, hasta la última carta. */
-function hastaLaUltima({ nombres = ["Yo", "Ana"], cartas = ["Ah", "Ad"], mesa: opciones = {} } = {}) {
-  const mesa = nuevaMesa({ bot, jugadores: nombres.map((nombre) => ({ nombre, fichas: 1500 })), ciegas: [10, 20], premios: [390, 210], semilla: 1, ...opciones });
+function hastaLaUltima({ nombres = ["Yo", "Ana"], cartas = ["Ah", "Ad"], fichas = 1500, mesa: opciones = {} } = {}) {
+  const mesa = nuevaMesa({ bot, jugadores: nombres.map((nombre) => ({ nombre, fichas })), ciegas: [10, 20], premios: [390, 210], semilla: 1, ...opciones });
   mesa.empezarMano({ boton: 0, cartas });
   for (const salen of [["Kc", "7d", "2s"], ["9h"], ["4c"]]) {
     while (mesa.situacion().falta === "accion") mesa.accion(null, mesa.situacion().igualar > 0 ? "igualar" : "pasar");
@@ -120,10 +120,20 @@ test("calcula con otros premios y sin torneo", () => {
   for (const premios of [[65, 35], [49.5, 30.25, 20.25], null]) assert.equal(hastaMi(hastaLaUltima({ cartas: ["Kh", "Jd"], mesa: { premios } })).consejo().porque, "calculo", JSON.stringify(premios));
 });
 
+test("con ante calcula como si no lo hubiera, y apuesta la misma parte del bote de verdad", () => {
+  const con = hastaMi(hastaLaUltima({ cartas: ["Kh", "Jd"], fichas: 1505, mesa: { ante: 5 } })), sin = hastaMi(hastaLaUltima({ cartas: ["Kh", "Jd"] }));
+  const [a, b] = [con, sin].map((mesa) => mesa.consejo());
+  assert.deepEqual([a.porque, a.bote, b.bote], ["calculo", 50, 40]);
+  assert.deepEqual(a.jugadas.map((j) => [j.indice, j.probabilidad]), b.jugadas.map((j) => [j.indice, j.probabilidad]));
+  const tamano = (c, parte) => c.jugadas.find((j) => j.indice === parte)?.cantidad;
+  for (const { indice } of a.jugadas) if (indice > 3 && indice < 9) assert.ok(Math.abs(tamano(a, indice) / a.bote - tamano(b, indice) / b.bote) < 0.02, `jugada ${indice}`);
+  assert.ok(con.consejo().milisegundos < 50, "y también lo recuerda");
+});
+
 test("donde no sabe calcular, juega la red", () => {
   for (const [nombre, mesa] of Object.entries({
     "tres en la última": hastaMi(hastaLaUltima({ nombres: ["Yo", "Ana", "Luis"] })),
-    "con ante": hastaMi(hastaLaUltima({ mesa: { ante: 5 } })),
+    "con ante y las reglas del bot oficial": hastaMi(hastaLaUltima({ mesa: { ante: 5, reglas: "oficial" } })),
   })) assert.equal(mesa.consejo().porque, "red", nombre);
   // Luis se retira sin que nadie haya apostado: en el bot oficial no se puede.
   const rara = hastaLaUltima({ nombres: ["Yo", "Ana", "Luis"] });

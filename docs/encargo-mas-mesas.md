@@ -72,7 +72,7 @@ de 75 ciegas en juego, a la red se le enseña la mano como ella la conoce, y no 
 | `rival-bot-2` | 3, 2, 5 y 6 jugadores, 100 ciegas | no medido | −59 (±13), −14 (±14), −29 (±16) y −75 (±18) |
 | `rival-bot-2` | 4 jugadores, 250 ciegas | +754 (±91) | **−129 (±27)** |
 | `rival-bot-2` | 3 y 6 jugadores, 250 ciegas | no medido | −221 (±36) y −276 (±38) |
-| `rival-bot-2` | 4, 250 ciegas, torneo a un premio | no medido | **+46 (±23)** |
+| `rival-bot-2` | 4, 250 ciegas, torneo a un premio | no medido | **+32 (±14)** |
 | `rival-promedio-55` | 4 jugadores, 250 ciegas | +498 (±78) | **−98 (±25)** |
 | `rival-promedio-25` | 4 jugadores, 100 y 250 ciegas | no medido | −33 (±15) y −45 (±23) |
 
@@ -92,9 +92,43 @@ Son de una forma anterior, que enseñaba 75. La de ahora, en las mismas partidas
 cuatro y 100 ciegas, 106 en vez de 116 (−10 ±11); con cuatro y 250, −9 (±32); con seis, +4 (±12) con 100
 y −1 (±25) con 250.
 
-**No lo tapa todo:** en el torneo de cuatro a un premio, `rival-bot-2` aún le gana 46. Y nadie ha
-practicado contra el remiendo: quien lo haga ganará más, porque juega como si tuviera 60 ciegas aunque
-tenga 250. Por eso hace falta la red. **La red nueva se compara con esta forma,** la de 60, no con la de 75.
+**No lo tapa todo:** en el torneo de cuatro a un premio, `rival-bot-2` aún le gana 32. Se probó a poner el
+remiendo desde 60 ciegas en vez de 75 y no se distingue: 18 (±18). Y nadie ha practicado contra él: quien lo
+haga ganará más, porque juega como si tuviera 60 ciegas aunque tenga 250. Por eso hace falta la red. **La red
+nueva se compara con esta forma,** la de 60, no con la de 75.
+
+## El ante
+
+En las mesas de verdad suele haber ante, y la red nunca ha visto uno: el motor (`poker-engine`) lo sabe, pero
+el simulador (`poker-sim`) no. Al verlo en el bote cree que ya entró alguien, y se retira más, cuando con ante
+habría que entrar más. Con seis jugadores y 75 ciegas, de salida se retira el 73.5 % de las veces sin ante y el
+82.9 % con uno de 0.15 ciegas por persona. Además, en el programa del dueño el ante apagaba el cálculo de la
+última carta, porque el bot oficial tampoco lo conoce.
+
+**Lo que hace ahora el programa** (`escritorio/nucleo/ante.mjs`), sin entrenar nada: mientras nadie sube, a la
+red se le enseña la mano como si no hubiera ante; desde que alguien sube, esas fichas están en el bote, pero no
+las puso nadie. La última carta se calcula como si no lo hubiera, y se apuesta la misma parte del bote de verdad.
+
+**Medido antes de ponerlo,** con las mismas cartas para las dos formas y un ante de 0.15 ciegas por persona:
+
+| Qué se mide | Contra la gente | Entre copias | En conjunto |
+|---|---:|---:|---:|
+| Enseñarle la mano sin el ante, sin calcular nada: seis mesas, de 3 a 6 jugadores y de 15 a 40 ciegas | +2.9 (±1.3) | +2.6 (±1.5) | **+2.7 (±1.0)** |
+| Calcular además la última carta: tres mesas, 294 finales, contando todas las manos que podía tener el otro | +8.3 (±4.2) | +1.6 (±3.2) | **+4.0 (±2.6)** |
+
+Son ciegas por cada 100 manos. Ninguna mesa pierde con claridad. Con 75 ciegas se probó una forma casi igual
+que la de la primera fila y no se nota: +0.9 (±4.2) y +0.2 (±5.0). «Como si no lo hubiera» en toda la mano da
+lo mismo, +2.8 (±1.1), y «en el bote, pero de nadie» en toda la mano, menos: +1.0 (±1.2). En la segunda, un
+primer intento que contaba solo la mano que le tocó al otro no decía nada: −1.4 (±7.6) con 158 finales. Contar
+el bote sin el ante es quitarle a un final de 20 ciegas menos de una, y el módulo oficial acepta los mismos
+finales con ante que sin él.
+
+**Con antes grandes gana todavía más,** en la primera fila y con seis jugadores de 40 ciegas: con uno de media
+ciega, +4.6 (±3.9) contra la gente y +10.7 (±5.8) entre copias; con uno de una ciega, +12.9 (±4.5) y +23.6
+(±5.8). Aun así entra en menos manos de las que debería.
+
+**Para la próxima red:** que la mitad de las mesas de entrenamiento lleven ante, de 0.1 a 1 ciega por
+persona. Entonces esto sobra.
 
 ## Paso 0. Comprobar que aquí sale lo mismo (10 minutos)
 

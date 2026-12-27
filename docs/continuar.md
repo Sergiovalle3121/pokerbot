@@ -806,8 +806,12 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   ciegas en juego le enseña a la red la mano como si hubiera 60, no va con todo por más de tres botes
   y no calcula la última carta. De esos 292 no queda nada: el rival pierde 125 (±22). Con cuatro y 100
   ciegas, el rival del bot de la app se queda en 0 (±10), de 209; al bot de la app le gana 306. Solo
-  gana en una de las mesas medidas, un torneo de cuatro con 5,000 fichas y un premio: 46 (±23). Nadie
+  gana en una de las mesas medidas, un torneo de cuatro con 5,000 fichas y un premio: 32 (±14). Nadie
   ha practicado contra el remiendo. La app no lo necesita: sus torneos empiezan con 75.
+- **Con ante, el programa del dueño juega como si no lo hubiera** (`escritorio/nucleo/ante.mjs`), porque
+  la red nunca ha visto uno y al verlo se retira de más. Así gana 2.7 (±1.0) ciegas más por cada 100
+  manos, y puede calcular la última carta, que da otras 4.0 (±2.6). Los detalles, en
+  `docs/encargo-mas-mesas.md`.
 - **La red de la app, como está, y la versión 2 con el remiendo,** en las mismas partidas y con gente
   que paga menos cuanto más grande es la apuesta, sin calcular nada:
 

@@ -20,6 +20,7 @@ A player is a checkpoint or a snapshot, with ``+v1`` if it plays with that rule 
     A@turn:B     B plays from the turn on, whatever the number of opponents; also flop, river
     A@duel:B     B plays the river against a single opponent
     A@short:B    B plays the hands that begin with 20 big blinds or less
+    A@people:B   B plays while everybody who is left is surely like people, by ``reads.py``
 
 With ``--seats`` the tournaments begin with fewer players: the rival and as many copies of the
 bot as there is room for. With ``--cash`` they are not tournaments, and what a session leaves is
@@ -32,7 +33,7 @@ import argparse
 import json
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,8 @@ from torch import Tensor
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pokerlab_training.selfplay import hands  # noqa: E402
 from pokerlab_training.selfplay.evaluate import load_policy, play  # noqa: E402
+from pokerlab_training.selfplay.people import Look  # noqa: E402
+from pokerlab_training.selfplay.reads import only_people_left  # noqa: E402
 from pokerlab_training.selfplay.river_rule import (  # noqa: E402
     RULES,
     Player,
@@ -56,8 +59,11 @@ RIVAL, BOT = 0, 1
 STREETS = {"flop": 1, "turn": 2, "river": 3}
 
 
-def place(name: str, names: Sequence[str]) -> Callable[[Tensor], Tensor]:
-    """Which decisions belong to a place: see the top of this file."""
+def place(
+    name: str, names: Sequence[str], without: Collection[str] = ()
+) -> Callable[[Tensor], Tensor]:
+    """Which decisions belong to a place: see the top of this file. ``without`` leaves out some
+    of those with whom ``reads.py`` compares everybody."""
     at = list(names).index
     if name in STREETS:
         later = [at(f"street[{street}]") for street in range(STREETS[name], 4)]
@@ -66,7 +72,10 @@ def place(name: str, names: Sequence[str]) -> Callable[[Tensor], Tensor]:
         return river_duels(names)
     if name == "short":
         return short_hands(names)
-    raise ValueError(f"{name!r} is not a place; there are {', '.join(STREETS)}, duel and short")
+    if name == "people":
+        return lambda features: only_people_left(Look(features), without)
+    places = ", ".join((*STREETS, "duel", "short"))
+    raise ValueError(f"{name!r} is not a place; there are {places} and people")
 
 
 def parts(text: str) -> list[tuple[str | None, Path, str | None]]:
@@ -90,12 +99,14 @@ def same_player(one: str, other: str) -> bool:
     return [part[::2] for part in parts(one)] == [part[::2] for part in parts(other)]
 
 
-def seat(text: str, names: Sequence[str]) -> tuple[Player, list[str]]:
+def seat(
+    text: str, names: Sequence[str], without: Collection[str] = ()
+) -> tuple[Player, list[str]]:
     """The player that a text describes, and the SHA-256 of its files."""
     player: Player | None = None
     digests = []
     for where, path, rule in parts(text):
-        there = None if where is None else place(where, names)
+        there = None if where is None else place(where, names, without)
         network, digest = load_policy(path)
         digests.append(digest)
         part = with_rule(network, names, rule) if rule else network

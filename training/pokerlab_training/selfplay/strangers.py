@@ -12,6 +12,9 @@ the one that is measured, with anything.
 The ``tipico`` ones are for the last exam, and they were written when everything else had been
 decided. They have six numbers each and play by the book: before the flop they look at what they
 hold and at the price, they bet half a pot with something and hardly ever raise.
+
+None of those notices who they play with. The ``atento`` ones are like the flexible ones, but
+they remember who bets all the time and believe him less, some of them a little and some a lot.
 """
 
 from __future__ import annotations
@@ -24,7 +27,19 @@ import torch
 from torch import Tensor
 
 from .network import ACTION_COUNT, FOLD, ILLEGAL_LOGIT
-from .people import ALL_IN, CALL, FLOP, HALF, MOST_OF_IT, OPPONENTS, POT, RIVER, SMALL, Look
+from .people import (
+    ALL_IN,
+    CALL,
+    FLOP,
+    HALF,
+    MOST_OF_IT,
+    OPPONENTS,
+    POT,
+    RIVER,
+    SMALL,
+    UNKNOWN,
+    Look,
+)
 from .river_rule import Player
 
 HANDS = (
@@ -60,10 +75,23 @@ class Turn(NamedTuple):
     bet: Tensor
     raised: Tensor
     """It has already bet or raised on this street."""
+    his_bets: Tensor
+    """How often whoever made the last bet does it after the flop, by what it remembers of him: the
+    logarithm of the odds, over those of somebody that it has not seen. Zero if nobody has bet."""
+    his_raises: Tensor
+    """The same of how many hands he raises before the flop."""
 
     @staticmethod
     def of(look: Look) -> Turn:
         worse = np.interp(np.arange(1021), *zip(*HANDS))
+        theirs = [look.flag("rival_last_aggressor", 0, slot) for slot in range(OPPONENTS)]
+
+        def of_the_bettor(place: int) -> Tensor:
+            seen = torch.full_like(look.raises, UNKNOWN[place])
+            for slot, his in enumerate(theirs):
+                seen = torch.where(his, look.seen("rival_read", place, slot), seen)
+            return _odds((seen.double() / 255).clamp(0.02, 0.98)) - _odds(UNKNOWN[place] / 255)
+
         return Turn(
             street=look.street,
             raises=look.raises,
@@ -78,6 +106,8 @@ class Turn(NamedTuple):
             own=look.own,
             bet=look.bet,
             raised=look.raised,
+            his_bets=of_the_bettor(4),
+            his_raises=of_the_bettor(1),
         )
 
     @property
@@ -188,6 +218,21 @@ def does_not_like_small_bets(turn: Turn, dials: Tensor) -> Tensor:
     return torch.where(turn.answers_a_small_bet[:, None], other, chances)
 
 
+def alert(turn: Turn, dials: Tensor) -> Tensor:
+    """The same as ``flexible``, but it notices who bets all the time: it folds less to him and
+    raises him more. And the other way round to who hardly ever bets. The last of its ``dials``
+    says how much it changes for each unit of ``Turn.his_bets``: from nothing to 1, a third on
+    average, all in logarithms of odds. Real people change 0.07: see ``docs/continuar.md``."""
+    enters, opens, gives_up, bluffs, bets, raises, *others, notices = dials.unbind(-1)
+    much = torch.special.ndtr(notices) ** 2 * (turn.raises > 0)
+    before = torch.where(turn.street == 0, much * turn.his_raises, 0.0)
+    after = torch.where(turn.street > 0, much * turn.his_bets, 0.0)
+    # What ``flexible`` multiplies each of these by is taken out.
+    changed = (enters + before / 0.6, opens + before / 0.9, gives_up - after / 0.9)
+    changed += (bluffs + after, bets, raises + after, *others)
+    return flexible(turn, torch.stack(changed, dim=-1))
+
+
 def typical(turn: Turn, dials: Tensor) -> Tensor:
     """The same for the typical ones, from their six ``dials``."""
     enters, opens, gives_up, bluffs, bets, price = (
@@ -248,6 +293,7 @@ KINDS = {
     "pesimista": Kind(does_not_like_small_bets),
     "castigador": Kind(flexible),
     "tipico": Kind(typical, len(SPREADS)),
+    "atento": Kind(alert, DIALS + 1),
 }
 
 

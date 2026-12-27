@@ -79,9 +79,11 @@ from pokerlab_training.selfplay.publish import FIRST_PRIZE, measured  # noqa: E4
 from pokerlab_training.selfplay.river_rule import (  # noqa: E402
     FOLD,
     RULES,
+    Player,
     by_street,
     forbidden_folds,
     limits,
+    river_duels,
     seated,
     with_rule,
 )
@@ -3164,6 +3166,31 @@ class ReadsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "nobody is compared with alguien"):
             reads.forgetting_people(remembers, without=("alguien",))(rows)
 
+    def test_another_network_plays_while_only_people_are_left(self) -> None:
+        rows = torch.cat([
+            self.decision(self.FOLDS, self.FOLDS), self.decision(self.FOLDS, self.STRONG),
+            self.decision(self.UNKNOWN, self.FOLDS), self.decision(self.STRONG, self.FOLDS),
+        ])  # fmt: skip
+        # In the last one the strong player has folded.
+        rows[3, people._places()["rival_live[0]"][0]] = 0
+        expected = [True, False, False, True]
+        self.assertEqual(reads.only_people_left(people.Look(rows)).tolist(), expected)
+        self.assertEqual(cross_table.place("people", feature_names())(rows).tolist(), expected)
+
+        def always(number: float) -> Player:
+            return lambda features: torch.full((len(features), ACTION_COUNT), number)
+
+        player = reads.against_people(always(0.0), always(1.0))
+        self.assertEqual(player(rows)[:, 0].tolist(), [1.0, 0.0, 0.0, 1.0])
+        # Somebody may be there only because of one of those that it is compared with.
+        for look_at in (
+            lambda without: reads.against_people(always(0.0), always(1.0), without)(rows),
+            lambda without: cross_table.place("people", feature_names(), without)(rows),
+        ):
+            look_at(("rival-autojuego-largo",))
+            with self.assertRaisesRegex(ValueError, "nobody is compared with alguien"):
+                look_at(("alguien",))
+
     def test_who_is_in_front_in_the_river_is_never_surely_anything(self) -> None:
         for read, expected in ((self.FOLDS, 0.15), (self.UNKNOWN, 0.30), (self.STRONG, 0.95)):
             look = people.Look(self.decision(read, street=3))
@@ -3259,7 +3286,7 @@ class StrangersTests(unittest.TestCase):
         usual = {
             "street": 0, "raises": 0, "free": False, "stack": 40.0, "dear": False, "worse": 0.6,
             "beats": 0.0, "several": False, "leads": False, "draw": False, "own": False,
-            "bet": 0.0, "raised": False,
+            "bet": 0.0, "raised": False, "his_bets": 0.0, "his_raises": 0.0,
         } | known  # fmt: skip
         return strangers.Turn(**{name: torch.tensor([value]) for name, value in usual.items()})
 
@@ -3323,8 +3350,57 @@ class StrangersTests(unittest.TestCase):
             with self.subTest(known):
                 self.assert_does(strangers.typical(self.turn(**known), who), *expected)
 
+    def test_an_alert_one_believes_less_who_bets_all_the_time(self) -> None:
+        dials = torch.zeros(1, strangers.DIALS + 1, dtype=torch.float64)
+        blind, sharp = dials.clone(), dials.clone()
+        blind[0, -1], sharp[0, -1] = -40.0, 40.0
+        flop = {"street": 1, "raises": 1, "bet": 0.5, "beats": 0.3}
+        start = {"raises": 1, "bet": 1.0, "worse": 0.6}
+        for known, much in ((flop, "his_bets"), (start, "his_raises")):
+            usual = strangers.flexible(self.turn(**known), dials[:, :-1])
+            for his in (-1.0, 0.0, 1.0):
+                turn = self.turn(**known, **{much: his})
+                torch.testing.assert_close(strangers.alert(turn, blind), usual)
+                some, more = strangers.alert(turn, dials), strangers.alert(turn, sharp)
+                if his == 0:
+                    torch.testing.assert_close(more, usual)
+                    continue
+                # It folds less to who bets a lot and raises him more; to who does not, the other way.
+                for less, much_less in ((usual, some), (some, more)):
+                    self.assertGreater(his * float(less[0, 0] - much_less[0, 0]), 0.0)
+                    raises = (much_less - less)[0, 2:].sum()
+                    self.assertGreater(his * float(raises), 0.0)
+            # When nobody has bet, it is one of the others.
+            free = self.turn(**known | {"raises": 0, "free": True}, **{much: 1.0})
+            torch.testing.assert_close(strangers.alert(free, sharp), strangers.flexible(free, dials[:, :-1]))
+        # One unit is that much in logarithms of odds, but for those of good hands that it raises.
+        turns = [self.turn(**flop, his_bets=his) for his in (0.0, 1.0)]
+        folds = [strangers.alert(turn, sharp)[0] for turn in turns]
+        before, after = (torch.logit((one[0] - 0.008) / (0.98 * (1 - one[3]))) for one in folds)
+        self.assertAlmostEqual(float(before - after), 1.0, delta=0.05)
+
+    def test_who_has_bet_is_remembered(self) -> None:
+        def asked(**inputs) -> strangers.Turn:
+            return strangers.Turn.of(people.Look(ReadsTests.decision(ReadsTests.FOLDS, **inputs)))
+
+        turn = asked()
+        self.assertEqual((float(turn.his_bets[0]), float(turn.his_raises[0])), (0.0, 0.0))
+        names = [name.split("[")[0] for name in feature_names()]
+        place = names.index("rival_last_aggressor")
+        # The inputs of each opponent go together, one opponent after another.
+        apart = names.index("rival_last_aggressor", place + 1) - place
+        features = ReadsTests.decision(ReadsTests.FOLDS, raises_this_street=1)
+        read = list(feature_names()).index("rival_read[0]")
+        features[0, place + 2 * apart] = 255
+        features[0, read + 2 * apart + 4], features[0, read + 2 * apart + 1] = 191, 26
+        features[0, read + 4], features[0, read + 1] = 3, 250
+        turn = strangers.Turn.of(people.Look(features))
+        odds = [math.log(byte / (255 - byte)) for byte in (191, 89, 26, 51)]
+        self.assertAlmostEqual(float(turn.his_bets[0]), odds[0] - odds[1])
+        self.assertAlmostEqual(float(turn.his_raises[0]), odds[2] - odds[3])
+
     def test_a_number_is_always_the_same_one_and_plays_what_is_legal(self) -> None:
-        for kind in ("flexible", "tipico"):
+        for kind in ("flexible", "tipico", "atento"):
             with self.subTest(kind):
                 self.assert_numbers(kind)
 
@@ -3721,6 +3797,13 @@ class SamePeopleTests(unittest.TestCase):
             sizes = ("--tournaments", 32, "--threads", 1, "--json", output)
             printed = call(same_people, paths[0], "--other", f"nueva={paths[1]}", "--small-bet", *sizes)
             results = json.loads(output.read_text(encoding="utf-8"))
+            both = f"{paths[0]}@people:{paths[1]}"
+            with mock.patch.object(same_people, "seat", wraps=cross_table.seat) as seated:
+                call(
+                    same_people, paths[0], "--other", f"con otra={both}", "--group", "las nueve",
+                    "--without", "promedio", *sizes,
+                )  # fmt: skip
+            mixed = json.loads(output.read_text(encoding="utf-8"))
             call(
                 same_people, paths[0], "--forget-people", "--rivals-only", "--rival", f"otro={paths[1]}",
                 "--without", "promedio", *sizes,
@@ -3735,6 +3818,9 @@ class SamePeopleTests(unittest.TestCase):
         self.assertEqual(len(results["sha256"]), 2)
         for measures in results["against"].values():
             self.assertTrue(all(list(found) == ["la de siempre", "nueva"] for found in measures.values()))
+        self.assertEqual([given.args[2] for given in seated.call_args_list], [["promedio"]] * 2)
+        self.assertEqual(list(map(len, mixed["sha256"].values())), [1, 2])
+        self.assertEqual(list(mixed["against"]["las nueve"][same_people.BLINDS]), ["la de siempre", "con otra"])
         self.assertEqual((alone["against"], list(alone["rivals"])), ({}, ["otro"]))
         for found in alone["rivals"]["otro"].values():
             self.assertEqual(list(found), ["la de siempre", "la de siempre, sin recordar a la gente"])
@@ -4391,6 +4477,55 @@ class TrainerTests(unittest.TestCase):
             self.assertTrue(all(lineup.cash and lineup.ante == 0.3 for lineup in tables))
             self.assertEqual({code for lineup in tables for code in lineup.codes}, set(range(6, 12)))
 
+    def test_an_average_can_practise_with_people_too(self) -> None:
+        tables = distill.among_strangers(0.5)
+        self.assertAlmostEqual(sum(table.weight for table in tables), 0.5)
+        shares = {}
+        for table in tables:
+            versions = [code for code in table.codes if code < 6]
+            self.assertEqual(set(table.codes) - set(versions), set(range(12, 18 - len(versions))))
+            shares[len(versions)] = shares.get(len(versions), 0.0) + table.weight
+        self.assertAlmostEqual(shares[1], 0.2)
+        self.assertAlmostEqual(shares[3], 0.3)
+        played = [code for table in tables for code in table.codes if code < 6]
+        self.assertEqual({played.count(code) for code in range(6)}, {4})
+
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            trainer = self.train(directory / "run", self.CONFIG)
+            version, start = directory / "version.pt", directory / "run" / "checkpoint.pt"
+            torch.save(trainer.average.state_dict(), version)
+            settings = {"decisions": 20_000, "minibatch": 256, "tables": 64, "threads": 1}
+            answer, theirs, learned = strangers.Strangers.answer, [], []
+
+            def answers(some, features, who):
+                table, place = who.numpy() // 5, who.numpy() % 5
+                self.assertTrue(((table < 64) & (place < 5)).all())
+                theirs.append(len(who))
+                return answer(some, features, who)
+
+            def order(rows: int, *_, **__):
+                learned.append(rows)
+                return torch.arange(rows)
+
+            with (
+                mock.patch.object(strangers.Strangers, "answer", answers),
+                mock.patch.object(torch, "randperm", order),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                distil(
+                    start, [version], directory / "average", strangers="flexible",
+                    strangers_share=0.5, **settings,
+                )
+            # Nothing is learned from what people do: about a third of all.
+            self.assertGreater(sum(theirs), 20_000 // 5)
+            self.assertEqual(sum(learned) + sum(theirs), 313 * 64)
+            run = json.loads((directory / "average" / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual((run["config"]["strangers"], run["config"]["strangers_share"]), ("flexible", 0.5))
+            for wrong in ({"strangers": "flexible"}, {"strangers_share": 0.5}):
+                with self.assertRaisesRegex(ValueError, "have a share of the tables"):
+                    distil(start, [version], directory / "no", **wrong, **settings)
+
     def test_a_rival_may_learn_at_smaller_tables(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
@@ -4496,6 +4631,41 @@ class TrainerTests(unittest.TestCase):
             again = Trainer(config, directory / "learner", resume=True)
         self.assertTrue(torch.equal(again.strangers._dials, learner.strangers._dials))
         self.assertFalse(self.same(again.average, target.average))
+
+    def test_strangers_can_sit_at_a_part_of_the_tables_of_self_play(self) -> None:
+        config = dataclasses.replace(self.CONFIG, strangers="flexible", strangers_share=0.5)
+        usual = train_module.training_lineups(self.CONFIG)
+        tables = train_module.training_lineups(config)
+        self.assertAlmostEqual(sum(table.weight for table in tables.values()), 1.0)
+        for name, table in usual.items():
+            self.assertAlmostEqual(tables.pop(name).weight, table.weight / 2)
+        for table, seats, weight in zip(tables.values(), (5, 3), (0.2, 0.3)):
+            self.assertAlmostEqual(table.weight, weight)
+            self.assertEqual(table.codes.count(LEARNER), 6 - seats)
+            self.assertEqual(sum(code in train_module.STRANGER_SLOTS for code in table.codes), seats)
+        with tempfile.TemporaryDirectory() as name:
+            learner = Trainer(config, Path(name), resume=False)
+            self.assertEqual(set(learner.players), {LEARNER, *train_module.SNAPSHOT_SLOTS})
+            answer, asked = learner.strangers.answer, []
+
+            def answers(features, who):
+                table, place = who.numpy() // 5, who.numpy() % 5
+                np.testing.assert_array_equal(learner.simulator.policy[table], place + 7)
+                np.testing.assert_array_equal(learner.simulator.features[table], features.numpy())
+                asked.append(np.isin(learner.simulator.policy, train_module.STRANGER_SLOTS).sum())
+                self.assertEqual(len(who), asked[-1])
+                return answer(features, who)
+
+            with mock.patch.object(learner.strangers, "answer", answers):
+                learner.collect()
+            # Now and then all of those who play are of the other tables.
+            self.assertGreater(sum(asked), 100)
+            self.assertEqual(learner.simulator.illegal_actions, 0)
+            with contextlib.redirect_stdout(io.StringIO()):
+                learner.run(until_rows=5 * config.rows_per_iteration)
+            log = (Path(name) / "metrics.jsonl").read_text(encoding="utf-8")
+            last = json.loads(log.splitlines()[-1])
+            self.assertLessEqual({"gain_past", "gain_people_5", "gain_people_3"}, set(last))
 
     def test_every_copy_can_play_and_learn_with_the_river_rule(self) -> None:
         config = dataclasses.replace(
@@ -4696,6 +4866,41 @@ class TrainerTests(unittest.TestCase):
                     dataclasses.replace(config, **{name: against})
             with self.assertRaisesRegex(ValueError, "nobody plays a tournament"):
                 dataclasses.replace(config, cash=False)
+
+    def test_a_target_can_have_another_network_for_people(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            bot, river, other = (
+                self.train(directory / title, dataclasses.replace(self.CONFIG, seed=seed))
+                for title, seed in (("bot", 1), ("river", 2), ("other", 3))
+            )
+            config = dataclasses.replace(
+                self.CONFIG,
+                against=str(directory / "bot" / "checkpoint.pt"),
+                target_river_policy=str(directory / "river" / "checkpoint.pt"),
+                target_people_policy=str(directory / "other" / "checkpoint.pt"),
+            )
+            rival = Trainer(config, directory / "rival", resume=False)
+            self.assertTrue(self.same(rival.policy, bot.average))
+            features = torch.from_numpy(rival.collect().features)
+            rival.save_checkpoint()
+            for title in ("bot", "river", "other"):
+                self.train(directory / title, self.CONFIG, resume=True)
+            again = Trainer(config, directory / "rival", resume=True)
+            duels = river_duels(rival.simulator.feature_names)(features)
+            # So soon nobody is surely like people, so here it is enough not to have been seen.
+            with mock.patch.object(reads, "LEAST", 0.301), torch.inference_mode():
+                only = reads.only_people_left(people.Look(features))
+                for there in (duels, only & ~duels, ~only & ~duels):
+                    self.assertTrue(there.any())
+                for trainer, slot in itertools.product((rival, again), rival.rivals):
+                    logits = trainer.players[slot](features)
+                    for there, network in (
+                        (duels, river), (only & ~duels, other), (~only & ~duels, bot)
+                    ):  # fmt: skip
+                        self.assertTrue(torch.equal(logits[there], network.average(features[there])))
+            with self.assertRaisesRegex(ValueError, "has no rule for the river"):
+                dataclasses.replace(config, target_river_rule=RULES[1])
 
     def test_a_target_can_have_another_network_for_the_river(self) -> None:
         with tempfile.TemporaryDirectory() as name:
@@ -4938,7 +5143,7 @@ class TrainerTests(unittest.TestCase):
                 call(*command, "--target-river-rule", RULES[0])
             with self.assertRaisesRegex(SystemExit, "--target-river-policy needs --against"):
                 call(*command, "--target-river-policy", "x.pt")
-            for option in (("--seats", "2"), ("--strangers", "flexible")):
+            for option in (("--seats", "2"), ("--target-small-bet",)):
                 with self.assertRaisesRegex(SystemExit, f"{option[0]} needs --against"):
                     call(*command, *option)
             with self.assertRaisesRegex(SystemExit, "--river-rule is for self-play"):
@@ -4968,6 +5173,14 @@ class TrainerTests(unittest.TestCase):
         for setting in ({"cash": True}, {"seats": "2,3"}, {"target_small_bet": True}):
             with self.assertRaisesRegex(ValueError, "nobody plays as the target"):
                 TrainConfig(against="x.pt", strangers="flexible", **setting)
+        for setting, wrong in (
+            ({"strangers": "flexible"}, "a share of the tables, not all"),
+            ({"strangers": "flexible", "strangers_share": 1.0}, "a share of the tables, not all"),
+            ({"strangers": "flexible", "strangers_share": 0.5, "against": "x.pt"}, "at all the tables"),
+            ({"strangers_share": 0.5}, "of which kind they are"),
+        ):
+            with self.assertRaisesRegex(ValueError, wrong):
+                TrainConfig(**setting)
         with self.assertRaisesRegex(ValueError, "is for self-play"):
             TrainConfig(against="x.pt", league="a.pt,b.pt,c.pt")
         for street in ("river", "turn"):

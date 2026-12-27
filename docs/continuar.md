@@ -155,6 +155,27 @@ Para no volver a gastar tiempo en ello:
   La gente son una mesa mezclada y cinco personas inventadas, 8,192 torneos con cada una; la
   diferencia entre dos filas tiene un margen de ±2.1. Para quedarse con ello tenía que ganarle 5
   puntos más a la gente y empeorar menos de 1 en la última ronda. El cambio no está en el código.
+- **A cada tipo de persona inventada le gana más del 70 % de una entrada por torneo.** Se pedía un
+  30 %. El bot contra cinco iguales, 10,000 torneos con cada tipo, las redes solas; cada cifra,
+  ±3.5 o menos. El suelo es lo que gana en su sitio alguien que nunca apuesta, solo porque los otros
+  juegan mal:
+
+  | Contra cinco de | La red de la versión 2 | El bot de la app | El suelo |
+  |---|---:|---:|---:|
+  | Normal | +83.2 % | +80.8 % | −19.3 % |
+  | Normal 2 | +89.5 % | +83.4 % | −13.0 % |
+  | Se rinde | +78.8 % | +71.8 % | −34.3 % |
+  | Solo paga | +107.8 % | +95.3 % | −16.9 % |
+  | Farolero | +83.4 % | +75.9 % | −19.6 % |
+  | Farolero sin faroles | +89.7 % | +77.0 % | −20.3 % |
+  | Cambia | +86.8 % | +86.7 % | +51.7 % |
+  | No suelta una pareja | +108.1 % | +105.8 % | −4.2 % |
+  | Líder que aprieta | +89.8 % | +86.3 % | +23.7 % |
+  | Tramposo | +83.4 % | +71.6 % | −39.7 % |
+  | Mesa mezclada | +84.3 % | +78.9 % | −2.3 % |
+
+  La mesa mezclada tiene uno de cada: normal, se rinde, solo paga, farolero y cambia. Es gente
+  inventada ajustada a promedios públicos, no gente de verdad.
 - **Unos pocos rivales entre los contrarios tampoco.** Tras 218 millones más con cuatro
   versiones de `rival-1`, le gana a ese rival pero uno nuevo le gana más: 25.3 en la medida
   principal, frente a 19.2 (`experimento-721m`, `rival-2`). Eran solo un 3 % de los asientos.
@@ -528,8 +549,14 @@ alumna, el examen con el cálculo puesto y el protocolo. Si falla uno, no se cam
 **La red de 25 no pasa: C 15.2 (±0.6).** El límite era 14, y la de hoy tiene 13.0 (±0.5). Con las
 versiones más antiguas se le gana menos antes de la última ronda y más en ella: las doce solas
 tienen 17.2. Eso lo taparía el cálculo, pero el límite estaba escrito así y no se mueve. Lo demás ya
-no decidía nada y no se midió. **Con su rival de la semilla 3 tampoco habría pasado,** por muy poco: le
-gana 12.2, y el límite era 12 (`rival-promedio-25-3`). Con la 2 eran 10.3.
+no decidía nada, y se midió después para compararla con la liga:
+
+- **Con su rival de la semilla 3 tampoco pasa,** por muy poco: le gana 12.2, y el límite era 12
+  (`rival-promedio-25-3`). Con la 2 eran 10.3.
+- **Entre cinco bots de la app tampoco,** por poco: pierde un 3.6 % (±1.0) por torneo, y podía
+  perder un 3.2 %.
+- **A la gente inventada le gana lo mismo que la de hoy:** 0.5 (±0.6) menos por cada 100 manos y un
+  0.5 % (±1.5) menos por torneo. Este límite lo pasa.
 
 **La liga. Escrito antes de lanzarla.** Juega 100 millones de decisiones, y después se promedia.
 
@@ -596,8 +623,13 @@ cada red el rival que solo practica contra ella, en ciegas por cada 100 manos:
 | A las personas inventadas, comparada con la de hoy | −1 | −5.1 (±0.7) | **no pasa** |
 
 - **Es más difícil de ganar que la de hoy, y le gana menos a la gente:** un 8.0 % (±1.6) de una
-  entrada menos por torneo. El examen es sin ante y ella practicó con ante en la mitad de las mesas:
-  no se sabe si es por eso.
+  entrada menos por torneo. **Lo perdió en la liga,** porque la de 25 versiones, de la que sale, le
+  gana a la gente lo mismo que la de hoy. El examen es sin ante y ella practicó con ante en la mitad
+  de las mesas: no se sabe si es por eso.
+- **Buena parte sale de la última ronda, que en el programa se calcula.** Si la alumna juega la
+  última ronda entre dos en lugar de las dos redes, la de la liga gana 1.9 (±0.7) menos que la de
+  hoy, y no 5.1; por torneo, un 4.5 % (±1.6) menos. La de 25, 0.3 (±0.6) menos. Se miró para
+  entenderlo: sigue por debajo del límite, y no cambia el examen.
 - **Con ante juega mejor que la de 25,** que nunca lo vio. Una de cada una contra cinco de la otra,
   10,000 torneos, en % de una entrada por torneo. Se anota y no decide:
 
@@ -1114,6 +1146,118 @@ de siempre en los mismos torneos, 20,000 por grupo. Las normas, escritas antes d
   un rival nuevo que lo sepa. Si no pasa, se anota y ya.
 - Lo que se le puede ganar a ella (la última ronda y cada rival guardado) se mide solo para saber el
   peligro.
+
+**Hecho el 27 de diciembre: pasa, y por mucho.** Parte de `autojuego-promedio` (la liga no dejó otra
+red) y es `entrenamiento/solo-gente/`. En los mismos torneos y sin calcular nada:
+
+| Contra cinco de | La de hoy, ciegas por cada 100 manos | La nueva, de más | La de hoy, por torneo | La nueva, de más |
+|---|---:|---:|---:|---:|
+| las nueve | +59.4 (±1.4); 167 la nueva | **+108.1 (±2.8)** | +90.0 (±2.4) % | **+48.5 (±3.3) %** |
+| las seis del examen | +22.5 (±0.7); 65 la nueva | **+42.6 (±1.8)** | +54.7 (±2.3) % | **+24.9 (±3.4) %** |
+| desconocidos típicos | +64.2 (±1.5); 169 la nueva | **+104.6 (±3.0)** | +87.8 (±2.3) % | **+41.8 (±3.3) %** |
+| desconocidos flexibles, con los que practicó | +66.9 (±1.4); 170 la nueva | **+103.6 (±2.8)** | +90.7 (±2.3) % | **+48.6 (±3.3) %** |
+
+- **De media con los tres grupos que no vio, +85.1 (±1.5) ciegas** y un +38.4 % (±1.9) de una
+  entrada por torneo. Se pedían +5, y ninguno pierde.
+- **Es gente inventada,** y la de los cuatro grupos se parece entre sí: juega con reglas sencillas.
+- **También le gana a la gente medida en manos de verdad,** que no es de esa familia: 64.0 (±3.1)
+  ciegas más, y un 26.6 % (±4.8) más por torneo; a la de los otros jugadores, 63.5 (±2.9) y un
+  25.8 % (±4.8). La de hoy les gana 39.7 y 36.6. Son 10,000 torneos con cada una. Se anota y no es
+  un examen, porque esa gente falla en dos cosas (`docs/encargo-gente-medida.md`, sección 13).
+  Corregidas las dos, a la primera le gana 62.9 (±3.2) más: la ventaja no sale de ahí.
+- **Contra alguien fuerte pierde mucho.** Una sola copia de la red de hoy entre cinco suyas le gana
+  118.5 (±3.5) por cada 100 manos y un 96 % (±3) de una entrada por torneo; `rival-autojuego-largo`,
+  151.5 (±4.5). De los nueve que se probaron, 10,000 torneos cada uno, solo `rival-bot-2` no le gana
+  ciegas, −4.4 (±5.0). **Por eso no puede jugar sola.**
+
+**¿Y si la gente se da cuenta?** Esa red apuesta casi siempre: si nadie ha apostado en la última
+ronda, 97 de cada 100 veces, y la de hoy, 41. La gente inventada no recuerda a quién tiene delante,
+así que no puede notarlo. Se miró en las manos de verdad, con `training/real_hands/notice.mjs`:
+cuando alguien apuesta mucho, ¿los demás se retiran menos ante él? Se compara a quienes acaban de
+conocerlo, que no pueden saberlo, con quienes ya jugaron con él. En puntos sobre lo que se retira
+cada uno, a la primera apuesta después del flop:
+
+| Cada cuánto apuesta el otro | Menos de 5 manos juntos | De 40 a 100 manos juntos |
+|---|---:|---:|
+| menos del 20 % | +3.7 (±0.8) | +2.1 (±0.6) |
+| 20 a 30 % | +3.6 (±0.7) | +1.0 (±0.2) |
+| 30 a 40 % | +2.6 (±0.4) | −0.1 (±0.5) |
+| 40 a 50 % | +2.7 (±0.8) | −1.2 (±0.8) |
+| 50 a 60 % | +3.7 (±2.6) | −1.0 (±1.9) |
+| 60 % o más | +8.7 (±5.8) | −0.4 (±5.5) |
+
+- **Se dan cuenta, pero muy poco.** Ante quien apuesta la mitad de las veces se retiran unos 3
+  puntos menos que ante quien casi no apuesta. Antes del flop pasa lo mismo ante quien sube mucho.
+  Visto de otra manera: por cada unidad que sube el logaritmo de cuánto apuesta el otro (de un 35 %
+  a un 60 %, por ejemplo), el de cuánto se retiran baja 0.064 (±0.027), y antes del flop 0.068
+  (±0.016).
+- **De quien apuesta casi siempre no se sabe:** hay muy pocos así, y el margen es de 5 puntos.
+- **Son desconocidos que coinciden una noche.** Unos amigos juegan muchas noches con el mismo bot y
+  hablan de él: lo prudente es contar con que lo noten más.
+
+Por eso hay otros desconocidos, los `atento` de `strangers.py`. Son los flexibles, pero recuerdan
+quién apuesta siempre: se retiran menos ante él y le suben más. Cada uno lo nota de 0 a 1 en esa
+misma cuenta, un tercio de media, cinco veces más que la gente de verdad. **La ventaja sigue ahí:**
+en 10,000 torneos contra ellos, la red que solo practicó con gente gana 108.7 (±4.6) ciegas y un
+33.5 % (±4.5) más por torneo que la de hoy, que les gana 64.7 (±2.0) y un 93.1 % (±3.2).
+
+**El paso siguiente: que juegue solo con quien parece gente. Escrito antes de medirlo.** Juega la
+red de hoy, salvo cuando todos los que quedan en la mano son gente casi seguro por la lectura de
+siempre (`reads.surely_people`: 15 % o menos de que sea un jugador fuerte). Entonces decide la
+nueva. A quien casi no se ha visto todavía no se le aplica. Todo con las redes solas, como arriba:
+
+1. **La gente:** la misma norma de antes. Al menos +5 de media con los tres grupos que no vio, con
+   su margen por encima de 0, y ninguno pierde, ni en ciegas ni en % por torneo.
+2. **Entre cinco copias de la red de hoy,** no pierde más de 1 ciega por cada 100 manos, en 40,000
+   torneos.
+3. **Los rivales guardados,** cada uno solo entre cinco copias del bot: ninguno gana más de 3 ciegas
+   por encima de lo que le gana a la red de hoy en los mismos torneos. `rival-autojuego-largo` se
+   mide sin su fila en la lista, como alguien fuerte a quien nadie conoce.
+4. **Un rival nuevo que lo sepa,** 75.6 millones de decisiones solo contra esto, semilla 2, con la
+   alumna en la última ronda: como mucho 20.9, lo que le gana el suyo al bot de la app calculando
+   la última ronda. Al programa del dueño, el suyo le gana 16.3.
+
+- **Si pasa las cuatro,** se lleva al código del bot, apagada, y decide el dueño.
+- **Si falla la 1,** se acaba aquí.
+- **Si pasa la 1 y falla otra,** no se enciende sola con nadie. Solo podría usarse si el dueño dice
+  que en su mesa nadie es un jugador muy bueno, sabiendo cuánto le ganaría uno. Eso también lo
+  decide él.
+
+**Medido el 27 de diciembre: no se enciende sola.** Pasa la 1, y fallan la 2, por poco, y la 3:
+
+1. **La gente: pasa.** Gana 28.0 (±0.7) ciegas y un 24.8 % (±1.5) más por torneo, de media con los
+   tres grupos que no vio: +42.1 (±1.4) con las nueve, +6.0 (±0.6) con las seis y +36.0 (±1.4) con
+   los típicos. Es una tercera parte de lo que gana la nueva sola, porque juega menos: decide el 54 %
+   de las veces contra las nueve, el 46 % contra los típicos y solo el 16 % contra las seis. Al
+   principio no conoce a nadie, y a las seis casi nunca las da por gente segura.
+2. **Entre copias de la red de hoy: no pasa.** Pierde 1.17 (±0.53) ciegas en 40,012 torneos, y el
+   límite era 1. A veces las toma por gente.
+3. **`rival-autojuego-largo`, sin su fila: no pasa.** A la red de hoy le gana 15.6 (±1.6), y a esta,
+   4.8 (±1.5) más; el límite era 3. Los otros rivales ya no cambian la respuesta y no se midieron.
+
+El rival del punto 4 se entrena de todos modos, para poder decirle al dueño cuánto le ganaría
+alguien muy bueno.
+
+**Otra manera: una sola red que practica con los dos. Escrito el 27 de diciembre, antes de
+lanzarla.** En lugar de elegir la red según la lectura, una sola que en el autojuego se encuentra
+también con gente. La red ve lo que ha hecho cada uno en el torneo, así que puede aprender ella sola
+a quién tiene delante: `train --strangers atento --strangers-share 0.5`, sin `--against`.
+
+- **Cómo.** Parte de la red de 25 versiones y sigue como siguió la liga: 100 millones de decisiones
+  más, con sus mismos ajustes. En la mitad de las mesas hay desconocidos atentos, cinco con una
+  copia de la red o tres con tres. Las otras mesas son las de siempre. Sin ante y sin la alumna.
+  Luego se promedian sus 13 últimas versiones, también con gente en la mitad de las mesas.
+- **Lo que cambió antes de empezar:** iban a ser los desconocidos flexibles, que no se dan cuenta de
+  nada. Esa corrida se paró a los dos minutos, sin medirla, para que la red no aprenda a vivir de
+  que nadie note que apuesta siempre. Los límites de abajo no han cambiado. Lo que les gane a los
+  atentos y a la gente medida en manos de verdad se cuenta también, sin límite.
+- **La gente,** con las redes solas: al menos 20 ciegas más por cada 100 manos que la red de hoy, de
+  media con los tres grupos que no vio, y ninguno pierde, ni en ciegas ni en % por torneo.
+- **Los fuertes,** con los mismos límites que el cambio de red de aquí arriba: los puntos 3 y 4. Y
+  entre cinco bots de la app no pierde más de un 3.2 % de una entrada por torneo.
+- **Si pasa todo,** entrena otro rival con la semilla 3 (la media de los dos, como mucho 20.9) y se
+  mide con la última ronda calculada. Si algo falla, se anota y ya. En el programa del dueño no
+  entra sin su sí.
 
 ### Más tipos de mesa (lo pidió el dueño)
 

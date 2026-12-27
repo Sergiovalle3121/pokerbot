@@ -7,7 +7,10 @@ where it really arrives. That is what averaging strategies means; averaging weig
 is something else. If the run of ``start`` did not play tournaments (``--cash``), nor do they
 here, and as many tables have an ante, unless ``--ante-share`` says how many. A version that never
 saw one plays it badly, and the average would copy that: with ``--ante-versions 13`` only the last
-13 sit where there is an ante, and all of them at the other tables.
+13 sit where there is an ante, and all of them at the other tables. If the versions met people in
+their run, they should also here, or the average forgets how to play against them: with
+``--strangers flexible --strangers-share 0.5`` people sit at half of the tables, as in ``train.py``,
+and nothing is learned from what they do.
 
 ``--river-rule`` teaches the network what the versions never learned: they play with a
 rule of ``river_rule.py``, which does not fold good hands to a bet on the river. Among
@@ -22,15 +25,18 @@ import json
 import math
 import time
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import torch
 
 from .network import ACTION_COUNT, ILLEGAL_LOGIT, NetworkSpec, Policy, half_precision, legal_mask
+from .people import ODD_SIZES
 from .river_rule import FOLD, RULES, forbidden_folds, river_duels
 from .simulator import OTHER_INPUTS, SEATS, Lineup, Simulator
-from .train import CASH_TABLES
+from .strangers import KINDS, Strangers
+from .train import ALONE_AMONG_STRANGERS, CASH_TABLES
 
 BLOCK = 262_144
 """Positions played, then learned from once, in random order."""
@@ -41,6 +47,8 @@ BIG_BETS = (0.0,) * 6 + (1.0, 1.0, 1.0, 3.0)
 times that it can be, all the chips, which is the only way to bet more than two pots."""
 ANTES = tuple(0.1 ** (0.95 - 0.1 * size) for size in range(10))
 """In big blinds, spread like those that the simulator draws for practice."""
+FIRST_STRANGER = 2 * SEATS
+"""The first seat code of the strangers, after those of the versions."""
 
 
 def dealt(versions: Sequence[Path], random: np.random.Generator) -> Iterator[Path]:
@@ -67,6 +75,19 @@ def seated(cash: bool, first: int = 0, share: float = 1.0, ante: float = 0.0) ->
     ]
 
 
+def among_strangers(share: float) -> list[Lineup]:
+    """The tables where people sit too, so many of all of them: one version with five, or three
+    with three. All the versions that sit at a time play as much as each other."""
+    first, second, third, *_ = people = range(FIRST_STRANGER, FIRST_STRANGER + SEATS - 1)
+    alone = share * ALONE_AMONG_STRANGERS / SEATS
+    tables = []
+    for seat in range(SEATS):
+        one, two, three = ((seat + place) % SEATS for place in range(3))
+        tables.append(Lineup((one, *people), alone))
+        tables.append(Lineup((one, first, two, second, three, third), share / SEATS - alone))
+    return tables
+
+
 def distil(
     start: Path,
     versions: list[Path],
@@ -79,6 +100,8 @@ def distil(
     river_bets: float = 0.0,
     ante_share: float | None = None,
     ante_versions: int | None = None,
+    strangers: str = "",
+    strangers_share: float = 0.0,
     learning_rate: float = 5e-4,
     minibatch: int = 8192,
     tables: int = 6144,
@@ -93,12 +116,15 @@ def distil(
     single opponent, in which a version is made to.
 
     ``ante_share`` is the chance that a table has an ante, that of ``start`` by default, and only
-    the last ``ante_versions`` sit there.
+    the last ``ante_versions`` sit there. People of the kind ``strangers`` sit at
+    ``strangers_share`` of the tables.
     """
     if river_bets and not river_rule:
         raise ValueError("bets made for practice teach nothing without the rule")
     if ante_versions is not None and not 1 <= ante_versions <= len(versions):
         raise ValueError("those that know the ante are some of the versions")
+    if bool(strangers) != (0.0 < strangers_share < 1.0):
+        raise ValueError("the strangers are of some kind, and have a share of the tables, not all")
     torch.set_num_threads(threads)
     torch.manual_seed(seed)
     random = np.random.default_rng(seed)
@@ -111,6 +137,8 @@ def distil(
     optimizer = torch.optim.Adam(student.parameters(), lr=learning_rate, eps=1e-5)
     fresh_optimizer = optimizer.state_dict()
     cash = state["config"].get("cash", False)
+    if cash and strangers:
+        raise ValueError("the strangers play tournaments")
     if ante_share is None:
         ante_share = state["config"].get("ante_share", 0.0)
     state["config"]["ante_share"] = drawn = ante_share
@@ -121,6 +149,12 @@ def distil(
         for ante in ANTES:
             lineups += seated(cash, SEATS, ante_share / len(ANTES), ante)
         decks += [dealt(versions[-ante_versions:], random)] * SEATS
+    people = None
+    if strangers:
+        lineups = [replace(table, weight=(1 - strangers_share) * table.weight) for table in lineups]
+        lineups += among_strangers(strangers_share)
+        people = Strangers(strangers, (SEATS - 1) * tables, seed)
+        state["config"] |= {"strangers": strangers, "strangers_share": strangers_share}
     seats = [Policy(old).eval() for _ in decks]
     steps = -(-min(BLOCK, int(decisions)) // tables)
     blocks, began, mean = max(1, round(decisions / (steps * tables))), time.monotonic(), 0.0
@@ -131,6 +165,7 @@ def distil(
         seed=seed,
         collect=False,
         random_start=state["config"]["random_start"],
+        odd_sizes=ODD_SIZES if strangers else 0.0,
         ante_share=drawn,
     ) as simulator:
         if state["layout_sha256"] != simulator.layout_sha256:
@@ -150,6 +185,7 @@ def distil(
             asked = torch.zeros((steps, tables), dtype=torch.bool)
             forbidden = torch.zeros((steps, tables), dtype=torch.bool)
             made = torch.zeros((steps, tables), dtype=torch.bool)
+            theirs = torch.zeros((steps, tables), dtype=torch.bool)
             with torch.inference_mode(), half_precision():
                 for step in range(steps):
                     features[step] = shown
@@ -157,6 +193,12 @@ def distil(
                         here = torch.from_numpy(np.flatnonzero(simulator.policy == seat))
                         if len(here):
                             wanted[step, here] = network(shown[here]).log_softmax(dim=-1)
+                    if people is not None:
+                        who = (SEATS - 1) * np.arange(tables) + simulator.policy - FIRST_STRANGER
+                        here = np.flatnonzero(simulator.policy >= FIRST_STRANGER)
+                        answers = people.answer(shown[here], torch.from_numpy(who[here]))
+                        wanted[step, here] = answers.float().log_softmax(dim=-1)
+                        theirs[step, here] = True
                     if rule is not None:
                         asked[step], forbidden[step] = rule(shown)
                         answers = wanted[step, forbidden[step]]
@@ -180,6 +222,10 @@ def distil(
             forbidden = forbidden.flatten()
             weights = 1.0 + (rule_weight - 1.0) * asked.flatten().float()
             weights[made.flatten()] = 0.0
+            if people is not None:
+                ours = ~theirs.flatten()
+                features, wanted, forbidden = features[ours], wanted[ours], forbidden[ours]
+                weights = weights[ours]
             pace = 0.02 + 0.98 * math.cos(0.5 * math.pi * block / blocks) ** 2
             for group in optimizer.param_groups:
                 group["lr"] = learning_rate * pace
@@ -253,6 +299,10 @@ def main() -> None:
         type=int,
         help="only so many versions, the last ones, sit where there is an ante",
     )
+    parser.add_argument("--strangers", choices=KINDS, default="", help="people that sit there too")
+    parser.add_argument(
+        "--strangers-share", type=float, default=0.0, help="at so many of the tables, from 0 to 1"
+    )
     parser.add_argument("--threads", type=int, default=4)
     arguments = parser.parse_args()
     if arguments.river_bets and not arguments.river_rule:
@@ -261,6 +311,8 @@ def main() -> None:
         parser.error("--ante-share is a part of the tables, from 0 to 1")
     if not 1 <= (arguments.ante_versions or 1) <= len(arguments.versions):
         parser.error("--ante-versions counts some of the versions given")
+    if bool(arguments.strangers) != (0.0 < arguments.strangers_share < 1.0):
+        parser.error("--strangers and --strangers-share, more than 0 and less than 1, go together")
     distil(**vars(arguments))
 
 

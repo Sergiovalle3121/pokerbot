@@ -90,6 +90,7 @@ the data are.
 | `answers.mjs` | the four questions and their limits |
 | `figures.mjs`, `report.mjs` | the figures, and the report that is written with them |
 | `seen.mjs` | apart from `compare.mjs`: what the bot remembers of real players, and how they play the last street |
+| `notice.mjs` | apart too: whether they fold less to who bets all the time, once that they know him |
 | `tablas-por-lectura.json` | the last street of those that it takes for strong today, and of the rest |
 
 ## What the bot remembers of them

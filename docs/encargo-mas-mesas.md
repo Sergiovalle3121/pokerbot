@@ -91,6 +91,35 @@ python training/tools/cross_table.py --seats 4 --cash --tournaments 4000 \
 **Sigue si** `alumna` le gana a `v2` de 45 a 105 ciegas por cada 100 manos, y `bot-2` a `app`, de 250 a
 370. Si no, una de las dos medidas está mal: para y dilo.
 
+**Hecho el 27 de diciembre, y cuadra: se sigue.** Con 4,000 sesiones de 100 manos, cuatro jugadores y
+100 ciegas:
+
+| Rival | A `autojuego-promedio` | A la red de la app | La otra medida |
+|---|---:|---:|---:|
+| `rival-con-alumna` | **+76.8 (±5.6)** | +133.5 (±5.7) | +75 (±13) |
+| `rival-bot-2` | **+209.0 (±7.4)** | **+305.9 (±7.6)** | +308 (±20), a la de la app |
+
+El agujero de `autojuego-promedio` es mayor de lo que dice la primera tabla: quien más le gana no es
+`rival-con-alumna`, sino `rival-bot-2`, que ni siquiera practicó contra ella.
+
+## Cómo se hace aquí
+
+Escrito antes de entrenar.
+
+- **Las mesas** son las de `train --cash`, con el reparto del paso 1. Las de menos sillas llevan a los
+  primeros de cada mesa de seis: siempre está quien aprende.
+- **Las fichas nuevas valen en todas las manos** (`--random-start 1`), también para los dos rivales. Sin
+  esa opción, tres de cada cuatro partidas serían de 100 ciegas justas, que es con lo que se mide.
+- **El promedio también se hace sin torneo.** El encargo dice que solo cambia `training_lineups`, pero
+  `distill.py` sentaba siempre a las versiones en torneos de seis: la red habría aprendido lo que hacen
+  allí. Ahora las sienta donde se entrenaron.
+- **Cuentan los dos rivales por separado,** en mesas de cuatro, de tres, de dos y de seis: son ocho
+  cifras, y tienen que caber todas. Se miden con 10,000 sesiones cada una.
+- **Lo que este examen no ve:** cada rival reparte sus 75.6 millones entre cuatro mesas distintas, así que
+  en cada una practica menos que los de siempre en el torneo. Uno con más práctica ganaría más.
+- **El tiempo:** el autojuego largo iba a 33,000 decisiones por segundo. A ese paso, 300 millones son dos
+  horas y media, y cada rival, otra hora y cuarto.
+
 ## Paso 1. La red sin torneo (hora y media)
 
 Una red aparte: es otro juego, y así no se estropea lo que la de siempre sabe del torneo.

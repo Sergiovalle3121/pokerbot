@@ -52,13 +52,13 @@ from pokerlab_training.selfplay.simulator import (  # noqa: E402
 )
 from pokerlab_training.selfplay.strangers import Strangers  # noqa: E402
 
-LEARNED = "desconocidos flexibles"
+LEARNED = {"desconocidos flexibles": "flexible", "desconocidos atentos": "atento"}
 """Those that ``train --strangers`` learns from, so they are not in the mean of the others."""
 PEOPLE_BY_GROUP = {
     "las nueve": NINE,
     "las seis del examen": tuple(EXAM),
     "desconocidos típicos": "tipico",
-    LEARNED: "flexible",
+    **LEARNED,
 }
 APART = 1_000_003
 """Between the seeds of two sets of tournaments that have nothing to do with each other."""
@@ -267,7 +267,7 @@ def main() -> None:
         numbers = compared(bots, others, seed=options.seed + number * APART, **sizes)
         (won if name in rivals else found)[name] = numbers
         print(f"{name}: {numbers}", file=sys.stderr, flush=True)
-    unseen = [name for name in found if name != LEARNED]
+    unseen = [name for name in found if name not in LEARNED]
     for title, those in (("", found), ("lo que gana cada rival, ", won)):
         for measure in MEASURES if those else ():
             rows = {name: row[measure] for name, row in those.items()}

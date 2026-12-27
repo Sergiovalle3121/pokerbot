@@ -1170,6 +1170,35 @@ red) y es `entrenamiento/solo-gente/`. En los mismos torneos y sin calcular nada
   151.5 (±4.5). De los nueve que se probaron, 10,000 torneos cada uno, solo `rival-bot-2` no le gana
   ciegas, −4.4 (±5.0). **Por eso no puede jugar sola.**
 
+**¿Y si la gente se da cuenta?** Esa red apuesta casi siempre: si nadie ha apostado en la última
+ronda, 97 de cada 100 veces, y la de hoy, 41. La gente inventada no recuerda a quién tiene delante,
+así que no puede notarlo. Se miró en las manos de verdad, con `training/real_hands/notice.mjs`:
+cuando alguien apuesta mucho, ¿los demás se retiran menos ante él? Se compara a quienes acaban de
+conocerlo, que no pueden saberlo, con quienes ya jugaron con él. En puntos sobre lo que se retira
+cada uno, a la primera apuesta después del flop:
+
+| Cada cuánto apuesta el otro | Menos de 5 manos juntos | De 40 a 100 manos juntos |
+|---|---:|---:|
+| menos del 20 % | +3.7 (±0.8) | +2.1 (±0.6) |
+| 20 a 30 % | +3.6 (±0.7) | +1.0 (±0.2) |
+| 30 a 40 % | +2.6 (±0.4) | −0.1 (±0.5) |
+| 40 a 50 % | +2.7 (±0.8) | −1.2 (±0.8) |
+| 50 a 60 % | +3.7 (±2.6) | −1.0 (±1.9) |
+| 60 % o más | +8.7 (±5.8) | −0.4 (±5.5) |
+
+- **Se dan cuenta, pero muy poco.** Ante quien apuesta la mitad de las veces se retiran unos 3
+  puntos menos que ante quien casi no apuesta. Antes del flop pasa lo mismo ante quien sube mucho.
+  Visto de otra manera: por cada unidad que sube el logaritmo de cuánto apuesta el otro (de un 35 %
+  a un 60 %, por ejemplo), el de cuánto se retiran baja 0.065 (±0.027), y antes del flop 0.068
+  (±0.016).
+- **De quien apuesta casi siempre no se sabe:** hay muy pocos así, y el margen es de 5 puntos.
+- **Son desconocidos que coinciden una noche.** Unos amigos juegan muchas noches con el mismo bot y
+  hablan de él: lo prudente es contar con que lo noten más.
+
+Por eso hay otros desconocidos, los `atento` de `strangers.py`. Son los flexibles, pero recuerdan
+quién apuesta siempre: se retiran menos ante él y le suben más. Cada uno lo nota de 0 a 1 en esa
+misma cuenta, un tercio de media, cinco veces más que la gente de verdad.
+
 **El paso siguiente: que juegue solo con quien parece gente. Escrito antes de medirlo.** Juega la
 red de hoy, salvo cuando todos los que quedan en la mano son gente casi seguro por la lectura de
 siempre (`reads.surely_people`: 15 % o menos de que sea un jugador fuerte). Entonces decide la
@@ -1192,15 +1221,34 @@ nueva. A quien casi no se ha visto todavía no se le aplica. Todo con las redes 
   que en su mesa nadie es un jugador muy bueno, sabiendo cuánto le ganaría uno. Eso también lo
   decide él.
 
+**Medido el 27 de diciembre: no se enciende sola.** Pasa la 1, y fallan la 2, por poco, y la 3:
+
+1. **La gente: pasa.** Gana 28.0 (±0.7) ciegas y un 24.8 % (±1.5) más por torneo, de media con los
+   tres grupos que no vio: +42.1 (±1.4) con las nueve, +6.0 (±0.6) con las seis y +36.0 (±1.4) con
+   los típicos. Es una tercera parte de lo que gana la nueva sola, porque juega menos: decide el 54 %
+   de las veces contra las nueve, el 46 % contra los típicos y solo el 16 % contra las seis. Al
+   principio no conoce a nadie, y a las seis casi nunca las da por gente segura.
+2. **Entre copias de la red de hoy: no pasa.** Pierde 1.17 (±0.53) ciegas en 40,012 torneos, y el
+   límite era 1. A veces las toma por gente.
+3. **`rival-autojuego-largo`, sin su fila: no pasa.** A la red de hoy le gana 15.6 (±1.6), y a esta,
+   4.8 (±1.5) más; el límite era 3. Los otros rivales ya no cambian la respuesta y no se midieron.
+
+El rival del punto 4 se entrena de todos modos, para poder decirle al dueño cuánto le ganaría
+alguien muy bueno.
+
 **Otra manera: una sola red que practica con los dos. Escrito el 27 de diciembre, antes de
 lanzarla.** En lugar de elegir la red según la lectura, una sola que en el autojuego se encuentra
 también con gente. La red ve lo que ha hecho cada uno en el torneo, así que puede aprender ella sola
-a quién tiene delante: `train --strangers flexible --strangers-share 0.5`, sin `--against`.
+a quién tiene delante: `train --strangers atento --strangers-share 0.5`, sin `--against`.
 
 - **Cómo.** Parte de la red de 25 versiones y sigue como siguió la liga: 100 millones de decisiones
-  más, con sus mismos ajustes. En la mitad de las mesas hay desconocidos flexibles, cinco con una
+  más, con sus mismos ajustes. En la mitad de las mesas hay desconocidos atentos, cinco con una
   copia de la red o tres con tres. Las otras mesas son las de siempre. Sin ante y sin la alumna.
   Luego se promedian sus 13 últimas versiones, también con gente en la mitad de las mesas.
+- **Lo que cambió antes de empezar:** iban a ser los desconocidos flexibles, que no se dan cuenta de
+  nada. Esa corrida se paró a los dos minutos, sin medirla, para que la red no aprenda a vivir de
+  que nadie note que apuesta siempre. Los límites de abajo no han cambiado. Lo que les gane a los
+  atentos y a la gente medida en manos de verdad se cuenta también, sin límite.
 - **La gente,** con las redes solas: al menos 20 ciegas más por cada 100 manos que la red de hoy, de
   media con los tres grupos que no vio, y ninguno pierde, ni en ciegas ni en % por torneo.
 - **Los fuertes,** con los mismos límites que el cambio de red de aquí arriba: los puntos 3 y 4. Y

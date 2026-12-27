@@ -3286,7 +3286,7 @@ class StrangersTests(unittest.TestCase):
         usual = {
             "street": 0, "raises": 0, "free": False, "stack": 40.0, "dear": False, "worse": 0.6,
             "beats": 0.0, "several": False, "leads": False, "draw": False, "own": False,
-            "bet": 0.0, "raised": False,
+            "bet": 0.0, "raised": False, "his_bets": 0.0, "his_raises": 0.0,
         } | known  # fmt: skip
         return strangers.Turn(**{name: torch.tensor([value]) for name, value in usual.items()})
 
@@ -3350,8 +3350,57 @@ class StrangersTests(unittest.TestCase):
             with self.subTest(known):
                 self.assert_does(strangers.typical(self.turn(**known), who), *expected)
 
+    def test_an_alert_one_believes_less_who_bets_all_the_time(self) -> None:
+        dials = torch.zeros(1, strangers.DIALS + 1, dtype=torch.float64)
+        blind, sharp = dials.clone(), dials.clone()
+        blind[0, -1], sharp[0, -1] = -40.0, 40.0
+        flop = {"street": 1, "raises": 1, "bet": 0.5, "beats": 0.3}
+        start = {"raises": 1, "bet": 1.0, "worse": 0.6}
+        for known, much in ((flop, "his_bets"), (start, "his_raises")):
+            usual = strangers.flexible(self.turn(**known), dials[:, :-1])
+            for his in (-1.0, 0.0, 1.0):
+                turn = self.turn(**known, **{much: his})
+                torch.testing.assert_close(strangers.alert(turn, blind), usual)
+                some, more = strangers.alert(turn, dials), strangers.alert(turn, sharp)
+                if his == 0:
+                    torch.testing.assert_close(more, usual)
+                    continue
+                # It folds less to who bets a lot and raises him more; to who does not, the other way.
+                for less, much_less in ((usual, some), (some, more)):
+                    self.assertGreater(his * float(less[0, 0] - much_less[0, 0]), 0.0)
+                    raises = (much_less - less)[0, 2:].sum()
+                    self.assertGreater(his * float(raises), 0.0)
+            # When nobody has bet, it is one of the others.
+            free = self.turn(**known | {"raises": 0, "free": True}, **{much: 1.0})
+            torch.testing.assert_close(strangers.alert(free, sharp), strangers.flexible(free, dials[:, :-1]))
+        # One unit is that much in logarithms of odds, but for those of good hands that it raises.
+        turns = [self.turn(**flop, his_bets=his) for his in (0.0, 1.0)]
+        folds = [strangers.alert(turn, sharp)[0] for turn in turns]
+        before, after = (torch.logit((one[0] - 0.008) / (0.98 * (1 - one[3]))) for one in folds)
+        self.assertAlmostEqual(float(before - after), 1.0, delta=0.05)
+
+    def test_who_has_bet_is_remembered(self) -> None:
+        def asked(**inputs) -> strangers.Turn:
+            return strangers.Turn.of(people.Look(ReadsTests.decision(ReadsTests.FOLDS, **inputs)))
+
+        turn = asked()
+        self.assertEqual((float(turn.his_bets[0]), float(turn.his_raises[0])), (0.0, 0.0))
+        names = [name.split("[")[0] for name in feature_names()]
+        place = names.index("rival_last_aggressor")
+        # The inputs of each opponent go together, one opponent after another.
+        apart = names.index("rival_last_aggressor", place + 1) - place
+        features = ReadsTests.decision(ReadsTests.FOLDS, raises_this_street=1)
+        read = list(feature_names()).index("rival_read[0]")
+        features[0, place + 2 * apart] = 255
+        features[0, read + 2 * apart + 4], features[0, read + 2 * apart + 1] = 191, 26
+        features[0, read + 4], features[0, read + 1] = 3, 250
+        turn = strangers.Turn.of(people.Look(features))
+        odds = [math.log(byte / (255 - byte)) for byte in (191, 89, 26, 51)]
+        self.assertAlmostEqual(float(turn.his_bets[0]), odds[0] - odds[1])
+        self.assertAlmostEqual(float(turn.his_raises[0]), odds[2] - odds[3])
+
     def test_a_number_is_always_the_same_one_and_plays_what_is_legal(self) -> None:
-        for kind in ("flexible", "tipico"):
+        for kind in ("flexible", "tipico", "atento"):
             with self.subTest(kind):
                 self.assert_numbers(kind)
 

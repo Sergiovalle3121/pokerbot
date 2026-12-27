@@ -264,6 +264,10 @@ cuando ella va con todo. Contra sí misma juega de otra forma, así que nunca vi
 **La memoria es solo una parte.** En sesiones de una mano, sin nada que recordar de nadie, el rival aún gana 343
 (±30); en las de 100 manos, 486 (±37).
 
+**Calcular la última carta le quita una parte, y no basta.** Con dos jugadores, 400 finales contra cada rival y el
+plan de la versión 2, que copia también a la gente real: el de la semilla 2 deja de ganar 182 (±27) de 468, y el de
+la semilla 3, 211 (±35) de 487. Les quedarían unas 280, y el límite era 37. Con tres, cuatro y seis no se ha medido.
+
 **Comparada con el remiendo,** que es lo que pide el punto 2, con 100 ciegas y 4,000 sesiones:
 
 | Mesa | Ella sola entre redes con el remiendo | Una con el remiendo entre redes como ella | Su rival de la semilla 2 contra el remiendo | El de la semilla 3 |

@@ -36,7 +36,6 @@ from .river import RARE, Drawn, chances, draw, lines, table
 from .river_rule import Player, seated
 from .simulator import (
     LEARNER,
-    Lineup,
     Simulator,
     Table,
     Turn,
@@ -301,11 +300,11 @@ def main() -> None:
     )
     sizes = TurnSizes(options.bets_with, options.raises_with, options.rivers_with, options.all_in)
     copies = Copies(tuple(options.among), options.copied, options.strong, options.most)
-    kind = Table(options.seats, options.cash)
+    kind = Table.of(options)
     who = LEARNER if people else max(players)
     lineup = kind.one_among(who, RIVAL if people else LEARNER)
     if options.strangers:
-        lineup = Lineup(tuple(players), cash=options.cash)
+        lineup = kind.lineup(players)
     tables, each = shape(options.tournaments)
     with Simulator(
         [lineup],

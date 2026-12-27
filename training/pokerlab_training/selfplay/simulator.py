@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import os
-from argparse import ArgumentParser
+from argparse import ArgumentParser, Namespace
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -14,7 +14,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 13
+INTERFACE_VERSION = 14
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 DEEDS = 6
 """What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
@@ -83,11 +83,14 @@ class Lineup:
     With ``cash`` there are no tournaments but sessions of 100 hands: the blinds never go up,
     there are no prizes, and everybody begins each hand with 100 big blinds, or with what there is
     to practise, from 10 to 300, if the session has a random start. What it says of a tournament
-    is then of a session, and what is won in one, in parts of those 100 big blinds."""
+    is then of a session, and what is won in one, in parts of those 100 big blinds.
+
+    With an ``ante`` each of them puts in that many big blinds before the blinds of every hand."""
 
     codes: tuple[int, ...]
     weight: float = 1.0
     cash: bool = False
+    ante: float = 0.0
 
     def __post_init__(self) -> None:
         if not 2 <= len(self.codes) <= SEATS:
@@ -101,24 +104,39 @@ class Table:
 
     seats: int = SEATS
     cash: bool = False
+    ante: float = 0.0
+
+    @classmethod
+    def of(cls, arguments: Namespace) -> Self:
+        """The one of its ``options``."""
+        return cls(arguments.seats, arguments.cash, arguments.ante)
+
+    def lineup(self, codes: Sequence[int]) -> Lineup:
+        """These players, at a table of this kind."""
+        return Lineup(tuple(codes), cash=self.cash, ante=self.ante)
 
     def one_among(self, who: int, others: int) -> Lineup:
         """All the players but one are copies of the same one."""
-        return Lineup((who, *(others,) * (self.seats - 1)), cash=self.cash)
+        return self.lineup((who, *(others,) * (self.seats - 1)))
 
     def named(self, what: str) -> str:
         """With what is not as usual here after it."""
         seats = f"_{self.seats}" if self.seats < SEATS else ""
-        return what + seats + ("_cash" if self.cash else "")
+        return what + seats + ("_cash" if self.cash else "") + ("_ante" if self.ante else "")
 
     def played(self) -> str:
         """What there are many of, for a line that somebody reads."""
         seats = f" de {self.seats} sillas" if self.seats < SEATS else ""
-        return ("sesiones sin torneo" if self.cash else "torneos") + seats
+        ante = f" con ante de {self.ante:g} ciegas" if self.ante else ""
+        return ("sesiones sin torneo" if self.cash else "torneos") + seats + ante
 
-    def about(self) -> dict[str, dict[str, int | bool]]:
-        """For the file of a measure: it says nothing if this is the usual one."""
-        return {} if self == Table() else {"table": asdict(self)}
+    def about(self) -> dict[str, dict[str, int | bool | float]]:
+        """For the file of a measure: it says nothing if this is the usual one. There were no antes
+        before, and without one it says the same as then."""
+        said = asdict(self)
+        if not self.ante:
+            del said["ante"]
+        return {} if self == Table() else {"table": said}
 
     @staticmethod
     def options(parser: ArgumentParser) -> None:
@@ -134,6 +152,12 @@ class Table:
             action="store_true",
             help="no tournaments: sessions of 100 hands with fixed blinds and no prizes, where "
             "everybody begins each hand with 100 big blinds",
+        )
+        parser.add_argument(
+            "--ante",
+            type=float,
+            default=0.0,
+            help="big blinds that each player puts in before the blinds of every hand",
         )
 
 
@@ -203,10 +227,10 @@ def _load(path: Path) -> ctypes.CDLL:
                 f32,
                 i8,
                 u8,
+                f32,
                 ctypes.c_uint32,
                 ctypes.c_uint8,
-                ctypes.c_float,
-                ctypes.c_float,
+                *(ctypes.c_float,) * 3,
                 ctypes.c_uint32,
             ],
         ),
@@ -216,7 +240,7 @@ def _load(path: Path) -> ctypes.CDLL:
         "sim_policy": (i8, [pointer]),
         "sim_blinds": (u8, [pointer]),
         "sim_punished": (u8, [pointer]),
-        "sim_set_lineups": (ctypes.c_int32, [pointer, f32, i8, u8, ctypes.c_uint32]),
+        "sim_set_lineups": (ctypes.c_int32, [pointer, f32, i8, u8, f32, ctypes.c_uint32]),
         "sim_step": (ctypes.c_uint64, [pointer, u8, f32]),
         "sim_illegal_actions": (ctypes.c_uint64, [pointer]),
         "sim_take_batch": (
@@ -420,6 +444,7 @@ class Simulator:
         collect: bool = True,
         random_start: float = 0.0,
         odd_sizes: float = 0.0,
+        ante_share: float = 0.0,
         quota: int = 0,
         strength_table: str | os.PathLike[str] | None = None,
         library: str | os.PathLike[str] | None = None,
@@ -445,7 +470,7 @@ class Simulator:
             )
         self.tables = tables
         self.lineups = tuple(lineups)
-        weights, codes, cash = self._pack(self.lineups)
+        weights, codes, cash, antes = self._pack(self.lineups)
         handle = self._library.sim_create(
             os.fsencode(table),
             tables,
@@ -454,10 +479,12 @@ class Simulator:
             _pointer(weights, ctypes.c_float),
             _pointer(codes, ctypes.c_int8),
             _pointer(cash, ctypes.c_uint8),
+            _pointer(antes, ctypes.c_float),
             len(self.lineups),
             int(collect),
             random_start,
             odd_sizes,
+            ante_share,
             quota,
         )
         if not handle:
@@ -476,12 +503,14 @@ class Simulator:
         self.ready_rows = 0
 
     @staticmethod
-    def _pack(lineups: Sequence[Lineup]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def _pack(lineups: Sequence[Lineup]) -> tuple[np.ndarray, ...]:
         weights = np.array([lineup.weight for lineup in lineups], dtype=np.float32)
         codes = np.full((len(lineups), SEATS), EMPTY, dtype=np.int8)
         for row, lineup in zip(codes, lineups):
             row[: len(lineup.codes)] = lineup.codes
-        return weights, codes, np.array([lineup.cash for lineup in lineups], dtype=np.uint8)
+        cash = np.array([lineup.cash for lineup in lineups], dtype=np.uint8)
+        antes = np.array([lineup.ante for lineup in lineups], dtype=np.float32)
+        return weights, codes, cash, antes
 
     def _error(self) -> str:
         return self._library.sim_last_error().decode() or "unknown simulator error"
@@ -493,12 +522,13 @@ class Simulator:
 
     def set_lineups(self, lineups: Sequence[Lineup]) -> None:
         """Applies to each table's next tournament and restarts the tallies."""
-        weights, codes, cash = self._pack(lineups)
+        weights, codes, cash, antes = self._pack(lineups)
         status = self._library.sim_set_lineups(
             self._live(),
             _pointer(weights, ctypes.c_float),
             _pointer(codes, ctypes.c_int8),
             _pointer(cash, ctypes.c_uint8),
+            _pointer(antes, ctypes.c_float),
             len(lineups),
         )
         if status != 0:
@@ -594,7 +624,7 @@ class Simulator:
         go on as if nobody watched. With ``absent_rule`` the learner plays with that of
         ``absent_rule.py``, and what the rule decides says nothing of its cards. With ``turns``
         it is about the turns, also for ``rivers`` and ``watched``, and then ask for each one
-        with ``turn``."""
+        with ``turn``. There cannot be an ante: a hand is played again as if there were none."""
         seed &= 0xFFFF_FFFF_FFFF_FFFF
         watch = self._library.sim_watch
         if watch(self._live(), probability, seed, code, absent_rule, turns) != 0:

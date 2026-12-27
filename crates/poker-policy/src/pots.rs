@@ -20,7 +20,9 @@ impl Pots {
         let mut pots = Self {
             seats: stacks.len(),
             button,
-            contributed: [0; MAX_SEATS],
+            contributed: std::array::from_fn(|seat| {
+                stacks.get(seat).map_or(0, |stack| betting.ante.min(*stack))
+            }),
             behind: [0; MAX_SEATS],
             live: std::array::from_fn(|seat| stacks.get(seat).is_some_and(|stack| *stack > 0)),
         };
@@ -28,7 +30,7 @@ impl Pots {
             (betting.small_blind_seat, betting.small_blind),
             (betting.big_blind_seat, betting.big_blind),
         ] {
-            pots.contributed[seat] = blind.min(stacks[seat]);
+            pots.contributed[seat] += blind.min(stacks[seat] - pots.contributed[seat]);
         }
         for record in betting.actions {
             pots.contributed[record.seat] += record.paid;

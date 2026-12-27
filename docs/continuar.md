@@ -37,9 +37,9 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   abre Node en cualquier computadora, sin servidor. La app no los usa: solo el programa de
   `escritorio/`, que trae la versión 2. En contra: el cálculo de la versión 2 no pasó su examen, y a
   los dos les gana más de lo que se había puesto de límite un rival entrenado el doble de tiempo
-  contra ellos; al de la app, el doble que a la versión 2. A favor: a las dos redes solas se les gana
-  mucho más (sección 5). La apuesta pequeña que hacía la versión 2 se quitó: contra gente de verdad
-  no vale.
+  contra ellos; al de la app, el doble que a la versión 2. A favor: a las dos redes solas se les
+  gana mucho más (sección 5). La apuesta pequeña que hacía la versión 2 se quitó: contra gente de
+  verdad no vale.
 
 ## 2. Preparar la máquina
 
@@ -551,6 +551,12 @@ esta medida de una semilla a otra.
   - menos, pero no tanto: no se entrena más, y se mide con el turn calculado;
   - lo mismo o más: la liga no sirve. Se escribe y ya.
 - **Para ser la candidata,** los cuatro límites de arriba, sin mover ninguno.
+- **La mitad de las mesas llevan ante,** de 0.1 a 1 ciega por persona (`--ante-share 0.5`; añadido
+  el 27-12, también antes de lanzarla). En la mesa del dueño hay ante, y ninguna red ha visto uno.
+  El examen no cambia: todo se mide sin ante, y ningún límite se mueve. Es decir, la liga tiene
+  menos práctica de lo que se examina, y si no pasa no se sabrá si es por eso: se dice así. Aparte
+  se juegan 10,000 torneos con un ante de 0.15 y otros tantos con uno de media ciega, entre la red
+  de la liga y la de 25 versiones: uno de cada una contra cinco de la otra. Se anota y no decide.
 
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:
@@ -1037,8 +1043,18 @@ ya se pueden medir, y nadie ha entrenado todavía para ellas.** Lo dicen dos opc
 - **`--cash`:** partidas sin torneo. Las ciegas no suben, no hay premios y todos empiezan cada mano
   con 100 ciegas. Se juegan sesiones de 100 manos con la misma gente, que recuerda lo que hace cada
   uno. Lo que gana por sesión va en % de esas 100 ciegas.
+- **`--ante X`:** cada uno pone X ciegas antes de cada mano, en torneos o sin ellos. En los torneos
+  sube con las ciegas. No vale para `river` ni `river_solve`: el cálculo vuelve a jugar cada mano
+  sin el ante, y prefiere decirlo a medir otra cosa.
 
 `publish` rechaza lo medido así, porque la app solo juega los torneos de 6.
+
+**Para que una red aprenda con ante,** `train --ante-share 0.5` se lo pone a la mitad de las mesas,
+de 0.1 a 1 ciega por persona, tantas veces hasta 0.3 como desde ahí. En los torneos son el 46 % de
+las decisiones, porque con ante duran menos. `distill` lo pone en tantas mesas como la red de la que
+sale, que es el primer archivo que se le da. Falta hace: `autojuego-promedio`, si habla la primera
+con seis jugadores y 75 ciegas, sube el 5.6 % (±0.2) de las veces sin ante, el 1.6 % (±0.1) con uno
+de 0.15 y el 1.1 % (±0.1) con uno de una ciega. Cuanto más hay que ganar, menos sube.
 
 **El agujero de la red es parecido con menos jugadores.** Lo que gana `rival-autojuego-largo`, el
 que más, contra copias de `autojuego-promedio` en torneos que empiezan con distinto número de

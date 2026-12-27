@@ -1290,6 +1290,7 @@ mod tests {
                         big_blind_seat: rival,
                         small_blind: seen.small_blind,
                         big_blind: seen.big_blind,
+                        ante: 0,
                         starting_stacks: vec![1_500; 6],
                         actions: &[bet(me, seen.big_blind), bet(rival, 3 * seen.big_blind)],
                     };

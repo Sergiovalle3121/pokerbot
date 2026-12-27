@@ -468,6 +468,7 @@ impl Hand {
             big_blind_seat: self.big_blind_seat,
             small_blind: self.small_blind,
             big_blind: self.big_blind,
+            ante: 0,
             starting_stacks: self.starting_stacks.clone(),
             actions: records,
         }

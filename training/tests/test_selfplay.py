@@ -813,26 +813,30 @@ class EvaluateTests(unittest.TestCase):
                 mock.patch.object(evaluate, "layout_sha256", return_value="layout"),
                 mock.patch.object(evaluate, "play", return_value={"any": self.ROW}) as play,
             ):
-                for seats, cash in ((6, False), (3, False), (6, True)):
+                for seats, cash, ante in ((6, False, 0), (3, False, 0), (6, True, 0), (6, False, 0.15)):
                     play.reset_mock()
                     call(
                         evaluate, checkpoint, "--rival", f"Copia={checkpoint}", "--json", output,
                         "--seats", seats, *(("--cash",) if cash else ()),
+                        *(("--ante", ante) if ante else ()),
                     )  # fmt: skip
                     lineups = {}
                     for asked in play.call_args_list:
                         lineups |= asked.args[1]
-                    kinds = {(len(lineup.codes), lineup.cash) for lineup in lineups.values()}
-                    self.assertEqual(kinds, {(seats, cash)})
+                    kinds = {
+                        (len(lineup.codes), lineup.cash, lineup.ante) for lineup in lineups.values()
+                    }
+                    self.assertEqual(kinds, {(seats, cash, ante)})
                     self.assertEqual("mixed" in lineups, seats == 6)
                     self.assertEqual(lineups["Copia"].codes, (LEARNER, *(1,) * (seats - 1)))
                     results = json.loads(output.read_text(encoding="utf-8"))
-                    if (seats, cash) == (6, False):
+                    if (seats, cash, ante) == (6, False, 0):
                         self.assertNotIn("table", results)
                         found = publish.quick_results(output, results["player"])
                         self.assertEqual(set(found), {"protocolo", "estilos", "rivales"})
                         continue
-                    self.assertEqual(results["table"], {"seats": seats, "cash": cash})
+                    said = {"seats": seats, "cash": cash} | ({"ante": ante} if ante else {})
+                    self.assertEqual(results["table"], said)
                     with self.assertRaisesRegex(SystemExit, "about other tables than those"):
                         publish.quick_results(output, results["player"])
 
@@ -1055,7 +1059,7 @@ class ToolTests(unittest.TestCase):
                 ])  # fmt: skip
                 for other in (
                     ("--seed", 5), ("--seed", 4, "--seats", 2), ("--seed", 4, "--cash"),
-                    ("--seed", 4, "--small-bet"),
+                    ("--seed", 4, "--small-bet"), ("--seed", 4, "--ante", 0.15),
                 ):  # fmt: skip
                     with self.assertRaises(SystemExit):
                         call(cross_table, *bots, *rivals, "--json", output, *other)
@@ -1358,6 +1362,92 @@ class SimulatorTests(unittest.TestCase):
             row = evaluate.summarise(hero)
             margin = math.hypot(row["roi_ci95"], row["bb_per_100_ci95"] / 100)
             self.assertLess(abs(row["roi"] - row["bb_per_100"] / 100), 1.5 * margin)
+
+    @staticmethod
+    def in_blinds(blinds: float) -> int:
+        """What a network sees of so many big blinds."""
+        return int(255 * math.log(1 + blinds) / math.log(451) + 0.5)
+
+    def test_with_an_ante_everybody_pays_it_before_the_blinds(self) -> None:
+        tables, quota, random = 40, 2, np.random.default_rng(11)
+        options = {"tables": tables, "threads": 2, "seed": 3, "quota": quota, "collect": False}
+        ignored = np.zeros(tables, dtype=np.float32)
+        for cash, ante in ((False, 0.0), (False, 0.15), (True, 0.15), (True, 1.0)):
+            lineup = Table(cash=cash, ante=ante).one_among(LEARNER, 1)
+            with Simulator([lineup], **options) as simulator:
+                look = people.Look(torch.from_numpy(simulator.features.copy()))
+                # Whoever speaks first has put nothing else in, and nobody has bet the antes.
+                put = set(look.seen("total_contribution_log").tolist())
+                self.assertEqual(put, {self.in_blinds(ante)})
+                self.assertEqual(set(look.seen("street_contribution_log").tolist()), {0})
+                pot = set(look.seen("pot_log").tolist())
+                self.assertEqual(pot, {self.in_blinds(1.5 + 6 * ante)})
+                least = 255
+                while np.any(live := simulator.policy != IDLE):
+                    look = people.Look(torch.from_numpy(simulator.features[live].copy()))
+                    least = min(least, int(look.seen("total_contribution_log").min()))
+                    legal = simulator.features[:, -ACTION_COUNT:] != 0
+                    actions = (random.random(legal.shape) * legal).argmax(axis=1)
+                    simulator.step(actions.astype(np.uint8), ignored)
+                self.assertEqual(simulator.illegal_actions, 0)
+                hero, others = (
+                    simulator.tally(simulator.tallies(), 0, code) for code in (LEARNER, 1)
+                )
+            # So it is in every hand: in a tournament it goes up with the blinds, in whole chips.
+            self.assertAlmostEqual(least, self.in_blinds(ante), delta=1)
+            self.assertEqual(hero["tournaments"], tables * quota)
+            if cash:
+                self.assertAlmostEqual(hero["gain"] + others["gain"], 0.0, places=6)
+            else:
+                self.assertEqual(hero["prize"] + others["prize"], 600 * tables * quota)
+
+    def test_whoever_is_left_with_the_blinds_takes_the_antes_too(self) -> None:
+        options = {"tables": 30, "threads": 2, "seed": 3, "quota": 1, "collect": False}
+        for ante in (0.0, 0.15, 1.0):
+            lineup = Table(cash=True, ante=ante).one_among(LEARNER, 1)
+            with Simulator([lineup], **options) as simulator:
+                while np.any(simulator.policy != IDLE):
+                    folds = np.zeros(simulator.tables, dtype=np.uint8)
+                    simulator.step(folds, folds.astype(np.float32))
+                self.assertEqual(simulator.illegal_actions, 0)
+                hero, others = (
+                    simulator.tally(simulator.tallies(), 0, code) for code in (LEARNER, 1)
+                )
+            squares = (5 * ante + 0.5) ** 2 + (ante + 0.5) ** 2 + 4 * ante**2
+            self.assertAlmostEqual(
+                hero["gain_squared"] + others["gain_squared"], hero["hands"] * squares, places=3
+            )
+
+    def test_some_tables_may_have_an_ante_only_for_practice(self) -> None:
+        options = {"tables": 2000, "threads": 2, "seed": 5, "collect": False}
+        usual, its_own = (Table(ante=ante).one_among(LEARNER, 1) for ante in (0.0, 0.5))
+
+        def put(lineup: Lineup, share: float) -> np.ndarray:
+            with Simulator([lineup], ante_share=share, **options) as simulator:
+                look = people.Look(torch.from_numpy(simulator.features.copy()))
+                return look.seen("total_contribution_log").numpy()
+
+        self.assertEqual(set(put(usual, 0.0)), {0})
+        half = put(usual, 0.5)
+        antes = half[half > 0]
+        self.assertTrue(900 < len(antes) < 1100, len(antes))
+        self.assertEqual((antes.min(), antes.max()), (self.in_blinds(0.1), self.in_blinds(1.0)))
+        # A table that has one already does not get another.
+        self.assertEqual(set(put(its_own, 0.5)), {self.in_blinds(0.5)})
+
+    def test_a_hand_with_an_ante_is_not_set_aside(self) -> None:
+        options = {"tables": 1, "threads": 1, "seed": 1, "collect": False}
+        usual, its_own = (Table(ante=ante).one_among(LEARNER, LEARNER) for ante in (0.0, 0.5))
+        for lineup, share in ((its_own, 0.0), (usual, 0.5)):
+            with Simulator([lineup], ante_share=share, **options) as simulator:
+                with self.assertRaisesRegex(SimulatorError, "with an ante cannot be set aside"):
+                    simulator.watch_rivers(1.0, seed=1)
+        with Simulator([usual], **options) as simulator:
+            simulator.watch_rivers(1.0, seed=1)
+            with self.assertRaisesRegex(SimulatorError, "with an ante cannot be set aside"):
+                simulator.set_lineups([its_own])
+        with self.assertRaisesRegex(SimulatorError, "an ante must be"):
+            Simulator([Lineup((LEARNER,) * 6, ante=-0.1)], **options)
 
     def test_nobody_plays_alone(self) -> None:
         for codes in ((LEARNER,), (LEARNER,) * 7):
@@ -3976,7 +4066,7 @@ class TrainerTests(unittest.TestCase):
             self.assertFalse(self.same(again.average, target.average))
 
     def test_the_network_may_learn_without_tournaments(self) -> None:
-        config = dataclasses.replace(self.CONFIG, cash=True, random_start=1.0)
+        config = dataclasses.replace(self.CONFIG, cash=True, random_start=1.0, ante_share=0.5)
         tables = list(train_module.training_lineups(config).values())
         self.assertTrue(all(table.cash and LEARNER in table.codes for table in tables))
         for seats, share in ((6, 0.15), (5, 0.15), (4, 0.25), (3, 0.25), (2, 0.20)):
@@ -3990,7 +4080,9 @@ class TrainerTests(unittest.TestCase):
                 self.assertAlmostEqual(parts[part], expected * share)
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
-            trainer = Trainer(config, directory / "run", resume=False)
+            with mock.patch.object(train_module, "Simulator", wraps=Simulator) as made:
+                trainer = Trainer(config, directory / "run", resume=False)
+            self.assertEqual(made.call_args.kwargs["ante_share"], 0.5)
             with contextlib.redirect_stdout(io.StringIO()):
                 trainer.run(until_rows=5 * config.rows_per_iteration)
             last = json.loads((directory / "run" / "metrics.jsonl").read_text().splitlines()[-1])
@@ -4010,7 +4102,7 @@ class TrainerTests(unittest.TestCase):
                     decisions=20_000, minibatch=256, tables=64, threads=1,
                 )
             (lineups,), options = made.call_args
-            self.assertEqual(options["random_start"], 1.0)
+            self.assertEqual((options["random_start"], options["ante_share"]), (1.0, 0.5))
             self.assertTrue(all(lineup.cash for lineup in lineups))
             for seats, share in train_module.CASH_TABLES.items():
                 sized = [lineup for lineup in lineups if len(lineup.codes) == seats]
@@ -4517,7 +4609,7 @@ class TrainerTests(unittest.TestCase):
                 call(*command, "--resume", "--entropy", 0.1)
             with self.assertRaisesRegex(SystemExit, "already holds a run"):
                 call(*command)
-            for option in (("--against", "x.pt"), ("--cash",)):
+            for option in (("--against", "x.pt"), ("--cash",), ("--ante-share", 0.5)):
                 with self.assertRaisesRegex(SystemExit, "keeps its target"):
                     call(*command, "--resume", *option)
 

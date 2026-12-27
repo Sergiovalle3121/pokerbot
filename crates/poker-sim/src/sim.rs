@@ -3,8 +3,8 @@
 use crate::kept::Kept;
 use crate::settle::hand_equities;
 use poker_engine::{
-    BaselineBot, BaselineStyle, Bot, HandState, LegalAction, Observation, PlayerAction, SeatState,
-    Street, Tournament, TournamentConfig, TournamentStatus,
+    blind_level_for_hand, BaselineBot, BaselineStyle, Bot, HandState, LegalAction, Observation,
+    PlayerAction, SeatState, Street, Tournament, TournamentConfig, TournamentStatus,
 };
 use poker_policy::absent_rule::takes_the_blinds;
 use poker_policy::eval::{card_mask, category, evaluate, CardMask};
@@ -54,6 +54,9 @@ pub struct Lineup {
     /// what they are: the blinds never go up, there are no prizes, and in the next hand everybody
     /// has chips again.
     pub cash: bool,
+    /// What each player puts in before the blinds of every hand, in big blinds; or 0, if this
+    /// lineup does not say that there is an ante. See [`Options::ante_share`].
+    pub ante: f32,
 }
 
 /// Hands of a session. Their players stay in their seats, and remember what the others do.
@@ -70,6 +73,9 @@ pub struct Options {
     /// Chance that a raise by anyone but the learner uses an in-between size,
     /// as people do, instead of one of the ten standard ones.
     pub odd_sizes: f32,
+    /// Chance that a table plays with an ante for practice, of any size in [`ANTES`], if its
+    /// lineup does not say that there is one.
+    pub ante_share: f32,
     /// Tournaments each table plays before it goes idle; 0 for no limit.
     ///
     /// Results must be read this way. Stopping every table at one moment would
@@ -84,10 +90,15 @@ impl Default for Options {
             collect: true,
             random_start: 0.0,
             odd_sizes: 0.0,
+            ante_share: 0.0,
             quota: 0,
         }
     }
 }
+
+/// The least and the most that each player puts in before the blinds at a table that has an ante
+/// for practice, in big blinds. It is as often from 0.1 to 0.3 as from 0.3 to 1.
+const ANTES: [f32; 2] = [0.1, 1.0];
 
 /// Which rivers between two networks a simulator sets aside, for [`poker_river`], or which turns.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -280,6 +291,8 @@ struct Env {
     /// Players of the lineup. A random start may have fewer: the others are already out.
     places: usize,
     cash: bool,
+    /// What each player puts in before the blinds, in big blinds.
+    ante: f32,
     /// Hands of this session, and big blinds that each seat has won in it.
     dealt: u64,
     won: [f64; MAX_SEATS],
@@ -434,6 +447,7 @@ impl Env {
             lineup: 0,
             places: MAX_SEATS,
             cash: false,
+            ante: 0.0,
             dealt: 0,
             won: [0.0; MAX_SEATS],
             finished: 0,
@@ -485,6 +499,10 @@ impl Env {
         self.standard = self.random.unit() >= shared.options.random_start;
         let lineup = &shared.lineups[self.lineup];
         self.cash = lineup.cash;
+        self.ante = lineup.ante;
+        if self.ante == 0.0 && shared.options.ante_share > 0.0 {
+            self.ante = practice_ante(&mut self.random, shared.options.ante_share);
+        }
         (self.dealt, self.won) = (0, [0.0; MAX_SEATS]);
         let mut chosen = lineup.codes.to_vec();
         chosen.retain(|code| *code != EMPTY);
@@ -610,6 +628,13 @@ impl Env {
         let mut stacks = [0.0; MAX_SEATS];
         for player in &self.game.players {
             stacks[player.seat] = player.stack as f64;
+        }
+        if self.ante > 0.0 {
+            // It goes up with the blinds, and it is never less than a chip.
+            let (_, blinds) = blind_level_for_hand(&self.game.config, self.game.completed_hands)
+                .expect("the default preset has blinds");
+            let chips = (self.ante * blinds.big_blind as f32).round();
+            self.game.config.ante = chips.max(1.0) as u64;
         }
         self.game.start_next_hand().expect("a live table deals");
         let big_blind = self
@@ -1011,21 +1036,32 @@ fn typical_swing(observation: &Observation) -> f32 {
 /// hands of ten they all bring as many, from 50 to 125; in another three, from 125 to 300; and in
 /// the others each brings its own, from 10 to 300, but two of them at least 100.
 fn practice_stacks(random: &mut SplitMix64, seats: usize) -> [f32; MAX_SEATS] {
-    // As often from 50 to 100 as from 100 to 200.
-    let between =
-        |random: &mut SplitMix64, low: f32, high: f32| low * (high / low).powf(random.unit());
     match random.below(10) {
-        0..3 => [between(random, 50.0, 125.0); MAX_SEATS],
-        3..6 => [between(random, 125.0, 300.0); MAX_SEATS],
+        0..3 => [log_between(random, 50.0, 125.0); MAX_SEATS],
+        3..6 => [log_between(random, 125.0, 300.0); MAX_SEATS],
         _ => {
-            let mut stacks = [0.0; MAX_SEATS].map(|_: f32| between(random, 10.0, 300.0));
+            let mut stacks = [0.0; MAX_SEATS].map(|_: f32| log_between(random, 10.0, 300.0));
             let one = random.below(seats);
             for seat in [one, (one + 1 + random.below(seats - 1)) % seats] {
-                stacks[seat] = between(random, 100.0, 300.0);
+                stacks[seat] = log_between(random, 100.0, 300.0);
             }
             stacks
         }
     }
+}
+
+/// What each player of a table puts in before the blinds, in big blinds, or 0 if they put nothing.
+fn practice_ante(random: &mut SplitMix64, share: f32) -> f32 {
+    if random.unit() < share {
+        log_between(random, ANTES[0], ANTES[1])
+    } else {
+        0.0
+    }
+}
+
+/// A size as often from 50 to 100 as from 100 to 200.
+fn log_between(random: &mut SplitMix64, low: f32, high: f32) -> f32 {
+    low * (high / low).powf(random.unit())
 }
 
 /// Splits the chips in play into anything from even to very lopsided stacks.
@@ -1255,6 +1291,9 @@ impl Simulator {
         if lineups.len() < self.shared.lineups.len() {
             return Err("running tables still refer to the removed lineups".to_owned());
         }
+        if self.shared.watch.is_some() {
+            without_ante(&lineups, &self.shared.options)?;
+        }
         self.shared.lineups = lineups;
         self.reset_tallies();
         Ok(())
@@ -1335,12 +1374,14 @@ impl Simulator {
 
     /// Sets rivers aside from now on, or turns. It has to begin before the first [`Self::step`], or
     /// the hands being played would lack their first decisions.
-    pub fn watch(&mut self, watch: Watch) {
+    pub fn watch(&mut self, watch: Watch) -> Result<(), String> {
+        without_ante(&self.shared.lineups, &self.shared.options)?;
         let mut seeds = SplitMix64(watch.seed);
         for env in &mut self.envs {
             env.river.random = SplitMix64(seeds.next_u64());
         }
         self.shared.watch = Some(watch);
+        Ok(())
     }
 
     /// The rivers set aside so far, in no particular order.
@@ -1418,6 +1459,9 @@ fn validate_lineups(lineups: &[Lineup]) -> Result<(), String> {
         if !lineup.weight.is_finite() || lineup.weight < 0.0 {
             return Err("lineup weights must be finite and non-negative".to_owned());
         }
+        if !lineup.ante.is_finite() || lineup.ante < 0.0 {
+            return Err("an ante must be finite and non-negative".to_owned());
+        }
         let mut seated = lineup.codes.to_vec();
         seated.retain(|code| *code != EMPTY);
         if let Some(code) = seated.iter().find(|code| !is_known_code(**code)) {
@@ -1433,9 +1477,33 @@ fn validate_lineups(lineups: &[Lineup]) -> Result<(), String> {
     Ok(())
 }
 
+/// Whoever sets a hand aside plays it again from what a player sees, which does not say that some of
+/// the chips were an ante.
+fn without_ante(lineups: &[Lineup], options: &Options) -> Result<(), String> {
+    if options.ante_share > 0.0 || lineups.iter().any(|lineup| lineup.ante > 0.0) {
+        return Err("a hand with an ante cannot be set aside to be played again".to_owned());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn some_tables_practise_with_an_ante_of_any_size() {
+        let mut random = SplitMix64(9);
+        let antes: Vec<f32> = (0..4_000)
+            .map(|_| practice_ante(&mut random, 0.5))
+            .filter(|ante| *ante > 0.0)
+            .collect();
+        assert!((1_900..2_100).contains(&antes.len()), "{}", antes.len());
+        assert!(antes.iter().all(|ante| (0.1..1.0001).contains(ante)));
+        for (low, high) in [(0.1, 0.178), (0.178, 0.316), (0.316, 0.562), (0.562, 1.1)] {
+            let some = antes.iter().filter(|ante| (low..high).contains(*ante));
+            assert!((440..560).contains(&some.count()), "from {low} to {high}");
+        }
+    }
 
     #[test]
     fn whoever_practises_without_tournaments_meets_many_chips() {

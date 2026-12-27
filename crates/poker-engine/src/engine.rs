@@ -817,6 +817,7 @@ impl Tournament {
             big_blind_seat: hand.big_blind_seat,
             small_blind: hand.small_blind,
             big_blind: hand.big_blind,
+            ante: self.config.ante,
             starting_stacks: hand
                 .players
                 .iter()

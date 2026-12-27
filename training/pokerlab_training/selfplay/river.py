@@ -567,7 +567,7 @@ def main() -> None:
             seats[1] = seated(asked[other], names, rule, asked.get(other_river))
         return seats
 
-    kind = Table(arguments.seats, arguments.cash)
+    kind = Table.of(arguments)
     tables, each = shape(arguments.tournaments)
     with Simulator(
         [kind.one_among(LEARNER, LEARNER if other is None else 1)],

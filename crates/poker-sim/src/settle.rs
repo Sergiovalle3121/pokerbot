@@ -161,8 +161,12 @@ mod tests {
         let mut random = SplitMix64(5);
         let (mut showdowns, mut multiway, mut splits) = (0, 0, 0);
         for seed in 0..1_500 {
-            let mut game =
-                Tournament::new(TournamentConfig::default(), vec![String::new(); 6], seed).unwrap();
+            // Two of three have an ante, and some players cannot pay all of it.
+            let config = TournamentConfig {
+                ante: [0, 3, 40][seed as usize % 3],
+                ..TournamentConfig::default()
+            };
+            let mut game = Tournament::new(config, vec![String::new(); 6], seed).unwrap();
             while game.status != TournamentStatus::Complete {
                 game.start_next_hand().unwrap();
                 while let Some(seat) = game.current_actor() {

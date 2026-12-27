@@ -276,6 +276,8 @@ pub struct CompletedBetting<'a> {
     pub big_blind_seat: usize,
     pub small_blind: u64,
     pub big_blind: u64,
+    /// What each of them put in before the blinds, if they had that much.
+    pub ante: u64,
     /// Zero for seats that were already eliminated.
     pub starting_stacks: Vec<u64>,
     pub actions: &'a [ActionRecord],

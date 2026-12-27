@@ -103,7 +103,7 @@ def _lineups(
     lineups = {name: table.one_among(LEARNER, code) for name, code in players.items()}
     if table.seats == SEATS:
         others = (players[name] for name in mixed)
-        lineups[title] = Lineup((LEARNER, *others), cash=table.cash)
+        lineups[title] = table.lineup((LEARNER, *others))
     return lineups
 
 
@@ -383,7 +383,7 @@ def main() -> None:
         "greedy": arguments.greedy,
         "change": takes_the_blinds if arguments.absent_rule else None,
     }
-    table = Table(arguments.seats, arguments.cash)
+    table = Table.of(arguments)
     if arguments.groups in ("all", "protocol"):
         output["protocolo"] = play({0: policy}, frozen_protocol_lineups(table), **options)
     if arguments.groups in ("all", "styles"):

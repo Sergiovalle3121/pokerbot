@@ -55,7 +55,7 @@ from .recognise import (
 )
 from .river import RARE, Drawn, ask, draw, in_parts, lines
 from .river_rule import Player
-from .simulator import DEEDS, LEARNER, Lineup, Plan, River, Simulator, Table
+from .simulator import DEEDS, LEARNER, Plan, River, Simulator, Table
 from .strangers import KINDS, Strangers
 
 RIVAL = 1
@@ -852,7 +852,7 @@ def main() -> None:
     }
     tables, each = shape(arguments.tournaments)
     change = takes_the_blinds if arguments.absent_rule else None
-    kind = Table(arguments.seats, arguments.cash)
+    kind = Table.of(arguments)
     bots = ("un bot", "dos bots", "tres bots", "cuatro bots", "cinco bots")[kind.seats - 2]
     for name, rival in (("él mismo", {}), *rivals.items()):
         count = arguments.rival_rivers if rival else arguments.rivers
@@ -863,7 +863,9 @@ def main() -> None:
         who, others = (RIVAL, LEARNER) if alone else (LEARNER, max(players))
         lineups = [kind.one_among(who, others)]
         if len(rival) > 1:
-            lineups = [Lineup((LEARNER, *range(first, first + 5))) for first in list(rival)[::5]]
+            lineups = [
+                kind.lineup((LEARNER, *range(first, first + 5))) for first in list(rival)[::5]
+            ]
         with Simulator(
             lineups,
             tables=tables,

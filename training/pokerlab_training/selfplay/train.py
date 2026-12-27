@@ -38,6 +38,9 @@ With ``--cash`` alone nobody plays tournaments in self-play either: the tables a
 ``CASH_TABLES``, of two to six players. ``--random-start 1`` gives them many chips more often than
 not, which tournaments hardly ever do.
 
+With ``--ante-share 0.5`` half of the tables play with an ante, of 0.1 to 1 big blinds a player: a
+network that has never seen one takes it for the chips of somebody who has entered.
+
 With ``--league a.pt,b.pt,c.pt`` a quarter of the tables of self-play are for those rivals, which
 other runs saved and which do not learn: one of them with five learners, or three of them with
 three. Three sit at a time, and all of them play as much. The log says what each one wins.
@@ -208,6 +211,8 @@ class TrainConfig:
     """Learner decisions over which learning rate and entropy decay."""
     random_start: float = 0.25
     odd_sizes: float = 0.5
+    ante_share: float = 0.0
+    """Chance that a table plays with an ante, of 0.1 to 1 big blinds a player."""
     snapshot_every: int = 40
     snapshot_limit: int = 60
     policy_width: int = 512
@@ -391,6 +396,7 @@ class Trainer:
             seed=seed,
             random_start=config.random_start,
             odd_sizes=config.odd_sizes,
+            ante_share=config.ante_share,
         )
         self.spec = NetworkSpec(
             self.simulator.feature_count,
@@ -941,7 +947,7 @@ def main() -> None:
         if given.keys() & {"against", "strangers", *ABOUT_TARGET}:
             raise SystemExit("a run keeps its target; start another one with --against")
         config = json.loads((run_directory / "run.json").read_text())["config"]
-        if config.get("against") and "cash" in given:
+        if config.get("against") and given.keys() & {"cash", "ante_share"}:
             raise SystemExit("a run keeps its target and its tables; start another one")
     elif started:
         raise SystemExit(f"{run_directory} already holds a run; pass --resume to continue it")

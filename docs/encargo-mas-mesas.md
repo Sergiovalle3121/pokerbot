@@ -130,6 +130,13 @@ ciega, +4.6 (±3.9) contra la gente y +10.7 (±5.8) entre copias; con uno de una
 **Para la próxima red:** que la mitad de las mesas de entrenamiento lleven ante, de 0.1 a 1 ciega por
 persona. Entonces esto sobra.
 
+**El simulador ya sabe (27-12-2026):** `train --ante-share 0.5` hace eso, y `--ante X` mide en mesas con ante
+(`docs/continuar.md`, sección 5.3, «Más tipos de mesa»). La primera red que lo aprende es la de la liga. La red
+aparte para las partidas sin torneo empezó antes y no lo lleva. Si el arreglo sobra lo dirá la misma medida de
+arriba, con la red nueva y las mismas cartas: con el arreglo y sin él. La memoria del bot (`poker-policy`) ya
+descuenta el ante para saber quién va con todo. Al bot oficial de `local/` nadie le dice cuánto es, así que ahí
+sigue como estaba.
+
 ## Paso 0. Comprobar que aquí sale lo mismo (10 minutos)
 
 ```bash

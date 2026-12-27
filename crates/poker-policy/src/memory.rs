@@ -70,8 +70,9 @@ impl TableMemory {
 
         let mut remaining = [0u64; MAX_SEATS];
         remaining[..hand.starting_stacks.len()].copy_from_slice(&hand.starting_stacks);
-        for (seat, stack) in remaining.iter().enumerate() {
+        for (seat, stack) in remaining.iter_mut().enumerate() {
             self.seats[seat].hands += u16::from(*stack > 0);
+            *stack = stack.saturating_sub(hand.ante);
         }
         for (seat, blind) in [
             (hand.small_blind_seat, hand.small_blind),
@@ -210,6 +211,7 @@ mod tests {
             big_blind_seat: 2,
             small_blind: 10,
             big_blind: 20,
+            ante: 0,
             starting_stacks: vec![1_500, 1_500, 1_500],
             actions: &actions,
         };
@@ -234,6 +236,28 @@ mod tests {
     }
 
     #[test]
+    fn whoever_has_paid_an_ante_goes_all_in_with_the_rest() {
+        let mut memory = TableMemory::new();
+        let mut jammed = |hand_number, stacks: [u64; 3], all: u64| {
+            memory.record(&CompletedBetting {
+                hand_number,
+                small_blind_seat: 1,
+                big_blind_seat: 2,
+                small_blind: 10,
+                big_blind: 20,
+                ante: 5,
+                starting_stacks: stacks.to_vec(),
+                actions: &[record(Street::Preflop, 0, PlayerAction::RaiseTo(all), all)],
+            });
+            [0, 1, 2].map(|seat| (memory.seat(seat).hands, memory.seat(seat).jammed))
+        };
+        assert_eq!(jammed(1, [900; 3], 895), [(1, 1), (1, 0), (1, 0)]);
+        assert_eq!(jammed(2, [900; 3], 890), [(2, 1), (2, 0), (2, 0)]);
+        // The ante was all that the big blind had, but it was dealt in.
+        assert_eq!(jammed(3, [900, 900, 4], 895), [(3, 2), (3, 0), (3, 0)]);
+    }
+
+    #[test]
     fn whoever_only_checks_and_folds_is_idle_until_they_play_again() {
         let mut memory = TableMemory::new();
         let mut idle = |hand_number, actions: &[ActionRecord], stacks: [u64; 3]| {
@@ -243,6 +267,7 @@ mod tests {
                 big_blind_seat: 2,
                 small_blind: 10,
                 big_blind: 20,
+                ante: 0,
                 starting_stacks: stacks.to_vec(),
                 actions,
             });
@@ -282,6 +307,7 @@ mod tests {
                 big_blind_seat: 2,
                 small_blind: 10,
                 big_blind: 20,
+                ante: 0,
                 starting_stacks: vec![900; 3],
                 actions,
             });

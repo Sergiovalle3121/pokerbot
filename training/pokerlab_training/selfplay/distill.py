@@ -4,7 +4,8 @@ Self-play circles: each version closes the last leak and opens another. Here a
 version drawn at random plays every seat, and one network learns the probabilities
 of whoever is deciding. The positions come from that very play, so a version counts
 where it really arrives. That is what averaging strategies means; averaging weights
-is something else. If the run did not play tournaments (``--cash``), nor do they here.
+is something else. If the run did not play tournaments (``--cash``), nor do they here, and as
+many tables have an ante (``--ante-share``).
 
 ``--river-rule`` teaches the network what the versions never learned: they play with a
 rule of ``river_rule.py``, which does not fold good hands to a bet on the river. Among
@@ -99,6 +100,7 @@ def distil(
         seed=seed,
         collect=False,
         random_start=state["config"]["random_start"],
+        ante_share=state["config"].get("ante_share", 0.0),
     ) as simulator:
         if state["layout_sha256"] != simulator.layout_sha256:
             raise SystemExit(f"{start} {OTHER_INPUTS}")

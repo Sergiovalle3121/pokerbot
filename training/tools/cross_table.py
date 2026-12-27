@@ -157,7 +157,7 @@ def main() -> None:
     torch.set_num_threads(options.threads)
     names = feature_names()
     about: dict[str, Any] = {"tournaments": options.tournaments, "seed": options.seed}
-    kind = Table(options.seats, options.cash)
+    kind = Table.of(options)
     all_about = {**about, **kind.about(), **({"small_bet": True} if options.small_bet else {})}
     table: dict[str, Any] = {**all_about, "matches": {}}
     if options.json and options.json.exists():

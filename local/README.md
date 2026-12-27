@@ -75,7 +75,8 @@ Y contesta:
   (`not_between_two`), no ha dado tiempo (`no_time`), era demasiado grande (`too_big`), regalaba
   demasiado a alguna mano del rival (`too_much`) o ha fallado (`failed`, con el porqué en `error`).
   También falla si en esa ronda ya se apostó en su nombre algo que él nunca apuesta. Con el plan
-  nuevo dice además lo fuerte que parece el rival, de 0 a 1 (`strong`).
+  nuevo dice además lo fuerte que parece el rival, de 0 a 1 (`strong`), con la lista que diga
+  `river_plan.reads.list` en el manifiesto; ninguno la dice, y es la de siempre.
 - **`milliseconds`**: lo que ha tardado.
 
 Si la pregunta está mal, `decide` lanza un error que dice qué le pasa. La segunda decisión de una

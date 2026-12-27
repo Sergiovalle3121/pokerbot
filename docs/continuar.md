@@ -820,6 +820,13 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
 - **Quien practica contra el remiendo sí le gana** (`rival-remiendo-2`, 27 de diciembre). Con 100
   ciegas y sin torneo: 233 con cuatro jugadores, 235 con tres, 121 con dos y 28 con seis. Los
   límites eran 56, 50, 37 y 62: solo cabe con seis. `docs/encargo-mas-mesas.md`, «Si no vale».
+- **La mesa llena, en examen** (27 de diciembre): sin torneo y con tres, cuatro o cinco jugadores,
+  enseñarle a la red la mesa como si fuera de seis y los primeros se hubieran retirado. Ese rival
+  deja de ganar casi todo: 9 con cuatro y −26 con tres. A la gente le gana menos. Falta un rival que
+  practique contra ella; la regla está en `docs/encargo-mas-mesas.md`.
+- **Cuando quedan dos, la red prefiere que le digan dos premios,** como los vio al aprender. El
+  programa le dice uno si no hay torneo o si solo cobra el primero. Sin torneo, con dos premios le
+  gana algo más a la gente y los rivales le sacan mucho menos (`docs/encargo-mas-mesas.md`).
 - **Una red aparte para jugar sin torneo se entrenó y no vale** (`promedio-sin-torneo`, 27 de
   diciembre). Con 300 millones de decisiones contra sí misma en mesas de 2 a 6 jugadores y hasta 300
   ciegas, a las redes de antes les gana o les empata. Pero con 100 ciegas, los dos rivales que
@@ -967,6 +974,13 @@ que la segunda ya no sale por poco (antes fallaba en 16.8) y se parece más a la
 `autojuego-promedio`: contra quien juegue esa ronda como ella gana 5.3 (±0.7) más, y contra las
 nueve, lo mismo. Con la red de la app no pasó, porque el rival que entrenó contra ella le gana más
 así (`docs/ultima-ronda-calculada.md`, «Copiar también a la gente real»).
+
+**Reconocerla mejor no pasó su examen, y sigue la lectura de siempre** (27 de diciembre). Con
+personas de verdad el bot se equivoca mucho: de cada 100 que ha visto 50 manos, toma por fuertes a
+43, y esos no juegan mejor el final. Con otra lista, que tiene cuatro clases de gente real, toma por
+fuertes a 3, y les gana de 2 a 6 ciegas más por cada 100 manos. Pero quien no fallara nunca en el
+final le ganaría 3.2 más, y el límite era 2. Está en el código, apagada (`list=real.v1`), y
+`docs/encargo-lectura-con-gente-real.md` tiene todas las cifras.
 
 **La gente medida no pasa, y no se usa.** De estas manos salen seis clases de persona, y se separan
 de la gente 1.2 (±0.3) puntos después del flop, la sexta parte que las nueve. Pero tenían que pasar

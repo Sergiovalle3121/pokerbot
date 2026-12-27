@@ -1307,6 +1307,21 @@ la alumna, que imita el cálculo de la última ronda. Contra el cálculo de verd
 lleva el programa, gana 12.3 (±2.7) ciegas y un 19.0 % (±4.2) de una entrada por torneo. El suyo le
 gana al bot que tiene hoy el programa 10.6 (±1.7) y un 16.1 % (±3.4).
 
+**Y lo que le ganaría a la gente depende de cómo juegue la última ronda.** El plan se eligió para la
+red de hoy. Esto es lo que añade calcular con él, en % de una entrada por torneo:
+
+| Contra | A la red de hoy | A la que practica con los dos |
+|---|---:|---:|
+| las nueve | +5.4 % (±1.2) | −0.3 % (±1.2) |
+| las seis del examen | +0.4 % (±0.6) | −4.3 % (±1.3) |
+| los típicos | +2.8 % (±0.8) | −3.2 % (±1.3) |
+| las nueve, con la última ronda de las manos de verdad | +2.0 % (±0.6) | +4.5 % (±1.0) |
+
+Contra la gente inventada, la ventaja de la nueva bajaría en el programa de un 15.4 % a un 10.0 %
+(±1.9). Contra quien juega la última ronda como en las manos de verdad, subiría 2.5 (±1.2). Con esta
+red el plan no pasa el tercer límite de `encargo-copiar-gente-real.md`: con los típicos y con los
+flexibles quita 2.1 (±1.3) ciegas, y podía quitar 0.5.
+
 **Más práctica, y también contra quien ya supo ganarle. Escrito el 27 de diciembre, antes de
 lanzarlo.** Es el segundo intento de una sola red para los dos, y el último.
 

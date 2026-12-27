@@ -82,7 +82,7 @@ export function avisoDe(situacion, elegida, porque = "red") {
   const hondo = Math.round(Math.min(tenia(mio), Math.max(...rivales.map(tenia))) / ciegas[1]);
   if (hondo > 200) {
     const mucho = elegida.todoDentro || (igualar > 0 && igualar + mio.enLaRonda >= 0.5 * tenia(mio));
-    if (calle === "river" && mucho && porque !== "calculo") return { codigo: "muy_hondo_ultima", texto: `CUIDADO: aquí se juegan ${hondo} ciegas a una carta, y con tantas fichas pago y voy con todo de más. Decide tú.` };
+    if (calle === "river" && mucho && porque !== "calculo") return { codigo: "muy_hondo_ultima", texto: `CUIDADO: aquí se juegan ${hondo} ciegas a una carta, y nunca practiqué con tantas. Decide tú.` };
     return { codigo: "muy_hondo", texto: `CUIDADO: ${hondo} ciegas. Nunca practiqué con más de 200: tómalo como una idea.`, corto: `(cuidado: ${hondo} ciegas)` };
   }
   if (porque === "calculo") return null;

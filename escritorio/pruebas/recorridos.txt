@@ -324,8 +324,8 @@ Ana> .
 Ana se retira
 Flop> jp 7d 2t
 Flop: J♠ 7♦ 2♣ · bote 140
->> APUESTA 210
-   Casi siempre: 96 de cada 100 veces. Las demás, voy con todo.
+>> APUESTA 140
+   Con esta mano, siempre.
    (cuidado: 300 ciegas)
 
 ### 18. Cosas que se escriben mal

@@ -13,6 +13,7 @@
 import { randomBytes } from "node:crypto";
 import { carta, cartaEnEspanol, codigo, dibujo, fuerza, nombreDeCarta, valorDe } from "./nucleo/cartas.mjs";
 import { ErrorDeMesa } from "./nucleo/error.mjs";
+import { comoLaConoce, deVerdad } from "./nucleo/hondo.mjs";
 import {
   ASIENTOS, CALLES, FUERA, IGUALAR, JUEGA, RETIRARSE, TODO, TODO_DENTRO,
   actuar, bote, botes, leFalta, maximo, minimo, opciones, pagar, paraIgualar, repartir, siguiente, sigueVivo,
@@ -386,13 +387,17 @@ export class Mesa {
   consejo({ asiento, cartas, calcula = !cartas } = {}) {
     const empieza = performance.now(), { fila, i, mias } = this.#mirar(asiento, cartas), e = this.#e, { mano } = e;
     const regla = this.#bot.ausentes ? contraAusentes(mano, e.personas) : -1;
-    const calculado = regla >= 0 || !calcula || !this.#bot.calculo ? null : this.#bot.calculo(mano, mias, e, { soloSiYaEsta: calcula === "recordado" });
-    const partes = regla >= 0 ? Float32Array.from({ length: 10 }, (_, k) => (k === regla ? 1 : 0)) : calculado ?? this.#bot.probabilidades(fila);
+    // Con las reglas del oficial se juega como él, que ve la mano honda tal cual y calcula también ahí. Aquí no: la cuenta
+    // supone que los dos llegaron jugando como la red en una mano que no conoce, y sale peor que sin ella.
+    const honda = regla >= 0 || e.oficial ? null : comoLaConoce(mano);
+    const calculado = regla >= 0 || honda || !calcula || !this.#bot.calculo ? null : this.#bot.calculo(mano, mias, e, { soloSiYaEsta: calcula === "recordado" });
+    const { partes, hasta } = honda ? deVerdad(mano, honda, this.#bot.probabilidades(this.#ver(honda, mias)))
+      : { partes: regla >= 0 ? Float32Array.from({ length: 10 }, (_, k) => (k === regla ? 1 : 0)) : calculado ?? this.#bot.probabilidades(fila) };
     // Un sorteo por decisión: se guarda para que al preguntar dos veces salga lo mismo.
     if (mano.sorteo?.jugada !== mano.historia.length) mano.sorteo = { jugada: mano.historia.length, numero: sortear(e) };
     const sale = elegir(partes, mano.sorteo.numero), jugadas = [];
     let elegida;
-    for (const jugada of contarTodas(e)) {
+    for (const jugada of contarTodas(e, hasta)) {
       const p = partes[jugada.indice];
       if (p <= 0) continue;
       // Con fichas grandes, dos tamaños pueden quedarse en el mismo: son una sola jugada.
@@ -424,8 +429,12 @@ export class Mesa {
     if (mias?.length !== 2) no("cartas", i === e.yo ? "Me faltan tus dos cartas." : `Me faltan las dos cartas de ${e.personas[i].nombre}.`, { faltan: "mias" });
     if (mano.tablero.length !== hacen) no("cartas", `En ${LA_CALLE[mano.ronda]} hay ${hacen} cartas en la mesa y me has dicho ${mano.tablero.length}.`, { faltan: "mesa" });
     sinRepetir([...mias, ...mano.tablero]);
-    const mesa = { premios: e.premios, avance: mano.avance, siguiente: mano.siguiente, personas: e.personas.map((p) => p?.sabe) };
-    return { i, mias, fila: mirar(mano, mias, mano.tablero, this.#fuerza(mias, mano.tablero), mesa) };
+    return { i, mias, fila: this.#ver(mano, mias) };
+  }
+
+  #ver(mano, mias) {
+    const e = this.#e, mesa = { premios: e.premios, avance: mano.avance, siguiente: mano.siguiente, personas: e.personas.map((p) => p?.sabe) };
+    return mirar(mano, mias, mano.tablero, this.#fuerza(mias, mano.tablero), mesa);
   }
 
   #fuerza(mias, tablero) {
@@ -580,7 +589,7 @@ function hacer(e, quien, jugada, permitir = false) {
 }
 
 /** Las jugadas que se pueden ahora, dichas para una persona. */
-const contarTodas = (e) => opciones(e.mano).flatMap((hasta, k) => (hasta >= 0 ? [contar(e, k, hasta)] : []));
+const contarTodas = (e, hastas = opciones(e.mano)) => hastas.flatMap((hasta, k) => (hasta >= 0 ? [contar(e, k, hasta)] : []));
 function contar(e, indice, hasta) {
   const { mano } = e, i = mano.turno, tope = maximo(mano), decir = (n) => bonito(n / e.escala);
   if (indice === RETIRARSE) return { indice, tipo: "retirarse", cantidad: 0, pone: 0, todoDentro: false, texto: "Retirarse" };

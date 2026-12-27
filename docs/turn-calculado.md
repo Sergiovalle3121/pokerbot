@@ -129,8 +129,9 @@ son gente al azar, tampoco: lo que cambia es poco para tan pocos turns.
 ## Qué falta
 
 1. **Una red a la que se le gane menos antes del turn.** Es lo que busca la liga
-   (`docs/continuar.md`, sección 5.3). Con la que salga se repite la prueba del rival, con alumnas
-   nuevas: las de ahora solo valen para las manos de esta red.
+   (`docs/continuar.md`, sección 5.3), y no salió: la mejor se deja ganar menos, pero también le
+   gana menos a la gente. Con otra que pase se repite la prueba del rival, con alumnas nuevas: las
+   de ahora solo valen para las manos de esta red.
 2. **Gente de verdad con la que probarlo.** La gente medida, sacada de manos reales, no pasó sus
    límites (`docs/encargo-gente-medida.md`, sección 13). Lo de arriba es con gente inventada, así
    que el turn no entra en la app.

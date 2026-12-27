@@ -419,14 +419,15 @@ un rival nuevo. Dos horas por tanda: repite el comando hasta que imprima las dos
   pasadas de 0.16 a 0.40 y mete en `snapshots/` los rivales nuevos de cada vuelta. Para tras
   tres vueltas sin bajar.
 
-### 3. Promediar más versiones, o una liga (en marcha)
+### 3. Promediar más versiones, o una liga (hechas las dos: ninguna pasó)
 
 A `autojuego-promedio` un rival con bastante práctica le gana 33.2 ciegas por cada 100 manos (más
 abajo, «Reconocer a cada rival»). Casi todo sale de la última ronda, y eso lo cierra el cálculo. Con
 el cálculo puesto le ganan 18.1, en el flop y en el turn: es lo que hay que tapar entrenando, o
 calculando también el turn (más abajo, «Buscar antes de decidir»). Para entrenar hay dos maneras, y
-las dos son largas. **Una prueba decidió que fuera la primera. Ya se hizo y no mejoró: va la
-segunda** (más abajo, «La corrida larga no mejoró»).
+las dos son largas. **Una prueba decidió que fuera la primera, y no mejoró. La segunda dio una red
+más difícil de ganar, pero que le gana menos a la gente: no pasó su examen** (más abajo, «Lo
+medido»). La red del programa del dueño sigue siendo `autojuego-promedio`.
 
 1. **La corrida larga.** `autojuego-largo` sigue 320 millones de decisiones más con su misma receta,
    con el azar (0.012) y el ritmo (1.5e-4) fijos, y otra red aprende el promedio de las versiones de
@@ -527,8 +528,8 @@ alumna, el examen con el cálculo puesto y el protocolo. Si falla uno, no se cam
 **La red de 25 no pasa: C 15.2 (±0.6).** El límite era 14, y la de hoy tiene 13.0 (±0.5). Con las
 versiones más antiguas se le gana menos antes de la última ronda y más en ella: las doce solas
 tienen 17.2. Eso lo taparía el cálculo, pero el límite estaba escrito así y no se mueve. Lo demás ya
-no decidía nada y no se midió. El rival de la semilla 3 se acabará solo para saber cuánto cambia
-esta medida de una semilla a otra.
+no decidía nada y no se midió. **Con su rival de la semilla 3 tampoco habría pasado,** por muy poco: le
+gana 12.2, y el límite era 12 (`rival-promedio-25-3`). Con la 2 eran 10.3.
 
 **La liga. Escrito antes de lanzarla.** Juega 100 millones de decisiones, y después se promedia.
 
@@ -560,6 +561,56 @@ esta medida de una semilla a otra.
   **Los dos promedios, igual:** la mitad de las mesas llevan ante, y ahí solo se sientan las 13 de la
   liga (`distill --ante-share 0.5 --ante-versions 13`). Las 25 de antes no han visto ninguno: suben
   menos de lo que deberían, y la red que las imita aprendería eso.
+
+**Lo medido (27 de diciembre): la liga casi no mejora, y no se entrena más así.** Lo que le gana a
+cada red el rival que solo practica contra ella, en ciegas por cada 100 manos:
+
+| Red | Semilla 2 | Semilla 3 | Media |
+|---|---:|---:|---:|
+| La de 25 versiones | 10.3 | 12.2 | 11.3 |
+| La liga, sus 13 últimas versiones | 16.9 | | |
+| La liga, esas 13 y las 25 de antes | 10.3 | 11.3 | **10.8** |
+
+- **Siguió la de 38,** y le ganan un 4 % menos que a la de 25. Para entrenar otros 100 millones hacía
+  falta un 25 %: 8.4 o menos. Media ciega cabe de sobra en lo que cambia la medida de una semilla a
+  otra, unas dos.
+- **Las 13 solas son tan fáciles de ganar como `autojuego-promedio`** (16.3). Practicar contra siete
+  rivales a la vez no las hizo más duras.
+- **Contra quien no estaba, sí mejora.** Los cuatro que no se sentaron nunca, contra la red y la
+  alumna, en 10,000 torneos: a la de 38 no le gana ninguno.
+
+| Quién | A la de 25 | A la de 38 |
+|---|---:|---:|
+| `rival-apuesta-minima` | +10.4 (±1.7) | −2.4 (±1.7) |
+| `rival-promedio-v2` | +0.7 (±1.5) | −2.1 (±1.6) |
+| `rival-1` | −16.6 (±1.8) | −24.3 (±2.0) |
+| `rival-autojuego-largo` | −18.7 (±2.6) | −31.1 (±2.7) |
+
+- **No pasa su examen, y no se cambia nada.** Falla dos límites de cuatro:
+
+| Qué | Límite | La de 38 | |
+|---|---:|---:|---|
+| Su rival de la semilla 3 | 12 o menos | 11.3 | pasa |
+| C, lo que ganaría quien jugara perfecta la última ronda | 14 o menos | **8.44 (±0.32)** | pasa; la de hoy, 13.0 |
+| Entre cinco bots de la app, por torneo | −3.2 % | −3.8 % (±1.0) | **no pasa,** por poco |
+| A las personas inventadas, comparada con la de hoy | −1 | −5.1 (±0.7) | **no pasa** |
+
+- **Es más difícil de ganar que la de hoy, y le gana menos a la gente:** un 8.0 % (±1.6) de una
+  entrada menos por torneo. El examen es sin ante y ella practicó con ante en la mitad de las mesas:
+  no se sabe si es por eso.
+- **Con ante juega mejor que la de 25,** que nunca lo vio. Una de cada una contra cinco de la otra,
+  10,000 torneos, en % de una entrada por torneo. Se anota y no decide:
+
+| Ante por persona | Una de la liga, contra cinco de la de 25 | Una de la de 25, contra cinco de la liga |
+|---|---:|---:|
+| 0.15 ciegas | +5.9 % (±3.0) | −1.4 % (±2.9) |
+| Media ciega | **+43.1 % (±3.4)** | −14.1 % (±2.7) |
+
+- **Ojo: son las redes solas.** El programa del dueño ya le enseña la mano sin el ante, y eso tapa
+  parte de esa ventaja. Contra ese arreglo no se ha medido (`docs/encargo-mas-mesas.md`, «El
+  ante»).
+- **Con el turn calculado no se mide.** Tocaba con la red que saliera de la liga, y no sale ninguna:
+  el cálculo no cambia los dos límites que falla, así que ya no podía decidir nada.
 
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:
@@ -820,10 +871,12 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
 - **Quien practica contra el remiendo sí le gana** (`rival-remiendo-2`, 27 de diciembre). Con 100
   ciegas y sin torneo: 233 con cuatro jugadores, 235 con tres, 121 con dos y 28 con seis. Los
   límites eran 56, 50, 37 y 62: solo cabe con seis. `docs/encargo-mas-mesas.md`, «Si no vale».
-- **La mesa llena, en examen** (27 de diciembre): sin torneo y con tres, cuatro o cinco jugadores,
+- **La mesa llena** (27 de diciembre): sin torneo y con tres, cuatro o cinco jugadores,
   enseñarle a la red la mesa como si fuera de seis y los primeros se hubieran retirado. Ese rival
-  deja de ganar casi todo: 9 con cuatro y −26 con tres. A la gente le gana menos. Falta un rival que
-  practique contra ella; la regla está en `docs/encargo-mas-mesas.md`.
+  deja de ganar casi todo: 9 con cuatro y −26 con tres. Pero otro que practicó contra ella
+  (`rival-llena-2`) le gana 108 (±4) con cuatro y 158 (±5) con tres; los límites eran 116 y 117.
+  **Vale con cuatro jugadores y no con tres,** y solo si el dueño dice que en la mesa hay gente muy
+  buena, porque a la gente normal le gana menos. No está puesta (`docs/encargo-mas-mesas.md`).
 - **Cuando quedan dos, la red prefiere que le digan dos premios,** como los vio al aprender. El
   programa le dice uno si no hay torneo o si solo cobra el primero. Sin torneo, con dos premios le
   gana algo más a la gente y los rivales le sacan mucho menos (`docs/encargo-mas-mesas.md`).
@@ -979,8 +1032,8 @@ así (`docs/ultima-ronda-calculada.md`, «Copiar también a la gente real»).
 personas de verdad el bot se equivoca mucho: de cada 100 que ha visto 50 manos, toma por fuertes a
 43, y esos no juegan mejor el final. Con otra lista, que tiene cuatro clases de gente real, toma por
 fuertes a 3, y les gana de 2 a 6 ciegas más por cada 100 manos. Pero quien no fallara nunca en el
-final le ganaría 3.2 más, y el límite era 2. Está en el código, apagada (`list=real.v1`), y
-`docs/encargo-lectura-con-gente-real.md` tiene todas las cifras.
+final le ganaría 3.2 más, y el límite era 2. Las otras cinco condiciones las pasa. Está en el
+código, apagada (`list=real.v1`), y `docs/encargo-lectura-con-gente-real.md` tiene todas las cifras.
 
 **La gente medida no pasa, y no se usa.** De estas manos salen seis clases de persona, y se separan
 de la gente 1.2 (±0.3) puntos después del flop, la sexta parte que las nueve. Pero tenían que pasar
@@ -1157,8 +1210,8 @@ total. Lo midió la otra sesión. El turn ya se puede calcular cuando quedan dos
 - **Tarda cerca de un segundo por turn con un hilo,** y unos tres en el módulo de la computadora.
 - **No pasa, por poco.** Un rival que practicó 75.6 millones de jugadas contra dos redes que imitan
   el cálculo les gana 13.3, y el límite era 12. Con solo la última ronda, 16.3. Al bot que calcula
-  de verdad las dos, ese rival le gana 6.2 (±2.4), y casi todo de antes del turn. Se repite con la
-  red que salga de la liga.
+  de verdad las dos, ese rival le gana 6.2 (±2.4), y casi todo de antes del turn. Se iba a repetir
+  con la red que saliera de la liga, y no salió ninguna.
 - El flop no cabe así. Ahí hay que cortar y estimar lo que queda, como hace Pluribus.
 
 ## 6. Cambiar el bot de la app

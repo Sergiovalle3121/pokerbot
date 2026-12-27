@@ -5,7 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 from argparse import ArgumentParser, Namespace
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Self
@@ -14,7 +14,7 @@ import numpy as np
 
 LIBRARY_ENVIRONMENT_VARIABLE = "POKERLAB_SIM_LIBRARY"
 TABLE_ENVIRONMENT_VARIABLE = "POKERLAB_STRENGTH_TABLE"
-INTERFACE_VERSION = 14
+INTERFACE_VERSION = 15
 """The same number as in ``crates/poker-sim/src/ffi.rs``."""
 DEEDS = 6
 """What can be done on the river: fold, check, call, bet up to half a pot, bet more, raise."""
@@ -231,7 +231,7 @@ def _load(path: Path) -> ctypes.CDLL:
                 ctypes.c_uint32,
                 ctypes.c_uint8,
                 *(ctypes.c_float,) * 3,
-                ctypes.c_uint32,
+                *(ctypes.c_uint32,) * 2,
             ],
         ),
         "sim_destroy": (None, [pointer]),
@@ -445,10 +445,13 @@ class Simulator:
         random_start: float = 0.0,
         odd_sizes: float = 0.0,
         ante_share: float = 0.0,
+        deep_patch: Collection[int] = (),
         quota: int = 0,
         strength_table: str | os.PathLike[str] | None = None,
         library: str | os.PathLike[str] | None = None,
     ) -> None:
+        """The networks of ``deep_patch`` see a deep hand as the program of the owner shows it to
+        them: see ``crates/poker-sim/src/deep.rs``."""
         self._library = _load(find_library(library))
         dimension = self._library.sim_dimension
         (
@@ -485,6 +488,7 @@ class Simulator:
             random_start,
             odd_sizes,
             ante_share,
+            sum(1 << slot for slot in set(deep_patch)),
             quota,
         )
         if not handle:

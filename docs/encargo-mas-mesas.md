@@ -7,6 +7,9 @@ Ahí juega muy mal: con cuatro y 250 ciegas entra a **todas** las manos y va con
 carta con manos medianas. El dueño quiere jugar así con sus amigos. Hace falta un entrenamiento en
 esas mesas. El simulador ya las sabe jugar: falta sentar ahí al autojuego.
 
+**Cómo va, 27 de diciembre:** la red se entrenó y **no vale** con dos, tres y cuatro jugadores (paso 2). El
+programa sigue con el remiendo, y ahora entrena un rival contra él.
+
 Ciegas grandes por cada 100 manos y márgenes del 95 %. **MEDIDO:** con un simulador en JavaScript, en
 la computadora del dueño, y sin el cálculo de la última carta. Falta repetirlo aquí (paso 0).
 
@@ -226,6 +229,79 @@ contra ella sin torneo: `train --against X --seats 2,3,4,6 --cash`, con las mism
 
 **Si no vale,** se anota y se dice en qué mesas falla. No se mueve ningún límite. Entonces lo siguiente es
 llevar el remiendo al simulador, para que un rival practique contra él.
+
+**Hecho el 27 de diciembre: no vale.** Lo que le gana cada rival a la red nueva, él solo entre copias de ella,
+con 100 ciegas y 10,000 sesiones de 100 manos:
+
+| Mesa | Límite | Rival de la semilla 2 | Rival de la semilla 3 |
+|---|---:|---:|---:|
+| 4 jugadores | 56 | **+118.8 (±5.4)** | **+118.3 (±5.3)** |
+| 3 jugadores | 50 | **+218.1 (±5.9)** | **+157.7 (±5.5)** |
+| 2 jugadores | 37 | **+446.1 (±5.6)** | **+466.9 (±5.3)** |
+| 6 jugadores | 62 | +50.4 (±3.6) | +52.4 (±3.7) |
+
+Falla en las mesas de cuatro, de tres y de dos; en la de seis cabe. No se ha movido ningún límite.
+
+**Contra quien ya existía juega bien; contra quien practica contra ella, no.** Con 100 ciegas y 4,000 sesiones:
+
+| Mesa | Ella sola entre `autojuego-promedio` | `autojuego-promedio` solo entre ellas | `rival-con-alumna` entre ellas | `rival-bot-2` entre ellas |
+|---|---:|---:|---:|---:|
+| 4 jugadores | +23.4 (±5.0) | −21.8 (±4.3) | −52.9 (±5.4) | −106.7 (±6.0) |
+| 3 jugadores | +16.2 (±4.7) | −26.9 (±4.5) | −36.7 (±5.4) | −89.8 (±5.6) |
+| 2 jugadores | −0.9 (±4.3) | −4.5 (±4.3) | +10.0 (±5.1) | −14.9 (±6.6) |
+| 6 jugadores | +3.2 (±3.2) | −0.6 (±3.1) | −27.1 (±4.6) | −127.8 (±5.5) |
+
+A las redes de antes les gana o les empata. En cambio, contra los dos rivales nuevos le habría ido igual o mejor
+sin jugar ninguna mano: así ganarían 112 con cuatro jugadores, 100 con tres y 75 con dos.
+
+**De qué viven esos rivales.** Con dos jugadores, en 20,000 manos con el programa de JavaScript: contra ellos la
+red entra en el 99.6 % de las manos y paga el 88 % de las subidas. En el flop y en el turn apuesta casi dos de cada
+tres veces que podría pasar. En la última ronda va con todo el 24 % de las veces que podría pasar, y se retira 9 de
+cada 10 veces ante una apuesta de más de medio bote. Al rival le basta con apostar fuerte al final y con pagarle
+cuando ella va con todo. Contra sí misma juega de otra forma, así que nunca vio que eso le costaba dinero.
+
+**La memoria es solo una parte.** En sesiones de una mano, sin nada que recordar de nadie, el rival aún gana 343
+(±30); en las de 100 manos, 486 (±37).
+
+**Comparada con el remiendo,** que es lo que pide el punto 2, con 100 ciegas y 4,000 sesiones:
+
+| Mesa | Ella sola entre redes con el remiendo | Una con el remiendo entre redes como ella | Su rival de la semilla 2 contra el remiendo | El de la semilla 3 |
+|---|---:|---:|---:|---:|
+| 4 jugadores | +9.6 (±4.0) | −5.1 (±3.8) | −54.1 (±9.7) | −57.7 (±9.8) |
+| 3 jugadores | +15.2 (±4.2) | −12.3 (±4.0) | −91.3 (±9.7) | −55.8 (±9.0) |
+| 2 jugadores | +5.8 (±4.4) | −0.5 (±4.4) | −272.1 (±9.6) | −292.6 (±9.1) |
+| 6 jugadores | +3.1 (±3.3) | −1.4 (±3.2) | −44.1 (±4.9) | −26.4 (±5.1) |
+
+Una contra otra gana ella, por poco. Pero sus dos rivales, que a ella le ganan, contra el remiendo pierden en todas
+las mesas. Ellos no practicaron contra él, así que esto no dice cuánto aguanta: para eso es el rival del apartado
+siguiente. Falta la misma cuenta con 250 ciegas. Fallado el punto 1, ya no cambia la respuesta.
+
+La red y los dos rivales están en `entrenamiento/`: `promedio-sin-torneo`, `rival-sin-torneo-2` y
+`rival-sin-torneo-3`.
+
+## Si no vale: un rival contra el remiendo
+
+**Escrito el 27 de diciembre, antes de entrenarlo.** El remiendo ya está en el simulador, apagado
+(`crates/poker-sim/src/deep.rs`), y hace lo mismo que `escritorio/nucleo/hondo.mjs`: en 20,000 manos al azar con
+muchas fichas le enseña a la red las mismas 546 entradas y le deja las mismas jugadas. Las cifras también salen:
+con cuatro jugadores y 100 ciegas, 4,000 sesiones, a `autojuego-promedio` con el remiendo `rival-bot-2` le gana
++6 (±7), y `rival-con-alumna`, −29 (±5).
+
+```bash
+bash entrenamiento/rival.sh entrenamiento/autojuego-promedio/checkpoint.pt ~/ejecuciones/rival-remiendo-2 \
+  2 7.56e7 --target-deep-patch --seats 2,3,4,6 --cash --random-start 1
+```
+
+- **Es el mismo examen que el de la red:** semilla 2, 75.6 millones, las mismas mesas y las mismas fichas. Se mide
+  con 100 ciegas y 10,000 sesiones en cada mesa, y con los mismos límites: 56 con cuatro jugadores, 50 con tres,
+  37 con dos y 62 con seis.
+- **Si caben las cuatro cifras,** hace falta la semilla 3, como con la red, y si con ella también caben, para
+  jugar sin torneo basta con el remiendo.
+- **Si no caben,** no hace falta la semilla 3. Se escribe en cada mesa cuánto le gana este rival al remiendo y
+  cuánto el suyo a la red nueva: dice cuál de los dos pierde menos con quien practicó contra él. No decide nada
+  más: dónde se usa cada uno es el paso 3.
+- **Lo que no ve:** practica contra la red sola. El programa calcula además la última carta en las manos de
+  menos de 75 ciegas.
 
 ## Paso 3. Dónde se usa
 

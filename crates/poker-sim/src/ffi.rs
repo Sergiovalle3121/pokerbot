@@ -43,7 +43,7 @@ pub extern "C" fn sim_last_error() -> *const c_char {
 
 /// Goes up with every change to a function of this file. Its callers do not see
 /// Rust types: an older library would take new arguments without a complaint.
-const INTERFACE_VERSION: usize = 14;
+const INTERFACE_VERSION: usize = 15;
 
 /// Sizes in the order: features, privileged, actions, groups, codes, tally
 /// fields, seats. The version of this interface comes last; libraries from
@@ -245,6 +245,7 @@ pub unsafe extern "C" fn sim_create(
     random_start: f32,
     odd_sizes: f32,
     ante_share: f32,
+    deep_patch: u32,
     quota: u32,
 ) -> *mut Simulator {
     let Ok(path) = CStr::from_ptr(table_path).to_str() else {
@@ -255,6 +256,7 @@ pub unsafe extern "C" fn sim_create(
         random_start,
         odd_sizes,
         ante_share,
+        deep_patch,
         quota,
     };
     let created = strength_table(path, threads as usize).and_then(|table| {

@@ -106,6 +106,7 @@ ABOUT_TARGET = (
     "target_river_policy",
     "target_turn_policy",
     "target_small_bet",
+    "target_deep_patch",
     "seats",
 )
 """What ``TrainConfig`` says of how the target plays, and of its tables."""
@@ -243,6 +244,9 @@ class TrainConfig:
     target_small_bet: bool = False
     """The target makes the small bet of ``reads.py``, until it has been raised twice in the
     same tournament."""
+    target_deep_patch: bool = False
+    """The target sees deep hands as the program of the owner shows them to it: see
+    ``crates/poker-sim/src/deep.rs``."""
     seats: str = str(SEATS)
     """How many players the tables of ``against`` begin with. Several, such as ``2,3``, are as
     frequent as each other."""
@@ -276,6 +280,9 @@ class TrainConfig:
             raise ValueError("the tables of a league play tournaments")
         if self.against and (self.river_policy or self.turn_policy):
             raise ValueError("the other networks of a target are not those of self-play")
+        if self.target_deep_patch and (self.target_river_policy or self.target_turn_policy):
+            # That program works out no river of a deep hand, and here it would.
+            raise ValueError("with the patch of the deep hands, one network plays all the streets")
         if self.river_rule and self.river_policy:
             raise ValueError("on the river there is a rule or another network, but not both")
         if self.league and len(set(self.league_files())) < len(LEAGUE_SLOTS):
@@ -397,6 +404,7 @@ class Trainer:
             random_start=config.random_start,
             odd_sizes=config.odd_sizes,
             ante_share=config.ante_share,
+            deep_patch=SNAPSHOT_SLOTS if config.target_deep_patch else (),
         )
         self.spec = NetworkSpec(
             self.simulator.feature_count,

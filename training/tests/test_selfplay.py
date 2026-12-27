@@ -1060,6 +1060,7 @@ class ToolTests(unittest.TestCase):
                 for other in (
                     ("--seed", 5), ("--seed", 4, "--seats", 2), ("--seed", 4, "--cash"),
                     ("--seed", 4, "--small-bet"), ("--seed", 4, "--ante", 0.15),
+                    ("--seed", 4, "--deep-patch"), ("--seed", 4, "--rival-deep-patch"),
                 ):  # fmt: skip
                     with self.assertRaises(SystemExit):
                         call(cross_table, *bots, *rivals, "--json", output, *other)
@@ -1073,6 +1074,10 @@ class ToolTests(unittest.TestCase):
                 self.assertEqual(printed.count("without --parts"), 4)
                 self.assertEqual(len(played), 5)
                 self.assertFalse(any(options["rows"] for options in asked))
+                self.assertFalse(any(options["deep_patch"] for options in asked))
+                for given, patched in (("--deep-patch", [1]), ("--rival-deep-patch", [0])):
+                    call(cross_table, *bots[:2], *rivals[:2], "--json", Path(name, given), given)
+                    self.assertEqual(asked.pop()["deep_patch"], patched)
                 call(cross_table, *bots[:2], *rivals[:2], "--small-bet")
                 # Only the bots make it, and nobody if it is not asked for.
                 small = [options["small_bets"] for options in asked]
@@ -1434,6 +1439,48 @@ class SimulatorTests(unittest.TestCase):
         self.assertEqual((antes.min(), antes.max()), (self.in_blinds(0.1), self.in_blinds(1.0)))
         # A table that has one already does not get another.
         self.assertEqual(set(put(its_own, 0.5)), {self.in_blinds(0.5)})
+
+    def test_a_network_may_be_shown_deep_hands_as_others(self) -> None:
+        tables, random = 400, np.random.default_rng(5)
+        ignored = np.zeros(tables, dtype=np.float32)
+        lineup = Lineup((LEARNER, 1, LEARNER, 1), cash=True)
+        options = {"tables": tables, "threads": 2, "seed": 8, "quota": 1, "collect": False}
+        # Whoever acts here first has put in nothing, so this is all that it has.
+        sixty, hundred, most = (self.in_blinds(count) for count in (60, 100, 300))
+        for start, patched, seen in (
+            (0.0, (), {hundred}),
+            (0.0, (1,), {hundred, sixty}),
+            (0.0, (LEARNER, 1), {sixty}),
+            (1.0, (LEARNER, 1), None),
+        ):
+            with Simulator([lineup], random_start=start, deep_patch=patched, **options) as simulator:
+                look = people.Look(torch.from_numpy(simulator.features.copy()))
+                stacks = look.seen("stack_log")
+                if seen:
+                    self.assertEqual(set(stacks.tolist()), seen)
+                    for code in (LEARNER, 1):
+                        here = stacks[torch.from_numpy(simulator.policy == code)]
+                        expected = sixty if code in patched else hundred
+                        self.assertEqual(set(here.tolist()), {expected})
+                deepest = 0
+                while np.any(live := simulator.policy != IDLE):
+                    look = people.Look(torch.from_numpy(simulator.features[live].copy()))
+                    deepest = max(deepest, int(look.seen("stack_log").max()))
+                    legal = simulator.features[:, -ACTION_COUNT:] != 0
+                    actions = (random.random(legal.shape) * legal).argmax(axis=1)
+                    simulator.step(actions.astype(np.uint8), ignored)
+                # What it answers can always be done in the hand that is being played.
+                self.assertEqual(simulator.illegal_actions, 0)
+                hero, others = (
+                    simulator.tally(simulator.tallies(), 0, code) for code in (LEARNER, 1)
+                )
+                self.assertAlmostEqual(hero["gain"] + others["gain"], 0.0, places=6)
+            # It may have 300 big blinds, but it does not play for more than the 75 that are shown
+            # as they are: whoever has more than everybody else still sees all of them.
+            self.assertLessEqual(deepest, most if start else hundred)
+        with Simulator([lineup], deep_patch=(1,), **options) as simulator:
+            with self.assertRaisesRegex(SimulatorError, "another one cannot be set aside"):
+                simulator.watch_rivers(1.0, seed=1)
 
     def test_a_hand_with_an_ante_is_not_set_aside(self) -> None:
         options = {"tables": 1, "threads": 1, "seed": 1, "collect": False}
@@ -4405,6 +4452,41 @@ class TrainerTests(unittest.TestCase):
             self.assertGreater(len(there), 20)
             # Nobody else makes it, not even the one that learns.
             self.assertEqual(any(there), stopped or not target)
+
+    def test_a_target_can_see_deep_hands_as_others(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.train(directory / "target", self.CONFIG)
+            against = str(directory / "target" / "checkpoint.pt")
+            config = dataclasses.replace(
+                self.CONFIG, against=against, cash=True, seats="2", random_start=1.0,
+                target_deep_patch=True,
+            )
+            with mock.patch.object(train_module, "Simulator", wraps=Simulator) as made:
+                rival = Trainer(config, directory / "rival", resume=False)
+            self.assertEqual(made.call_args.kwargs["deep_patch"], train_module.SNAPSHOT_SLOTS)
+            simulator = rival.simulator
+            deep = {LEARNER: 0, 1: 0}
+            for _ in range(3):
+                look = people.Look(torch.from_numpy(simulator.features.copy()))
+                other = torch.stack([look.seen("rival_stack_log", which=seat) for seat in range(5)])
+                in_play = look.seen("stack_log").minimum(other.amax(dim=0)).numpy()
+                for code in deep:
+                    here = in_play[simulator.policy == code]
+                    self.assertGreater(len(here), 0)
+                    deep[code] += int((here > SimulatorTests.in_blinds(75)).sum())
+                rival.collect()
+            # The one that learns sees all that it plays for, and the target, never so much.
+            self.assertGreater(deep[LEARNER], 10)
+            self.assertEqual(deep[1], 0)
+            self.assertEqual(simulator.illegal_actions, 0)
+
+            # Another network for the river would work out there what the program does not.
+            for name in ("target_river_policy", "target_turn_policy"):
+                with self.assertRaisesRegex(ValueError, "one network plays all the streets"):
+                    dataclasses.replace(config, **{name: against})
+            with self.assertRaisesRegex(ValueError, "nobody plays as the target"):
+                dataclasses.replace(config, cash=False, seats="6", strangers="tipico")
 
     def test_a_target_can_have_another_network_for_the_river(self) -> None:
         with tempfile.TemporaryDirectory() as name:

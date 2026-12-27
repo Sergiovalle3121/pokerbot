@@ -144,6 +144,13 @@ def main() -> None:
         "--small-bet", action="store_true", help="the bots make the one of reads.py"
     )
     parser.add_argument(
+        "--deep-patch",
+        action="store_true",
+        help="the bots see a deep hand as the program of the owner shows it to them: see "
+        "crates/poker-sim/src/deep.rs",
+    )
+    parser.add_argument("--rival-deep-patch", action="store_true", help="the same for the rivals")
+    parser.add_argument(
         "--parts",
         action="store_true",
         help="also how much of what the rival wins, in %% of an entry and in big blinds per 100 "
@@ -158,7 +165,10 @@ def main() -> None:
     names = feature_names()
     about: dict[str, Any] = {"tournaments": options.tournaments, "seed": options.seed}
     kind = Table.of(options)
-    all_about = {**about, **kind.about(), **({"small_bet": True} if options.small_bet else {})}
+    given = ("small_bet", "deep_patch", "rival_deep_patch")
+    said = {name: True for name in given if getattr(options, name)}
+    deep = {BOT: options.deep_patch, RIVAL: options.rival_deep_patch}
+    all_about = {**about, **kind.about(), **said}
     table: dict[str, Any] = {**all_about, "matches": {}}
     if options.json and options.json.exists():
         table = json.loads(options.json.read_text(encoding="utf-8"))
@@ -190,6 +200,7 @@ def main() -> None:
                 **about,
                 threads=options.threads,
                 small_bets=(BOT,) if options.small_bet else (),
+                deep_patch=[code for code, patched in deep.items() if patched],
                 rows=(lambda rows, seen=seen: seen.append(hands.note(rows)))
                 if options.parts
                 else None,

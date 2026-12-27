@@ -817,6 +817,12 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   ciegas, el rival del bot de la app se queda en 0 (±10), de 209; al bot de la app le gana 306. Solo
   gana en una de las mesas medidas, un torneo de cuatro con 5,000 fichas y un premio: 32 (±14). Nadie
   ha practicado contra el remiendo. La app no lo necesita: sus torneos empiezan con 75.
+- **Una red aparte para jugar sin torneo se entrenó y no vale** (`promedio-sin-torneo`, 27 de
+  diciembre). Con 300 millones de decisiones contra sí misma en mesas de 2 a 6 jugadores y hasta 300
+  ciegas, a las redes de antes les gana o les empata. Pero con 100 ciegas, los dos rivales que
+  practicaron contra ella le ganan 119 y 118 con cuatro jugadores (el límite era 56), 218 y 158 con
+  tres (50) y 446 y 467 con dos (37). Con seis le ganan 50 y 52, y cabe (62). Entra en casi todas las
+  manos y suelta la última ronda en cuanto le apuestan fuerte. `docs/encargo-mas-mesas.md`, paso 2.
 - **Con ante, el programa del dueño juega como si no lo hubiera** (`escritorio/nucleo/ante.mjs`), porque
   la red nunca ha visto uno y al verlo se retira de más. Así gana 2.7 (±1.0) ciegas más por cada 100
   manos, y puede calcular la última carta, que da otras 4.0 (±2.6). Los detalles, en
@@ -1049,6 +1055,12 @@ ya se pueden medir, y nadie ha entrenado todavía para ellas.** Lo dicen dos opc
 - **`--ante X`:** cada uno pone X ciegas antes de cada mano, en torneos o sin ellos. En los torneos
   sube con las ciegas. No vale para `river` ni `river_solve`: el cálculo vuelve a jugar cada mano
   sin el ante, y prefiere decirlo a medir otra cosa.
+- **`--deep-patch`,** solo en `cross_table.py`: el bot juega con el remiendo del programa del dueño
+  para las manos con muchas fichas (sección 4). `--rival-deep-patch` se lo pone al rival, y para
+  entrenar a uno contra él, `train --target-deep-patch`. Está escrito dos veces, aquí en
+  `crates/poker-sim/src/deep.rs` y en el programa en `escritorio/nucleo/hondo.mjs`. Quien cambie uno
+  tiene que cambiar el otro y volver a escribir las manos con las que se comparan, dentro de
+  `crates/poker-sim`: `node golden/deep.mjs > golden/deep.jsonl`.
 
 `publish` rechaza lo medido así, porque la app solo juega los torneos de 6.
 

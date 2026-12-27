@@ -4,7 +4,7 @@ Self-play circles: each version closes the last leak and opens another. Here a
 version drawn at random plays every seat, and one network learns the probabilities
 of whoever is deciding. The positions come from that very play, so a version counts
 where it really arrives. That is what averaging strategies means; averaging weights
-is something else.
+is something else. If the run did not play tournaments (``--cash``), nor do they here.
 
 ``--river-rule`` teaches the network what the versions never learned: they play with a
 rule of ``river_rule.py``, which does not fold good hands to a bet on the river. Among
@@ -26,9 +26,9 @@ import torch
 
 from .network import ACTION_COUNT, ILLEGAL_LOGIT, NetworkSpec, Policy, half_precision, legal_mask
 from .river_rule import FOLD, RULES, forbidden_folds, river_duels
-from .simulator import OTHER_INPUTS, Lineup, Simulator
+from .simulator import OTHER_INPUTS, SEATS, Lineup, Simulator
+from .train import CASH_TABLES
 
-SEATS = 6
 BLOCK = 262_144
 """Positions played, then learned from once, in random order."""
 SITTING = 4
@@ -82,10 +82,18 @@ def distil(
     optimizer = torch.optim.Adam(student.parameters(), lr=learning_rate, eps=1e-5)
     fresh_optimizer = optimizer.state_dict()
     seats, deck = [Policy(old).eval() for _ in range(SEATS)], dealt(versions, random)
+    lineups = [Lineup(tuple(range(SEATS)))]
+    if state["config"].get("cash"):
+        # Six sit at a time, and each plays as much as the others at the small tables too.
+        lineups = [
+            Lineup(tuple((first + place) % SEATS for place in range(players)), share / SEATS, True)
+            for players, share in CASH_TABLES.items()
+            for first in range(SEATS)
+        ]
     steps = -(-min(BLOCK, int(decisions)) // tables)
     blocks, began, mean = max(1, round(decisions / (steps * tables))), time.monotonic(), 0.0
     with Simulator(
-        [Lineup(tuple(range(SEATS)))],
+        lineups,
         tables=tables,
         threads=threads,
         seed=seed,

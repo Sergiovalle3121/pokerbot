@@ -1345,7 +1345,9 @@ class SimulatorTests(unittest.TestCase):
             self.assertEqual(min(remembered), 0)
             if start:
                 self.assertGreater(len(shares), 100)
+                # Up to 300 big blinds, before the blinds are paid.
                 self.assertGreater(max(stacks), 230)
+                self.assertLessEqual(max(stacks), int(255 * math.log(301) / math.log(451) + 0.5))
                 self.assertEqual(hero["tournaments"], 0)
                 continue
             self.assertEqual(shares, {int(255 / seats + 0.5)})
@@ -3973,6 +3975,50 @@ class TrainerTests(unittest.TestCase):
                     self.assertEqual(network.minimum_probability, 0.02)
             self.assertFalse(self.same(again.average, target.average))
 
+    def test_the_network_may_learn_without_tournaments(self) -> None:
+        config = dataclasses.replace(self.CONFIG, cash=True, random_start=1.0)
+        tables = list(train_module.training_lineups(config).values())
+        self.assertTrue(all(table.cash and LEARNER in table.codes for table in tables))
+        for seats, share in ((6, 0.15), (5, 0.15), (4, 0.25), (3, 0.25), (2, 0.20)):
+            sized = [table for table in tables if len(table.codes) == seats]
+            parts = {"alone": 0.0, "past": 0.0, "people": 0.0}
+            for table in sized:
+                others = set(table.codes) - {LEARNER}
+                past = others and others <= set(train_module.SNAPSHOT_SLOTS)
+                parts["alone" if not others else "past" if past else "people"] += table.weight
+            for part, expected in (("alone", 0.6), ("past", 0.2), ("people", 0.2)):
+                self.assertAlmostEqual(parts[part], expected * share)
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            trainer = Trainer(config, directory / "run", resume=False)
+            with contextlib.redirect_stdout(io.StringIO()):
+                trainer.run(until_rows=5 * config.rows_per_iteration)
+            last = json.loads((directory / "run" / "metrics.jsonl").read_text().splitlines()[-1])
+            gains = {name for name in last if name.startswith("gain_")}
+            self.assertEqual(len(gains), len(tables) - 5)
+            self.assertIn("gain_past_4_cash", gains)
+
+            # And the average of its versions is of how they play there.
+            version = directory / "version.pt"
+            torch.save(trainer.average.state_dict(), version)
+            with (
+                mock.patch.object(distill, "Simulator", wraps=Simulator) as made,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                distil(
+                    directory / "run" / "checkpoint.pt", [version], directory / "average",
+                    decisions=20_000, minibatch=256, tables=64, threads=1,
+                )
+            (lineups,), options = made.call_args
+            self.assertEqual(options["random_start"], 1.0)
+            self.assertTrue(all(lineup.cash for lineup in lineups))
+            for seats, share in train_module.CASH_TABLES.items():
+                sized = [lineup for lineup in lineups if len(lineup.codes) == seats]
+                self.assertAlmostEqual(sum(lineup.weight for lineup in sized), share)
+                # The six that sit at a time play as much as each other.
+                played = [code for lineup in sized for code in lineup.codes]
+                self.assertEqual({played.count(code) for code in range(6)}, {seats})
+
     def test_a_rival_may_learn_at_smaller_tables(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
@@ -4457,7 +4503,7 @@ class TrainerTests(unittest.TestCase):
                 call(*command, "--target-river-rule", RULES[0])
             with self.assertRaisesRegex(SystemExit, "--target-river-policy needs --against"):
                 call(*command, "--target-river-policy", "x.pt")
-            for option in (("--seats", "2"), ("--cash",), ("--strangers", "flexible")):
+            for option in (("--seats", "2"), ("--strangers", "flexible")):
                 with self.assertRaisesRegex(SystemExit, f"{option[0]} needs --against"):
                     call(*command, *option)
             with self.assertRaisesRegex(SystemExit, "--river-rule is for self-play"):
@@ -4471,8 +4517,9 @@ class TrainerTests(unittest.TestCase):
                 call(*command, "--resume", "--entropy", 0.1)
             with self.assertRaisesRegex(SystemExit, "already holds a run"):
                 call(*command)
-            with self.assertRaisesRegex(SystemExit, "keeps its target"):
-                call(*command, "--resume", "--against", "x.pt")
+            for option in (("--against", "x.pt"), ("--cash",)):
+                with self.assertRaisesRegex(SystemExit, "keeps its target"):
+                    call(*command, "--resume", *option)
 
     def test_settings_that_cannot_work_are_refused(self) -> None:
         for setting in ({"final_entropy": 0.0}, {"snapshot_limit": 2}, {"snapshot_every": 0}):
@@ -4495,6 +4542,8 @@ class TrainerTests(unittest.TestCase):
             TrainConfig(river_rule=RULES[0], river_policy="a.pt")
         with self.assertRaisesRegex(ValueError, "at least 3 different rivals"):
             TrainConfig(league="a.pt,b.pt,a.pt")
+        with self.assertRaisesRegex(ValueError, "a league play tournaments"):
+            TrainConfig(league="a.pt,b.pt,c.pt", cash=True)
 
 
 @unittest.skipIf(onnxruntime is None, "the export needs onnx and onnxruntime")

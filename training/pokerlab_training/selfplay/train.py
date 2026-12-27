@@ -34,6 +34,10 @@ network, past or present, as the code of a bot that works the river out does. Th
 learns copies it, instead of learning from what it wins, so that before the river it plays as
 somebody who will play it that well. ``--turn-policy`` does the same on the turn.
 
+With ``--cash`` alone nobody plays tournaments in self-play either: the tables are those of
+``CASH_TABLES``, of two to six players. ``--random-start 1`` gives them many chips more often than
+not, which tournaments hardly ever do.
+
 With ``--league a.pt,b.pt,c.pt`` a quarter of the tables of self-play are for those rivals, which
 other runs saved and which do not learn: one of them with five learners, or three of them with
 three. Three sit at a time, and all of them play as much. The log says what each one wins.
@@ -100,9 +104,11 @@ ABOUT_TARGET = (
     "target_turn_policy",
     "target_small_bet",
     "seats",
-    "cash",
 )
-"""What ``TrainConfig`` says of how the target plays, and of the tables."""
+"""What ``TrainConfig`` says of how the target plays, and of its tables."""
+CASH_TABLES = {4: 0.25, 3: 0.25, 2: 0.20, 5: 0.15, 6: 0.15}
+"""Which part of the tables of self-play without tournaments begins with each number of players:
+more of those where whoever has only learned in tournaments plays the worst."""
 
 
 class HandsByGroup:
@@ -236,7 +242,9 @@ class TrainConfig:
     """How many players the tables of ``against`` begin with. Several, such as ``2,3``, are as
     frequent as each other."""
     cash: bool = False
-    """Nor are they tournaments: the blinds are fixed and there are no prizes."""
+    """No table plays tournaments: the blinds are fixed and there are no prizes. In self-play they
+    are those of ``CASH_TABLES``. With ``random_start`` 1, nobody brings the 100 big blinds of
+    the results but what there is to practise, up to 300."""
     strangers: str = ""
     """Five people of this kind of ``strangers.py`` take the seats of the target, always the same
     ones at each table, and the learner only begins as ``against``."""
@@ -259,6 +267,8 @@ class TrainConfig:
             raise ValueError("snapshot_every must be at least 1 and snapshot_limit at least 3")
         if self.league and self.against:
             raise ValueError("a league is for self-play, not for a rival of one policy")
+        if self.league and self.cash:
+            raise ValueError("the tables of a league play tournaments")
         if self.against and (self.river_policy or self.turn_policy):
             raise ValueError("the other networks of a target are not those of self-play")
         if self.river_rule and self.river_policy:
@@ -271,7 +281,7 @@ class TrainConfig:
             if self.strangers not in KINDS:
                 raise ValueError(f"the strangers are {', '.join(KINDS)}, not {self.strangers}")
             usual = {item.name: item.default for item in fields(self)}
-            if any(getattr(self, name) != usual[name] for name in ABOUT_TARGET):
+            if any(getattr(self, name) != usual[name] for name in ("cash", *ABOUT_TARGET)):
                 raise ValueError("nobody plays as the target with strangers, nor at other tables")
 
     def players(self) -> list[int]:
@@ -292,6 +302,8 @@ def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
     if config.against:
         tables = [Table(seats, config.cash) for seats in config.players()]
         return {table.named("target"): table.one_among(me, one) for table in tables}
+    if config.cash:
+        return cash_lineups()
     lineups = {
         "self": Lineup((me,) * 6, 0.56),
         "past": Lineup((me, one, me, two, me, three), 0.16),
@@ -320,6 +332,32 @@ def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
         first, second, third = LEAGUE_SLOTS
         lineups["rivals"] = Lineup((me, first, me, second, me, third), 0.10)
     return lineups
+
+
+def cash_lineups() -> dict[str, Lineup]:
+    """The players of a tournament, at tables of every size where nobody plays one: of the tables of
+    each size, six of ten are of the network alone, two have its past versions too, and another
+    two, people of any style or always the same."""
+    me, style = LEARNER, RANDOM_STYLE
+    one, two, three = SNAPSHOT_SLOTS
+    nit, tag, lag = BASELINES["nit"], BASELINES["tag"], BASELINES["lag"]
+    pays, jams, anything = (
+        BASELINES[name] for name in ("calling_station", "shove_push_fold", "random")
+    )
+    # A smaller table takes the first ones, so they alternate.
+    tables = {
+        "self": ((me,) * SEATS, 0.60),
+        "past": ((me, one, me, two, me, three), 0.20),
+        "styles_3": ((me, style, me, style, me, style), 0.07),
+        "styles_4": ((me, style, style, me, style, style), 0.06),
+        "baselines_a": ((me, pays, tag, me, lag, jams), 0.035),
+        "baselines_b": ((me, nit, me, anything, me, pays), 0.035),
+    }
+    return {
+        Table(seats, cash=True).named(name): Lineup(players[:seats], part * share, cash=True)
+        for seats, share in CASH_TABLES.items()
+        for name, (players, part) in tables.items()
+    }
 
 
 @dataclass
@@ -782,7 +820,7 @@ class Trainer:
                 output["jammed"] = tally["jammed"] / hands
                 output["bet_share"] = tally["later_bets"] / max(tally["later_actions"], 1.0)
                 output["fold_to_bet"] = tally["folded_to_bet"] / max(tally["faced_bet"], 1.0)
-            if name != "self":
+            if not name.startswith("self"):
                 output[f"gain_{name}"] = tally["gain"] / hands
         return output
 
@@ -903,6 +941,8 @@ def main() -> None:
         if given.keys() & {"against", "strangers", *ABOUT_TARGET}:
             raise SystemExit("a run keeps its target; start another one with --against")
         config = json.loads((run_directory / "run.json").read_text())["config"]
+        if config.get("against") and "cash" in given:
+            raise SystemExit("a run keeps its target and its tables; start another one")
     elif started:
         raise SystemExit(f"{run_directory} already holds a run; pass --resume to continue it")
     config |= given

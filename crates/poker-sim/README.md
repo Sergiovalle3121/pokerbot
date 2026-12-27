@@ -26,9 +26,11 @@ código 0, que es quien aprende o a quien se mide, está siempre sentado. Con se
 cambia nada.
 
 Con `cash` no se juega un torneo, sino sesiones de 100 manos con ciegas fijas y sin premios. Todos
-empiezan cada mano con 100 ciegas (de 10 a 250 en las mesas que empiezan al azar), y la mesa
-recuerda lo que ha hecho cada uno en toda la sesión. Lo que se cuenta como un torneo es entonces una
-sesión, y lo que se gana en ella va en partes de esas 100 ciegas.
+empiezan cada mano con 100 ciegas, y la mesa recuerda lo que ha hecho cada uno en toda la sesión. Lo
+que se cuenta como un torneo es entonces una sesión, y lo que se gana en ella va en partes de esas
+100 ciegas. Las mesas que empiezan al azar son para practicar con muchas fichas: de cada 100 manos,
+en 30 todos traen las mismas, de 50 a 125 ciegas; en otras 30, también las mismas, de 125 a 300, y
+en las demás cada uno trae las suyas, de 10 a 300, con dos personas al menos de 100 o más.
 
 ## La última ronda, exacta
 

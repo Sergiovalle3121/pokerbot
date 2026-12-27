@@ -166,13 +166,14 @@ def play(
     rows: Callable[[Rows], None] | None = None,
     change: Callable[[Simulator, np.ndarray], None] | None = None,
     small_bets: Collection[int] = (),
+    deep_patch: Collection[int] = (),
 ) -> dict[str, dict[str, float]]:
     """Results of seat code 0 in about ``tournaments`` per lineup.
 
     Every table plays the same number of tournaments to the end, so long ones
     are not left out. ``rows`` gets the decisions of seat code 0. With it, only the
     first tournament of each table is the same as without it. For ``change`` and ``small_bets``
-    see ``play_out``.
+    see ``play_out``, and for ``deep_patch``, ``Simulator``.
     """
     names = list(lineups)
     tables, each = shape(tournaments * len(names), tables)
@@ -183,6 +184,7 @@ def play(
         seed=seed,
         collect=rows is not None,
         odd_sizes=odd_sizes,
+        deep_patch=deep_patch,
         quota=each,
     ) as simulator:
         play_out(

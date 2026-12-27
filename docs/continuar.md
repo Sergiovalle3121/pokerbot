@@ -1049,6 +1049,12 @@ ya se pueden medir, y nadie ha entrenado todavía para ellas.** Lo dicen dos opc
 - **`--ante X`:** cada uno pone X ciegas antes de cada mano, en torneos o sin ellos. En los torneos
   sube con las ciegas. No vale para `river` ni `river_solve`: el cálculo vuelve a jugar cada mano
   sin el ante, y prefiere decirlo a medir otra cosa.
+- **`--deep-patch`,** solo en `cross_table.py`: el bot juega con el remiendo del programa del dueño
+  para las manos con muchas fichas (sección 4). `--rival-deep-patch` se lo pone al rival, y para
+  entrenar a uno contra él, `train --target-deep-patch`. Está escrito dos veces, aquí en
+  `crates/poker-sim/src/deep.rs` y en el programa en `escritorio/nucleo/hondo.mjs`. Quien cambie uno
+  tiene que cambiar el otro y volver a escribir las manos con las que se comparan, dentro de
+  `crates/poker-sim`: `node golden/deep.mjs > golden/deep.jsonl`.
 
 `publish` rechaza lo medido así, porque la app solo juega los torneos de 6.
 

@@ -1,5 +1,6 @@
 //! Lockstep tables, training rows and per-policy tallies.
 
+use crate::deep;
 use crate::kept::Kept;
 use crate::settle::hand_equities;
 use poker_engine::{
@@ -76,6 +77,8 @@ pub struct Options {
     /// Chance that a table plays with an ante for practice, of any size in [`ANTES`], if its
     /// lineup does not say that there is one.
     pub ante_share: f32,
+    /// The networks that see a deep hand as [`deep`] shows it: a bit for the slot of each one.
+    pub deep_patch: u32,
     /// Tournaments each table plays before it goes idle; 0 for no limit.
     ///
     /// Results must be read this way. Stopping every table at one moment would
@@ -91,6 +94,7 @@ impl Default for Options {
             random_start: 0.0,
             odd_sizes: 0.0,
             ante_share: 0.0,
+            deep_patch: 0,
             quota: 0,
         }
     }
@@ -726,8 +730,17 @@ impl Env {
             [slot * FEATURE_COUNT..(slot + 1) * FEATURE_COUNT])
             .try_into()
             .expect("slot width");
-        encode_with_strength(&observation, &self.memory, &strength, features)
-            .expect("engine observations are encodable");
+        let patched = shared
+            .options
+            .deep_patch
+            .checked_shr(self.codes[seat] as u32);
+        let deep = (patched.unwrap_or(0) & 1 == 1).then(|| deep::shown(&observation));
+        let deep = deep.flatten();
+        match &deep {
+            Some(shown) => shown.encode(&self.memory, &strength, features),
+            None => encode_with_strength(&observation, &self.memory, &strength, features),
+        }
+        .expect("engine observations are encodable");
         out.policy[slot] = self.codes[seat];
         out.blinds[slot] =
             takes_the_blinds(&observation, &self.memory).map_or(NO_RAISE, |raise| raise as u8);
@@ -743,7 +756,7 @@ impl Env {
             self.write_privileged(shared, seat, privileged);
         }
         self.limits = RaiseLimits::of(&observation);
-        self.options = observation.legal_actions;
+        self.options = deep.map_or(observation.legal_actions, |shown| shown.options);
     }
 
     /// Critic-only view: who is really ahead, now and on the coming board.
@@ -1376,6 +1389,12 @@ impl Simulator {
     /// the hands being played would lack their first decisions.
     pub fn watch(&mut self, watch: Watch) -> Result<(), String> {
         without_ante(&self.shared.lineups, &self.shared.options)?;
+        if self.shared.options.deep_patch != 0 {
+            let who = "a network that sees a deep hand as another one";
+            return Err(format!(
+                "a hand of {who} cannot be set aside to be played again"
+            ));
+        }
         let mut seeds = SplitMix64(watch.seed);
         for env in &mut self.envs {
             env.river.random = SplitMix64(seeds.next_u64());

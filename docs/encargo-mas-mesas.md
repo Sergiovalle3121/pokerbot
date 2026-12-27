@@ -227,6 +227,30 @@ contra ella sin torneo: `train --against X --seats 2,3,4,6 --cash`, con las mism
 **Si no vale,** se anota y se dice en qué mesas falla. No se mueve ningún límite. Entonces lo siguiente es
 llevar el remiendo al simulador, para que un rival practique contra él.
 
+## Si no vale: un rival contra el remiendo
+
+**Escrito el 27 de diciembre, antes de entrenarlo.** El remiendo ya está en el simulador, apagado
+(`crates/poker-sim/src/deep.rs`), y hace lo mismo que `escritorio/nucleo/hondo.mjs`: en 20,000 manos al azar con
+muchas fichas le enseña a la red las mismas 546 entradas y le deja las mismas jugadas. Las cifras también salen:
+con cuatro jugadores y 100 ciegas, 4,000 sesiones, a `autojuego-promedio` con el remiendo `rival-bot-2` le gana
++6 (±7), y `rival-con-alumna`, −29 (±5).
+
+```bash
+bash entrenamiento/rival.sh entrenamiento/autojuego-promedio/checkpoint.pt ~/ejecuciones/rival-remiendo-2 \
+  2 7.56e7 --target-deep-patch --seats 2,3,4,6 --cash --random-start 1
+```
+
+- **Es el mismo examen que el de la red:** semilla 2, 75.6 millones, las mismas mesas y las mismas fichas. Se mide
+  con 100 ciegas y 10,000 sesiones en cada mesa, y con los mismos límites: 56 con cuatro jugadores, 50 con tres,
+  37 con dos y 62 con seis.
+- **Si caben las cuatro cifras,** hace falta la semilla 3, como con la red, y si con ella también caben, para
+  jugar sin torneo basta con el remiendo.
+- **Si no caben,** no hace falta la semilla 3. Se escribe en cada mesa cuánto le gana este rival al remiendo y
+  cuánto el suyo a la red nueva: dice cuál de los dos pierde menos con quien practicó contra él. No decide nada
+  más: dónde se usa cada uno es el paso 3.
+- **Lo que no ve:** practica contra la red sola. El programa calcula además la última carta en las manos de
+  menos de 75 ciegas.
+
 ## Paso 3. Dónde se usa
 
 En el programa del dueño (`escritorio/`), con su permiso: juega siempre que no haya torneo. En los

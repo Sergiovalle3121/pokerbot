@@ -9,6 +9,7 @@
 //! reach the critic and the reward, both of which exist only while training;
 //! the policy input is always the public [`poker_policy::features`] encoding.
 
+pub mod deep;
 pub mod ffi;
 pub mod ffi_turn;
 pub mod kept;

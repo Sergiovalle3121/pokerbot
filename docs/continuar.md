@@ -1288,8 +1288,19 @@ cada grupo, lo que gana la red de hoy y lo que gana de más la nueva:
 - **La gente medida en manos de verdad,** corregida, en 10,000 torneos: 10.1 (±1.8) ciegas y un
   10.8 % (±4.4) por torneo más que la de hoy; la de los otros jugadores, 10.9 (±1.7) y un 9.7 %
   (±4.4). El cambio de red de aquí arriba les ganaba casi lo mismo.
-- **Falta** su rival nuevo, y cuánto gana calculando la última ronda. Ya no decide si pasa: sirve
-  para saber qué se gana y qué se pierde con ella.
+- **Un rival nuevo, con la semilla 2: no pasa, por poco.** Gana 23.1, y el límite era 20.9. A la
+  red de 25 versiones, de la que sale, le ganan 10.3 y 12.2, y a la de hoy, 16.3.
+
+**Así que no pasa:** cumple una condición de cuatro, y las otras tres fallan por poco. Pero ahora se
+ve el precio de cada camino. La gente es la media de los tres grupos que ninguna vio, con las redes
+solas; el rival, uno que practica 75.6 millones de decisiones solo contra ese bot:
+
+| La red | Le gana a la gente, por torneo | Le gana un rival que practica contra ella |
+|---|---:|---:|
+| la de hoy | 77.5 % | 16.3 |
+| **la que practica con los dos** | **92.9 %** | **23.1** |
+| la que cambia de red con quien parece gente | 102.2 % | 120.6 |
+| la que solo practicó con gente | 115.9 % | más de 151 (uno que ni practicó contra ella) |
 
 ### Más tipos de mesa (lo pidió el dueño)
 

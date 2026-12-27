@@ -115,7 +115,7 @@ export function mirar(mano, cartas, tablero, fuerzaDeLaMano, mesa, nombres = nul
   for (let k = 1; k <= ASIENTOS; k++) if (repartido((mano.boton + k) % ASIENTOS)) orden.push((mano.boton + k) % ASIENTOS);
   const puesto = (i) => (orden.indexOf(i) + 1) % juegan; // desde el botón, que es el cero
   const igualar = Math.min(falta, fichas[yo]), alcance = total[yo] + igualar;
-  let ganable = 0, enLaMesa = 0; // del bote, lo que puede ganar quien habla
+  let ganable = mano.sueltas ?? 0, enLaMesa = 0; // del bote, lo que puede ganar quien habla
   for (let i = 0; i < ASIENTOS; i++) {
     ganable += Math.min(total[i], alcance);
     enLaMesa += inicial(i);

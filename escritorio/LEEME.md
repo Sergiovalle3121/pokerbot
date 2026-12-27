@@ -46,6 +46,8 @@ no está o no hay memoria, el chat contesta igual lo de póker. Esc cierra el ch
 - **Con muchas fichas** (más de 75 ciegas en juego) juega como si nadie tuviera más de 60, que es con lo que mejor juega, y
   no hace la cuenta de la última carta, que ahí le salía peor. Así un jugador fuerte le gana mucho menos, aunque a quien lo
   paga todo le saca menos de lo que podría.
+- **Con ante** juega como si nadie lo hubiera puesto, porque nunca practicó con él. Así entra en más manos y sí hace la
+  cuenta de la última carta. Si el ante es grande, entra en menos manos de las que debería.
 - **Un experto le puede ganar**, sobre todo cuando quedan dos. Donde mejor juega: torneos de 4 a 6, con 1,500 fichas y
   ciegas 10/20.
 

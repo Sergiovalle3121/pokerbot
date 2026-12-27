@@ -11,6 +11,7 @@
 // Los asientos van del 0 al 5 en el sentido en que se juega. No lee nada de fuera: solo sabe lo que se le
 // dice. Todo lo que no se puede hacer es un ErrorDeMesa, y entonces la mesa se queda como estaba.
 import { randomBytes } from "node:crypto";
+import { comoSinAnte, delBoteDeVerdad, sinAnte } from "./nucleo/ante.mjs";
 import { carta, cartaEnEspanol, codigo, dibujo, fuerza, nombreDeCarta, valorDe } from "./nucleo/cartas.mjs";
 import { ErrorDeMesa } from "./nucleo/error.mjs";
 import { BOTES, HONDO, PARECEN, comoLaConoce, deVerdad } from "./nucleo/hondo.mjs";
@@ -239,8 +240,8 @@ export class Mesa {
     return { texto: paso.texto };
   }
 
-  /** Qué bot aconseja y cómo ve las manos hondas. Si cambia, lo que aconsejó el de antes puede no ser lo que diría este. */
-  get sello() { return [this.#bot.huella.slice(0, 12), this.#bot.huellaDelManifiesto.slice(0, 12), HONDO, PARECEN, BOTES].join("-"); }
+  /** Qué bot aconseja, cómo ve las manos hondas y que no ve el ante. Si cambia, lo que aconsejó el de antes puede no ser lo que diría este. */
+  get sello() { return [this.#bot.huella.slice(0, 12), this.#bot.huellaDelManifiesto.slice(0, 12), HONDO, PARECEN, BOTES, "sin ante"].join("-"); }
   /** La mesa entera como datos sencillos, para guardarla en un archivo. */
   guardar() { return { ...structuredClone(this.#e), sello: this.sello }; }
   /** Lo que se sabe de cada persona, para dárselo a otra mesa en `conocidos`. */
@@ -391,10 +392,13 @@ export class Mesa {
     const regla = this.#bot.ausentes ? contraAusentes(mano, e.personas) : -1;
     // Con las reglas del oficial se juega como él, que ve la mano honda tal cual y calcula también ahí. Aquí no: la cuenta
     // supone que los dos llegaron jugando como la red en una mano que no conoce, y sale peor que sin ella.
-    const honda = regla >= 0 || e.oficial ? null : comoLaConoce(mano);
+    // El ante tampoco lo conoce: se le enseña la mano sin él, y así entra en más manos y puede calcular la última carta.
+    const suya = regla >= 0 || e.oficial ? mano : comoSinAnte(mano), honda = regla >= 0 || e.oficial ? null : comoLaConoce(suya);
     const calculado = regla >= 0 || honda || !calcula || !this.#bot.calculo ? null : this.#bot.calculo(mano, mias, e, { soloSiYaEsta: calcula === "recordado" });
-    const { partes, hasta } = honda ? deVerdad(mano, honda, this.#bot.probabilidades(this.#ver(honda, mias)))
-      : { partes: regla >= 0 ? Float32Array.from({ length: 10 }, (_, k) => (k === regla ? 1 : 0)) : calculado ?? this.#bot.probabilidades(fila) };
+    const red = (vista) => this.#bot.probabilidades(vista === mano ? fila : this.#ver(vista, mias));
+    const { partes, hasta } = honda ? deVerdad(mano, honda, red(honda))
+      : regla >= 0 ? { partes: Float32Array.from({ length: 10 }, (_, k) => (k === regla ? 1 : 0)) }
+      : { partes: calculado ?? red(suya), hasta: suya === mano ? undefined : delBoteDeVerdad(mano, calculado ? sinAnte(mano) : suya) };
     // Un sorteo por decisión: se guarda para que al preguntar dos veces salga lo mismo.
     if (mano.sorteo?.jugada !== mano.historia.length) mano.sorteo = { jugada: mano.historia.length, numero: sortear(e) };
     const sale = elegir(partes, mano.sorteo.numero), jugadas = [];

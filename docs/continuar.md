@@ -1223,7 +1223,7 @@ nueva. A quien casi no se ha visto todavía no se le aplica. Todo con las redes 
   que en su mesa nadie es un jugador muy bueno, sabiendo cuánto le ganaría uno. Eso también lo
   decide él.
 
-**Medido el 27 de diciembre: no se enciende sola.** Pasa la 1, y fallan la 2, por poco, y la 3:
+**Medido el 27 de diciembre: no se enciende.** Pasa la 1, y fallan las otras tres:
 
 1. **La gente: pasa.** Gana 28.0 (±0.7) ciegas y un 24.8 % (±1.5) más por torneo, de media con los
    tres grupos que no vio: +42.1 (±1.4) con las nueve, +6.0 (±0.6) con las seis y +36.0 (±1.4) con
@@ -1235,8 +1235,13 @@ nueva. A quien casi no se ha visto todavía no se le aplica. Todo con las redes 
 3. **`rival-autojuego-largo`, sin su fila: no pasa.** A la red de hoy le gana 15.6 (±1.6), y a esta,
    4.8 (±1.5) más; el límite era 3. Los otros rivales ya no cambian la respuesta y no se midieron.
 
-El rival del punto 4 se entrena de todos modos, para poder decirle al dueño cuánto le ganaría
-alguien muy bueno.
+4. **Un rival nuevo que lo sepa: no pasa, ni de lejos.** Gana **120.6**, y el límite era 20.9. Con
+   la mitad de la práctica ganaba 11.1: tarda en dar con el truco, y entonces gana diez veces más.
+   Se hace pasar por gente. Con él en la mesa, la red de gente decide el 40 % de las veces después
+   del flop; con otra copia de la red de hoy en su lugar, el 11 %. Entre dos jugadores gana 300.
+
+**Así que este cambio no se usa.** Contra gente gana mucho, pero quien descubra que el bot juega
+peor contra los malos solo tiene que parecerlo.
 
 **Otra manera: una sola red que practica con los dos. Escrito el 27 de diciembre, antes de
 lanzarla.** En lugar de elegir la red según la lectura, una sola que en el autojuego se encuentra

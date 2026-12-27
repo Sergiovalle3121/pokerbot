@@ -70,10 +70,10 @@ no es así: en la última ronda sigue el 31 % ante una apuesta de 0.9 a 1.3 bote
 
 | Mesa | Sin el remiendo | Con él | Diferencia |
 |---|---:|---:|---:|
-| 4 jugadores, 100 ciegas | 134 | 107 | −27 (±18) |
-| 4 jugadores, 250 ciegas | 229 | 184 | −45 (±42) |
-| 3 jugadores, 250 ciegas | 85 | 88 | +2 (±39) |
-| Torneo de 4 a un premio, 250 ciegas, % de una entrada | 232 | 271 | +40 (±29) |
+| 4 jugadores, 100 ciegas | 137 | 111 | −26 (±17) |
+| 4 jugadores, 250 ciegas | 240 | 182 | −58 (±40) |
+| 3 jugadores, 250 ciegas | 87 | 86 | −1 (±37) |
+| Torneo de 4 a un premio, 250 ciegas, % de una entrada | 58 | 79 | +21 (±18) |
 
 **Lo que no se sabe:** nadie ha practicado contra el remiendo. Quien lo haga ganará más, porque juega
 como si tuviera 75 ciegas aunque tenga 250. Por eso hace falta la red.

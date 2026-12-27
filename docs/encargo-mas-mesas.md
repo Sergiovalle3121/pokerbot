@@ -327,6 +327,15 @@ copias suyas, con 100 ciegas y 10,000 sesiones:
 - Con dos, con tres y con cuatro jugadores, a los dos les iría mejor sin jugar ninguna mano: así el rival ganaría 75,
   100 y 112. En esas mesas, ninguno de los dos está hecho para quien los estudie.
 
+**De qué vive ese rival.** Con cuatro jugadores y el programa de JavaScript, en 24,000 manos, le gana 234 (±34) al
+remiendo: lo mismo que en el simulador. Entra en el 91 % de las manos y, si puede pasar, casi siempre pasa: el 90 %
+de las veces en el flop y el 84 % en el turn. Espera a que el bot apueste, que lo hace el 37 % de las veces, y le
+sube: a una apuesta de hasta medio bote, el 36 % en el flop y el 39 % en el turn. El bot se retira demasiado. Ante
+una apuesta de medio bote o menos se va el 44 % de las veces en el flop, el 42 % en el turn y el 40 % en la última
+ronda; ante una de hasta un bote, el 64, el 57 y el 65 %. Apostar medio bote con cualquier cosa sale a cuenta si el
+otro se va más del 33 %, y un bote, más del 50 %. En la última ronda el rival va con todo en el 19 % de las manos, y
+el bot le paga una de cada diez. De la última carta sale una parte pequeña: la mayor es la del flop y la del turn.
+
 ## Paso 3. Dónde se usa
 
 En el programa del dueño (`escritorio/`), con su permiso: juega siempre que no haya torneo. En los

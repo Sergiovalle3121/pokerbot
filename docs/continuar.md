@@ -527,8 +527,8 @@ alumna, el examen con el cálculo puesto y el protocolo. Si falla uno, no se cam
 **La red de 25 no pasa: C 15.2 (±0.6).** El límite era 14, y la de hoy tiene 13.0 (±0.5). Con las
 versiones más antiguas se le gana menos antes de la última ronda y más en ella: las doce solas
 tienen 17.2. Eso lo taparía el cálculo, pero el límite estaba escrito así y no se mueve. Lo demás ya
-no decidía nada y no se midió. El rival de la semilla 3 se acabará solo para saber cuánto cambia
-esta medida de una semilla a otra.
+no decidía nada y no se midió. **Con su rival de la semilla 3 tampoco habría pasado,** por muy poco: le
+gana 12.2, y el límite era 12 (`rival-promedio-25-3`). Con la 2 eran 10.3.
 
 **La liga. Escrito antes de lanzarla.** Juega 100 millones de decisiones, y después se promedia.
 

@@ -561,6 +561,19 @@ esta medida de una semilla a otra.
   liga (`distill --ante-share 0.5 --ante-versions 13`). Las 25 de antes no han visto ninguno: suben
   menos de lo que deberían, y la red que las imita aprendería eso.
 
+**Lo medido hasta ahora (27 de diciembre).** La liga acabó sus 100 millones. Con la semilla 2, lo que
+le gana a cada red el rival que solo practica contra ella, en ciegas por cada 100 manos:
+
+| Red | Le gana |
+|---|---:|
+| La de 25 versiones | 10.3 |
+| La liga, sus 13 últimas versiones | 16.9 |
+| La liga, esas 13 y las 25 de antes | 10.3 |
+
+Sigue la de 38. Con la semilla 2, la liga no mejora nada: empata con la de 25. Las 13 solas son tan
+fáciles de ganar como `autojuego-promedio` (16.3), así que lo que ayuda es promediar muchas
+versiones, no la liga. Faltan los dos rivales de la semilla 3, que son los que deciden.
+
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:
 

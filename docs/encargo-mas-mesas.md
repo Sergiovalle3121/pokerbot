@@ -367,6 +367,19 @@ El orden es quitar el ante, llenar la mesa y después el remiendo de las manos h
 A los dos rivales de la red sin torneo les pasa lo que antes: −56 y −60. Ninguno de los guardados le gana más de 42,
 **pero ninguno ha practicado contra ella.**
 
+**Comprobado aquí, con la de Rust** (100 ciegas, 10,000 sesiones de 100 manos):
+
+| Lo que gana, él solo | Mesa | Como ahora | Con la mesa llena |
+|---|---|---:|---:|
+| `rival-remiendo-2` | 4 jugadores | 228.4 (±5.2) | 8.5 (±4.8) |
+| | 3 jugadores | 235.7 (±5.4) | −26.4 (±5.4) |
+| | 5 jugadores | 50.7 (±3.3) | 12.2 (±3.1) |
+| `rival-con-alumna` | 4 jugadores | −24.2 (±3.3) | −71.0 (±3.2) |
+| | 3 jugadores | −40.8 (±3.4) | −59.5 (±3.3) |
+| | 5 jugadores | −31.7 (±3.0) | −45.6 (±2.9) |
+
+Sale lo mismo que en la otra máquina. Falta quien haya practicado contra ella.
+
 **A la gente le gana menos.** Con cuatro jugadores, 22 menos (±13) con 100 ciegas, y 48 y 25 menos (±14) con 75. Con
 tres, 13 (±10) y 18 (±13) menos; con cinco, 12 (±11) y 18 (±12) menos. Con 40 ciegas no se nota: +4 (±9).
 

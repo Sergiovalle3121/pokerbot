@@ -182,6 +182,29 @@ Los tres primeros solo se distinguen en la última ronda, que aquí es la misma 
 lectura de hoy, calcular contra esta gente es peor que no calcular.** Con la nueva gana con las nueve, y cuanto más los
 toma por gente, más gana.
 
+**2. Si juegan el final como la gente real: PASA.** De media, la nueva gana 2.0 (±0.5) más que la de hoy; el límite era 1.
+
+**6. Quien no falla nunca: NO PASA.** En esos mismos finales le ganaría 3.2 más que con la lectura de hoy, y el límite
+era 2. Las cifras de los dos puntos, en ciegas por cada 100 manos y con 160 finales de cada persona:
+
+| Quién juega antes | La de hoy gana, sobre la red sola | La nueva gana, sobre la de hoy | Quien no falla gana, con la de hoy | Con la nueva |
+|---|---:|---:|---:|---:|
+| normal, farolero y farolero sin faroles | +3.2 ±1.5 | +1.4 ±0.9 | 23.9 | 26.2 |
+| se rinde | +3.9 ±1.4 | +1.3 ±0.6 | 19.5 | 21.6 |
+| solo paga | +7.1 ±3.8 | +4.5 ±2.2 | 44.6 | 51.3 |
+| cambia | +1.9 ±1.2 | +1.1 ±0.6 | 20.1 | 21.7 |
+| no suelta una pareja | +3.3 ±2.2 | +3.2 ±1.7 | 34.1 | 39.4 |
+| líder que aprieta | +2.9 ±1.4 | +0.6 ±0.4 | 16.8 | 17.6 |
+| tramposo | +1.1 ±2.1 | +3.0 ±1.4 | 31.5 | 36.5 |
+| **De media, las nueve** | **+3.3** | **+2.0 ±0.5** | **26.5** | **29.6** |
+
+**Así que se queda la lectura de hoy.** Es lo que dice la regla, y el límite no se mueve. Los dos puntos tiran en sentidos
+contrarios: cuanto más toma a alguien por gente, más copia, más le gana si de verdad es gente, y más deja ganar a quien se
+hiciera pasar por ella hasta el final y ahí no fallara nunca. A la red sola, ese jugador le ganaría 39.6. En los finales del
+punto 3 pasa lo mismo, en más grande: 17.3 con la de hoy, 26.5 con la nueva y 37.0 contra la red sola.
+
+El 4 y el 5 se miden también, para que se sepa todo si alguien vuelve a esto. Ya no deciden.
+
 ## Lo que no se sabe
 
 - **Los que hoy parecen fuertes ganan más de verdad:** después de sus primeras 75 manos, 8.4 ciegas por cada 100, y los

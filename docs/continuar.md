@@ -526,6 +526,28 @@ tienen 17.2. Eso lo taparía el cálculo, pero el límite estaba escrito así y 
 no decidía nada y no se midió. El rival de la semilla 3 se acabará solo para saber cuánto cambia
 esta medida de una semilla a otra.
 
+**La liga. Escrito antes de lanzarla.** Juega 100 millones de decisiones, y después se promedia.
+
+- **Sale de la red de 25 versiones,** con el azar (0.012) y el ritmo (1.5e-4) de siempre y el
+  reparto de mesas de arriba.
+- **Cuando quedan dos, la última ronda la juega la alumna,** y la red la copia ahí
+  (`--river-policy`). El bot que salga de aquí la calculará: así aprende lo de antes sabiendo lo que
+  viene después.
+- **Se sientan siete rivales:** `rival-promedio-25`, `rival-promedio-55`, `rival-con-alumna`,
+  `rival-dos-alumnas`, `rival-autojuego-promedio`, `rival-bot-2` y `rival-promedio`.
+- **Cuatro no se sientan nunca:** `rival-apuesta-minima`, `rival-autojuego-largo`,
+  `rival-promedio-v2` y `rival-1`. Dicen si lo aprendido sirve contra quien no estaba. Se anota y no
+  decide.
+- **Se promedian dos redes:** las 13 últimas versiones de la liga, y esas 13 con las 25 de antes.
+  Un rival entrena contra cada una, con la semilla 2, y sigue la que menos pierda.
+- **Decide la media de dos semillas,** la 2 y la 3, porque la medida cambia de una a otra. A la red
+  de 25 también se le entrena el rival de la semilla 3. Si a la red de la liga le ganan…
+  - una cuarta parte menos que a la de 25, o mejor: otros 100 millones, con sus dos rivales
+    sentados;
+  - menos, pero no tanto: no se entrena más, y se mide con el turn calculado;
+  - lo mismo o más: la liga no sirve. Se escribe y ya.
+- **Para ser la candidata,** los cuatro límites de arriba, sin mover ninguno.
+
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:
 

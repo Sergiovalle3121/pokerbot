@@ -164,6 +164,24 @@ y el bot las ve como a jugadores sorteados entre esos mismos. De media, ni el pl
 siempre por gente (`strong=0.15`) puede ganar menos que la red sola. Con las dos cosas a la vez, porque la lista nueva aún
 duda de algunos.
 
+**3. Si juegan el final como los que hoy parecen fuertes: PASA, y con margen.** Lo que gana cada plan de más que la red
+sola, en ciegas por cada 100 manos, con 160 finales de cada persona (semilla 11):
+
+| Quién juega antes | Con la lectura de hoy | Con la nueva | Tomándolos siempre por gente |
+|---|---:|---:|---:|
+| normal, farolero y farolero sin faroles | −1.1 ±1.3 | +5.2 ±2.8 | +6.8 ±2.9 |
+| se rinde | −0.1 ±0.9 | +2.8 ±1.1 | +4.7 ±1.2 |
+| solo paga | −1.1 ±2.3 | +7.5 ±2.5 | +10.4 ±2.6 |
+| cambia | −1.3 ±1.3 | +3.0 ±1.0 | +4.5 ±1.2 |
+| no suelta una pareja | −3.7 ±2.5 | +6.5 ±2.8 | +9.7 ±3.0 |
+| líder que aprieta | −0.3 ±1.4 | +1.8 ±1.2 | +2.9 ±1.3 |
+| tramposo | −2.8 ±2.6 | +3.8 ±2.3 | +6.4 ±2.3 |
+| **De media, las nueve** | **−1.4 ±0.7** | **+4.6 ±1.1** | **+6.5 ±1.1** |
+
+Los tres primeros solo se distinguen en la última ronda, que aquí es la misma para todos: son los mismos finales. **Con la
+lectura de hoy, calcular contra esta gente es peor que no calcular.** Con la nueva gana con las nueve, y cuanto más los
+toma por gente, más gana.
+
 ## Lo que no se sabe
 
 - **Los que hoy parecen fuertes ganan más de verdad:** después de sus primeras 75 manos, 8.4 ciegas por cada 100, y los

@@ -77,7 +77,7 @@ test("si paso y me apuestan poco en un bote grande, puedo volver a subir", () =>
     mesa.accion(null, "igualar");
     for (const mesaDe of [["Qs", "Js", "2d"], ["Ts"]]) {
       mesa.cartas({ mesa: mesaDe });
-      for (const _ of "12") mesa.accion(null, "pasar");
+      for (let pasan = 0; pasan < 2; pasan++) mesa.accion(null, "pasar");
     }
     mesa.cartas({ mesa: ["3h"] });
     mesa.accion(null, "pasar");

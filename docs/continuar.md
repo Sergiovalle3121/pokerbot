@@ -35,10 +35,11 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
 - **Dos bots en pruebas calculan la última ronda:** el de la app y la versión 2, que es
   `autojuego-promedio` y copia además a la gente real. Están en `local/`, enteros y en un módulo que
   abre Node en cualquier computadora, sin servidor. La app no los usa: solo el programa de
-  `escritorio/`, que trae la versión 2. En contra: el cálculo de la versión 2 no pasó su examen, y un rival entrenado el doble
-  de tiempo contra ella le gana más de lo que se había puesto de límite. A favor: a las dos redes
-  solas se les gana mucho más (sección 5). La apuesta pequeña que hacía la versión 2 se quitó:
-  contra gente de verdad no vale.
+  `escritorio/`, que trae la versión 2. En contra: el cálculo de la versión 2 no pasó su examen, y a
+  los dos les gana más de lo que se había puesto de límite un rival entrenado el doble de tiempo
+  contra ellos; al de la app, el doble que a la versión 2. A favor: a las dos redes solas se les gana
+  mucho más (sección 5). La apuesta pequeña que hacía la versión 2 se quitó: contra gente de verdad
+  no vale.
 
 ## 2. Preparar la máquina
 
@@ -485,6 +486,8 @@ un 37 %. En ciegas por cada 100 manos, los dos con la alumna y la semilla 2:
   menos los dos pierden.
 - **Con la mitad de práctica no se habría visto igual de claro:** 9.9 y 7.4 no llegan a las 4 que se
   pedían. Es una sola semilla.
+- **A la red del bot de la app, medida igual después, su rival le gana 20.9.** De las cuatro es la
+  que más se deja ganar, y la de 25, la que menos.
 - **La corrida larga** fue de 663 a 983 millones de decisiones, el 26 de diciembre. Después se
   promediaron las 55 versiones de las tres épocas y entrenó contra esa red un rival nuevo, con la
   misma alumna y la misma semilla.
@@ -829,8 +832,24 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   plan nuevo y sin la apuesta pequeña. El suyo pierde 57.8 (±6.1) de los 54.9 que ganaba, todo; en
   dinero, 59.1 (±6.8) de 69.8. El de la red sola, que también le ganaba 23.5 (±2.4), un 24.5 %
   (±3.3) por torneo, pierde 36.9 (±6.2). A los dos les pasa lo mismo: viven de la última ronda.
-  **Pero ninguno practicó contra el cálculo.** Al de la versión 2, que sí lo hizo, calcular ya no lo
-  frena, y un rival así del bot de la app aún no se ha entrenado.
+  **Pero ninguno practicó contra el cálculo.**
+- **Un rival que sí practicó contra él les gana a los dos bots, y más al de la app.** Entrenaron
+  solo contra su bot, con la alumna en la última ronda, la semilla 2 y 75.6 millones de decisiones.
+  El límite era 12. En ciegas por cada 100 manos y en % de una entrada por torneo:
+
+  | El bot, calculando la última ronda | Mientras el rival aprende | Ya entrenado | Si el bot no calcula |
+  |---|---:|---:|---:|
+  | el de la app | **20.9** | **21.6 ±1.8**; 35.4 % ±3.7 | 17.4 ±1.4; 30.4 % ±3.2 |
+  | la versión 2, la del programa del dueño | **16.3** | **10.6 ±1.7**; 16.1 % ±3.4 | 10.0 ±1.5; 15.9 % ±3.2 |
+
+  El de la app no pasa ninguna de las dos cuentas. La versión 2 falla la primera; con el cálculo de
+  verdad se queda por debajo de 12, porque la alumna lo imita, pero se deja ganar algo más. Sin
+  calcular, y con rivales que practicaron contra eso, pierden 52.2 y 33.2. El rival del bot de la
+  app aún aprendía: 17.2, 19.3, 20.0 y 21.0 en sus cuatro últimos tramos. Con más de 50 ciegas gana
+  37.9 (±1.7); con menos de 10, nada. Es `entrenamiento/rival-app-con-alumna/`.
+- **Contra esos rivales, calcular no ayuda a ninguno.** Al bot de la app le ganan 4.2 (±1.2) más si
+  calcula, y a la versión 2, 0.6 (±0.9) más: practicaron contra eso. El cálculo cierra el agujero
+  que tiene la red sola, y no más.
 - **Sin la apuesta pequeña, el rival gana casi lo mismo.** Otro igual que el de la versión 2, pero
   contra la red y el cálculo sin ella, gana 16.3 (con ella, 18.1). Se quitaba con 14.1 o menos, así
   que por esta norma se quedaría. La quitaron las manos reales (abajo).

@@ -4534,6 +4534,41 @@ class TrainerTests(unittest.TestCase):
         self.assertTrue(torch.equal(again.strangers._dials, learner.strangers._dials))
         self.assertFalse(self.same(again.average, target.average))
 
+    def test_strangers_can_sit_at_a_part_of_the_tables_of_self_play(self) -> None:
+        config = dataclasses.replace(self.CONFIG, strangers="flexible", strangers_share=0.5)
+        usual = train_module.training_lineups(self.CONFIG)
+        tables = train_module.training_lineups(config)
+        self.assertAlmostEqual(sum(table.weight for table in tables.values()), 1.0)
+        for name, table in usual.items():
+            self.assertAlmostEqual(tables.pop(name).weight, table.weight / 2)
+        for table, seats, weight in zip(tables.values(), (5, 3), (0.2, 0.3)):
+            self.assertAlmostEqual(table.weight, weight)
+            self.assertEqual(table.codes.count(LEARNER), 6 - seats)
+            self.assertEqual(sum(code in train_module.STRANGER_SLOTS for code in table.codes), seats)
+        with tempfile.TemporaryDirectory() as name:
+            learner = Trainer(config, Path(name), resume=False)
+            self.assertEqual(set(learner.players), {LEARNER, *train_module.SNAPSHOT_SLOTS})
+            answer, asked = learner.strangers.answer, []
+
+            def answers(features, who):
+                table, place = who.numpy() // 5, who.numpy() % 5
+                np.testing.assert_array_equal(learner.simulator.policy[table], place + 7)
+                np.testing.assert_array_equal(learner.simulator.features[table], features.numpy())
+                asked.append(np.isin(learner.simulator.policy, train_module.STRANGER_SLOTS).sum())
+                self.assertEqual(len(who), asked[-1])
+                return answer(features, who)
+
+            with mock.patch.object(learner.strangers, "answer", answers):
+                learner.collect()
+            # Now and then all of those who play are of the other tables.
+            self.assertGreater(sum(asked), 100)
+            self.assertEqual(learner.simulator.illegal_actions, 0)
+            with contextlib.redirect_stdout(io.StringIO()):
+                learner.run(until_rows=5 * config.rows_per_iteration)
+            log = (Path(name) / "metrics.jsonl").read_text(encoding="utf-8")
+            last = json.loads(log.splitlines()[-1])
+            self.assertLessEqual({"gain_past", "gain_people_5", "gain_people_3"}, set(last))
+
     def test_every_copy_can_play_and_learn_with_the_river_rule(self) -> None:
         config = dataclasses.replace(
             self.CONFIG,
@@ -5010,7 +5045,7 @@ class TrainerTests(unittest.TestCase):
                 call(*command, "--target-river-rule", RULES[0])
             with self.assertRaisesRegex(SystemExit, "--target-river-policy needs --against"):
                 call(*command, "--target-river-policy", "x.pt")
-            for option in (("--seats", "2"), ("--strangers", "flexible")):
+            for option in (("--seats", "2"), ("--target-small-bet",)):
                 with self.assertRaisesRegex(SystemExit, f"{option[0]} needs --against"):
                     call(*command, *option)
             with self.assertRaisesRegex(SystemExit, "--river-rule is for self-play"):
@@ -5040,6 +5075,14 @@ class TrainerTests(unittest.TestCase):
         for setting in ({"cash": True}, {"seats": "2,3"}, {"target_small_bet": True}):
             with self.assertRaisesRegex(ValueError, "nobody plays as the target"):
                 TrainConfig(against="x.pt", strangers="flexible", **setting)
+        for setting, wrong in (
+            ({"strangers": "flexible"}, "a share of the tables, not all"),
+            ({"strangers": "flexible", "strangers_share": 1.0}, "a share of the tables, not all"),
+            ({"strangers": "flexible", "strangers_share": 0.5, "against": "x.pt"}, "at all the tables"),
+            ({"strangers_share": 0.5}, "of which kind they are"),
+        ):
+            with self.assertRaisesRegex(ValueError, wrong):
+                TrainConfig(**setting)
         with self.assertRaisesRegex(ValueError, "is for self-play"):
             TrainConfig(against="x.pt", league="a.pt,b.pt,c.pt")
         for street in ("river", "turn"):

@@ -605,6 +605,10 @@ cada red el rival que solo practica contra ella, en ciegas por cada 100 manos:
   entrada menos por torneo. **Lo perdió en la liga,** porque la de 25 versiones, de la que sale, le
   gana a la gente lo mismo que la de hoy. El examen es sin ante y ella practicó con ante en la mitad
   de las mesas: no se sabe si es por eso.
+- **Buena parte sale de la última ronda, que en el programa se calcula.** Si la alumna juega la
+  última ronda entre dos en lugar de las dos redes, la de la liga gana 1.9 (±0.7) menos que la de
+  hoy, y no 5.1; por torneo, un 4.5 % (±1.6) menos. La de 25, 0.3 (±0.6) menos. Se miró para
+  entenderlo: sigue por debajo del límite, y no cambia el examen.
 - **Con ante juega mejor que la de 25,** que nunca lo vio. Una de cada una contra cinco de la otra,
   10,000 torneos, en % de una entrada por torneo. Se anota y no decide:
 

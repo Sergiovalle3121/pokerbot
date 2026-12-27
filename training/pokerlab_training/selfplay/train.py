@@ -47,6 +47,11 @@ With ``--league a.pt,b.pt,c.pt`` a quarter of the tables of self-play are for th
 other runs saved and which do not learn: one of them with five learners, or three of them with
 three. Three sit at a time, and all of them play as much. The log says what each one wins.
 
+With ``--strangers flexible --strangers-share 0.5`` and no ``--against``, people like those sit at
+half of the tables of self-play: five of them with one learner, or three with three. A network
+remembers what everybody has done, so it can learn to play in one way against people and in
+another one against those who play as well as it does.
+
 Run it with ``python -m pokerlab_training.selfplay.train --help``.
 """
 
@@ -98,6 +103,10 @@ SNAPSHOT_SLOTS = (1, 2, 3)
 LEAGUE_SLOTS = (4, 5, 6)
 LEAGUE_TABLES = {f"rival_{number}": slot for number, slot in enumerate(LEAGUE_SLOTS, 1)}
 """The tables where one rival of a league plays with five learners, and which one it is."""
+STRANGER_SLOTS = (7, 8, 9, 10, 11)
+"""The seat codes of the strangers in self-play. In a run against them they are those from 1."""
+ALONE_AMONG_STRANGERS = 0.4
+"""How many of the tables of self-play with strangers have only one learner."""
 STACKS = {"up to 10": 10.0, "10 to 25": 25.0, "25 to 50": 50.0, "over 50": math.inf}
 """Groups of the big blinds that a player starts a hand with, and the most in each."""
 LOG_STEP = math.log(451.0) / 255
@@ -266,7 +275,10 @@ class TrainConfig:
     the results but what there is to practise, up to 300."""
     strangers: str = ""
     """Five people of this kind of ``strangers.py`` take the seats of the target, always the same
-    ones at each table, and the learner only begins as ``against``."""
+    ones at each table, and the learner only begins as ``against``. In self-play, without
+    ``against``, they sit at a part of the tables."""
+    strangers_share: float = 0.0
+    """That part of the tables of self-play."""
 
     def __post_init__(self) -> None:
         if isinstance(self.target_river_rule, bool):
@@ -311,6 +323,12 @@ class TrainConfig:
             usual = {item.name: item.default for item in fields(self)}
             if any(getattr(self, name) != usual[name] for name in ("cash", *ABOUT_TARGET)):
                 raise ValueError("nobody plays as the target with strangers, nor at other tables")
+            if self.against and self.strangers_share:
+                raise ValueError("with --against there are strangers at all the tables")
+            if not self.against and not 0.0 < self.strangers_share < 1.0:
+                raise ValueError("in self-play the strangers have a share of the tables, not all")
+        elif self.strangers_share:
+            raise ValueError("--strangers says of which kind they are")
 
     def players(self) -> list[int]:
         """With how many players the tables of ``against`` may begin."""
@@ -325,7 +343,7 @@ def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
     me, style = LEARNER, RANDOM_STYLE
     one, two, three = SNAPSHOT_SLOTS
     named = BASELINES
-    if config.strangers:
+    if config.strangers and config.against:
         return {"target": Lineup((me, *range(1, SEATS)))}
     if config.against:
         tables = [Table(seats, config.cash) for seats in config.players()]
@@ -359,6 +377,14 @@ def training_lineups(config: TrainConfig) -> dict[str, Lineup]:
             lineups[name] = Lineup((me, me, me, me, me, slot), 0.05)
         first, second, third = LEAGUE_SLOTS
         lineups["rivals"] = Lineup((me, first, me, second, me, third), 0.10)
+    if share := config.strangers_share:
+        lineups = {
+            name: replace(table, weight=(1.0 - share) * table.weight)
+            for name, table in lineups.items()
+        }
+        alone, (first, second, third, *_) = share * ALONE_AMONG_STRANGERS, STRANGER_SLOTS
+        lineups["people_5"] = Lineup((me, *STRANGER_SLOTS), alone)
+        lineups["people_3"] = Lineup((me, first, me, second, me, third), share - alone)
     return lineups
 
 
@@ -468,7 +494,8 @@ class Trainer:
             # The same ones when the run goes on.
             count = (SEATS - 1) * config.tables
             self.strangers = Strangers(config.strangers, count, config.seed)
-            self.players = {LEARNER: self.players[LEARNER]}
+            if config.against:
+                self.players = {LEARNER: self.players[LEARNER]}
         if state:
             self._restore(state)
         self._refresh_rivals()
@@ -620,6 +647,7 @@ class Trainer:
         features = torch.from_numpy(simulator.features)
         actions = np.empty(simulator.tables, dtype=np.uint8)
         log_probabilities = np.zeros(simulator.tables, dtype=np.float32)
+        first = 1 if self.config.against else STRANGER_SLOTS[0]
         while simulator.ready_rows < self.config.rows_per_iteration:
             for slot, play in self.players.items():
                 selected = np.flatnonzero(simulator.policy == slot)
@@ -637,8 +665,9 @@ class Trainer:
                     chosen = logits.log_softmax(dim=-1).gather(1, choice[:, None])[:, 0]
                     log_probabilities[selected] = chosen.numpy()
             if self.strangers:
-                table = np.flatnonzero(simulator.policy != LEARNER)
-                who = (SEATS - 1) * table + simulator.policy[table] - 1
+                seat = simulator.policy.astype(np.int64) - first
+                table = np.flatnonzero((seat >= 0) & (seat < SEATS - 1))
+                who = (SEATS - 1) * table + seat[table]
                 here = features[torch.from_numpy(table)]
                 logits = self.strangers.answer(here, torch.from_numpy(who))
                 actions[table] = self._drawn(logits).numpy()
@@ -976,10 +1005,11 @@ def main() -> None:
     if resume:
         if not started:
             raise SystemExit(f"there is no run to continue in {run_directory}")
-        if given.keys() & {"against", "strangers", *ABOUT_TARGET}:
+        if given.keys() & {"against", *ABOUT_TARGET}:
             raise SystemExit("a run keeps its target; start another one with --against")
         config = json.loads((run_directory / "run.json").read_text())["config"]
-        if config.get("against") and given.keys() & {"cash", "ante_share"}:
+        tables = {"cash", "ante_share", "strangers", "strangers_share"}
+        if config.get("against") and given.keys() & tables:
             raise SystemExit("a run keeps its target and its tables; start another one")
     elif started:
         raise SystemExit(f"{run_directory} already holds a run; pass --resume to continue it")
@@ -990,7 +1020,7 @@ def main() -> None:
         if config.get("river_rule"):
             raise SystemExit("--river-rule is for self-play; --target-river-rule, for a target")
     else:
-        for name in ("strangers", *ABOUT_TARGET):
+        for name in ABOUT_TARGET:
             if name in given:
                 raise SystemExit(f"--{name.replace('_', '-')} needs --against")
     trainer = Trainer(TrainConfig(**config), run_directory, resume=resume)

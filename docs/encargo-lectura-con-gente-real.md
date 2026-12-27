@@ -1,0 +1,145 @@
+# Encargo: que la lectura reconozca a la gente real
+
+26 de diciembre de 2026. De la sesión de la computadora para la de la nube. El plan de la última ronda se defiende
+más cuanto más fuerte parece el otro, y eso lo dice la lectura (`reads.py`, `reads.rs`). **La lectura toma por fuerte a
+mucha gente de verdad, y más cuanto más la ve:** en las manos reales, a 10 de cada 100 con 10 manos, a 28 con 25, a 42
+con 50 y a 53 con 75. Entonces el plan se defiende de alguien que no está, y deja de cobrar sus errores. Aquí está otra
+manera de leer, con sus números, y lo que tiene que pasar. No se enciende nada ni se toca `models/`.
+
+La gente medida no pasó (`docs/encargo-gente-medida.md`, sección 13), así que esto se examina de otra manera: en los
+finales de siempre, **la lectura recibe los ocho números de un jugador de verdad**, visto tantas manos como lleve el torneo.
+Las nueve personas no valen para eso, porque casi nunca parecen fuertes.
+
+## Por qué pasa
+
+La lectura compara a cada uno con cinco redes fuertes y con cinco personas inventadas. La gente real se retira y
+espera más que esas cinco, y en eso se parece más a las redes. Con pocas manos no se nota. Con muchas, la lectura está
+casi segura, porque trata cada fila como si todos los de esa clase fueran idénticos.
+
+## Qué cambia
+
+1. **Con quién compara.** Las cinco redes fuertes, como hoy. Enfrente, la gente de las manos reales por clases, cada una
+   con su peso (90 de cada 100), y las cinco inventadas (2 cada una), por si alguien juega como ellas. Las clases son
+   las cuatro del informe (`cifras.json`, `styles`), y no se ajustan:
+
+```
+peso   no entra, paga, sube    a una subida: se retira, paga, sube   apuesta  se retira  todo dentro
+0.125   0.809 0.136 0.055        0.812 0.167 0.021                   0.231    0.573      0.009
+0.090   0.818 0.048 0.134        0.843 0.110 0.047                   0.268    0.597      0.007
+0.511   0.562 0.336 0.102        0.567 0.393 0.040                   0.278    0.477      0.025
+0.174   0.624 0.140 0.236        0.646 0.271 0.083                   0.332    0.483      0.028
+0.020   cada una de las cinco de hoy: normal, se rinde, solo paga, farolero y loca
+```
+
+2. **Cuánto vale cada fila.** Los de una clase se parecen, pero no son iguales. Cada fila, también la de una red, cuenta
+   como 30 veces vistas y no como una certeza. Con `a = 30 · max(0.02, p)` para cada cosa que se puede hacer y `n` las
+   veces que la hizo, en cada uno de los cinco grupos (antes del flop; ante una subida; apostar o no; retirarse o no;
+   todo dentro o no):
+
+```
+parecido = lgamma(suma de a) − lgamma(suma de a + suma de n) + suma de [ lgamma(a + n) − lgamma(a) ]
+```
+
+   y se suman los cinco. Las cuentas `n` salen de los ocho bytes como hoy (`counts`), y no hace falta que sean enteras.
+3. **Con qué empieza:** 0.30 de fuerte, como hoy. Con 0.40 y 0.50 los rivales entrenados ganan lo mismo, dentro del
+   margen, y a la gente real se le gana 0.7 y 1.5 menos. Los topes, 0.15 y 0.95, tampoco cambian.
+
+## Lo medido aquí
+
+**Contra la gente real no hay medida directa, porque aún no hay a quién sentar.** Lo que sigue junta dos cosas: gente
+de mentira hecha con las cuatro clases, a la que la lectura de hoy toma por gente y por fuerte las mismas veces que dice
+el informe, y lo que gana el plan según cuánto cree que el otro es fuerte (`docs/encargo-copiar-gente-real.md`, la
+tabla del techo). En un torneo entero, con cada uno pesando lo que entra, y en ciegas por cada 100 manos:
+
+| Plan de la gente real cuatro veces | Con la lectura de hoy | Con la nueva |
+|---|---:|---:|
+| Gana a la gente real, de más que la red | +3.2 a +5.5 | **+5.7 a +6.6** |
+| Toma por fuerte a los que ha visto 75 manos | 52 de 100 | 5 a 8 de 100 |
+| Toma por gente a los que ha visto 75 manos | 41 de 100 | 71 a 77 de 100 |
+
+**A los rivales entrenados los reconoce mejor, no peor.** En los mismos finales, un bot contra cinco copias del rival y
+por cada 100 manos del bot (son unas nueve veces menos que las cifras oficiales, donde el rival va solo):
+
+| Con la red del bot de la app | Finales | Gana el plan de hoy | Gente real ×4 | Gente real ×4, lectura nueva | ×1, lectura nueva | El de hoy, lectura nueva |
+|---|---:|---:|---:|---:|---:|---:|
+| `rival-bot-2` | 388 | 6.4 ±1.6 | −0.9 ±0.7 | **−0.2 ±0.7** | **+0.6 ±0.5** | +0.9 ±0.5 |
+| `rival-autojuego-promedio` | 519 | 11.5 ±2.3 | −1.1 ±1.3 | **+0.0 ±1.3** | **+0.7 ±0.9** | +0.8 ±0.8 |
+| Las nueve personas, como son | 458 | 4.3 ±1.2 | −0.1 ±0.6 | −0.3 ±0.6 | −0.1 ±0.5 | −0.5 ±0.5 |
+| Las nueve, con la última ronda de la gente real | 458 | 0.9 ±1.1 | +6.0 ±1.0 | **+5.6 ±1.0** | +3.7 ±0.7 | −0.3 ±0.3 |
+| Desconocidos que miran el tamaño, como son | 463 | 2.5 ±1.2 | +0.2 ±0.4 | −0.1 ±0.5 | +0.1 ±0.2 | −0.2 ±0.2 |
+| Los mismos, con la última ronda de la gente real | 463 | 1.3 ±1.2 | +5.9 ±0.9 | **+5.2 ±0.9** | +3.8 ±0.7 | −0.3 ±0.3 |
+
+La tercera columna es lo que gana el plan de hoy, además de la red sola. Las otras, lo que cambia frente a él. Copiar a
+la gente real cuatro veces les regalaba algo a los rivales entrenados, y por eso no pasó con la red de la app. **Con la
+lectura nueva deja de regalárselo, y contra la gente conserva casi todo.** En esos finales las nueve se leen como las
+personas que son, casi siempre gente: lo que gana la lectura nueva con quien hoy parece fuerte no sale ahí, sino en la
+tabla de arriba. Son mis simuladores, no el programa oficial, con 120 vueltas de cálculo en vez de 400.
+
+## Dónde va
+
+- `reads.rs` y `reads.py`: una lista con nombre, `real.v1`, y su manera de contar. `strong` y `strong_in_front` reciben
+  la lista; sin decir nada, la de hoy, que se queda igual. En Rust, `libm::lgamma`; en Python, `torch.lgamma`.
+- El manifiesto, en `river_plan.reads`: un campo que puede faltar, por ejemplo `"list": "real.v1"`. Lo tienen que mirar
+  `Reads::strong` (`manifest.rs`), `Same::shares` y el turn (`play.rs`) y `ffi_turn.rs`. Las medidas, con una palabra más
+  en `read_plan` (`list=real.v1`), para `river_solve`, `river_habits`, `river_cases` y `turn_solve`.
+- La apuesta pequeña usa la misma lectura. Está quitada, así que no se toca: sigue con la lista de hoy.
+- `training/real_hands/tally.mjs`: `strongOf` con la misma lista, y que el informe diga también cuántos parecen gente y
+  fuertes con ella.
+
+Los ocho bytes de alguien y lo que tiene que salir, para las pruebas (dos programas míos distintos dan lo mismo):
+
+```
+                                  los ocho bytes                   hoy      real.v1
+nadie todavía                     77 51 38 153 89 115 20 0         0.3000   0.3000
+clase real 1, 10 manos            61 35 23 168 87 118 8 102        0.4151   0.2589
+clase real 1, 60 manos            53 20 8 199 59 159 2 204         0.7628   0.0101
+clase real 2, 10 manos            45 35 29 179 45 120 8 102        0.7249   0.1800
+clase real 2, 60 manos            46 32 14 187 71 174 2 204        0.9971   0.0422
+clase real 3, 10 manos            124 19 19 119 100 150 8 102      0.0137   0.0097
+clase real 3, 60 manos            84 20 17 164 53 152 6 204        0.0550   0.0414
+clase real 4, 10 manos            61 35 19 98 129 132 8 102        0.1522   0.1465
+clase real 4, 60 manos            65 43 48 143 51 146 10 204       0.9952   0.7291
+rival-1, 25 manos                 81 59 49 163 67 133 37 159       0.9816   0.8336
+rival-autojuego-largo, 60 manos   104 36 43 128 61 63 33 204       0.9998   0.9646
+rival-promedio-v2, 150 manos      94 59 37 179 97 69 2 232         1.0000   0.9207
+loca, 40 manos                    137 129 46 169 151 148 8 185     0.0000   0.0738
+solo paga, 40 manos               93 7 10 176 83 139 14 185        0.0000   0.0043
+```
+
+## Qué tiene que pasar
+
+Escrito antes de medir nada con el programa oficial. **Primero `version_2/nuevo`,** con la gente real cuatro veces. El de
+la app, con ella **una vez**, solo si el dueño se queda con él en su computadora. Cada uno contra sí mismo con la
+lectura de hoy, y el de la app contra su plan de antes, siempre en los mismos finales y con semillas que no se hayan usado.
+
+Hacen falta dos cosas nuevas, y salen del zip con lo que ya hay en `training/real_hands/`:
+
+- **Los ocho números de jugadores de verdad** de los grupos impares, a las 10, 25, 50 y 75 manos (`MOMENTS`), en un archivo
+  que no se publica. `river_solve` los pone en lugar de los del rival, sorteando entre los del momento más cercano.
+- **Dos tablas más de la última ronda,** hechas igual que la de la «gente real»: la de quienes la lectura de hoy toma por
+  fuertes (0.70 o más, con 25 manos o más) y la de los demás. Con los grupos pares.
+
+1. **Con las manos reales de los grupos impares:** toma por fuertes a 15 de cada 100 o menos, y por gente a 60 o más, con
+   25, con 50 y con 75 manos (hoy, 28, 42 y 53, y 55, 49 y 42).
+2. **Contra las nueve, si juegan la última ronda como la gente real y se leen como jugadores de verdad:** gana 1 más, o
+   mejor, de media, y el margen queda por encima de 0. Para el de la app, 2 más, porque además estrena a la gente real.
+3. **Lo mismo, si juegan esa ronda como los que hoy parecen fuertes** (su tabla): el plan que los toma por gente no pierde
+   contra la red sola. Es donde esto puede salir mal, y el punto que hay que mirar primero: si falla, no se sigue.
+4. **Contra las nueve y los desconocidos, como son:** de media no pierde más de 0.5.
+5. **Contra los rivales entrenados** (`rival-bot-2` para el de la app; `rival-autojuego-promedio` y `rival-apuesta-minima`
+   para el otro): lo que ganan no sube más de 1.
+6. **Uno que no falla nunca,** en esos mismos finales con gente, no gana más de 2 de más.
+
+Si falla uno, se queda la lectura de hoy, y se cuenta. **Es el tercer intento con la red de la app** (los otros dos fueron
+copiar a la gente real cuatro veces y una): no habrá un cuarto con esta red. Si entra una red nueva de la corrida larga, se
+mide también con ella, con los mismos límites.
+
+## Lo que no se sabe
+
+- **Los que hoy parecen fuertes ganan más de verdad:** después de sus primeras 75 manos, 8.4 ciegas por cada 100, y los
+  que parecen gente, 2.1. Así que una parte de esos «fuertes» juega mejor. No sabemos si también en la última ronda, y si
+  allí se acercan a no fallar, creerlos gente sale caro. Según la tabla del techo, compensa mientras no pasen de seis
+  décimas del camino entre la gente real y uno que no falla nunca. Por eso el punto 3.
+- Son manos de dinero de 2009. Un buen jugador de hoy, con números de libro, da de 0.35 a 0.57 con la lectura nueva, y con
+  la de hoy cerca de 0.90 en cuanto lo ha visto 50 manos. El plan se queda a medio camino entre defenderse y cobrar.
+- Un rival que entrenara contra esto podría aprender a parecer gente. Contra la lectura de hoy también.

@@ -13,6 +13,8 @@ Una mesa dibujada en tu computadora: tocas lo que va pasando y te dice qué juga
 - **Deshacer** quita lo último, tantas veces como quieras.
 - **Toca a alguien en la mesa** para cambiar su nombre o sus fichas, o decir que se levantó, se fue o compró más.
 - **Ciegas**, arriba, es para cuando suben.
+- **En la última carta, si quedan dos**, piensa un par de segundos: hace la cuenta con todas las manos que puede traer el
+  otro. Mientras, dice «Pensando…».
 - Se guarda sola. Para acabar, cierra la ventana; al abrir te pregunta si sigues. Los nombres se quedan para la próxima.
 - Con el teclado, si quieres: `ac kp` son as de corazones y rey de picas (c, p, d, t), y Enter es «Hecho».
 
@@ -41,6 +43,9 @@ no está o no hay memoria, el chat contesta igual lo de póker. Esc cierra el ch
 - «7 de cada 10 veces» no es lo seguro que está de ganar: es cuántas veces haría eso con esa mano. Cambia a propósito,
   para que no le lean las cartas.
 - **No gana siempre.** A la larga les ganó a jugadores inventados por programas. Contra personas de verdad no se ha probado.
+- **Con muchas fichas** (más de 75 ciegas en juego) juega como si nadie tuviera más de 60, que es con lo que mejor juega, y
+  no hace la cuenta de la última carta, que ahí le salía peor. Así un jugador fuerte le gana mucho menos, aunque a quien lo
+  paga todo le saca menos de lo que podría.
 - **Un experto le puede ganar**, sobre todo cuando quedan dos. Donde mejor juega: torneos de 4 a 6, con 1,500 fichas y
   ciegas 10/20.
 

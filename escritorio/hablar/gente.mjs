@@ -163,12 +163,15 @@ export function manosPasadas(con, { atras = false, deEsa = false, limpio = "", p
 
 const repasadas = new WeakMap(); // cada decisión se calcula una vez
 const LAS_MAS = 80;
-/** Las decisiones que tomé, con lo que decía el consejo: { numero, elegida, hizo, veces, mano }. */
+const esMia = ({ linea, mesa: { mano, yo } }) => mano && !mano.acabada && mano.turno === yo && mano.misCartas && /^· T[uú]: /.test(linea) && mano.tablero.length === [0, 3, 4, 5][mano.ronda];
+/** ¿Hay decisiones que aconsejó otro bot, antes de cambiarlo? De esas no se sabe qué se dijo. */
+const conOtroBot = ({ t }) => t.fotos.some((f) => esMia(f) && f.mesa.sello !== t.mesa.sello);
+/** Las decisiones que tomé con este bot, con lo que decía el consejo: { numero, elegida, hizo, veces, mano }. */
 export function decisiones({ t, bot }) {
   const fotos = t.fotos, estados = [...fotos.map((f) => f.mesa), t.mesa.guardar()], hasta = performance.now() + 2500, salen = [];
   for (let k = fotos.length - 1; k >= 0 && salen.length < LAS_MAS && performance.now() < hasta; k--) {
-    const { mano, yo, numero } = fotos[k].mesa;
-    if (!mano || mano.acabada || mano.turno !== yo || !mano.misCartas || !/^· T[uú]: /.test(fotos[k].linea) || mano.tablero.length !== [0, 3, 4, 5][mano.ronda]) continue;
+    const { mano, numero } = fotos[k].mesa;
+    if (!esMia(fotos[k]) || fotos[k].mesa.sello !== t.mesa.sello) continue;
     if (!repasadas.has(fotos[k])) {
       const mesa = abrirMesa(fotos[k].mesa, { bot }), s = mesa.situacion(), c = mesa.consejo({ calcula: "recordado" }), despues = estados[k + 1].mano, linea = fotos[k].linea;
       const h = despues && estados[k + 1].numero === numero ? despues.historia[mano.historia.length] : null, e = fotos[k].mesa.escala;
@@ -183,13 +186,15 @@ export function decisiones({ t, bot }) {
 }
 export function repaso(con, { mas = false, limpio = "", jugada = null } = {}) {
   const { ultimo, di } = con, todas = decisiones(con), PRETERITO = { retirarse: () => "te retiraste", igualar: (d) => (d.s.igualar > 0 ? "igualaste" : "pasaste"), subir: (d) => (d.s.apuesta === 0 ? `apostaste ${miles(d.hizo.cantidad)}` : `subiste a ${miles(d.hizo.cantidad)}`), todo: () => "fuiste con todo" };
+  const deAntes = conOtroBot(con), desde = deAntes ? " desde que cambió el bot" : "";
+  if (todas.length === 0 && deAntes) return { texto: "Lo que llevas jugado te lo aconsejó el bot de antes, y yo juego distinto: eso no lo puedo repasar. Pregúntame cuando llevemos unas manos." };
   if (todas.length === 0) return { texto: "Todavía no has tomado ninguna decisión en esta partida. Pregúntame cuando llevemos unas manos." };
   // «¿Hubiera ganado?»: no se puede saber, y tampoco dice si estuvo bien.
   if (/\b(?:hubiera\w*|hubiese\w*|habria) (?:ganado|salido|pasado|quedado|convenido)\b|\biba a ganar\b|\bla (?:ganaba|hubiera ganado)\b/.test(limpio)) {
     const d = todas.find((x) => familia(x.hizo) === "retirarse");
     return { texto: `No lo puedo saber: no veo las cartas de los demás.${d ? ` ${d.misma ? "Retirarte fue lo que te aconsejé" : `Yo te había dicho «${forma(familia(d.elegida), d.s, d.elegida).manda}»`}.` : ""} Y que saliera bien o mal no dice si la decisión era buena.` };
   }
-  const otras = todas.filter((d) => !d.misma).sort((a, b) => a.veces - b.veces), son = todas.length === 1 ? "Llevas 1 decisión" : `De tus ${todas.length === LAS_MAS ? "últimas " : ""}${todas.length} decisiones`;
+  const otras = todas.filter((d) => !d.misma).sort((a, b) => a.veces - b.veces), son = todas.length === 1 ? `Llevas 1 decisión${desde}` : `De tus ${todas.length === LAS_MAS ? "últimas " : ""}${todas.length} decisiones${desde}`;
   const cuenta = (d) => `En la mano ${d.numero} te dije «${forma(familia(d.elegida), d.s, d.elegida).manda}» y ${PRETERITO[familia(d.hizo)](d)}: con esas cartas yo eso ${d.veces < 0.05 ? `${v10(d.veces)} lo hago` : `lo hago ${v10(d.veces)}`}`;
   // «¿Hice bien en pagar?»: la última.
   if (!mas && /\bhice (?:bien|mal)|jugue (?:bien|mal)|estuvo (?:bien|mal)|debi|error|la regue|equivoque|mala idea|tenia que\b/.test(limpio) && !/cuantos|cuantas|errores|jugadas|^(?:y )?(?:en )?que|\ben (?:algo|alguna|que)\b|\balgo\b|\bhoy\b|\bnoche\b|\bpartida\b|\btodo\b|\bhasta\b|\bjugando\b/.test(limpio)) {
@@ -197,7 +202,7 @@ export function repaso(con, { mas = false, limpio = "", jugada = null } = {}) {
     const clase = jugada === "pasar" ? "igualar" : jugada, d = todas.find((x) => familia(x.hizo) === clase) ?? todas[0];
     return { texto: d.misma ? `${d === todas[0] ? "Tu última decisión" : `Lo de la mano ${d.numero}`} fue lo que te aconsejé: ${forma(familia(d.elegida), d.s, d.elegida).tu}. ${di("Que después salga bien o mal ya es suerte.", "Lo que pase después ya depende de las cartas.")}${otras.length > 0 ? ` Antes, en ${otras.length === 1 ? "una sí hiciste" : `${otras.length} sí hiciste`} otra cosa: escribe «más» y te digo.` : ""}` : `${cuenta(d)}.${d.veces >= 0.3 ? " No fue ningún error." : ""}`, recuerda: { repaso: 0 } };
   }
-  if (otras.length === 0) return { texto: `${son === "Llevas 1 decisión" ? "Llevas 1 decisión y" : `${son},`} en todas hiciste lo que te aconsejé.` };
+  if (otras.length === 0) return { texto: `${son}${todas.length === 1 ? " y" : ","} en todas hiciste lo que te aconsejé.` };
   const k = mas ? (ultimo?.repaso ?? 0) : 0, d = otras[k];
   if (!d) return { texto: "Ya no hay más: en las demás hiciste lo que te aconsejé." };
   const cabeza = k > 0 ? "" : todas.length === 1 ? "" : `${son}, en ${otras.length === 1 ? "una hiciste" : `${otras.length} hiciste`} otra cosa. `;

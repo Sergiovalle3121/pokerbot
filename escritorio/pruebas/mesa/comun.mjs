@@ -1,5 +1,5 @@
 // Lo que comparten las pruebas: el programa, un azar que se repite y una ventana de mentira que habla con el servidor de verdad.
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -12,7 +12,8 @@ after(() => rmSync(TEMPORAL, { recursive: true, force: true, maxRetries: 5 }));
 let carpetas = 0;
 export const carpetaNueva = () => { const c = join(TEMPORAL, String(++carpetas)); mkdirSync(c, { recursive: true }); return c; };
 
-export const { cargarBot } = await de("nucleo.mjs"), bot = cargarBot();
+// Con el bot de la app, que no calcula y contesta al momento. En una copia ya hecha (PROGRAMA), con el que traiga.
+export const { cargarBot } = await de("nucleo.mjs"), bot = cargarBot(existsSync(join(PROGRAMA, "bot")) ? undefined : join(PROGRAMA, "..", "models"));
 const { Juego } = await de("juego.mjs"), { Disco } = await de("disco.mjs");
 
 export function alAzar(semilla) {

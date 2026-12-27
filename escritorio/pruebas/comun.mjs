@@ -1,5 +1,6 @@
 // Lo que usan varias pruebas: la baraja del bot oficial, la cuenta de lo comprobado y los archivos guardados.
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { brotliDecompressSync } from "node:zlib";
 
 const M = (1n << 64n) - 1n, PASO = 0x9e3779b97f4a7c15n;
@@ -34,6 +35,9 @@ export class Barajas {
     return { manos, tablero: [2 * n + 1, 2 * n + 2, 2 * n + 3, 2 * n + 5, 2 * n + 7].map((k) => baraja[k]) };
   }
 }
+
+/** El bot de la app: el que jugó lo que hay guardado, y no calcula nada, así que con él se prueba rápido. */
+export const DE_LA_APP = fileURLToPath(new URL("../../models/", import.meta.url));
 
 /** ¿Es este el bot que jugó lo que hay guardado en `datos`? Con otro bot hay que volver a grabarlo (grabar.mjs). */
 export const esElGuardado = ({ huella, ausentes }) => ausentes && huella === "7543e438f6fafd001f4569408480d905bd574137f22899e867bc4bc4fe820dee";

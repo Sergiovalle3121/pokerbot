@@ -8,6 +8,7 @@ import { Disco } from "../disco.mjs";
 import { Json } from "../json.mjs";
 import { nuevaMesa } from "../nucleo.mjs";
 import { alAzar } from "./azar.mjs";
+import { DE_LA_APP } from "./comun.mjs";
 import { PROGRAMA, bot, carpetaNueva } from "./aparato.mjs";
 
 const con = (json) => (peticion) => JSON.parse(json.responder(typeof peticion === "string" ? peticion : JSON.stringify(peticion)));
@@ -132,7 +133,7 @@ test("guardar, y seguir en otro momento", () => {
 
 test("el programa de verdad: una respuesta por línea y nada más", () => {
   const datos = join(carpetaNueva(), "no hace falta"), entra = [{ id: 1, haz: "hola" }, "", "basura", { id: 2, ...DECIDIR, semilla: 4 }, { id: 3, ...NUEVA }, { id: 4, haz: "linea", texto: "ac jc be60 ." }].map((p) => (typeof p === "string" ? p : JSON.stringify(p)));
-  const { stdout, stderr, status } = spawnSync(process.execPath, [join(PROGRAMA, "motor.mjs"), "--json"], { input: `\ufeff${entra.join("\r\n")}\r\n`, encoding: "utf8", env: { ...process.env, BOT_DE_POKER_DATOS: datos } });
+  const { stdout, stderr, status } = spawnSync(process.execPath, [join(PROGRAMA, "motor.mjs"), "--json"], { input: `\ufeff${entra.join("\r\n")}\r\n`, encoding: "utf8", env: { ...process.env, BOT_DE_POKER_BOT: DE_LA_APP, BOT_DE_POKER_DATOS: datos } });
   assert.equal(stderr, "");
   assert.equal(status, 0);
   const sale = stdout.trimEnd().split("\n").map((l) => JSON.parse(l));

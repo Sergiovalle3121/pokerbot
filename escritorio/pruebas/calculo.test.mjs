@@ -1,6 +1,6 @@
 // La última ronda entre dos, calculada: que el programa le cuente la mano al bot oficial tal como él la ve, que
-// salga lo mismo que a él, y que en lo que no sabe calcular siga jugando la red. Se prueba con el bot de este
-// programa y el manifiesto de local/app/, que el programa todavía no trae puesto.
+// salga lo mismo que a él, y que en lo que no sabe calcular siga jugando la red. Se prueba con el bot que trae
+// este programa: el de local/version_2/.
 import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,8 +27,7 @@ function prepara(nombre, manifiesto, red) {
 }
 before(() => {
   carpeta = mkdtempSync(fileURLToPath(new URL("temporal-", import.meta.url)));
-  const calcula = leer(fileURLToPath(new URL("app/nuevo.manifest.json", LOCAL))), red = new URL(`../../models/${calcula.model_file}`, import.meta.url);
-  bot = cargarBot(prepara("con-calculo", calcula, fileURLToPath(red)), SIN_PRISA);
+  bot = cargarBot(undefined, SIN_PRISA);
 });
 after(() => rmSync(carpeta, { recursive: true, force: true }));
 
@@ -55,16 +54,23 @@ test("le cuenta al bot oficial cada decisión tal como él la ve", () => {
   assert.equal(cuantas, 500);
 });
 
-test("en la última ronda sale lo mismo que al bot oficial", () => {
-  const oficial = cargarBot(prepara("congelado", leer(suyo("congelado.manifest.json")), suyo("version_2.onnx")), SIN_PRISA);
+test("el programa trae el bot que eligió el dueño", () => {
+  assert.equal(bot.nombre, "version_2");
+  assert.ok(bot.ausentes && bot.calculo);
+  assert.deepEqual(bot.manifiesto, leer(suyo("nuevo.manifest.json")));
+});
+
+for (const cual of ["nuevo", "congelado", "app"]) test(`en la última ronda sale lo mismo que al bot oficial: ${cual}`, () => {
+  const oficial = cual === "nuevo" ? bot : cual === "congelado" ? cargarBot(suyo("congelado.manifest.json"), SIN_PRISA)
+    : cargarBot(prepara("app", leer(fileURLToPath(new URL("app/nuevo.manifest.json", LOCAL))), fileURLToPath(new URL("../../models/sng6_selfplay_v1.onnx", import.meta.url))), SIN_PRISA);
   let quedan = 3, k = 0;
-  for (const { o, mano, partida, respuestas: { congelado } } of decisionesOficiales()) {
+  for (const { o, mano, partida, respuestas } of decisionesOficiales()) {
     if (quedan === 0) break;
     if (o.street !== "river" || k++ % 5 !== 0) continue;
-    const partes = oficial.calculo(mano, o.hero_hole_cards, partida);
-    assert.equal(partes !== null, congelado.used === "river_plan", `mano ${o.hand_number}`);
+    const suya = respuestas[cual], partes = oficial.calculo(mano, o.hero_hole_cards, partida);
+    assert.equal(partes !== null, suya.used === "river_plan", `mano ${o.hand_number}`);
     if (!partes) continue;
-    for (const { action, bucket, is_all_in, probability } of congelado.actions) assert.ok(Math.abs(partes[action.kind === "raise_to" && is_all_in ? 9 : COMO.indexOf(bucket)] - probability) < 1e-6);
+    for (const { action, bucket, is_all_in, probability } of suya.actions) assert.ok(Math.abs(partes[action.kind === "raise_to" && is_all_in ? 9 : COMO.indexOf(bucket)] - probability) < 1e-6);
     quedan--;
   }
   assert.equal(quedan, 0);
@@ -88,9 +94,9 @@ test("lo calcula una vez, lo explica y lo recuerda al volver a abrir la partida"
 });
 
 test("si el plan calcula también el turn, se le pide y se explica", () => {
-  const { manifiesto } = bot, red = fileURLToPath(new URL(`../../models/${cargarBot().manifiesto.model_file}`, import.meta.url));
+  const { manifiesto } = bot, red = suyo("version_2.onnx");
   const turns = { rounds: 8, rivers: 12, bets: [5], raises: [], later: [5], all_in: 4, others: 0.6, near: 0 };
-  const suyo = cargarBot(prepara("con-turn", { ...manifiesto, river_plan: { ...manifiesto.river_plan, version: "river_plan.v4", turns } }, red), SIN_PRISA);
+  const conTurn = cargarBot(prepara("con-turn", { ...manifiesto, river_plan: { ...manifiesto.river_plan, version: "river_plan.v4", turns } }, red), SIN_PRISA);
   const enElTurn = (con) => {
     const mesa = nuevaMesa({ bot: con, jugadores: ["Yo", "Ana"].map((nombre) => ({ nombre, fichas: 1500 })), ciegas: [10, 20], premios: [390, 210], semilla: 1 });
     mesa.empezarMano({ boton: 0, cartas: ["Ah", "Ad"] });
@@ -102,7 +108,7 @@ test("si el plan calcula también el turn, se le pide y se explica", () => {
     return hastaMi(mesa);
   };
   assert.equal(enElTurn(bot).consejo().porque, "red", "el plan de siempre solo calcula la última ronda");
-  const mesa = enElTurn(suyo), c = mesa.consejo();
+  const mesa = enElTurn(conTurn), c = mesa.consejo();
   assert.equal(c.porque, "calculo");
   assert.match(porQue(c, mesa.situacion()).join(" "), /Quedan dos y falta una carta: lo calculé con todas las manos que puede tener Ana y todas las cartas que pueden salir\./);
   while (mesa.situacion().falta === "accion") mesa.accion(null, "pasar");
@@ -130,10 +136,10 @@ test("donde no sabe calcular, juega la red", () => {
 });
 
 test("si falta algo de lo que pide el plan, se dice y no se juega", () => {
-  const { manifiesto } = bot, red = fileURLToPath(new URL(`../../models/${cargarBot().manifiesto.model_file}`, import.meta.url));
+  const { manifiesto } = bot, red = suyo("version_2.onnx");
   const plan = (cambios) => prepara("otro", { ...manifiesto, river_plan: { ...manifiesto.river_plan, ...cambios } }, red);
   assert.throws(() => cargarBot(plan({ version: "river_plan.v99" })), { codigo: "bot", message: /«river_plan»/ });
-  const copias = manifiesto.river_plan.copies;
+  const copias = leer(suyo("congelado.manifest.json")).river_plan.copies;
   assert.throws(() => cargarBot(plan({ copies: { ...copias, people_file: "no-esta.json" } })), { codigo: "bot", message: /no-esta\.json/ });
   assert.throws(() => cargarBot(plan({ copies: { ...copias, people_file: "../fuera.json" } })), { codigo: "bot", message: /fuera\.json/ });
 });

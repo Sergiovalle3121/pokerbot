@@ -15,8 +15,9 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
 - **El bot** `models/sng6_selfplay_v1` ya juega en la app y en la versión del navegador
   (`browser/`). Aprendió jugando contra sí mismo, 503 millones de decisiones.
 - **El programa para la computadora del dueño** es `escritorio/`: una mesa dibujada y un chat para
-  partidas con cartas de verdad, con el mismo bot de `models/` leído con JavaScript. El dueño ya lo
-  tiene instalado, y lo que cambie aquí no llega solo a su copia.
+  partidas con cartas de verdad. Trae `local/version_2/nuevo`, que eligió el dueño el 26 de diciembre
+  (sección 5, «Las dos redes, en los mismos torneos»). El dueño ya lo tiene instalado, y lo que
+  cambie aquí no llega solo a su copia.
 - **Su entrenamiento** está en `entrenamiento/`: el punto de control para seguirlo, sus
   versiones anteriores, los rivales que le ganan y `promedio`, una versión mejorada que aún
   no está en la app. Su README tiene la tabla de resultados, que se va completando.
@@ -33,8 +34,8 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   Antes del flop juega parecido a Pluribus y a los profesionales.
 - **Dos bots en pruebas calculan la última ronda:** el de la app y la versión 2, que es
   `autojuego-promedio` y copia además a la gente real. Están en `local/`, enteros y en un módulo que
-  abre Node en cualquier computadora, sin servidor. La app no los usa y nada los enciende: lo decide
-  el dueño. En contra: el cálculo de la versión 2 no pasó su examen, y un rival entrenado el doble
+  abre Node en cualquier computadora, sin servidor. La app no los usa: solo el programa de
+  `escritorio/`, que trae la versión 2. En contra: el cálculo de la versión 2 no pasó su examen, y un rival entrenado el doble
   de tiempo contra ella le gana más de lo que se había puesto de límite. A favor: a las dos redes
   solas se les gana mucho más (sección 5). La apuesta pequeña que hacía la versión 2 se quitó:
   contra gente de verdad no vale.
@@ -767,6 +768,58 @@ práctica con la misma semilla. En ciegas por cada 100 manos, y en % de una entr
   que a la red sola se le ganaba 8.3. Las dos lo fallan, y la versión 2 por mucho menos, así que
   decide el dueño, con la cifra del bot de la app al lado. El examen también cuenta: calculando gana
   0.5 (±0.2) menos a las seis personas.
+- **Las dos redes, en los mismos torneos.** Es lo que le faltaba al dueño para decidir, y eligió la
+  versión 2 para su computadora; la app sigue igual. Lo que gana cada red sola contra cinco, sin
+  calcular nada, en el simulador de la otra sesión:
+
+  | Contra cinco… | Torneos | La red de la app | La de la versión 2 | De más, la versión 2 |
+  |---|---:|---:|---:|---:|
+  | de las nueve personas, como son | 19,010 | 57.7; 83.6 % | 58.4; 91.3 % | +0.8 ±1.6; **+7.7 % ±3.0** |
+  | de las nueve, con la última ronda de la gente real | 23,079 | 60.8; 83.4 % | 61.1; 92.5 % | +0.3 ±1.6; **+9.0 % ±2.8** |
+  | con los números de las cuatro clases del informe | 19,744 | 40.1; 81.6 % | 42.6; 90.0 % | **+2.5 ±1.3; +8.5 % ±3.3** |
+
+  Primero en ciegas por cada 100 manos y luego en % de una entrada por torneo. Las cuatro clases
+  juegan con reglas sencillas, ajustadas hasta que salen sus ocho números de verdad; con qué manos
+  lo hacen no lo dice nadie. Esa misma gente en otras mesas, donde entra en más manos cuantos menos
+  hay (eso es un supuesto):
+
+  | Mesa | Veces | La red de la app | La de la versión 2 | De más, la versión 2 |
+  |---|---:|---:|---:|---:|
+  | Torneo que empieza con 6 | 48,067 | 72.6 % | 78.6 % | **+6.0 % ±2.0** |
+  | Con 5 | 25,632 | 61.5 % | 65.7 % | **+4.2 % ±2.2** |
+  | Con 4 | 27,859 | 49.7 % | 50.9 % | +1.2 % ±1.6 |
+  | Con 3 | 33,121 | 29.7 % | 31.4 % | **+1.7 % ±1.0** |
+  | Con 2 | 47,677 | 7.9 % | 8.8 % | **+0.9 % ±0.3** |
+  | Con 4, 5,000 fichas, 20 manos por nivel y todo para el primero | 31,172 | 323.6; 120.9 % | 264.6; 112.8 % | **−59.0 ±6.9; −8.0 % ±2.7** |
+  | Sin torneo, 4 con 100 ciegas | 16,884 | 218.0 | 197.8 | **−20.2 ±3.8** |
+  | Sin torneo, 6 con 100 ciegas | 20,488 | 68.2 | 72.1 | **+3.9 ±2.1** |
+
+  Con muchas fichas y poca gente, la de la app le gana más a quien juega mal.
+- **Con muchas fichas y pocos jugadores, un rival fuerte les gana muchísimo a las dos.** Los torneos
+  de entrenamiento empiezan con 75 ciegas, y con cuatro o menos ninguna ha visto más. Sin torneo, con
+  cuatro y 250 ciegas, a la de la app le sacan 784 (±51) y a la de la versión 2, 292 (±31).
+  `docs/encargo-mas-mesas.md` dice cuánto en cada mesa, por qué y qué hay que entrenar.
+- **El programa del dueño lleva un remiendo para eso** (`escritorio/nucleo/hondo.mjs`): con más de 75
+  ciegas en juego le enseña a la red la mano como si hubiera 60, no va con todo por más de tres botes
+  y no calcula la última carta. De esos 292 no queda nada: el rival pierde 125 (±22). Con cuatro y 100
+  ciegas, el rival del bot de la app se queda en 0 (±10), de 209; al bot de la app le gana 306. Solo
+  gana en una de las mesas medidas, un torneo de cuatro con 5,000 fichas y un premio: 46 (±23). Nadie
+  ha practicado contra el remiendo. La app no lo necesita: sus torneos empiezan con 75.
+- **La red de la app, como está, y la versión 2 con el remiendo,** en las mismas partidas y con gente
+  que paga menos cuanto más grande es la apuesta, sin calcular nada:
+
+  | Mesa | La red de la app | La versión 2 con el remiendo | De más, la versión 2 |
+  |---|---:|---:|---:|
+  | Sin torneo, 6 con 250 ciegas | 177.4 | 104.6 | **−72.8 ±27.5** |
+  | Sin torneo, 4 con 100 ciegas | 123.7 | 97.7 | **−26.0 ±18.3** |
+  | Sin torneo, 4 con 250 ciegas | 239.1 | 157.7 | **−81.4 ±27.7** |
+  | Sin torneo, 3 con 250 ciegas | 118.2 | 106.1 | −12.2 ±41.6 |
+  | Sin torneo, 2 con 250 ciegas | 35.5 | 68.1 | **+32.6 ±25.5** |
+  | Torneo de 4 con 5,000 fichas, lento y a un premio, % de una entrada | 71.4 % | 94.1 % | **+22.7 % ±18.4** |
+
+  A quien juega flojo y con muchas fichas, la de la app le gana más. Con cuatro y 250 ciegas no se
+  retira nunca de salida, entra en el 78 % de las manos y en la última carta va con todo el 16 % de
+  las veces en que eso es más de tres botes: lo mismo que la hunde contra un rival fuerte.
 - **El bot de la app es, con mucho, el que más pierde.** Las cifras de antes, 19.2 y un 34.0 % de una
   entrada por torneo, eran con la mitad de práctica. Con 75.6 millones su rival entra en el 59 % de
   las manos y gana 86.5 (±2.2) con más de 50 ciegas, 31.3 (±1.6) con entre 25 y 50, 13.2 (±1.2) con

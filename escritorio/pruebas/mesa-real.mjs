@@ -2,11 +2,11 @@
 // que no cuadran, ciegas cortas, decimales, manos a medias... Aquí lo que tiene que salir está calculado a mano.
 import { abrirMesa, carta, cartaEnEspanol, codigo, dibujo, nombreDeCarta, nuevaMesa } from "../nucleo.mjs";
 import { cargarBot } from "../nucleo/modelo.mjs";
-import { Cuenta } from "./comun.mjs";
+import { Cuenta, DE_LA_APP } from "./comun.mjs";
 import { dado } from "./personas.mjs";
 
 // La regla de los ausentes se prueba siempre, aunque el bot que haya no la pida.
-const cuenta = new Cuenta("La mesa de verdad"), bot = { ...cargarBot(), ausentes: true }, { igual, ver, falla } = Object.fromEntries(["igual", "ver", "falla"].map((k) => [k, cuenta[k].bind(cuenta)]));
+const cuenta = new Cuenta("La mesa de verdad"), bot = { ...cargarBot(DE_LA_APP), ausentes: true }, { igual, ver, falla } = Object.fromEntries(["igual", "ver", "falla"].map((k) => [k, cuenta[k].bind(cuenta)]));
 const NOMBRES = ["Yo", "Ana", "Luis", "Eva", "Paco", "Marta"];
 const mesaDe = (fichas, mas = {}) => nuevaMesa({ bot, jugadores: fichas.map((n, i) => n === null ? null : { nombre: NOMBRES[i], fichas: n }), ciegas: [10, 20], premios: [390, 210], semilla: 5, ...mas });
 const subir = (a) => ({ tipo: "subir", a }), sentados = (fichas) => fichas.filter((n) => n !== null), tienen = (m) => sentados(m.situacion().asientos.map((a) => a?.fichas ?? null));

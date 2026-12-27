@@ -3,10 +3,10 @@
 // el programa recibe lo que se ha visto en la mesa y el mismo sorteo, y tiene que elegir la misma jugada y cantidad.
 //   node pruebas/torneos.mjs [torneos | otras-mesas]
 import { cargarBot } from "../nucleo/modelo.mjs";
-import { Cuenta, esElGuardado, leerBrotli } from "./comun.mjs";
+import { Cuenta, DE_LA_APP, esElGuardado, leerBrotli } from "./comun.mjs";
 import { leerTorneos, Medidas, repetir } from "./repetir.mjs";
 
-const bot = cargarBot();
+const bot = cargarBot(DE_LA_APP);
 if (!esElGuardado(bot)) console.log("SIN HACER  Los torneos guardados son de otro bot: hay que grabarlos otra vez con grabar.mjs.");
 else for (const archivo of process.argv[2] ? [process.argv[2]] : ["torneos", "otras-mesas"]) {
   const cuenta = new Cuenta(archivo === "torneos" ? "Torneos con el bot oficial" : "El bot oficial en otras mesas"), medidas = new Medidas();

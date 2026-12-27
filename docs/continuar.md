@@ -1273,7 +1273,11 @@ cada grupo, lo que gana la red de hoy y lo que gana de más la nueva:
 
 - **La gente: pasa, por poco** (el límite era +20). Gana menos que la que solo practicó con gente
   (+85.1), y a las seis más que con el cambio de red (+6.0). Con los atentos practicó.
-- **Los fuertes:** se están midiendo.
+- **Entre cinco bots de la app: no pasa.** Pierde un 3.9 % (±1.0) de una entrada por torneo en
+  80,024 torneos, y el límite era un 3.2 %. La red de 25 versiones, de la que sale, ya perdía un
+  3.6 % (±1.0).
+- **Los demás fuertes** se miden igual, aunque eso ya decide, para saber qué se gana y qué se pierde
+  con ella.
 
 ### Más tipos de mesa (lo pidió el dueño)
 

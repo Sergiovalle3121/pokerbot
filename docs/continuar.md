@@ -561,18 +561,32 @@ gana 12.2, y el límite era 12 (`rival-promedio-25-3`). Con la 2 eran 10.3.
   liga (`distill --ante-share 0.5 --ante-versions 13`). Las 25 de antes no han visto ninguno: suben
   menos de lo que deberían, y la red que las imita aprendería eso.
 
-**Lo medido hasta ahora (27 de diciembre).** La liga acabó sus 100 millones. Con la semilla 2, lo que
-le gana a cada red el rival que solo practica contra ella, en ciegas por cada 100 manos:
+**Lo medido (27 de diciembre): la liga casi no mejora, y no se entrena más así.** Lo que le gana a
+cada red el rival que solo practica contra ella, en ciegas por cada 100 manos:
 
-| Red | Le gana |
-|---|---:|
-| La de 25 versiones | 10.3 |
-| La liga, sus 13 últimas versiones | 16.9 |
-| La liga, esas 13 y las 25 de antes | 10.3 |
+| Red | Semilla 2 | Semilla 3 | Media |
+|---|---:|---:|---:|
+| La de 25 versiones | 10.3 | 12.2 | 11.3 |
+| La liga, sus 13 últimas versiones | 16.9 | | |
+| La liga, esas 13 y las 25 de antes | 10.3 | 11.3 | **10.8** |
 
-Sigue la de 38. Las 13 solas son tan fáciles de ganar como `autojuego-promedio` (16.3), y juntas con
-las 25 de antes quedan igual que esas 25: con esta semilla, la liga no añade nada. Faltan los dos
-rivales de la semilla 3, y decide la media de las dos.
+- **Siguió la de 38,** y le ganan un 4 % menos que a la de 25. Para entrenar otros 100 millones hacía
+  falta un 25 %: 8.4 o menos. Media ciega cabe de sobra en lo que cambia la medida de una semilla a
+  otra, unas dos.
+- **Las 13 solas son tan fáciles de ganar como `autojuego-promedio`** (16.3). Practicar contra siete
+  rivales a la vez no las hizo más duras.
+- **Contra quien no estaba, sí mejora.** Los cuatro que no se sentaron nunca, contra la red y la
+  alumna, en 10,000 torneos: a la de 38 no le gana ninguno.
+
+| Quién | A la de 25 | A la de 38 |
+|---|---:|---:|
+| `rival-apuesta-minima` | +10.4 (±1.7) | −2.4 (±1.7) |
+| `rival-promedio-v2` | +0.7 (±1.5) | −2.1 (±1.6) |
+| `rival-1` | −16.6 (±1.8) | −24.3 (±2.0) |
+| `rival-autojuego-largo` | −18.7 (±2.6) | −31.1 (±2.7) |
+
+- **Lo que sigue, por la norma:** su examen de candidata, porque con la semilla 3 cabe en el límite
+  (11.3 de 12), y medirla con el turn calculado.
 
 **Por qué no es la que propuso la otra sesión.** Ella medía a la red sola y decidía con 37.8
 millones, o con que bajara 3. Se cambió antes de medir nada, por dos cifras nuevas:

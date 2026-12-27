@@ -13,7 +13,7 @@
 import { randomBytes } from "node:crypto";
 import { carta, cartaEnEspanol, codigo, dibujo, fuerza, nombreDeCarta, valorDe } from "./nucleo/cartas.mjs";
 import { ErrorDeMesa } from "./nucleo/error.mjs";
-import { comoLaConoce, deVerdad } from "./nucleo/hondo.mjs";
+import { BOTES, HONDO, PARECEN, comoLaConoce, deVerdad } from "./nucleo/hondo.mjs";
 import {
   ASIENTOS, CALLES, FUERA, IGUALAR, JUEGA, RETIRARSE, TODO, TODO_DENTRO,
   actuar, bote, botes, leFalta, maximo, minimo, opciones, pagar, paraIgualar, repartir, siguiente, sigueVivo,
@@ -239,8 +239,10 @@ export class Mesa {
     return { texto: paso.texto };
   }
 
+  /** Qué bot aconseja y cómo ve las manos hondas. Si cambia, lo que aconsejó el de antes puede no ser lo que diría este. */
+  get sello() { return [this.#bot.huella.slice(0, 12), this.#bot.huellaDelManifiesto.slice(0, 12), HONDO, PARECEN, BOTES].join("-"); }
   /** La mesa entera como datos sencillos, para guardarla en un archivo. */
-  guardar() { return structuredClone(this.#e); }
+  guardar() { return { ...structuredClone(this.#e), sello: this.sello }; }
   /** Lo que se sabe de cada persona, para dárselo a otra mesa en `conocidos`. */
   costumbres() {
     const salida = structuredClone(this.#e.conocidos);

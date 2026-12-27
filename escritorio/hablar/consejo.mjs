@@ -144,13 +144,13 @@ function razones({ di, bot }, mesa, s, c, { deSubir = false } = {}) {
   return [...salen, ...despues];
 }
 
-/** Mi última decisión de esta mano o de la anterior, si ahora no me toca: { mesa, s }. */
+/** Mi última decisión de esta mano o de la anterior, si ahora no me toca: { mesa, s, mia }. `mia`: si la aconsejó este bot. */
 function laDeAntes({ t, bot }) {
   for (let k = t.fotos.length - 1, n = 0; k >= 0 && n < 25; k--, n++) {
     const { mano, yo } = t.fotos[k].mesa;
     if (!mano || mano.acabada || mano.turno !== yo || !mano.misCartas || mano.tablero.length !== [0, 3, 4, 5][mano.ronda]) continue;
     const mesa = abrirMesa(t.fotos[k].mesa, { bot });
-    return { mesa, s: mesa.situacion() };
+    return { mesa, s: mesa.situacion(), mia: t.fotos[k].mesa.sello === t.mesa.sello };
   }
   return null;
 }
@@ -185,7 +185,7 @@ export function porque(con, { mas = false, deEso = false, facil: masFacil = fals
   const deSubir = /\b(?:solo|nomas|nada mas|no|nunca|sin) (?:le |la |les |me |dices que )*(?:igual\w*|pag\w+|sub\w+|resub\w+|raise)\b|\bpor que (?:igual\w+|pag\w+)\b/.test(limpio);
   const todas = razones(con, mesa, donde, c, { deSubir }), quien = `${JSON.stringify(donde.misCartas)}${donde.numero}/${donde.historia.length}`, ya = mas && ultimo?.porque === quien ? ultimo.dichas ?? 3 : 0;
   if (masFacil) return { texto: facil(mesa, donde, c), escena: supuesta, recuerda: { porque: quien, dichas: ultimo?.porque === quien ? ultimo.dichas : 0 } };
-  const lista = todas.slice(ya, ya + 3), antes = pasada ? `Te dije: ${deJugada(c.elegida, donde).manda}. ` : "";
+  const lista = todas.slice(ya, ya + 3), antes = pasada ? `${pasada.mia ? "Te dije" : "Eso te lo aconsejó el bot de antes. Yo te diría"}: ${deJugada(c.elegida, donde).manda}. ` : "";
   const hay = lista.length > 0 ? lista : ["Eso es todo lo que sé explicar de esta jugada."];
   return { texto: antes + (antes ? hay.slice(0, 2) : hay).join(" "), escena: supuesta, recuerda: { porque: quien, dichas: ya + 3 } };
 }

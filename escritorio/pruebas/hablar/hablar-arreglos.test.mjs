@@ -86,6 +86,15 @@ test("M5: el repaso no tapa los errores de antes", async () => {
   for (const q of ["la regue en algo?", "que hice mal hoy", "en que la regue"]) assert.match((await h.pide(q)).texto, /En la mano \d+ te dije/, q);
   assert.match((await h.pide("hice bien?")).texto, /en una sí hiciste otra cosa/);
 });
+test("lo que aconsejó otro bot no se cuenta como suyo", async () => {
+  const t = mesa({ reparte: 4 }), h = chat(t), a = alAzar(3), { fotos } = t.j.ventana, deAntes = () => t.j.ventana.fotos.forEach((f) => { f.mesa.sello = "otro"; });
+  assert.equal(typeof t.j.ventana.mesa.guardar().sello, "string"); assert.equal(fotos.length, 0);
+  // Hasta que he decidido algo y ahora le toca a otro.
+  const decide = async () => { let mia = false; await juegaAlAzar(t, a, 400, (_, p) => { if (mia && p.tipo === "accion") throw t; mia = p.tipo === "consejo"; }).catch((x) => { if (x !== t) throw x; }); };
+  await decide(); assert.match((await h.pide("por que")).texto, /^Te dije: /); assert.match((await h.pide("en que la regue")).texto, /^(?!.*cambió el bot).*decisi(?:ón|ones)/);
+  deAntes(); assert.match((await h.pide("por que")).texto, /^Eso te lo aconsejó el bot de antes\. Yo te diría: /); assert.match((await h.pide("en que la regue")).texto, /te lo aconsejó el bot de antes/);
+  await decide(); assert.match((await h.pide("por que")).texto, /^Te dije: /); assert.match((await h.pide("en que la regue")).texto, /desde que cambió el bot/);
+});
 test("M6: nombres con cariño, apodos y cómo es alguien", () => {
   for (const [q, quien] of [["como juega carlita", 3], ["y anita que tal", 1], ["pedrito farolea?", 4], ["que onda con roge", 5], ["beto siempre se va verdad?", 2], ["ana anda muy loca o que", 1], ["carla nunca suelta nada", 3]]) { const e = ve(q); assert.deepEqual([e.tipo, e.persona], ["persona", quien], q); }
   const otros = [{ nombre: "José", asiento: 1 }, { nombre: "Francisco", asiento: 2 }, { nombre: "Paso", asiento: 3 }]; for (const [q, quien] of [["como juega pepe", 1], ["y si paco me sube", 2], ["y si paso", null], ["que tal juega Paso", 3]]) assert.equal(entender(q, { gente: otros }).persona, quien, q);

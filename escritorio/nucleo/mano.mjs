@@ -99,11 +99,12 @@ function seguir(mano, ultimo, incluido = false) {
   mano.acabada = true;
 }
 
-export const minimo = (mano) => (mano.apuesta === 0 ? mano.bb : mano.apuesta + mano.subida);
+// La ciega solo lleva decimales en las manos que hondo.mjs le enseña a la red.
+export const minimo = (mano) => (mano.apuesta === 0 ? Math.ceil(mano.bb) : mano.apuesta + mano.subida);
 export const maximo = (mano) => mano.calle[mano.turno] + mano.fichas[mano.turno];
 export const paraIgualar = (mano) => Math.min(Math.max(0, mano.apuesta - mano.calle[mano.turno]), mano.fichas[mano.turno]);
 /** Un todo dentro que no llega a una subida entera no deja volver a subir a quien ya habló. */
-const abierta = (mano) => mano.actuo[mano.turno] < 0 || mano.apuesta - mano.actuo[mano.turno] >= mano.subida;
+export const abierta = (mano) => mano.actuo[mano.turno] < 0 || mano.apuesta - mano.actuo[mano.turno] >= mano.subida;
 const alguienPuedeIgualar = (mano) => cada((i) => i).some((i) => i !== mano.turno && mano.estado[i] === JUEGA && mano.calle[i] + mano.fichas[i] > mano.apuesta);
 
 /** Los seis tamaños del bote, sin mirar si alcanzan las fichas. */

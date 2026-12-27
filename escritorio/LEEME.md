@@ -43,9 +43,9 @@ no está o no hay memoria, el chat contesta igual lo de póker. Esc cierra el ch
 - «7 de cada 10 veces» no es lo seguro que está de ganar: es cuántas veces haría eso con esa mano. Cambia a propósito,
   para que no le lean las cartas.
 - **No gana siempre.** A la larga les ganó a jugadores inventados por programas. Contra personas de verdad no se ha probado.
-- **Con muchas fichas** (más de 75 ciegas en juego) juega como si nadie tuviera más de 75, que es lo que practicó, y no hace
-  la cuenta de la última carta, que ahí le salía peor. Así un jugador fuerte le gana mucho menos, aunque a quien lo paga
-  todo le saca menos de lo que podría.
+- **Con muchas fichas** (más de 75 ciegas en juego) juega como si nadie tuviera más de 60, que es con lo que mejor juega, y
+  no hace la cuenta de la última carta, que ahí le salía peor. Así un jugador fuerte le gana mucho menos, aunque a quien lo
+  paga todo le saca menos de lo que podría.
 - **Un experto le puede ganar**, sobre todo cuando quedan dos. Donde mejor juega: torneos de 4 a 6, con 1,500 fichas y
   ciegas 10/20.
 

@@ -263,6 +263,19 @@ cuando ella va con todo. Contra sí misma juega de otra forma, así que nunca vi
 **La memoria es solo una parte.** En sesiones de una mano, sin nada que recordar de nadie, el rival aún gana 343
 (±30); en las de 100 manos, 486 (±37).
 
+**Comparada con el remiendo,** que es lo que pide el punto 2, con 100 ciegas y 4,000 sesiones:
+
+| Mesa | Ella sola entre redes con el remiendo | Una con el remiendo entre redes como ella | Su rival de la semilla 2 contra el remiendo | El de la semilla 3 |
+|---|---:|---:|---:|---:|
+| 4 jugadores | +9.6 (±4.0) | −5.1 (±3.8) | −54.1 (±9.7) | −57.7 (±9.8) |
+| 3 jugadores | +15.2 (±4.2) | −12.3 (±4.0) | −91.3 (±9.7) | −55.8 (±9.0) |
+| 2 jugadores | +5.8 (±4.4) | −0.5 (±4.4) | −272.1 (±9.6) | −292.6 (±9.1) |
+| 6 jugadores | +3.1 (±3.3) | −1.4 (±3.2) | −44.1 (±4.9) | −26.4 (±5.1) |
+
+Una contra otra gana ella, por poco. Pero sus dos rivales, que a ella le ganan, contra el remiendo pierden en todas
+las mesas. Ellos no practicaron contra él, así que esto no dice cuánto aguanta: para eso es el rival del apartado
+siguiente. Falta la misma cuenta con 250 ciegas. Fallado el punto 1, ya no cambia la respuesta.
+
 La red y los dos rivales están en `entrenamiento/`: `promedio-sin-torneo`, `rival-sin-torneo-2` y
 `rival-sin-torneo-3`.
 

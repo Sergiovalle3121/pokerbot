@@ -203,7 +203,12 @@ contrarios: cuanto más toma a alguien por gente, más copia, más le gana si de
 hiciera pasar por ella hasta el final y ahí no fallara nunca. A la red sola, ese jugador le ganaría 39.6. En los finales del
 punto 3 pasa lo mismo, en más grande: 17.3 con la de hoy, 26.5 con la nueva y 37.0 contra la red sola.
 
-El 4 y el 5 se miden también, para que se sepa todo si alguien vuelve a esto. Ya no deciden.
+El 4 y el 5 se midieron también, aunque ya no decidían. **Los pasa los dos: solo falla el 6.**
+
+- **4. Contra las nueve y los desconocidos, como son:** de media gana 0.2 (±0.1) menos que con la lectura de hoy; el límite
+  era 0.5. La que más pierde es normal, 0.3 (±0.3). Los 60 desconocidos, 0.1 o menos.
+- **5. Contra los rivales entrenados:** `rival-autojuego-promedio` gana 0.4 menos y `rival-apuesta-minima` 0.6 menos; podían
+  ganar hasta 1 más.
 
 ## Lo que no se sabe
 

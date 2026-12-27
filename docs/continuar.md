@@ -992,8 +992,8 @@ así (`docs/ultima-ronda-calculada.md`, «Copiar también a la gente real»).
 personas de verdad el bot se equivoca mucho: de cada 100 que ha visto 50 manos, toma por fuertes a
 43, y esos no juegan mejor el final. Con otra lista, que tiene cuatro clases de gente real, toma por
 fuertes a 3, y les gana de 2 a 6 ciegas más por cada 100 manos. Pero quien no fallara nunca en el
-final le ganaría 3.2 más, y el límite era 2. Está en el código, apagada (`list=real.v1`), y
-`docs/encargo-lectura-con-gente-real.md` tiene todas las cifras.
+final le ganaría 3.2 más, y el límite era 2. Las otras cinco condiciones las pasa. Está en el
+código, apagada (`list=real.v1`), y `docs/encargo-lectura-con-gente-real.md` tiene todas las cifras.
 
 **La gente medida no pasa, y no se usa.** De estas manos salen seis clases de persona, y se separan
 de la gente 1.2 (±0.3) puntos después del flop, la sexta parte que las nueve. Pero tenían que pasar

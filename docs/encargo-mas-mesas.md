@@ -309,6 +309,46 @@ En el programa del dueño (`escritorio/`), con su permiso: juega siempre que no 
 torneos, las manos que empiecen con más de 75 ciegas serán de la que mejor mida. Lo escribe la otra
 sesión cuando esté la red. En la app no hace falta: sus torneos empiezan con 75.
 
+**Lo que faltaba medir de `promedio-sin-torneo` (paso 2, punto 2; 27 de diciembre).** Todo sin torneo, en sesiones
+de 100 manos y en ciegas por cada 100 manos:
+
+- **Los dos rivales que practicaron contra ella pierden contra el remiendo** en todas las mesas. Con 100 ciegas:
+  −109 y −92 con dos jugadores, −80 y −21 con tres, −53 y −47 con cuatro, −36 y −40 con seis (márgenes de 20 a
+  49). Con 250 pierden de 584 a 829. A ella le ganan aquí lo mismo que en la otra máquina: 522 (±29), 218 (±31),
+  135 (±27) y 41 (±16).
+- **Entre ellas empatan.** La nueva sola entre copias con el remiendo gana 9 (±16) con cuatro jugadores y 4 (±13)
+  con dos; la del remiendo sola entre copias de la nueva, −4 (±14) y +23 (±13).
+- **A la gente, según la mesa.** Las dos juegan las mismas manos contra las mismas personas. Esto es lo que la nueva
+  gana de más que el remiendo; «mira el tamaño» es quien paga menos cuanto más le apuestan:
+
+| Mesa | Gente medida | Gente que mira el tamaño |
+|---|---:|---:|
+| 6 jugadores, 40 ciegas | +9 (±9) | +10 (±9) |
+| 6 jugadores, 75 ciegas | +36 (±15) | +36 (±15) |
+| 6 jugadores, 100 ciegas | +33 (±13) | +16 (±13) |
+| 6 jugadores, 250 ciegas | +117 (±29) | +57 (±26) |
+| 5 jugadores, 100 ciegas | +5 (±12) | +1 (±12) |
+| 5 jugadores, 250 ciegas | +54 (±23) | +22 (±22) |
+| 4 jugadores, 100 ciegas | −25 (±18) | −26 (±17) |
+| 4 jugadores, 250 ciegas | −5 (±36) | −47 (±32) |
+| 3 jugadores, 100 ciegas | −14 (±16) | −20 (±15) |
+| 2 jugadores, 100 ciegas | +41 (±13) | +12 (±12) |
+| 2 jugadores, 250 ciegas | +120 (±23) | +25 (±18) |
+
+Las filas de seis y de cinco son de una segunda tanda, con cartas nuevas: en la primera las de seis ya salían bien.
+
+**Con seis jugadores puede valer.** Es la única mesa donde cabe en su examen (50 y 52, con un límite de 62), y donde
+le gana más a la gente con cualquier cantidad de fichas. Con dos también le gana más, pero quien practica contra ella
+le saca más de 440: ahí no.
+
+**La regla, escrita antes de medir más.** Sus dos rivales practicaron en mesas de 2, 3, 4 y 6. Falta uno que
+practique solo en las de seis: semilla 4, 75.6 millones, `--seats 6 --cash --random-start 1`. Se mide como los
+otros, con 100 ciegas y 10,000 sesiones.
+
+- **Si gana 62 o menos,** en el programa, sin torneo y con seis personas con fichas, juega la red nueva. En las demás
+  mesas sigue lo de ahora. Antes de ponerla hace falta el permiso del dueño.
+- **Si gana más,** no se usa en ninguna mesa.
+
 ## De dónde sale
 
 La idea y las medidas son de la sesión de la computadora del dueño. ChatGPT propuso el reparto de

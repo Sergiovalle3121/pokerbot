@@ -1,0 +1,141 @@
+# Encargo: que la red aprenda a jugar con muchas fichas y pocos jugadores
+
+26 de diciembre de 2026. Para la sesión de la nube que lleva el bot.
+
+**En corto.** La red nunca ha visto una mesa de tres o cuatro personas con 100 ciegas o más cada una.
+Ahí juega muy mal: con cuatro y 250 ciegas entra a **todas** las manos y va con todo en la última
+carta con manos medianas. El dueño quiere jugar así con sus amigos. Hace falta un entrenamiento en
+esas mesas. El simulador ya las sabe jugar: falta sentar ahí al autojuego.
+
+Ciegas grandes por cada 100 manos y márgenes del 95 %. **MEDIDO:** con un simulador en JavaScript, en
+la computadora del dueño, y sin el cálculo de la última carta. Falta repetirlo aquí (paso 0).
+
+## Lo que se ha medido
+
+Lo que gana cada rival entrenado, él solo entre copias de la red con la que practicó. **Sin torneo:**
+las ciegas no suben y todos empiezan cada mano con las mismas fichas. Ninguno practicó en estas mesas:
+un rival que lo haga ganará más.
+
+| Mesa | `bot`, la de la app | `autojuego-promedio` | `promedio-25` | `promedio-55` |
+|---|---:|---:|---:|---:|
+| 4 jugadores, 100 ciegas | +308 (±20) | **+75 (±13)** | +136 (±16) | +154 (±18) |
+| 4 jugadores, 250 ciegas | +784 (±51) | **+292 (±31)** | +526 (±40) | +512 (±45) |
+| 3 jugadores, 250 ciegas | +578 (±46) | **+298 (±27)** | +487 (±34) | +412 (±34) |
+| 2 jugadores, 250 ciegas | −67 (±35) | **+99 (±17)** | +281 (±24) | +385 (±25) |
+| 6 jugadores, 250 ciegas | +41 (±40) | **−21 (±15)** | −36 (±16) | −14 (±16) |
+| 4 jugadores, 250 ciegas, torneo a un solo premio, ciegas cada 20 manos | +274 (±29) | **+90 (±14)** | +168 (±18) | +182 (±21) |
+
+Con cuatro y 250 ciegas, cada copia de `autojuego-promedio` pierde 97. No jugar ninguna mano cuesta
+37.5: **le iría mejor levantándose de la mesa.**
+
+**Por qué.** Los torneos de entrenamiento empiezan con 75 ciegas y las fichas de la mesa no crecen:
+cuando quedan tres o cuatro, las ciegas ya han subido. `sim.rs` lo evita a propósito («two players
+with 200 big blinds each would only teach a game this structure never reaches»). Y a la red le cuesta
+notar que está fuera de lo que conoce: su entrada de fichas entre bote se acaba en 12.
+
+| `autojuego-promedio`, sin torneo | Sin subida antes, se retira | Entra en | Va con todo en la última carta, si es más de 3 botes |
+|---|---:|---:|---:|
+| 6 jugadores, 75 ciegas | 70 % | 25 % de las manos | 2 % |
+| 6 jugadores, 250 ciegas | 66 % | 28 % | 2 % |
+| 4 jugadores, 75 ciegas | 54 % | 42 % | 3 % |
+| 4 jugadores, 250 ciegas | **0 %** | **79 %** | **20 %** |
+
+## El remiendo, ya escrito
+
+Es para el programa del dueño y espera su permiso; aquí todavía no está. Con más de 75 ciegas en juego,
+a la red se le enseña la mano como ella la conoce, y no se entrena nada:
+
+- **Antes del flop,** si nadie ha puesto 20 ciegas, las fichas de todos se recortan a 75.
+- **Después, o con apuestas grandes,** parece más grande la ciega: así lo que queda por jugar y el bote
+  guardan su proporción.
+- **No va con todo por más de 3 botes:** apuesta 2.
+
+| Rival, entre copias de `autojuego-promedio` | Mesa, sin torneo | Sin el remiendo | Con él |
+|---|---|---:|---:|
+| `rival-con-alumna` | 4 jugadores, 100 ciegas | +75 (±13) | **−2 (±17)** |
+| `rival-con-alumna` | 3 jugadores, 100 ciegas | +29 (±19) | **−17 (±16)** |
+| `rival-con-alumna` | 2 jugadores, 100 ciegas | −9 (±15) | **−31 (±13)** |
+| `rival-con-alumna` | 6 jugadores, 100 ciegas | −14 (±12) | −21 (±12) |
+| `rival-con-alumna` | 4 jugadores, 250 ciegas | +292 (±31) | **−25 (±33)** |
+| `rival-con-alumna` | 3 jugadores, 250 ciegas | +298 (±27) | **−32 (±27)** |
+| `rival-con-alumna` | 2 jugadores, 250 ciegas | +99 (±17) | **−87 (±20)** |
+| `rival-con-alumna` | 6 jugadores, 250 ciegas | −21 (±15) | **−76 (±22)** |
+| `rival-bot-2` | 4 jugadores, 250 ciegas | +754 (±91) | **+50 (±56)** |
+| `rival-promedio-55` | 4 jugadores, 250 ciegas | +498 (±78) | **+6 (±48)** |
+
+**Lo que cuesta con la gente.** Depende de cómo conteste a una apuesta enorme. A la inventada, que paga
+igual un bote que sesenta, le gana mucho menos: con cuatro y 250 ciegas, de 648 a 208. Pero la de verdad
+no es así: en la última ronda sigue el 31 % ante una apuesta de 0.9 a 1.3 botes y el 20 % ante una mayor
+(`docs/manos-reales/informe.txt`). Con gente que paga menos cuanto más grande es la apuesta:
+
+| Mesa | Sin el remiendo | Con él | Diferencia |
+|---|---:|---:|---:|
+| 4 jugadores, 100 ciegas | 134 | 107 | −27 (±18) |
+| 4 jugadores, 250 ciegas | 229 | 184 | −45 (±42) |
+| 3 jugadores, 250 ciegas | 85 | 88 | +2 (±39) |
+| Torneo de 4 a un premio, 250 ciegas, % de una entrada | 232 | 271 | +40 (±29) |
+
+**Lo que no se sabe:** nadie ha practicado contra el remiendo. Quien lo haga ganará más, porque juega
+como si tuviera 75 ciegas aunque tenga 250. Por eso hace falta la red.
+
+## Paso 0. Comprobar que aquí sale lo mismo (10 minutos)
+
+```bash
+source scripts/training-linux.sh; E=entrenamiento
+python training/tools/cross_table.py --seats 4 --cash --tournaments 4000 \
+  --bot "v2=$E/autojuego-promedio/checkpoint.pt" --bot "app=$E/bot/checkpoint.pt" \
+  --rival "alumna=$E/rival-con-alumna/snapshots/000288.pt" \
+  --rival "bot-2=$E/rival-bot-2/snapshots/000288.pt"
+```
+
+**Sigue si** `alumna` le gana a `v2` de 45 a 105 ciegas por cada 100 manos, y `bot-2` a `app`, de 250 a
+370. Si no, una de las dos medidas está mal: para y dilo.
+
+## Paso 1. La red sin torneo (hora y media)
+
+Una red aparte: es otro juego, y así no se estropea lo que la de siempre sabe del torneo.
+
+- **Sale de `autojuego-promedio`,** la que menos pierde ahí, con el azar (0.012) y el ritmo (1.5e-4) de
+  siempre. 300 millones de decisiones. Después se promedian sus 13 últimas versiones.
+- **Todas las mesas, sin torneo** (`cash=True`), y más donde peor juega. De cada 100: 15 de seis, 15 de
+  cinco, 25 de cuatro, 25 de tres y 20 de dos. En cada tamaño, 60 % ella sola, 20 % con sus versiones
+  pasadas y 20 % con los estilos y los jugadores escritos de siempre. Solo cambia `training_lineups`.
+- **Más fichas** (`bring_chips`). Hoy, o todos traen 100 ciegas, o cada uno de 10 a 250 por su cuenta, y
+  así dos personas con más de 100 casi nunca se encuentran. De cada 100 manos:
+  - 30, todos con las mismas, de 50 a 125 ciegas;
+  - 30, todos con las mismas, de 125 a 300;
+  - 40, cada uno las suyas, de 10 a 300, con dos personas de 100 o más.
+- **Sin la alumna** en la última ronda: aprendió los finales del torneo de siempre.
+- **Las entradas de la red no se tocan.** Las de fichas se acaban en 200 ciegas, las de fichas entre
+  bote en 12 y las de la mesa entera en 450, y cambiarlas obligaría a cambiar la app y las copias en
+  JavaScript. Las que van en logaritmos siguen subiendo. Si con esto no aprende, es lo siguiente.
+
+## Paso 2. Medir (dos horas)
+
+**Escrito antes de medir.** Dos rivales nuevos, con las semillas 2 y 3 y 75.6 millones cada uno, entrenan
+contra ella sin torneo: `train --against X --seats 2,3,4,6 --cash`, con las mismas fichas que el paso 1.
+
+**Vale si pasa las dos cosas:**
+
+1. **Contra esos dos rivales, sin torneo y con 100 ciegas,** cada copia pierde como mucho la mitad de lo
+   que cuesta no jugar ninguna mano. Es decir, el rival gana como mucho 56 con cuatro jugadores, 50 con
+   tres, 37 con dos y 62 con seis.
+2. **Es mejor que el remiendo.** Lo mide gratis la otra sesión, con 100 y con 250 ciegas: ella sola entre
+   tres redes con el remiendo gana, una red con el remiendo entre tres como ella pierde, los dos rivales
+   nuevos le ganan menos que al remiendo, y a la gente que mira el tamaño le gana al menos lo mismo.
+
+**Si no vale,** se anota y se dice en qué mesas falla. No se mueve ningún límite. Entonces lo siguiente es
+llevar el remiendo al simulador, para que un rival practique contra él.
+
+## Paso 3. Dónde se usa
+
+En el programa del dueño (`escritorio/`), con su permiso: juega siempre que no haya torneo. En los
+torneos, las manos que empiecen con más de 75 ciegas serán de la que mejor mida. Lo escribe la otra
+sesión cuando esté la red. En la app no hace falta: sus torneos empiezan con 75.
+
+## De dónde sale
+
+La idea y las medidas son de la sesión de la computadora del dueño. ChatGPT propuso el reparto de
+jugadores y de fichas, las dos semillas y el límite por lo que cuesta no jugar: el primero que se
+escribió, «la mitad que hoy», habría dado por bueno perder 146. También pidió ampliar las entradas de la
+red: eso se deja para después.

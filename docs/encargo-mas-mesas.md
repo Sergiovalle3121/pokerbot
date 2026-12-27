@@ -389,13 +389,13 @@ otros, con 100 ciegas y 10,000 sesiones.
 - **Si gana más,** no se usa en ninguna mesa.
 
 **Hecho el 27 de diciembre: gana 150.1 (±5.4), así que no se usa en ninguna mesa.** El límite era 62, y ni jugar ni
-una mano sale tan caro: 125. Es el triple de lo que ganaban ahí los dos que practicaron también en otras mesas: con
-las mismas decisiones, quien se dedica a una sola mesa aprende mucho más de ella. Está en
+una mano sale tan caro: 125. Es casi el triple de lo que ganaban ahí los dos que practicaron también en otras mesas:
+con las mismas decisiones, quien se dedica a una sola mesa aprende mucho más de ella. Está en
 `entrenamiento/rival-sin-torneo-seis`.
 
 **Ojo con las otras cifras de seis jugadores.** Los 28 (±2) que le gana `rival-remiendo-2` al remiendo también son de
-un rival que repartió su práctica entre cuatro mesas. Uno que practique solo en las de seis le ganará más. No se ha
-medido, y hasta entonces no se puede decir que ahí el remiendo aguante mejor que la red.
+un rival que repartió su práctica entre cuatro mesas. Es de esperar que uno que practique solo en las de seis le gane
+más. No se ha medido, y hasta entonces no se puede decir que ahí el remiendo aguante mejor que la red.
 
 ## De dónde sale
 

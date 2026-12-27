@@ -1281,8 +1281,15 @@ cada grupo, lo que gana la red de hoy y lo que gana de más la nueva:
 - **Entre cinco bots de la app: no pasa.** Pierde un 3.9 % (±1.0) de una entrada por torneo en
   80,024 torneos, y el límite era un 3.2 %. La red de 25 versiones, de la que sale, ya perdía un
   3.6 % (±1.0).
-- **Los demás fuertes** se miden igual, aunque eso ya decide, para saber qué se gana y qué se pierde
-  con ella.
+- **Los doce rivales guardados,** cada uno solo entre cinco copias, en los mismos 20,000 torneos:
+  **no pasa, por uno.** `rival-liga-38-2` le gana 5.4 ciegas, 3.8 (±1.1) más que a la de hoy, y el
+  límite era 3. Ninguno de los otros once pasa de 1.6 más. Pero todos juntos le ganan menos: 5.3 de
+  media, y a la de hoy 8.3 (la diferencia es de 3.0, ±0.5). El que más, 22.3 y 32.5.
+- **La gente medida en manos de verdad,** corregida, en 10,000 torneos: 10.1 (±1.8) ciegas y un
+  10.8 % (±4.4) por torneo más que la de hoy; la de los otros jugadores, 10.9 (±1.7) y un 9.7 %
+  (±4.4). El cambio de red de aquí arriba les ganaba casi lo mismo.
+- **Falta** su rival nuevo, y cuánto gana calculando la última ronda. Ya no decide si pasa: sirve
+  para saber qué se gana y qué se pierde con ella.
 
 ### Más tipos de mesa (lo pidió el dueño)
 

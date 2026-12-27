@@ -1302,6 +1302,11 @@ solas; el rival, uno que practica 75.6 millones de decisiones solo contra ese bo
 | la que cambia de red con quien parece gente | 102.2 % | 120.6 |
 | la que solo practicó con gente | 115.9 % | más de 151 (uno que ni practicó contra ella) |
 
+**En el programa del dueño arriesgaría menos de lo que dice esa tabla.** Ese rival practicó contra
+la alumna, que imita el cálculo de la última ronda. Contra el cálculo de verdad, con el plan que
+lleva el programa, gana 12.3 (±2.7) ciegas y un 19.0 % (±4.2) de una entrada por torneo. El suyo le
+gana al bot que tiene hoy el programa 10.6 (±1.7) y un 16.1 % (±3.4).
+
 **Más práctica, y también contra quien ya supo ganarle. Escrito el 27 de diciembre, antes de
 lanzarlo.** Es el segundo intento de una sola red para los dos, y el último.
 

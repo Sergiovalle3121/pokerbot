@@ -333,8 +333,9 @@ de las veces en el flop y el 84 % en el turn. Espera a que el bot apueste, que l
 sube: a una apuesta de hasta medio bote, el 36 % en el flop y el 39 % en el turn. El bot se retira demasiado. Ante
 una apuesta de medio bote o menos se va el 44 % de las veces en el flop, el 42 % en el turn y el 40 % en la última
 ronda; ante una de hasta un bote, el 64, el 57 y el 65 %. Apostar medio bote con cualquier cosa sale a cuenta si el
-otro se va más del 33 %, y un bote, más del 50 %. En la última ronda el rival va con todo en el 19 % de las manos, y
-el bot le paga una de cada diez. De la última carta sale una parte pequeña: la mayor es la del flop y la del turn.
+otro se va más del 33 %, y un bote, más del 50 %. En la última ronda el rival va con todo en el 19 % de las manos y
+el bot le paga una de cada diez: de ahí salen solo 24 de las 234, porque cuando le paga pierde mucho. Por dónde
+acaba la mano: en la última ronda gana 133, en el turn 65, en el flop 32 y antes del flop 4.
 
 ## Paso 3. Dónde se usa
 

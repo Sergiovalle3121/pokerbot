@@ -1223,7 +1223,7 @@ nueva. A quien casi no se ha visto todavía no se le aplica. Todo con las redes 
   que en su mesa nadie es un jugador muy bueno, sabiendo cuánto le ganaría uno. Eso también lo
   decide él.
 
-**Medido el 27 de diciembre: no se enciende sola.** Pasa la 1, y fallan la 2, por poco, y la 3:
+**Medido el 27 de diciembre: no se enciende.** Pasa la 1, y fallan las otras tres:
 
 1. **La gente: pasa.** Gana 28.0 (±0.7) ciegas y un 24.8 % (±1.5) más por torneo, de media con los
    tres grupos que no vio: +42.1 (±1.4) con las nueve, +6.0 (±0.6) con las seis y +36.0 (±1.4) con
@@ -1235,8 +1235,13 @@ nueva. A quien casi no se ha visto todavía no se le aplica. Todo con las redes 
 3. **`rival-autojuego-largo`, sin su fila: no pasa.** A la red de hoy le gana 15.6 (±1.6), y a esta,
    4.8 (±1.5) más; el límite era 3. Los otros rivales ya no cambian la respuesta y no se midieron.
 
-El rival del punto 4 se entrena de todos modos, para poder decirle al dueño cuánto le ganaría
-alguien muy bueno.
+4. **Un rival nuevo que lo sepa: no pasa, ni de lejos.** Gana **120.6**, y el límite era 20.9. Con
+   la mitad de la práctica ganaba 11.1: tarda en dar con el truco, y entonces gana diez veces más.
+   Se hace pasar por gente. Con él en la mesa, la red de gente decide el 40 % de las veces después
+   del flop; con otra copia de la red de hoy en su lugar, el 11 %. Entre dos jugadores gana 300.
+
+**Así que este cambio no se usa.** Contra gente gana mucho, pero quien descubra que el bot juega
+peor contra los malos solo tiene que parecerlo.
 
 **Otra manera: una sola red que practica con los dos. Escrito el 27 de diciembre, antes de
 lanzarla.** En lugar de elegir la red según la lectura, una sola que en el autojuego se encuentra
@@ -1258,6 +1263,147 @@ a quién tiene delante: `train --strangers atento --strangers-share 0.5`, sin `-
 - **Si pasa todo,** entrena otro rival con la semilla 3 (la media de los dos, como mucho 20.9) y se
   mide con la última ronda calculada. Si algo falla, se anota y ya. En el programa del dueño no
   entra sin su sí.
+
+**Lo que sale, el 27 de diciembre.** Se entrenó en una hora. Contra la gente, en 20,000 torneos con
+cada grupo, lo que gana la red de hoy y lo que gana de más la nueva:
+
+| Contra | La de hoy, ciegas | La nueva | La de hoy, por torneo | La nueva |
+|---|---:|---:|---:|---:|
+| las nueve | +59.4 (±1.4) | +25.4 (±1.7) | +90.0 % (±2.4) | +18.0 % (±3.0) |
+| las seis del examen | +22.5 (±0.8) | +8.0 (±0.9) | +54.8 % (±2.3) | +10.7 % (±3.0) |
+| los típicos | +64.2 (±1.5) | +29.7 (±2.0) | +87.8 % (±2.4) | +17.6 % (±3.0) |
+| **la media de los tres** | +48.7 (±0.7) | **+21.0 (±0.9)** | +77.5 % (±1.4) | **+15.4 % (±1.7)** |
+| los flexibles | +66.9 (±1.4) | +26.6 (±1.8) | +90.7 % (±2.3) | +18.0 % (±3.0) |
+| los atentos | +64.6 (±1.4) | +27.6 (±1.8) | +91.1 % (±2.3) | +14.9 % (±2.9) |
+
+- **La gente: pasa, por poco** (el límite era +20). Gana menos que la que solo practicó con gente
+  (+85.1), y a las seis más que con el cambio de red (+6.0). Con los atentos practicó.
+- **Entre cinco bots de la app: no pasa.** Pierde un 3.9 % (±1.0) de una entrada por torneo en
+  80,024 torneos, y el límite era un 3.2 %. La red de 25 versiones, de la que sale, ya perdía un
+  3.6 % (±1.0).
+- **Los doce rivales guardados,** cada uno solo entre cinco copias, en los mismos 20,000 torneos:
+  **no pasa, por uno.** `rival-liga-38-2` le gana 5.4 ciegas, 3.8 (±1.1) más que a la de hoy, y el
+  límite era 3. Ninguno de los otros once pasa de 1.6 más. Pero todos juntos le ganan menos: 5.3 de
+  media, y a la de hoy 8.3 (la diferencia es de 3.0, ±0.5). El que más, 22.3 y 32.5.
+- **La gente medida en manos de verdad,** corregida, en 10,000 torneos: 10.1 (±1.8) ciegas y un
+  10.8 % (±4.4) por torneo más que la de hoy; la de los otros jugadores, 10.9 (±1.7) y un 9.7 %
+  (±4.4). El cambio de red de aquí arriba les ganaba casi lo mismo.
+- **Un rival nuevo, con la semilla 2: no pasa, por poco.** Gana 23.1, y el límite era 20.9. A la
+  red de 25 versiones, de la que sale, le ganan 10.3 y 12.2, y a la de hoy, 16.3.
+
+**Así que no pasa:** cumple una condición de cuatro, y las otras tres fallan por poco. Pero ahora se
+ve el precio de cada camino. La gente es la media de los tres grupos que ninguna vio, con las redes
+solas; el rival, uno que practica 75.6 millones de decisiones solo contra ese bot:
+
+| La red | Le gana a la gente, por torneo | Le gana un rival que practica contra ella |
+|---|---:|---:|
+| la de hoy | 77.5 % | 16.3 |
+| **la que practica con los dos** | **92.9 %** | **23.1** |
+| la que cambia de red con quien parece gente | 102.2 % | 120.6 |
+| la que solo practicó con gente | 115.9 % | más de 151 (uno que ni practicó contra ella) |
+
+**En el programa del dueño arriesgaría menos de lo que dice esa tabla.** Ese rival practicó contra
+la alumna, que imita el cálculo de la última ronda. Contra el cálculo de verdad, con el plan que
+lleva el programa, gana 12.3 (±2.7) ciegas y un 19.0 % (±4.2) de una entrada por torneo. El suyo le
+gana al bot que tiene hoy el programa 10.6 (±1.7) y un 16.1 % (±3.4).
+
+**Y lo que le ganaría a la gente depende de cómo juegue la última ronda.** El plan se eligió para la
+red de hoy. Esto es lo que añade calcular con él, en % de una entrada por torneo:
+
+| Contra | A la red de hoy | A la que practica con los dos |
+|---|---:|---:|
+| las nueve | +5.4 % (±1.2) | −0.3 % (±1.2) |
+| las seis del examen | +0.4 % (±0.6) | −4.3 % (±1.3) |
+| los típicos | +2.8 % (±0.8) | −3.2 % (±1.3) |
+| las nueve, con la última ronda de las manos de verdad | +2.0 % (±0.6) | +4.5 % (±1.0) |
+
+Contra la gente inventada, la ventaja de la nueva bajaría en el programa de un 15.4 % a un 10.0 %
+(±1.9). Contra quien juega la última ronda como en las manos de verdad, subiría 2.5 (±1.2). Con esta
+red el plan no pasa el tercer límite de `encargo-copiar-gente-real.md`: con los típicos y con los
+flexibles quita 2.1 (±1.3) ciegas, y podía quitar 0.5.
+
+**Más práctica, y también contra quien ya supo ganarle. Escrito el 27 de diciembre, antes de
+lanzarlo.** Es el segundo intento de una sola red para los dos, y el último.
+
+- **Cómo.** La misma red sigue otros 100 millones de decisiones, con los mismos ajustes y la misma
+  gente en la mitad de las mesas. En una de cada cuatro de las otras se sientan tres rivales
+  guardados (`--league`): el suyo, el que conoce el cambio de red y `rival-autojuego-promedio`, que
+  es el que más le gana de los doce.
+- **Se promedian sus 26 últimas versiones,** y no 13. De la red de hoy a la de 25, con el doble de
+  versiones, lo que gana su rival bajó de 16.3 a 11.3. (Con 55 no siguió bajando: 16.6.)
+- **Los límites son los mismos:** la gente, al menos +20 y ninguno pierde; entre cinco bots de la
+  app, no perder más de un 3.2 %; de los once rivales guardados que no se sientan, ninguno gana más
+  de 3 por encima de lo que gana a la de hoy; y dos rivales nuevos, con las semillas 2 y 3, de media
+  como mucho 20.9.
+- **Si pasa,** se mide calculando la última ronda y se le ofrece al dueño. **Si no,** no hay un
+  tercer intento: se le enseñan las que hay, con lo que gana y lo que arriesga cada una, y elige él.
+
+**Lo que sale, el 28 de diciembre.** Se entrenó en una hora. Contra la gente, en 20,000 torneos con
+cada grupo, lo que gana la red de hoy y lo que gana de más la del segundo intento:
+
+| Contra | La de hoy, ciegas | La nueva | La de hoy, por torneo | La nueva |
+|---|---:|---:|---:|---:|
+| las nueve | +59.4 (±1.4) | +29.7 (±1.8) | +90.0 % (±2.4) | +20.7 % (±3.1) |
+| las seis del examen | +22.5 (±0.8) | +9.0 (±1.0) | +54.8 % (±2.3) | +11.8 % (±3.2) |
+| los típicos | +64.2 (±1.5) | +33.0 (±2.0) | +87.8 % (±2.4) | +23.5 % (±3.1) |
+| **la media de los tres** | +48.7 (±0.7) | **+23.9 (±0.9)** | +77.5 % (±1.4) | **+18.7 % (±1.8)** |
+| los flexibles | +66.9 (±1.4) | +30.9 (±1.9) | +90.7 % (±2.3) | +22.4 % (±3.0) |
+| los atentos | +64.6 (±1.4) | +31.1 (±1.9) | +91.1 % (±2.3) | +19.2 % (±3.0) |
+
+- **La gente: pasa** (el límite era +20), y gana algo más que la del primer intento con todos.
+- **Entre cinco bots de la app: no pasa, por una décima.** Pierde un 3.3 % (±1.0) de una entrada por
+  torneo en 80,024 torneos; el límite era un 3.2 %. La red de hoy pierde lo mismo: un 3.2 % (±1.0).
+- **Los once rivales guardados que no se sentaron: no pasa, por uno.** `rival-liga-38-2` le gana 5.4
+  ciegas, 3.8 (±1.0) más que a la de hoy, y el límite era 3. Con los otros diez ha dado la vuelta:
+  a la red de hoy le ganan 6.5 de media, y con esta pierden 9.7 (la diferencia es de 16.2, ±0.5).
+  Pierde cada uno de los diez, también `rival-autojuego-largo`, que a la de hoy le gana 15.4.
+- **La gente medida en manos de verdad,** corregida, en 10,000 torneos: 12.9 (±1.7) ciegas y un
+  15.8 % (±4.3) por torneo más que la de hoy; la de los otros jugadores, 12.2 (±1.7) y un 14.1 %
+  (±4.8). Sin corregir sale casi lo mismo: un 16.1 % y un 15.2 %.
+- **Dos rivales nuevos, con las semillas 2 y 3: pasa.** Ganan 16.3 y 16.0, y el límite era 20.9 de
+  media. Es lo mismo que gana el suyo a la red de hoy: 16.3. Al primer intento le ganaba 23.1.
+
+**Así que tampoco pasa:** cumple dos condiciones de cuatro, y las otras dos fallan por muy poco. Por
+la norma no hay un tercer intento, y elige el dueño.
+
+**Dentro del programa del dueño,** con la última ronda calculada y el mismo plan de la versión 2, en
+% de una entrada por torneo:
+
+| Contra | El cálculo añade a la de hoy | El cálculo añade a la nueva | La nueva gana de más en el programa |
+|---|---:|---:|---:|
+| las nueve | +5.4 % (±1.2) | −1.2 % (±1.1) | +14.0 % (±3.5) |
+| las seis del examen | +0.4 % (±0.6) | −5.4 % (±1.4) | +6.0 % (±3.5) |
+| los típicos | +2.8 % (±0.8) | −4.4 % (±1.3) | +16.3 % (±3.4) |
+| **la media de los tres** | +2.9 % (±0.5) | −3.7 % (±0.7) | **+12.1 % (±2.0)** |
+| los flexibles | −0.6 % (±0.9) | −4.7 % (±1.4) | +18.2 % (±3.4) |
+| las nueve, con la última ronda de las manos de verdad | +2.0 % (±0.6) | +2.8 % (±1.1) | no se midió |
+
+El bot que tiene hoy el programa le gana a la gente de esos tres grupos un 80.4 % (±1.5) por torneo;
+con esta red, un 92.5 %. Contra la gente inventada, calcular le quita un poco; contra la última
+ronda de las manos de verdad, le añade. Como en el primer intento, el plan no pasa el tercer límite
+de `encargo-copiar-gente-real.md`: con los típicos y los flexibles quita 3.3 ciegas de media.
+
+Sus dos rivales le ganan ahí 6.7 (±2.2) y 8.4 (±2.2) ciegas, un 11.0 % (±3.6) y un 10.9 % (±3.7) de
+una entrada por torneo. El suyo le gana al bot de hoy 10.6 (±1.7) y un 16.1 % (±3.4). Todo junto:
+
+| Dentro del programa | Le gana a la gente, por torneo | Le gana un rival que practica contra ella |
+|---|---:|---:|
+| la de hoy | 80.4 % (±1.5) | 16.1 % (±3.4) |
+| el primer intento | 90.3 % (±2.5) | 19.0 % (±4.2) |
+| **el segundo** | **92.5 % (±2.5)** | **11.0 % (±2.6),** la media de dos |
+
+**En las otras mesas del programa,** con las redes solas y 10,000 torneos con cada uno, lo que gana
+la nueva de más a la gente y lo que gana a cada una el rival que más le gana de tres (`rival-bot-2`,
+`rival-con-alumna` y el primero que practicó contra la nueva):
+
+| Torneos que empiezan con | Los típicos | Los flexibles | El que más, a la de hoy | El que más, a la nueva |
+|---|---:|---:|---:|---:|
+| cuatro | +14.9 % (±2.5) | +12.0 % (±2.3) | 19.0 % (±2.3) | 14.7 % (±2.2) |
+| cinco | +16.7 % (±3.4) | +20.1 % (±3.5) | 22.3 % (±2.8) | 15.8 % (±2.7) |
+
+Sin torneo, con cuatro jugadores, 100 ciegas y el remiendo de las manos hondas que ya lleva el
+programa, ninguno de los tres le gana a ninguna. El que menos pierde queda en −0.3 (±6.6) ciegas
+contra la de hoy y en −43.5 (±6.2) contra la nueva. Falta quien practique ahí contra ella.
 
 ### Más tipos de mesa (lo pidió el dueño)
 

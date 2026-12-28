@@ -1338,6 +1338,29 @@ lanzarlo.** Es el segundo intento de una sola red para los dos, y el último.
 - **Si pasa,** se mide calculando la última ronda y se le ofrece al dueño. **Si no,** no hay un
   tercer intento: se le enseñan las que hay, con lo que gana y lo que arriesga cada una, y elige él.
 
+**Lo que sale, el 28 de diciembre.** Se entrenó en una hora. Contra la gente, en 20,000 torneos con
+cada grupo, lo que gana la red de hoy y lo que gana de más la del segundo intento:
+
+| Contra | La de hoy, ciegas | La nueva | La de hoy, por torneo | La nueva |
+|---|---:|---:|---:|---:|
+| las nueve | +59.4 (±1.4) | +29.7 (±1.8) | +90.0 % (±2.4) | +20.7 % (±3.1) |
+| las seis del examen | +22.5 (±0.8) | +9.0 (±1.0) | +54.8 % (±2.3) | +11.8 % (±3.2) |
+| los típicos | +64.2 (±1.5) | +33.0 (±2.0) | +87.8 % (±2.4) | +23.5 % (±3.1) |
+| **la media de los tres** | +48.7 (±0.7) | **+23.9 (±0.9)** | +77.5 % (±1.4) | **+18.7 % (±1.8)** |
+| los flexibles | +66.9 (±1.4) | +30.9 (±1.9) | +90.7 % (±2.3) | +22.4 % (±3.0) |
+| los atentos | +64.6 (±1.4) | +31.1 (±1.9) | +91.1 % (±2.3) | +19.2 % (±3.0) |
+
+- **La gente: pasa** (el límite era +20), y gana algo más que la del primer intento con todos.
+- **Entre cinco bots de la app: no pasa, por una décima.** Pierde un 3.3 % (±1.0) de una entrada por
+  torneo en 80,024 torneos, y el límite era un 3.2 %. La red de hoy pierde lo mismo: un 3.2 % (±1.0).
+- **Los once rivales guardados que no se sentaron: no pasa, por uno.** `rival-liga-38-2` le gana 5.4
+  ciegas, 3.8 (±1.0) más que a la de hoy, y el límite era 3. Con los otros diez ha dado la vuelta:
+  a la red de hoy le ganan 6.5 de media, y con esta pierden 9.7 (la diferencia es de 16.2, ±0.5).
+  Pierde cada uno de los diez, también `rival-autojuego-largo`, que a la de hoy le gana 15.4.
+- **La gente medida en manos de verdad,** sin corregir, en 10,000 torneos: 12.2 (±1.8) ciegas y un
+  16.1 % (±4.4) por torneo más que la de hoy; la de los otros jugadores, 12.9 (±1.7) y un 15.2 %
+  (±4.5).
+
 ### Más tipos de mesa (lo pidió el dueño)
 
 El bot aprendió en torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas desiguales y

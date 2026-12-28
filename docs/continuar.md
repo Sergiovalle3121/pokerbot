@@ -1401,6 +1401,10 @@ la nueva de más a la gente y lo que gana a cada una el rival que más le gana d
 | cuatro | +14.9 % (±2.5) | +12.0 % (±2.3) | 19.0 % (±2.3) | 14.7 % (±2.2) |
 | cinco | +16.7 % (±3.4) | +20.1 % (±3.5) | 22.3 % (±2.8) | 15.8 % (±2.7) |
 
+Sin torneo, con cuatro jugadores, 100 ciegas y el remiendo de las manos hondas que ya lleva el
+programa, ninguno de los tres le gana a ninguna. El que menos pierde queda en −0.3 (±6.6) ciegas
+contra la de hoy y en −43.5 (±6.2) contra la nueva. Falta quien practique ahí contra ella.
+
 ### Más tipos de mesa (lo pidió el dueño)
 
 El bot aprendió en torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas desiguales y

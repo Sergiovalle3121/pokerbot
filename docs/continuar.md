@@ -1352,7 +1352,7 @@ cada grupo, lo que gana la red de hoy y lo que gana de más la del segundo inten
 
 - **La gente: pasa** (el límite era +20), y gana algo más que la del primer intento con todos.
 - **Entre cinco bots de la app: no pasa, por una décima.** Pierde un 3.3 % (±1.0) de una entrada por
-  torneo en 80,024 torneos, y el límite era un 3.2 %. La red de hoy pierde lo mismo: un 3.2 % (±1.0).
+  torneo en 80,024 torneos; el límite era un 3.2 %. La red de hoy pierde lo mismo: un 3.2 % (±1.0).
 - **Los once rivales guardados que no se sentaron: no pasa, por uno.** `rival-liga-38-2` le gana 5.4
   ciegas, 3.8 (±1.0) más que a la de hoy, y el límite era 3. Con los otros diez ha dado la vuelta:
   a la red de hoy le ganan 6.5 de media, y con esta pierden 9.7 (la diferencia es de 16.2, ±0.5).

@@ -1360,6 +1360,11 @@ cada grupo, lo que gana la red de hoy y lo que gana de más la del segundo inten
 - **La gente medida en manos de verdad,** corregida, en 10,000 torneos: 12.9 (±1.7) ciegas y un
   15.8 % (±4.3) por torneo más que la de hoy; la de los otros jugadores, 12.2 (±1.7) y un 14.1 %
   (±4.8). Sin corregir sale casi lo mismo: un 16.1 % y un 15.2 %.
+- **Dos rivales nuevos, con las semillas 2 y 3: pasa.** Ganan 16.3 y 16.0, y el límite era 20.9 de
+  media. Es lo mismo que gana el suyo a la red de hoy: 16.3. Al primer intento le ganaba 23.1.
+
+**Así que tampoco pasa:** cumple dos condiciones de cuatro, y las otras dos fallan por muy poco. Por
+la norma no hay un tercer intento, y elige el dueño.
 
 **Dentro del programa del dueño,** con la última ronda calculada y el mismo plan de la versión 2, en
 % de una entrada por torneo:
@@ -1374,9 +1379,9 @@ cada grupo, lo que gana la red de hoy y lo que gana de más la del segundo inten
 | las nueve, con la última ronda de las manos de verdad | +2.0 % (±0.6) | +2.8 % (±1.1) | no se midió |
 
 El bot que tiene hoy el programa le gana a la gente de esos tres grupos un 80.4 % (±1.5) por torneo;
-con esta red, un 92.5 %. Contra la gente inventada, calcular le quita un poco a esta red, y contra la
-última ronda de las manos de verdad le añade. Como en el primer intento, el plan no pasa el tercer
-límite de `encargo-copiar-gente-real.md`: con los típicos y los flexibles quita 3.3 ciegas de media.
+con esta red, un 92.5 %. Contra la gente inventada, calcular le quita un poco; contra la última ronda
+de las manos de verdad, le añade. Como en el primer intento, el plan no pasa el tercer límite de
+`encargo-copiar-gente-real.md`: con los típicos y los flexibles quita 3.3 ciegas de media.
 
 ### Más tipos de mesa (lo pidió el dueño)
 

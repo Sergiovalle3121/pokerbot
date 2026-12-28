@@ -1361,6 +1361,23 @@ cada grupo, lo que gana la red de hoy y lo que gana de más la del segundo inten
   15.8 % (±4.3) por torneo más que la de hoy; la de los otros jugadores, 12.2 (±1.7) y un 14.1 %
   (±4.8). Sin corregir sale casi lo mismo: un 16.1 % y un 15.2 %.
 
+**Dentro del programa del dueño,** con la última ronda calculada y el mismo plan de la versión 2, en
+% de una entrada por torneo:
+
+| Contra | El cálculo añade a la de hoy | El cálculo añade a la nueva | La nueva gana de más en el programa |
+|---|---:|---:|---:|
+| las nueve | +5.4 % (±1.2) | −1.2 % (±1.1) | +14.0 % (±3.5) |
+| las seis del examen | +0.4 % (±0.6) | −5.4 % (±1.4) | +6.0 % (±3.5) |
+| los típicos | +2.8 % (±0.8) | −4.4 % (±1.3) | +16.3 % (±3.4) |
+| **la media de los tres** | +2.9 % (±0.5) | −3.7 % (±0.7) | **+12.1 % (±2.0)** |
+| los flexibles | −0.6 % (±0.9) | −4.7 % (±1.4) | +18.2 % (±3.4) |
+| las nueve, con la última ronda de las manos de verdad | +2.0 % (±0.6) | +2.8 % (±1.1) | no se midió |
+
+El bot que tiene hoy el programa le gana a la gente de esos tres grupos un 80.4 % (±1.5) por torneo;
+con esta red, un 92.5 %. Contra la gente inventada, calcular le quita un poco a esta red, y contra la
+última ronda de las manos de verdad le añade. Como en el primer intento, el plan no pasa el tercer
+límite de `encargo-copiar-gente-real.md`: con los típicos y los flexibles quita 3.3 ciegas de media.
+
 ### Más tipos de mesa (lo pidió el dueño)
 
 El bot aprendió en torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas desiguales y

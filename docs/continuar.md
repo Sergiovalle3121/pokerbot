@@ -1357,9 +1357,9 @@ cada grupo, lo que gana la red de hoy y lo que gana de más la del segundo inten
   ciegas, 3.8 (±1.0) más que a la de hoy, y el límite era 3. Con los otros diez ha dado la vuelta:
   a la red de hoy le ganan 6.5 de media, y con esta pierden 9.7 (la diferencia es de 16.2, ±0.5).
   Pierde cada uno de los diez, también `rival-autojuego-largo`, que a la de hoy le gana 15.4.
-- **La gente medida en manos de verdad,** sin corregir, en 10,000 torneos: 12.2 (±1.8) ciegas y un
-  16.1 % (±4.4) por torneo más que la de hoy; la de los otros jugadores, 12.9 (±1.7) y un 15.2 %
-  (±4.5).
+- **La gente medida en manos de verdad,** corregida, en 10,000 torneos: 12.9 (±1.7) ciegas y un
+  15.8 % (±4.3) por torneo más que la de hoy; la de los otros jugadores, 12.2 (±1.7) y un 14.1 %
+  (±4.8). Sin corregir sale casi lo mismo: un 16.1 % y un 15.2 %.
 
 ### Más tipos de mesa (lo pidió el dueño)
 

@@ -1379,9 +1379,27 @@ la norma no hay un tercer intento, y elige el dueño.
 | las nueve, con la última ronda de las manos de verdad | +2.0 % (±0.6) | +2.8 % (±1.1) | no se midió |
 
 El bot que tiene hoy el programa le gana a la gente de esos tres grupos un 80.4 % (±1.5) por torneo;
-con esta red, un 92.5 %. Contra la gente inventada, calcular le quita un poco; contra la última ronda
-de las manos de verdad, le añade. Como en el primer intento, el plan no pasa el tercer límite de
-`encargo-copiar-gente-real.md`: con los típicos y los flexibles quita 3.3 ciegas de media.
+con esta red, un 92.5 %. Contra la gente inventada, calcular le quita un poco; contra la última
+ronda de las manos de verdad, le añade. Como en el primer intento, el plan no pasa el tercer límite
+de `encargo-copiar-gente-real.md`: con los típicos y los flexibles quita 3.3 ciegas de media.
+
+Sus dos rivales le ganan ahí 6.7 (±2.2) y 8.4 (±2.2) ciegas, un 11.0 % (±3.6) y un 10.9 % (±3.7) de
+una entrada por torneo. El suyo le gana al bot de hoy 10.6 (±1.7) y un 16.1 % (±3.4). Todo junto:
+
+| Dentro del programa | Le gana a la gente, por torneo | Le gana un rival que practica contra ella |
+|---|---:|---:|
+| la de hoy | 80.4 % (±1.5) | 16.1 % (±3.4) |
+| el primer intento | 90.3 % (±2.5) | 19.0 % (±4.2) |
+| **el segundo** | **92.5 % (±2.5)** | **11.0 % (±2.6),** la media de dos |
+
+**En las otras mesas del programa,** con las redes solas y 10,000 torneos con cada uno, lo que gana
+la nueva de más a la gente y lo que gana a cada una el rival que más le gana de tres (`rival-bot-2`,
+`rival-con-alumna` y el primero que practicó contra la nueva):
+
+| Torneos que empiezan con | Los típicos | Los flexibles | El que más, a la de hoy | El que más, a la nueva |
+|---|---:|---:|---:|---:|
+| cuatro | +14.9 % (±2.5) | +12.0 % (±2.3) | 19.0 % (±2.3) | 14.7 % (±2.2) |
+| cinco | +16.7 % (±3.4) | +20.1 % (±3.5) | 22.3 % (±2.8) | 15.8 % (±2.7) |
 
 ### Más tipos de mesa (lo pidió el dueño)
 

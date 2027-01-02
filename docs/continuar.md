@@ -1406,9 +1406,34 @@ la nueva de más a la gente y lo que gana a cada una el rival que más le gana d
 | cuatro | +14.9 % (±2.5) | +12.0 % (±2.3) | 19.0 % (±2.3) | 14.7 % (±2.2) |
 | cinco | +16.7 % (±3.4) | +20.1 % (±3.5) | 22.3 % (±2.8) | 15.8 % (±2.7) |
 
-Sin torneo, con cuatro jugadores, 100 ciegas y el remiendo de las manos hondas que ya lleva el
-programa, ninguno de los tres le gana a ninguna. El que menos pierde queda en −0.3 (±6.6) ciegas
-contra la de hoy y en −43.5 (±6.2) contra la nueva. Falta quien practique ahí contra ella.
+**Sin torneo** (2 de enero de 2027), con 100 ciegas, el remiendo de las manos hondas que ya lleva el
+programa, las redes solas y 4,000 sesiones de 100 manos con cada uno. En ciegas por cada 100 manos,
+lo que gana la versión 2 a la gente, lo que gana de más la 3, y lo que gana a cada una el que más le
+gana de esos tres rivales:
+
+| Jugadores | A los típicos, la 2 | De más, la 3 | A los flexibles, la 2 | De más, la 3 | El que más, a la 2 | El que más, a la 3 |
+|---|---:|---:|---:|---:|---:|---:|
+| seis | 183.6 (±7.3) | +154.5 (±8.5) | 150.7 (±6.3) | +126.1 (±6.9) | −14.8 (±4.0) | −46.5 (±4.3) |
+| cuatro | 177.4 (±7.1) | +69.5 (±5.7) | 152.7 (±6.1) | +63.8 (±5.0) | −0.3 (±6.6) | −43.5 (±6.2) |
+| tres | 131.3 (±6.1) | +48.9 (±4.6) | 115.2 (±5.6) | +46.0 (±4.6) | −38.6 (±5.4) | −78.2 (±6.0) |
+| dos | 61.9 (±4.1) | +31.0 (±3.4) | 63.6 (±3.8) | +37.3 (±3.4) | −15.0 (±4.8) | −19.0 (±5.5) |
+
+En las cuatro mesas gana más la versión 3, y ninguno de los tres le gana a ninguna de las dos.
+
+- **El que practicó justo ahí contra la versión 2,** `rival-remiendo-2`, le gana 24.8 con seis,
+  220.7 con cuatro, 236.3 con tres y 121.1 con dos. A la 3 le gana 11.1 (±3.9) con seis, y en las
+  otras pierde 61.8, 55.2 y 99.1. Eso no dice cuál aguanta más: nadie practicó ahí contra la 3.
+- **Un rival igual contra la versión 3,** escrito antes de entrenarlo: semilla 2, 75.6 millones, las
+  mismas mesas y fichas, y 10,000 sesiones con 100 ciegas en cada mesa. Los límites son los de
+  siempre, 62 con seis jugadores, 56 con cuatro, 50 con tres y 37 con dos, y se compara con lo que
+  le gana el suyo a la 2: 28, 233, 235 y 121. La red ya la eligió el dueño, así que esto no la
+  cambia: dice en qué mesas fiarse menos de ella si hay alguien muy bueno, y se le cuenta.
+
+```bash
+bash entrenamiento/rival.sh ~/ejecuciones/mezcla-2-26/checkpoint.pt \
+  ~/ejecuciones/rival-remiendo-v3-2 2 7.56e7 \
+  --target-deep-patch --seats 2,3,4,6 --cash --random-start 1
+```
 
 ### Más tipos de mesa (lo pidió el dueño)
 

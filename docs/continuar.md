@@ -1451,6 +1451,12 @@ que gana quien practicó contra cada una, él solo entre copias suyas:
 - **Lo que significa:** contra gente que no la estudia gana más la 3, también sin torneo. Lo de esta
   tabla es lo que le saca quien practica 75.6 millones de decisiones solo contra ella. Retirándose
   siempre perdería menos: ese rival ganaría 75 con dos jugadores, 100 con tres y 112 con cuatro.
+- **De qué vive,** en 12,000 manos de cada mesa con el programa de JavaScript, donde gana 279 (±43)
+  con dos jugadores y 289 (±48) con cuatro. Entra en casi todas las manos, deja que apueste el bot,
+  paga y espera a la última carta. Con dos jugadores, si nadie ha apostado, el bot apuesta el 53 %
+  de las veces en el flop, el 70 % en el turn y el 72 % en la última ronda. Entonces el rival apuesta
+  o sube más que el bote, y el bot se retira el 81 % de las veces; con cuatro, el 86 %. Con esa
+  frecuencia, apostar el doble del bote sin nada ya sale a cuenta (basta con un 67 %).
 
 ### Más tipos de mesa (lo pidió el dueño)
 

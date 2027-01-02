@@ -15,9 +15,11 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
 - **El bot** `models/sng6_selfplay_v1` ya juega en la app y en la versión del navegador
   (`browser/`). Aprendió jugando contra sí mismo, 503 millones de decisiones.
 - **El programa para la computadora del dueño** es `escritorio/`: una mesa dibujada y un chat para
-  partidas con cartas de verdad. Trae `local/version_2/nuevo`, que eligió el dueño el 26 de diciembre
-  (sección 5, «Las dos redes, en los mismos torneos»). El dueño ya lo tiene instalado, y lo que
-  cambie aquí no llega solo a su copia.
+  partidas con cartas de verdad. Trae `local/version_3`, que eligió el dueño el 2 de enero de 2027
+  (sección 5.3, «Más práctica, y también contra quien ya supo ganarle»). Antes traía
+  `local/version_2/nuevo` (sección 5, «Las dos redes, en los mismos torneos»), que se queda
+  guardada. El dueño lo tiene instalado, y lo que cambie aquí no llega solo a su copia: en ella, la
+  carpeta `bot/` lleva un solo manifiesto y su red, y para cambiar de bot se cambian los dos.
 - **Su entrenamiento** está en `entrenamiento/`: el punto de control para seguirlo, sus
   versiones anteriores, los rivales que le ganan y `promedio`, una versión mejorada que aún
   no está en la app. Su README tiene la tabla de resultados, que se va completando.
@@ -32,14 +34,16 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   ganaría el 84 % de las veces que pagara con ellas. `rival-1` vive de eso: le gana un 34 %
   por torneo, y perdería un 43 % si el bot solo dejara de retirarse ahí con manos decentes.
   Antes del flop juega parecido a Pluribus y a los profesionales.
-- **Dos bots en pruebas calculan la última ronda:** el de la app y la versión 2, que es
-  `autojuego-promedio` y copia además a la gente real. Están en `local/`, enteros y en un módulo que
-  abre Node en cualquier computadora, sin servidor. La app no los usa: solo el programa de
-  `escritorio/`, que trae la versión 2. En contra: el cálculo de la versión 2 no pasó su examen, y a
-  los dos les gana más de lo que se había puesto de límite un rival entrenado el doble de tiempo
-  contra ellos; al de la app, el doble que a la versión 2. A favor: a las dos redes solas se les
-  gana mucho más (sección 5). La apuesta pequeña que hacía la versión 2 se quitó: contra gente de
-  verdad no vale.
+- **Tres bots en pruebas calculan la última ronda:** el de la app, la versión 2, que es
+  `autojuego-promedio` y copia además a la gente real, y la versión 3, que calcula igual con la red
+  `mezcla-2-26`. Están en `local/`, enteros y en un módulo que abre Node en cualquier computadora,
+  sin servidor. La app no los usa: solo el programa de `escritorio/`, que trae la versión 3. En
+  contra de los dos primeros: el cálculo de la versión 2 no pasó su examen, y a los dos les gana más
+  de lo que se había puesto de límite un rival entrenado el doble de tiempo contra ellos; al de la
+  app, el doble que a la versión 2. A favor: a esas dos redes solas se les gana mucho más (sección
+  5). En contra de la versión 3: su red falla por poco dos de sus cuatro límites, y calcular le
+  quita un poco contra la gente inventada (sección 5.3). La apuesta pequeña que hacía la versión 2
+  se quitó: contra gente de verdad no vale.
 
 ## 2. Preparar la máquina
 
@@ -1364,7 +1368,8 @@ cada grupo, lo que gana la red de hoy y lo que gana de más la del segundo inten
   media. Es lo mismo que gana el suyo a la red de hoy: 16.3. Al primer intento le ganaba 23.1.
 
 **Así que tampoco pasa:** cumple dos condiciones de cuatro, y las otras dos fallan por muy poco. Por
-la norma no hay un tercer intento, y elige el dueño.
+la norma no hay un tercer intento, y elige el dueño. **El 2 de enero de 2027 eligió esta red para su
+programa:** es la versión 3 (`local/version_3/`), y la de antes se queda guardada.
 
 **Dentro del programa del dueño,** con la última ronda calculada y el mismo plan de la versión 2, en
 % de una entrada por torneo:

@@ -144,6 +144,11 @@ ciega, +4.6 (±3.9) contra la gente y +10.7 (±5.8) entre copias; con uno de una
 | 2 jugadores, 40 ciegas | +1.0 (±2.1) | −0.3 (±2.8) |
 | 2 jugadores, 75 ciegas | +3.0 (±3.2) | +2.8 (±4.8) |
 
+**Con la versión 3** (`mezcla-2-26`, la que lleva el programa desde el 2 de enero de 2027) el arreglo se queda.
+Tampoco ha visto un ante, y al verlo también se retira de más, aunque menos que la 2. Con seis jugadores, 75
+ciegas y 106 manos medianas y buenas, el que reparte, si todos se retiran antes, suelta el 14 % sin ante y el 23 %
+viendo uno de 0.15 ciegas; la versión 2, el 17 % y el 31 %. Lo que gana el arreglo no se ha vuelto a medir con ella.
+
 **Para la próxima red:** que la mitad de las mesas de entrenamiento lleven ante, de 0.1 a 1 ciega por
 persona. Entonces esto sobra.
 

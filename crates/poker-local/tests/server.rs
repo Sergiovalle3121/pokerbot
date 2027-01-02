@@ -28,8 +28,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 /// The ways in which this bot can play: the manifests of `local/version_2`, and the last one also
-/// with the network of the app.
-const MODES: [&str; 5] = ["red", "apuesta", "congelado", "nuevo", "app"];
+/// with two other networks: version 3, which is the one of the owner's program, and the app.
+const MODES: [&str; 6] = ["red", "apuesta", "congelado", "nuevo", "version_3", "app"];
 /// So many tournaments of each of the files of `river_cases.py`.
 const TOURNAMENTS: usize = 5;
 /// Of the decisions in which the blinds of those who are not there are taken.
@@ -181,6 +181,11 @@ fn files(mode: &str) -> [String; 2] {
             "local/app/nuevo.manifest.json",
         ]
         .map(str::to_owned),
+        "version_3" => [
+            "local/version_3/version_3.onnx",
+            "local/version_3/version_3.manifest.json",
+        ]
+        .map(str::to_owned),
         _ => ["version_2.onnx".to_owned(), format!("{mode}.manifest.json")].map(version_2),
     }
 }
@@ -326,7 +331,7 @@ fn compared(questions: &[(usize, usize, Question)]) -> BTreeMap<(usize, usize), 
                 .unzip();
             let sides = far.iter().filter(|far| far.is_none()).count();
             let mut far: Vec<f32> = far.into_iter().flatten().collect();
-            // One of the modes makes small bets, and three others work out the rivers.
+            // One of the modes makes small bets, and four others work out the rivers.
             let there = match used {
                 Used::Network | Used::AbsentRule => true,
                 Used::SmallBet => name == "apuesta",

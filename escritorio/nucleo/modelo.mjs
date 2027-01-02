@@ -153,7 +153,7 @@ function repartir(salidas, sePuede, minima) {
  */
 function delPrograma() {
   if (process.env.BOT_DE_POKER_BOT) return process.env.BOT_DE_POKER_BOT;
-  const [suya, delRepositorio] = ["../bot/", "../../local/version_2/nuevo.manifest.json"].map((c) => fileURLToPath(new URL(c, import.meta.url)));
+  const [suya, delRepositorio] = ["../bot/", "../../local/version_3/version_3.manifest.json"].map((c) => fileURLToPath(new URL(c, import.meta.url)));
   return !existsSync(suya) && existsSync(delRepositorio) ? delRepositorio : suya;
 }
 

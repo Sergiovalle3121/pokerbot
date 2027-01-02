@@ -1,6 +1,6 @@
 // La última ronda entre dos, calculada: que el programa le cuente la mano al bot oficial tal como él la ve, que
 // salga lo mismo que a él, y que en lo que no sabe calcular siga jugando la red. Se prueba con el bot que trae
-// este programa: el de local/version_2/.
+// este programa, el de local/version_3/, y con los otros de local/.
 import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import { cargarBot } from "../nucleo/modelo.mjs";
 import { avisoDe, porQue } from "../respuesta.mjs";
 import { LOCAL, decisionesOficiales } from "./oficiales.mjs";
 
-const suyo = (nombre) => fileURLToPath(new URL(`version_2/${nombre}`, LOCAL)), leer = (ruta) => JSON.parse(readFileSync(ruta, "utf8"));
+const suyo = (nombre) => fileURLToPath(new URL(`version_3/${nombre}`, LOCAL)), de2 = (nombre) => fileURLToPath(new URL(`version_2/${nombre}`, LOCAL)), leer = (ruta) => JSON.parse(readFileSync(ruta, "utf8"));
 const COMO = ["fold", "check_call", "raise_min", "pot33", "pot50", "pot75", "pot100", "pot150", "pot200", "all_in"];
 /** Aquí se mira qué sale, no lo que tarda: con la máquina ocupada, una cuenta puede pasar de lo que espera el programa. */
 const SIN_PRISA = { espera: 600_000 };
@@ -22,7 +22,7 @@ function prepara(nombre, manifiesto, red) {
   const donde = mkdtempSync(join(carpeta, `${nombre}-`));
   writeFileSync(join(donde, `${nombre}.manifest.json`), JSON.stringify({ ...manifiesto, model_file: `${nombre}.onnx` }));
   copyFileSync(red, join(donde, `${nombre}.onnx`));
-  copyFileSync(suyo("version_2.people.json"), join(donde, "version_2.people.json"));
+  copyFileSync(de2("version_2.people.json"), join(donde, "version_2.people.json"));
   return donde;
 }
 before(() => {
@@ -55,13 +55,13 @@ test("le cuenta al bot oficial cada decisión tal como él la ve", () => {
 });
 
 test("el programa trae el bot que eligió el dueño", () => {
-  assert.equal(bot.nombre, "version_2");
+  assert.equal(bot.nombre, "version_3");
   assert.ok(bot.ausentes && bot.calculo);
-  assert.deepEqual(bot.manifiesto, leer(suyo("nuevo.manifest.json")));
+  assert.deepEqual(bot.manifiesto, leer(suyo("version_3.manifest.json")));
 });
 
-for (const cual of ["nuevo", "congelado", "app"]) test(`en la última ronda sale lo mismo que al bot oficial: ${cual}`, () => {
-  const oficial = cual === "nuevo" ? bot : cual === "congelado" ? cargarBot(suyo("congelado.manifest.json"), SIN_PRISA)
+for (const cual of ["version_3", "nuevo", "congelado", "app"]) test(`en la última ronda sale lo mismo que al bot oficial: ${cual}`, () => {
+  const oficial = cual === "version_3" ? bot : cual !== "app" ? cargarBot(de2(`${cual}.manifest.json`), SIN_PRISA)
     : cargarBot(prepara("app", leer(fileURLToPath(new URL("app/nuevo.manifest.json", LOCAL))), fileURLToPath(new URL("../../models/sng6_selfplay_v1.onnx", import.meta.url))), SIN_PRISA);
   let quedan = 3, k = 0;
   for (const { o, mano, partida, respuestas } of decisionesOficiales()) {
@@ -94,7 +94,7 @@ test("lo calcula una vez, lo explica y lo recuerda al volver a abrir la partida"
 });
 
 test("si el plan calcula también el turn, se le pide y se explica", () => {
-  const { manifiesto } = bot, red = suyo("version_2.onnx");
+  const { manifiesto } = bot, red = suyo("version_3.onnx");
   const turns = { rounds: 8, rivers: 12, bets: [5], raises: [], later: [5], all_in: 4, others: 0.6, near: 0 };
   const conTurn = cargarBot(prepara("con-turn", { ...manifiesto, river_plan: { ...manifiesto.river_plan, version: "river_plan.v4", turns } }, red), SIN_PRISA);
   const enElTurn = (con) => {
@@ -146,10 +146,10 @@ test("donde no sabe calcular, juega la red", () => {
 });
 
 test("si falta algo de lo que pide el plan, se dice y no se juega", () => {
-  const { manifiesto } = bot, red = suyo("version_2.onnx");
+  const { manifiesto } = bot, red = suyo("version_3.onnx");
   const plan = (cambios) => prepara("otro", { ...manifiesto, river_plan: { ...manifiesto.river_plan, ...cambios } }, red);
   assert.throws(() => cargarBot(plan({ version: "river_plan.v99" })), { codigo: "bot", message: /«river_plan»/ });
-  const copias = leer(suyo("congelado.manifest.json")).river_plan.copies;
+  const copias = leer(de2("congelado.manifest.json")).river_plan.copies;
   assert.throws(() => cargarBot(plan({ copies: { ...copias, people_file: "no-esta.json" } })), { codigo: "bot", message: /no-esta\.json/ });
   assert.throws(() => cargarBot(plan({ copies: { ...copias, people_file: "../fuera.json" } })), { codigo: "bot", message: /fuera\.json/ });
 });

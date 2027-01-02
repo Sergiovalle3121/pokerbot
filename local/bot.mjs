@@ -2,7 +2,7 @@
 // el manifiesto y, a su lado o en la carpeta que se diga, la red y la gente que él nombre.
 //
 //   import { open } from './bot.mjs';
-//   const bot = await open('local/version_2/nuevo.manifest.json');
+//   const bot = await open('local/version_3/version_3.manifest.json');
 //   const { actions, chosen, used, milliseconds } = bot.decide({ observation, hands, seed: '7' });
 //
 // `observation` es lo que ve quien juega, tal cual lo da el motor; `hands`, las manos del torneo

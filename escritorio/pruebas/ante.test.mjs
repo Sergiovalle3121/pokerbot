@@ -2,6 +2,7 @@
 // Lo que gana está medido fuera de aquí: ver docs/encargo-mas-mesas.md.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { cargarBot, nuevaMesa } from "../nucleo.mjs";
 import { comoSinAnte, delBoteDeVerdad, sinAnte } from "../nucleo/ante.mjs";
 import { actuar, bote, maximo, minimo, opciones, repartir } from "../nucleo/mano.mjs";
@@ -54,8 +55,10 @@ test("en miles de manos con ante, todo lo que sale se puede jugar", () => {
   assert.ok(cuantas > 10000);
 });
 
-test("con ante entra en las mismas manos que sin él, y no en menos", () => {
-  const bot = cargarBot(), seRetira = (ante, fichas, reglas) => {
+// La versión 2, al verlo, se retira bastante más: con ella se midió lo que gana esconderlo. La 3, solo un poco más.
+const VERSION_2 = fileURLToPath(new URL("../../local/version_2/nuevo.manifest.json", import.meta.url));
+for (const [cual, donde, deMas] of [["el bot del programa", undefined, 0], ["la versión 2", VERSION_2, 2]]) test(`con ante entra en las mismas manos que sin él, y no en menos: ${cual}`, () => {
+  const bot = cargarBot(donde), seRetira = (ante, fichas, reglas) => {
     let suma = 0;
     for (const alta of "AKQJT98") for (const baja of "KQJT9876") for (const palo of "sh") {
       if (alta + palo === `${baja}s`) continue;
@@ -67,5 +70,5 @@ test("con ante entra en las mismas manos que sin él, y no en menos", () => {
   };
   const con = seRetira(3, 1503), sin = seRetira(0, 1500), viendolo = seRetira(3, 1503, "oficial");
   assert.ok(Math.abs(con - sin) < 0.5, `${con} y ${sin}`);
-  assert.ok(viendolo > sin + 2, `si lo viera se retiraría más: ${viendolo} y ${sin}`);
+  assert.ok(viendolo > sin + deMas, `si lo viera se retiraría más: ${viendolo} y ${sin}`);
 });

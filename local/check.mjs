@@ -14,11 +14,11 @@ const beside = (name) => new URL(name, import.meta.url);
 
 let wrong = 0;
 for (const mode of examples.modes) {
-  // La red del bot de la app está en models/; la de la versión 2, al lado de sus manifiestos.
+  // La red del bot de la app está en models/; las otras dos, al lado de sus manifiestos.
   const bot =
     mode === 'app'
       ? await open(beside('app/nuevo.manifest.json'), beside('../models/'))
-      : await open(beside(`version_2/${mode}.manifest.json`));
+      : await open(beside(`${mode === 'version_3' ? mode : 'version_2'}/${mode}.manifest.json`));
   const times = {};
   let far = 0;
   let count = 0;

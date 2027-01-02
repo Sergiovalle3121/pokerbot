@@ -1,0 +1,68 @@
+{
+  "absent_rule": "absent_rule.v1",
+  "action_schema_version": "discrete_bets.v2",
+  "agent_id": "version_3",
+  "artifact_status": "trained_candidate",
+  "description": "Versión 3, en pruebas: practicó también con gente; lee a cada rival y calcula la última ronda, copiando también a la gente real",
+  "feature_count": 546,
+  "feature_schema_version": "observation.v2",
+  "layout_sha256": "7abe20c7782c130a0fa6a86286cc4ab7f599a26afacffbf2d16eae3267f03aa0",
+  "manifest_version": "agent_manifest.v2",
+  "minimum_probability": 0.0,
+  "model_file": "version_3.onnx",
+  "model_format": "onnx-fp32",
+  "model_sha256": "11e3cefd38051323bd45e103df0569d08f5f659638cef2281a8170bbd9847ab7",
+  "parameter_count": 810506,
+  "river_plan": {
+    "any": 0.05,
+    "exit": 0.0,
+    "iterations": 400,
+    "known": 0.6,
+    "least": 0.0,
+    "own_hands": 0.95,
+    "plays": [
+      3,
+      5,
+      7,
+      9
+    ],
+    "reads": {
+      "limit": 0.2,
+      "near": 0.02,
+      "others": 0.6,
+      "people": [
+        "normal",
+        "loca",
+        "casi no se retira",
+        "tramposo",
+        "gente real",
+        "gente real",
+        "gente real",
+        "gente real"
+      ]
+    },
+    "version": "river_plan.v3"
+  },
+  "ruleset_id": "sng6_regular_65_35_v1",
+  "training": {
+    "algorithm": "ppo_selfplay",
+    "checkpoint_sha256": "c52c6ba589496118dad2f4b15d282b00c4cca228a162fe0f74765e24b310d490",
+    "decisions": 663253826,
+    "iterations": 2503,
+    "seconds": 20673,
+    "seed": 20261224,
+    "trained": true,
+    "weights": "average"
+  },
+  "verification": {
+    "max_logit_error": 5.7220458984375e-06,
+    "max_probability_error": 7.026424640454998e-07,
+    "onnx_opset": 17,
+    "onnx_version": "1.24.0",
+    "onnxruntime_version": "1.32.0",
+    "parity_passed": true,
+    "positions": 4096,
+    "pytorch_version": "2.16.0",
+    "training_checkpoint_verified": true
+  }
+}

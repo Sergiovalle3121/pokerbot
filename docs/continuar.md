@@ -38,10 +38,12 @@ más trabajo. Es para jugar entre conocidos, sin dinero real.
   `autojuego-promedio` y copia además a la gente real, y la versión 3, que calcula igual con la red
   `mezcla-2-26`. Están en `local/`, enteros y en un módulo que abre Node en cualquier computadora,
   sin servidor. La app no los usa: solo el programa de `escritorio/`, que trae la versión 3. En
-  contra: el cálculo no pasó su examen ni con la versión 2 ni con la 3, y a los dos primeros un
-  rival entrenado el doble de tiempo contra ellos les gana más de lo que se había puesto de límite;
-  al de la app, el doble que a la versión 2. A favor: a esas dos redes solas se les gana mucho más
-  (sección 5). La apuesta pequeña que hacía la versión 2 se quitó: contra gente de verdad no vale.
+  contra de los dos primeros: el cálculo de la versión 2 no pasó su examen, y a los dos les gana más
+  de lo que se había puesto de límite un rival entrenado el doble de tiempo contra ellos; al de la
+  app, el doble que a la versión 2. A favor: a esas dos redes solas se les gana mucho más (sección
+  5). En contra de la versión 3: su red falla por poco dos de sus cuatro límites, y calcular le
+  quita un poco contra la gente inventada (sección 5.3). La apuesta pequeña que hacía la versión 2
+  se quitó: contra gente de verdad no vale.
 
 ## 2. Preparar la máquina
 

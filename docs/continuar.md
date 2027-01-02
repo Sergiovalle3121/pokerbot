@@ -1435,6 +1435,23 @@ bash entrenamiento/rival.sh ~/ejecuciones/mezcla-2-26/checkpoint.pt \
   --target-deep-patch --seats 2,3,4,6 --cash --random-start 1
 ```
 
+**Lo que sale, el mismo día: sin torneo, la versión 3 aguanta peor que la 2 a quien la estudia.** Lo
+que gana quien practicó contra cada una, él solo entre copias suyas:
+
+| Jugadores | Límite | A la 2, el suyo | A la 3, el suyo |
+|---|---:|---:|---:|
+| seis | 62 | 27.6 (±2.3) | **87.0 (±2.8)** |
+| cuatro | 56 | 232.8 (±5.2) | **268.1 (±4.8)** |
+| tres | 50 | 234.9 (±5.4) | **266.5 (±5.5)** |
+| dos | 37 | 121.0 (±4.4) | **351.4 (±5.0)** |
+
+- **No cabe en ninguna mesa;** la 2 solo cabía con seis. Con cuatro y con tres se parecen, y las dos
+  están muy lejos del límite. **Con dos jugadores la 3 es mucho peor.**
+- **Es lo contrario de los torneos:** ahí a la 3 le gana menos el suyo que a la 2 (11.0 % y 16.1 %).
+- **Lo que significa:** contra gente que no la estudia gana más la 3, también sin torneo. Lo de esta
+  tabla es lo que le saca quien practica 75.6 millones de decisiones solo contra ella. Retirándose
+  siempre perdería menos: ese rival ganaría 75 con dos jugadores, 100 con tres y 112 con cuatro.
+
 ### Más tipos de mesa (lo pidió el dueño)
 
 El bot aprendió en torneos de 6 que van quedando en 5, 4, 3 y 2 jugadores, con fichas desiguales y
